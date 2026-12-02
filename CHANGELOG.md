@@ -7,6 +7,10 @@ containers. All task operations now use the existing Assistant runtime without
 starting services or applying pending configuration; unavailable runtimes report
 an error.
 
+Remove the same implicit startup from provider commands, native remote sign-in,
+pairing and interactive Codex hook review. Failed or cancelled guided Codex
+enablement no longer applies pending stack changes before native setup completes.
+
 ## 0.4.1116 — Clearer Admin navigation and refreshed stack
 
 Replace Admin's nested management accordions with task cards and dedicated

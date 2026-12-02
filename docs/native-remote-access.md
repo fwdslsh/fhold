@@ -324,6 +324,15 @@ fhold remote disable claude
 fhold remote disable codex
 ```
 
+CLI `remote disable` immediately reconciles the stack: it can apply other saved
+settings and start a stopped instance. Admin's disable control saves the setting
+for a later explicit apply. This difference is unchanged by the passive-command
+fix; neither command is a read-only inspection.
+
+Provider commands, remote pairing, hook review and manual `remote setup` require
+an already-running Assistant. They do not start or reconcile containers. Guided
+`remote enable` applies saved settings only after successful native setup.
+
 ### Advanced/manual controls
 
 If you prefer the native terminal directly:

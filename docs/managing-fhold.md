@@ -405,6 +405,10 @@ for permission before its sign-in workflow can restart containers.
 Live credential keys, policies and portal-user mappings still take effect
 without a restart; deferring settings does not defer credential revocation.
 Provider sign-in and native provider/model API edits do not restart containers.
+CLI provider commands, remote sign-in (`remote setup`), pairing and hook review
+use the existing Assistant; start it explicitly if needed. They do not apply
+pending stack settings. Guided `remote enable` also leaves deployment unchanged
+while signing in, and applies saved settings only after successful native setup.
 In-place native preference changes do not create a pending-restart alert.
 Guardian moderates suspicious requests with the Assistant's model. An optional
 `model` in `config/guardian/opencode.json` selects another; Guardian reads it on

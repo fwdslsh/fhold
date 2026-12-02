@@ -17,7 +17,7 @@ import {
 import { reviewCodexRecall, changeCodexRecall } from '@fhold/lib';
 import type { CodexSandbox, CodexRecallReview } from '@fhold/lib';
 
-import { execAssistant, runStartAction } from './lifecycle.js';
+import { execAssistant } from './lifecycle.js';
 
 export function describeRecall(review: CodexRecallReview): string {
 	return (
@@ -74,6 +74,9 @@ export async function enableRemote(
 		console.log(
 			'Experimental: this enables a separate native coding agent with trusted workspace and knowledge access, bypassing Guardian. Host and account support vary. Your OpenCode provider login is not reused.'
 		);
+		console.log(
+			'Native sign-in requires a running Assistant. Completing enablement applies saved stack settings and may recreate containers; cancelling sign-in leaves them unchanged.'
+		);
 		if (tool === 'codex' && options.sandbox === 'danger-full-access')
 			console.log(
 				'Container isolation: Codex can access all files, credentials and network available inside Assistant. There is no inner filesystem/network sandbox. Task permissions follow the instance policy. Use only when this container is your intended isolation boundary.'
@@ -89,7 +92,6 @@ export async function enableRemote(
 			'Follow the native sign-in prompts. Browser links open automatically when a desktop is available. Trust and consent require your answers; Ctrl+C cancels.'
 		);
 		if (tool === 'codex') {
-			await runStartAction(options.homeDir);
 			await guideRecall(reader, options.homeDir);
 		}
 		const opened = new Set<string>();
@@ -241,7 +243,6 @@ const recall = defineCommand({
 				throw new Error(
 					'Use Admin or --status, then --approve --review DIGEST after reviewing the hooks.'
 				);
-			await runStartAction();
 			const reader = createInterface({ input: process.stdin, output: process.stdout });
 			try {
 				await guideRecall(reader);
@@ -329,7 +330,7 @@ function command(action: 'setup' | 'pair' | 'status' | 'logs') {
 					);
 					return;
 				}
-			} else await runStartAction();
+			}
 			if (action === 'setup' && tool === 'codex') {
 				const reader = createInterface({ input: process.stdin, output: process.stdout });
 				try {
