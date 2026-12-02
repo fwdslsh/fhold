@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Fix task commands unexpectedly reconciling the entire stack and recreating
+containers. All task operations now use the existing Assistant runtime without
+starting services or applying pending configuration; unavailable runtimes report
+an error.
+
 ## 0.4.1116 — Clearer Admin navigation and refreshed stack
 
 Replace Admin's nested management accordions with task cards and dedicated

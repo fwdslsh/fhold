@@ -562,6 +562,12 @@ fhold task resume project-news
 fhold task remove project-news
 ```
 
+Task commands require an already-running Assistant. They never start, restart,
+deploy or reconcile the stack, and leave pending runtime configuration unapplied.
+`list`, `show` and `history` inspect the existing runtime; if it is unavailable,
+they report an error. Starting or updating the stack is a separate, explicit
+lifecycle action.
+
 Show, run, history, pause and resume also accept native bundle-qualified task refs,
 for example `fhold task pause stash//tasks/project-news`. Copy refs from AKM output;
 AKM resolves and validates them. Run delegates to native `akm run`; adopt uses
