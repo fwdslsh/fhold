@@ -8,10 +8,8 @@ import {
 	LOCAL_CONNECTION,
 	openInstanceSession,
 	readStackConfig,
-	requireInstall,
 	resolveFholdHome,
-	stateSecretFile,
-	waitForAssistant
+	stateSecretFile
 } from '@fhold/lib';
 
 import cliPackage from '../package.json' with { type: 'json' };
@@ -230,13 +228,6 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		) {
 			// The same session handlers as Admin and hosted targets; never another host.
 			if (argv[0] === 'recovery') await useEmbeddedSkeleton();
-			if (argv[0] === 'provider') {
-				// Provider commands talk to the running Assistant; start it as before.
-				const { runStartAction } = await import('./commands/lifecycle.js');
-				requireInstall(homeDir);
-				await runStartAction(homeDir);
-				await waitForAssistant(homeDir);
-			}
 			const { runSessionCommand } = await import('./lib/hosting-command.js');
 			const session = openInstanceSession(LOCAL_CONNECTION, {
 				kind: 'local-docker',

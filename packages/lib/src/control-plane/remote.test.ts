@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { remoteBrowserUrls, remoteTool, beginRemoteEnable } from './remote.js';
+import { remoteBrowserUrls, remoteTool, beginRemoteEnable, remoteConnection } from './remote.js';
 import { createFholdState } from './foundation.js';
-import { changeCodexRecall } from './codex-recall.js';
+import { changeCodexRecall, reviewCodexRecall } from './codex-recall.js';
 import { defaultStackConfig, readStackConfig, writeStackConfig } from './stack-config.js';
 
 const roots: string[] = [];
@@ -27,6 +27,12 @@ function installedHome(): string {
 	config.assistant.codexSandbox = 'read-only';
 	writeStackConfig(root, config);
 	return root;
+}
+
+function ownershipFixture(home: string): string {
+	return `if [ "$1" = ps ]; then printf 'original-assistant\\n'; exit 0; fi
+if [ "$1" = inspect ]; then printf '%s\\n' '${JSON.stringify({ 'com.docker.compose.project.working_dir': createFholdState(home).stackDir })}'; exit 0; fi
+`;
 }
 
 describe('native remote setup boundaries', () => {
@@ -87,7 +93,9 @@ describe('native remote setup boundaries', () => {
 		const docker = join(root, 'synthetic-docker');
 		writeFileSync(
 			docker,
-			'#!/bin/sh\ncase " $* " in *" ps "*) printf \'{"Service":"assistant","State":"running","ID":"original-assistant"}\\n\'; exit 0;; esac\nprintf \'{"stage":"sign-in"}\\n\'\nread ignored\nexit 1\n'
+			'#!/bin/sh\n' +
+				ownershipFixture(root) +
+				'case " $* " in *" ps "*) printf \'{"Service":"assistant","State":"running","ID":"original-assistant"}\\n\'; exit 0;; esac\nprintf \'{"stage":"sign-in"}\\n\'\nread ignored\nexit 1\n'
 		);
 		chmodSync(docker, 0o700);
 		process.env.FH_DOCKER_BIN = docker;
@@ -119,6 +127,7 @@ describe('native remote setup boundaries', () => {
 			docker,
 			`#!/bin/sh
 printf '%s\\n' "$*" >> '${calls}'
+${ownershipFixture(root)}
 case " $* " in
   *" ps "*)
     id=original-assistant
@@ -144,5 +153,33 @@ printf '{"ready":true}\\n'
 			'exec --interactive --workdir /work original-assistant fhold-remote-setup'
 		);
 		expect(commands).not.toContain(' up ');
+	});
+	it('native setup, pairing and recall reject a foreign project before running commands', async () => {
+		const root = installedHome();
+		const state = createFholdState(root);
+		const before = readFileSync(join(root, 'state/stack.json'), 'utf8');
+		const calls = join(root, 'docker-calls');
+		const docker = join(root, 'synthetic-docker');
+		writeFileSync(
+			docker,
+			`#!/bin/sh
+printf '%s\\n' "$*" >> '${calls}'
+${ownershipFixture(join(root, 'another-home'))}
+echo unexpected-command >&2
+exit 9
+`,
+			{ mode: 0o700 }
+		);
+		process.env.FH_DOCKER_BIN = docker;
+		await expect(beginRemoteEnable(state, 'codex', { trusted: true })).rejects.toThrow(
+			'belongs to another folder'
+		);
+		await expect(remoteConnection(state, 'codex')).rejects.toThrow('belongs to another folder');
+		await expect(reviewCodexRecall(state)).rejects.toThrow('belongs to another folder');
+		await expect(changeCodexRecall(state, 'approve', 'a'.repeat(64), true)).rejects.toThrow(
+			'belongs to another folder'
+		);
+		expect(readFileSync(calls, 'utf8')).not.toContain('exec');
+		expect(readFileSync(join(root, 'state/stack.json'), 'utf8')).toBe(before);
 	});
 });

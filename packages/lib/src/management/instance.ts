@@ -1,5 +1,6 @@
 import {
 	beginRemoteEnable,
+	disableRemote,
 	remoteBrowserUrls,
 	remoteConnection,
 	type RemoteEnableSession
@@ -255,11 +256,7 @@ export function localInstanceManagement(
 				}
 			}
 			if (value.action === 'disable') {
-				const read = readStackConfig(current.homeDir);
-				if (!read.ok) throw new Error(read.error);
-				const config = structuredClone(read.config);
-				config.assistant[tool === 'codex' ? 'codexRemote' : 'claudeRemote'] = false;
-				saveAdminConfig(current.homeDir, config, read.config);
+				await disableRemote(current, tool);
 				return { tool, stage: 'saved', output: '', running: false, enabled: false };
 			}
 			if (
