@@ -626,7 +626,7 @@ test('unknown activity is visibly degraded even when heartbeats succeed, and rec
 
 test('retained work cannot conceal a lost OpenCode subscription or failed native inspection', async () => {
 	const root = fixture();
-	const setCoverage = openCodeCoverage({ directory: '/work' }, root);
+	const loseCoverage = openCodeCoverage({ directory: '/work' }, root);
 	activity('opencode', 'active', 'turn', true, root);
 	const fetch = async () => new Response(null);
 	expect(
@@ -637,8 +637,7 @@ test('retained work cannot conceal a lost OpenCode subscription or failed native
 		sent: true,
 		degraded: false
 	});
-	setCoverage(false);
-	setCoverage(true);
+	loseCoverage();
 	openCodeCoverage({ directory: '/work' }, root);
 	expect(await tick({ root, fetch })).toMatchObject({
 		activity: 'unknown',
@@ -787,7 +786,7 @@ test('Codex native busy observations override missing hook markers and stale obs
 	const root = fixture();
 	mkdirSync(join(root, 'remote'));
 	writeFileSync(join(root, 'remote/codex.json'), JSON.stringify({ state: 'process-running' }));
-	coverage('codex', true, root);
+	// Native observation is the only readiness receipt; SessionStart is not required.
 	expect(activityStatus(root, ['codex'])).toBe('unknown');
 	const write = (activity: string, checkedAt = new Date().toISOString()) =>
 		writeFileSync(
@@ -798,6 +797,8 @@ test('Codex native busy observations override missing hook markers and stale obs
 	expect(activityStatus(root, ['codex'])).toBe('busy');
 	write('idle');
 	expect(activityStatus(root, ['codex'])).toBe('idle');
+	write('idle', new Date(Date.now() + 60_000).toISOString());
+	expect(activityStatus(root, ['codex'])).toBe('unknown');
 	write('idle', new Date(Date.now() - 61000).toISOString());
 	expect(activityStatus(root, ['codex'])).toBe('unknown');
 	activity('codex', 'active', 'turn:active', true, root);
@@ -806,6 +807,7 @@ test('Codex native busy observations override missing hook markers and stale obs
 	expect(activityStatus(root, ['codex'])).toBe('busy');
 	activity('codex', 'active', 'turn:active', false, root);
 	write('unknown');
+	event(root, 'SessionStart');
 	expect(activityStatus(root, ['codex'])).toBe('unknown');
 	write('idle');
 	expect(activityStatus(root, ['codex'])).toBe('idle');
@@ -937,7 +939,7 @@ test('oversized native inventory is cancelled and reported as unknown', async ()
 	expect(result).toMatchObject({ activity: 'unknown', degraded: true, sent: true });
 });
 
-test.each(['shell', 'turn', 'idle', 'invalid-shell', 'invalid-turn'])(
+test.each(['shell', 'turn', 'idle', 'unrelated-plugins', 'invalid-shell', 'invalid-turn'])(
 	'native %s inventory protects work whose start hook was missed',
 	async (state) => {
 		const root = fixture();
@@ -948,7 +950,14 @@ test.each(['shell', 'turn', 'idle', 'invalid-shell', 'invalid-turn'])(
 				const path = new URL(url).pathname;
 				if (path === '/api/debug/location') return Response.json([{ directory: '/work' }]);
 				if (path === '/api/plugin')
-					return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'active' } }] });
+					return Response.json({
+						data: [
+							{ id: 'fhold.activity', state: { status: 'active' } },
+							...(state === 'unrelated-plugins'
+								? [null, {}, { id: 'other', state: { status: 'new-upstream-status' } }]
+								: [])
+						]
+					});
 				if (path === '/api/shell')
 					return Response.json({
 						location: { directory: '/work' },
@@ -967,16 +976,18 @@ test.each(['shell', 'turn', 'idle', 'invalid-shell', 'invalid-turn'])(
 				throw Error('Unexpected native endpoint');
 			}
 		});
-		expect(result.activity).toBe(
-			state.startsWith('invalid') ? 'unknown' : state === 'idle' ? 'idle' : 'busy'
-		);
-		expect(result.sent).toBe(state !== 'idle');
+		const idle = ['idle', 'unrelated-plugins'].includes(state);
+		expect(result.activity).toBe(state.startsWith('invalid') ? 'unknown' : idle ? 'idle' : 'busy');
+		expect(result.sent).toBe(!idle);
 		expect(result.degraded).toBe(state.startsWith('invalid'));
 	}
 );
 
 test.each([
 	'missing',
+	'missing-other',
+	'anonymous',
+	'duplicate',
 	'failed',
 	'malformed',
 	'empty-row',
@@ -1022,6 +1033,17 @@ test.each([
 			if (target.searchParams.get('location[directory]') === '/work' || failure === 'changed')
 				return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'active' } }] });
 			if (failure === 'malformed') return Response.json({ data: {} });
+			if (failure === 'missing-other')
+				return Response.json({ data: [{ id: 'other', state: { status: 'new-upstream-status' } }] });
+			if (failure === 'anonymous')
+				return Response.json({ data: [{ state: { status: 'active' } }] });
+			if (failure === 'duplicate')
+				return Response.json({
+					data: [
+						{ id: 'fhold.activity', state: { status: 'active' } },
+						{ id: 'fhold.activity', state: { status: 'failed' } }
+					]
+				});
 			if (failure === 'empty-row') return Response.json({ data: [{}] });
 			if (failure === 'null-row') return Response.json({ data: [null] });
 			if (failure === 'invalid-id')
@@ -1041,8 +1063,10 @@ test.each([
 	// Native unload can hide still-running shells. A known plugin gap stays
 	// uncertain across empty inventories; transient read failures can recover.
 	const recovered = await tick({ root, fetch: async () => new Response(null) });
-	expect(recovered.activity).toBe(['missing', 'failed'].includes(failure) ? 'unknown' : 'idle');
-	if (['missing', 'failed'].includes(failure))
+	expect(recovered.activity).toBe(
+		['missing', 'missing-other', 'anonymous', 'failed'].includes(failure) ? 'unknown' : 'idle'
+	);
+	if (['missing', 'missing-other', 'anonymous', 'failed'].includes(failure))
 		expect(recovered.reason).toBe('opencode-coverage-lost');
 });
 
@@ -1068,6 +1092,9 @@ test.each(['busy', 'unknown', 'idle'])(
 			}
 		});
 		expect(result.activity).toBe(state);
+		expect(result.reason).toBe(
+			state === 'unknown' ? 'opencode-unobserved' : state === 'busy' ? 'codex-work' : 'native-idle'
+		);
 		expect(result.sent).toBe(state !== 'idle');
 	}
 );
