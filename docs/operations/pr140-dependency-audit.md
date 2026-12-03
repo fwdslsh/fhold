@@ -1,9 +1,15 @@
 # PR 140 dependency audit — December 3, 2026
 
 The mandatory audit gate found newly published advisories independently of the
-keep-alive changes. No new audit exceptions have been added. Merge remains blocked
-until these findings are resolved or the owner explicitly accepts narrowly scoped
-temporary exceptions.
+keep-alive changes. On December 3, 2026, the product owner explicitly approved
+temporary exceptions for the exact 22 IDs below after reviewing their exposure.
+The source audit excludes only those IDs and the three existing approved IDs.
+Raw audit remains unfiltered; these are accepted risks, not patched dependencies.
+
+The image gate uses verified CVE aliases for the same approved findings,
+restricted to the observed npm package versions through Trivy PURLs. These image
+exceptions expire January 3, 2027; do not renew them automatically. Raw image
+reporting remains unfiltered, and unapproved findings still block qualification.
 
 ## Applied fixes
 
@@ -15,7 +21,7 @@ temporary exceptions.
 - Kept all upstream dependency constraints intact. No blanket overrides, vendor
   patches or unsafe cross-major substitutions.
 
-## Remaining blockers and exposure
+## Remaining findings and exposure
 
 | Dependency | Why it remains | Exposure and required upstream action |
 | --- | --- | --- |
@@ -31,10 +37,11 @@ replace the AKM plugin's separate dependency graph.
 
 ## Exact remaining advisory IDs
 
-The filtered gate still reports 22 advisories after the compatible fixes.
+Before these exceptions, the filtered gate reported 22 advisories after the compatible fixes.
 The three pre-existing, separately approved Zod/glob/minimatch exceptions remain
-unchanged in package.json. Any new exception decision must refer to these exact
-IDs and be removed when the owning packages publish compatible fixes.
+unchanged in package.json. Remove each exception when its owning dependency
+chains publish compatible fixes. Re-review before the next release and during
+dependency updates; additional advisories require separate review.
 
 - [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) — critical: cross-spawn: Command injection on Windows when spawning batch files (>=7.0.0 <7.1.0)
 - [GHSA-qxr8-q827-836c](https://github.com/advisories/GHSA-qxr8-q827-836c) — moderate: Glob : `ignore` patterns lack the braceExpandMax limit applied to `pattern` (>=13.0.5 <=14.0.5)
@@ -61,3 +68,18 @@ IDs and be removed when the owning packages publish compatible fixes.
 
 Upstream tar migration contract:
 https://github.com/isaacs/node-tar/releases/tag/v8.0.0
+
+## Additional image-only finding awaiting approval
+
+The rebuilt Assistant image also contains npm 12.2.3's bundled tar 7.5.22 at
+`usr/local/lib/node_modules/npm/node_modules/tar/package.json`. npm 12.2.3 is
+the latest published stable npm checked on December 3. Its bundled dependency
+adds [GHSA-ph3c-p786-j4rp / CVE-2026-140242](https://github.com/advisories/GHSA-ph3c-p786-j4rp),
+which was not among the approved 22. Malformed non-finite PAX sizes can drop
+archive entries and cause an uncaught exception during repacking. Tar 7.5.24
+fixes it, but the official npm distribution has not adopted that fix.
+
+Fhold's workspace tar consumers are already patched for this particular finding.
+Replacing files inside npm's bundled distribution would be a vendor patch, so
+none was made. This additional image finding remains unexcepted pending a
+supported npm release or explicit owner acceptance.
