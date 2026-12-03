@@ -378,6 +378,10 @@ assistant)
 		"$image" >/dev/null
 	wait_for_health
 	if [ "$phase" = activity ]; then
+		if image_includes claude; then
+			docker cp scripts/smoke-claude-activity.mjs "$container:/tmp/smoke-claude-activity.mjs"
+			docker exec "$container" bun /tmp/smoke-claude-activity.mjs
+		fi
 		if image_includes codex; then
 			docker cp scripts/smoke-codex-activity.mjs "$container:/tmp/smoke-codex-activity.mjs"
 			docker exec "$container" bun /tmp/smoke-codex-activity.mjs
@@ -415,6 +419,10 @@ assistant)
 	fi
 	docker cp scripts/smoke-akm-harnesses.mjs "$container:/tmp/smoke-akm-harnesses.mjs"
 	docker exec "$container" bun /tmp/smoke-akm-harnesses.mjs
+	if [ "$phase" = all ] && image_includes claude; then
+		docker cp scripts/smoke-claude-activity.mjs "$container:/tmp/smoke-claude-activity.mjs"
+		docker exec "$container" bun /tmp/smoke-claude-activity.mjs
+	fi
 	if [ "$phase" = all ] && image_includes codex; then
 		docker cp scripts/smoke-codex-activity.mjs "$container:/tmp/smoke-codex-activity.mjs"
 		docker exec "$container" bun /tmp/smoke-codex-activity.mjs

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Add `FH_KEEPALIVE_MODE=always` for continuous HTTP heartbeats, preserving
+activity-based behavior by default. Unknown activity now reports degraded status
+even when heartbeats succeed; status reads the last scheduler receipt and detects
+missing/stale ticks. Isolate OpenCode observer coverage by location/generation,
+preserve overlapping shell work across turn completion, retain native Codex busy
+observations, and avoid inventing background work from absent Claude subagent
+metadata. Session-scoped hook faults clear on that session's end.
+
 ## 0.4.1116 — Clearer Admin navigation and refreshed stack
 
 Replace Admin's nested management accordions with task cards and dedicated

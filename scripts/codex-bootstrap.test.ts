@@ -2,11 +2,17 @@ import { afterEach, expect, test, spyOn, mock } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { bootstrapCodexActivity, inspectCodexActivity, retireFinishedCodexTurns } from '../containers/assistant/fhold-remote.mjs';
+import { bootstrapCodexActivity, inspectCodexActivity, retireFinishedCodexTurns, monitorCodexActivity } from '../containers/assistant/fhold-remote.mjs';
 import * as recall from '../containers/assistant/fhold-codex-recall.mjs';
 import { activityStatus, coverage, nativeEvent } from '../plugins/fhold/scripts/activity.mjs';
 
 afterEach(() => mock.restore());
+
+test('always-on mode does not start the separate Codex activity poller', async () => {
+	const control = spyOn(recall, 'withCodexControl');
+	await monitorCodexActivity({ env: { FH_KEEPALIVE_MODE: 'always' }, alive: () => { throw Error('must not inspect worker'); }, root: '/nonexistent/unused-keepalive-fixture' });
+	expect(control).not.toHaveBeenCalled();
+});
 
 test('native approved hooks plus an empty complete session inventory prove initial coverage', async () => {
 	const review = spyOn(recall, 'reviewRecall').mockResolvedValue({ status: 'ready', managed: true });

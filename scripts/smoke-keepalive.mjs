@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 
 const image = process.argv[2];
 const endurance = process.argv.includes('--endurance');
+const always = process.argv.includes('--always');
 assert.ok(image, 'Usage: node scripts/smoke-keepalive.mjs IMAGE');
 const name = `fhold-keepalive-smoke-${randomUUID().slice(0, 8)}`;
 const password = 'synthetic-keepalive-smoke-only';
@@ -35,6 +36,7 @@ function command(args, timeout = 600000) {
 
 const probe = `
 const endurance = ${endurance};
+const always = ${always};
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -47,11 +49,13 @@ let streamReady = false;
 let streamFailure;
 let unloaded = 0;
 let count = 0;
+const requestTimes = [];
 const sink = createServer((request, response) => {
   assert.equal(request.url, '/tick');
   assert.equal(request.method, 'GET');
   assert.equal(request.headers.authorization, authorization);
   count++;
+  requestTimes.push(Date.now());
   response.writeHead(200); response.end();
 });
 await new Promise(resolve => sink.listen(4100, '127.0.0.1', resolve));
@@ -95,6 +99,18 @@ try {
   }), 30);
   try { await until(() => activityStatus('/tmp/fhold-runtime') === 'idle', 15); }
   catch { throw Error('Initial activity was ' + activityStatus('/tmp/fhold-runtime') + ': ' + readdirSync('/tmp/fhold-runtime/activity').join(',')); }
+  if (always) {
+    await until(() => count > 0, 30);
+    const first = count;
+    await pause(22000);
+    assert.ok(count > first, 'Always mode must send while native work is idle');
+    const status = JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive-status.json', 'utf8'));
+    assert.equal(status.mode, 'always');
+    assert.equal(status.activity, 'not-checked');
+    assert.equal(status.degraded, false);
+    assert.equal(status.sent, true);
+    console.log(JSON.stringify({ alwaysOn: true, idleRequests: count, userSchedulesDisabled: true }));
+  } else {
   for (const username of ['', 'user']) {
     const response = await fetch('http://127.0.0.1:4096/api/info', {headers:{authorization:'Basic ' + Buffer.from(username + ':' + process.env.OPENCODE_SERVER_PASSWORD).toString('base64')}});
     assert.equal(response.status, 401, 'Only the configured username should authenticate');
@@ -141,6 +157,29 @@ try {
   const configPath = process.env.OPENCODE_CONFIG;
   const originalConfig = readFileSync(configPath, 'utf8');
   const config = JSON.parse(originalConfig);
+  // Begin this case without an earlier fault: no cleanup callback is available
+  // for a plugin disabled while unloaded. Native inspection must detect the gap,
+  // and losing that location again must not erase it while its shell continues.
+  await until(async () => (await api('/debug/location')).length === 0, 130);
+  assert.equal(await observed(), 'idle');
+  writeFileSync(configPath, JSON.stringify({...config, plugins:[...(config.plugins || []), '-fhold.activity']}));
+  const unloadedRequests = count;
+  const unloadedStarted = Date.now();
+  const reloaded = api('/session/' + session.id + '/shell', {command:'sleep 45; printf fhold-unloaded-disable-complete'});
+  await until(async () => await observed() === 'unknown', 10);
+  await reloaded;
+  assert.ok(count >= unloadedRequests + 2, 'Removal while unloaded must protect subsequent real work: ' + JSON.stringify({
+    requests: count - unloadedRequests,
+    elapsedMs: Date.now() - unloadedStarted,
+    requestOffsets: requestTimes.slice(unloadedRequests).map(time => time - unloadedStarted),
+    receipt: JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive-status.json', 'utf8'))
+  }));
+  const unloadedConservativeRequests = count - unloadedRequests;
+  assert.equal(JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive-status.json', 'utf8')).reason, 'opencode-coverage-lost');
+  writeFileSync(configPath, originalConfig);
+  await until(registered, 15);
+  assert.equal(await observed(), 'unknown', 'Re-enabling cannot reconstruct missed events');
+
   writeFileSync(configPath, JSON.stringify({...config, plugins:[...(config.plugins || []), '-fhold.activity']}));
   await until(async () => !await registered(), 15);
   assert.equal(activityStatus('/tmp/fhold-runtime'), 'unknown', 'Plugin removal must invalidate coverage');
@@ -152,32 +191,25 @@ try {
   assert.ok(count >= disabledRequests + 2, 'Unknown observation must keep sending during real work');
   assert.equal(activityStatus('/tmp/fhold-runtime'), 'unknown');
   const conservativeRequests = count - disabledRequests;
+  // Re-enable during work whose start event was missed. Plugin presence alone
+  // is not idle evidence; native shell inventory must protect this task.
+  let gapFinished = false;
+  const gapTask = api('/session/' + session.id + '/shell', {command:'sleep 20; printf fhold-gap-complete'}).then(() => { gapFinished = true; });
+  await until(async () => (await api('/shell?location[directory]=/work')).length > 0, 10);
   writeFileSync(configPath, originalConfig);
   await until(registered, 15);
-  await until(async () => await observed() === 'idle', 10);
+  await until(async () => await observed() === 'unknown', 10);
+  assert.equal(gapFinished, false, 'Restored observer must protect the in-flight shell');
+  await gapTask;
+  assert.equal(await observed(), 'unknown', 'Re-registration cannot reconstruct missed events');
+  console.log(JSON.stringify({restoredDuringShellProtected:true}));
   const replaced = count;
   await pause(22000);
-  assert.equal(count, replaced, 'Replacement observation must restore quiet idle');
+  assert.ok(count > replaced, 'Detected coverage loss must remain conservative after replacement');
+  assert.equal(JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive-status.json', 'utf8')).reason, 'opencode-coverage-lost');
 
-  // Removal while no plugin is loaded has no cleanup callback. Preserve the
-  // legitimate idle unload, then require native inventory to catch the loss
-  // of coverage when normal work loads the now-disabled location again.
-  await until(async () => (await api('/debug/location')).length === 0, 130);
-  assert.equal(await observed(), 'idle');
-  writeFileSync(configPath, JSON.stringify({...config, plugins:[...(config.plugins || []), '-fhold.activity']}));
-  const unloadedRequests = count;
-  const reloaded = api('/session/' + session.id + '/shell', {command:'sleep 45; printf fhold-unloaded-disable-complete'});
-  await until(async () => await observed() === 'unknown', 10);
-  await reloaded;
-  assert.ok(count >= unloadedRequests + 2, 'Removal while unloaded must protect subsequent real work');
-  const unloadedConservativeRequests = count - unloadedRequests;
-  writeFileSync(configPath, originalConfig);
-  await until(registered, 15);
-  await until(async () => await observed() === 'idle', 10);
-  const restored = count;
-  await pause(22000);
-  assert.equal(count, restored, 'Re-enabled native observation must return to quiet idle');
-  console.log(JSON.stringify({nativeActivity:true, conditionalHttp:true, unsignedRemotesIdle:true, userSchedulesDisabled:true, activeRequests:completed-quiet, idleRequests:0, nativeUnloads:unloaded, afterUnloadQuietIntervals:3, workAfterUnload:true, nativePluginDisableUnknown:true, conservativeRequests, replacementRestoresIdle:true, removalWhileUnloadedUnknown:true, unloadedConservativeRequests}));
+  console.log(JSON.stringify({nativeActivity:true, conditionalHttp:true, unsignedRemotesIdle:true, userSchedulesDisabled:true, activeRequests:completed-quiet, initialIdleRequests:0, nativeUnloads:unloaded, afterUnloadQuietIntervals:3, workAfterUnload:true, nativePluginDisableUnknown:true, conservativeRequests, restoredDuringShellProtected:true, replacementPreservesGap:true, removalWhileUnloadedUnknown:true, unloadedConservativeRequests}));
+  }
   }
 } finally {
   events.abort(); await eventStream;
@@ -202,6 +234,8 @@ try {
 		'-e',
 		'FH_SCHEDULER_ENABLED=0',
 		'-e',
+		`FH_KEEPALIVE_MODE=${always ? 'always' : 'activity'}`,
+		'-e',
 		'FH_KEEPALIVE_URL=http://127.0.0.1:4100/tick',
 		'-e',
 		'FH_KEEPALIVE_AUTH=opencode',
@@ -210,6 +244,38 @@ try {
 		image
 	]);
 	console.log((await command(['exec', name, 'node', '--input-type=module', '-e', probe])).trim());
+	if (endurance && !always) {
+		await command(['restart', name]);
+		console.log(
+			(
+				await command([
+					'exec',
+					name,
+					'node',
+					'--input-type=module',
+					'-e',
+					`
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { keepaliveStatus } from '/fhold-plugins/fhold/scripts/activity.mjs';
+const deadline = Date.now() + 60000;
+let idle = false;
+while (Date.now() < deadline) {
+  try {
+    const status = keepaliveStatus('/tmp/fhold-runtime');
+    idle = status.activity === 'idle' && status.sent === false && status.degraded === false;
+    if (idle) break;
+  } catch {}
+  await new Promise(resolve => setTimeout(resolve, 200));
+}
+assert.ok(idle, 'A fresh container runtime must restore observed quiet idle');
+assert.equal(existsSync('/tmp/fhold-runtime/activity/opencode-coverage-lost'), false);
+console.log(JSON.stringify({freshRuntimeClearsGap:true, idleWithoutHeartbeat:true}));
+`
+				])
+			).trim()
+		);
+	}
 } finally {
 	await command(['rm', '-f', name]).catch(() => {});
 }

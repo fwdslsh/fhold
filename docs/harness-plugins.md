@@ -85,9 +85,16 @@ No network install is needed. The fhold plugin version follows the product
 release so a new image never reuses a stale versioned plugin cache. Managed
 handlers always come from the pinned read-only packages in the running image.
 
-## Conditional HTTP heartbeat
+## HTTP keep-alive
 
 Set `FH_KEEPALIVE_URL` to enable keep-alive. Leave it unset to disable it.
+`FH_KEEPALIVE_MODE=activity` is the default: send while work is active or
+observation is uncertain. Set `FH_KEEPALIVE_MODE=always` to send every tick,
+including when idle. Always mode skips activity probes entirely; it intentionally
+keeps generating ingress traffic and can incur continuous hosting charges.
+It still requires the URL and uses the same explicit authentication settings.
+Neither mode can wake a container that has already stopped. For guaranteed
+capacity, configure the hosting platform's minimum replicas as well.
 For managed Compose, put the following in `config/stack/custom.compose.yml`,
 using an ingress endpoint backed by this OpenCode instance:
 
@@ -97,6 +104,7 @@ services:
     environment:
       FH_KEEPALIVE_URL: https://agent.example.com/api/info
       FH_KEEPALIVE_AUTH: opencode
+      FH_KEEPALIVE_MODE: activity # change to always for continuous heartbeats
 ```
 
 The deployment can interpolate the URL from its provisioned hostname. fhold
@@ -134,29 +142,44 @@ outside recovered user state.
 Normal OpenCode idle eviction preserves its last valid observation. Before
 reporting idle, the existing keep-alive command reads the native loaded-location
 list and verifies an active `fhold.activity` plugin in every listed location.
+It also reads native `session.active` and per-location `shell.list`: a freshly
+reloaded plugin cannot reconstruct starts missed while it was disabled, and
+`session.active` alone omits shell execution. Running native work prevents idle
+even when its start marker was missed.
 This catches plugin removal even when it happened while the location was
 unloaded. Missing/failed plugins, ambiguous or changing location lists and failed
-inventory reads remain unknown. Inventories have one shared five-second deadline
-and never establish coverage themselves. Empty location lists cause no scoped
+inventory reads remain unknown, including when an earlier busy marker exists.
+Inventories have one shared five-second deadline and a 1 MiB response limit
+and never establish hook coverage themselves. Empty location lists cause no scoped
 requests; inventory reads do not reset native idle TTL. A location evicted between
 listing and inspection may be reloaded by the native scoped inventory request.
 These are conservative snapshots, not an atomic guarantee against concurrent changes.
+
+A detected OpenCode event-subscription gap or missing/failed plugin is latched
+as `opencode-coverage-lost`, with degraded status and continuing heartbeats.
+OpenCode can unload a location while its shell continues and then return empty
+inventories; healthy registration cannot reconstruct those missed events.
+Restore the observer configuration and restart the container when its work can
+safely stop. Only that fresh runtime clears the fault. Ordinary HTTP probe failures
+can recover on a later tick if event coverage remained intact. Never delete
+observation files to make an uncertain runtime appear idle.
 
 Any active work or unknown observation sends a heartbeat. All observed work
 must be idle before heartbeats stop. A running process by itself is never
 classified as busy or idle. An enabled native worker with no observed fhold
 hooks is unknown. Codex's existing supervisor makes a bounded read-only check of
 that same running server's native Unix WebSocket every 20 seconds. It verifies
-the enabled and natively approved activity hooks and a complete empty loaded-thread list
-before establishing initial coverage. It creates no session, sends no model request,
-changes no native configuration and starts no second server. If threads already
-exist, normal session hooks must provide coverage. A later native hook approval
-can establish unused coverage without a user turn or a worker restart; lost
-coverage becomes unknown again.
+the enabled and natively approved activity hooks and a complete loaded-thread list.
+An empty list or native idle states establish coverage; active turns and pending
+input keep the worker busy even if a hook was delayed. The current observation
+is required before idle can be established and becomes unknown if missing,
+malformed or older than 60 seconds. It creates no session, sends no model request,
+changes no native configuration and starts no second server. A later native hook
+approval can restore coverage without a user turn or a worker restart.
 
-Codex 0.164 does not emit `Stop` when a model request fails. The same check reads
+Native Codex model failures can complete without a `Stop` hook. The same check reads
 up to 100 recent turn metadata records per loaded thread, without conversation
-items. A native `failed` status retires only that exact turn's observation.
+items. Native `failed`, `completed` and `interrupted` statuses retire only those exact turns' observations.
 Per-turn identifiers prevent an older failure from clearing a newer prompt;
 independent tool and subagent observations remain protected. Missing, malformed,
 unavailable or out-of-window metadata never clears activity. No age timeout,
@@ -178,7 +201,14 @@ new container boot clear the corresponding observations.
 
 Inspect the redacted current decision with `fhold-keepalive status`. The private
 `$FH_RUNTIME_DIR/keepalive-status.json` records the last tick and whether its
-request succeeded. A failed request is retried on the next tick and is logged
+request succeeded, plus the selected mode and a redacted decision reason.
+Status reads that receipt without running a second native probe. Missing, invalid,
+future-dated or older-than-60-second tick timestamps report degraded status.
+Unknown activity also reports degraded status even when HTTP requests succeed:
+heartbeats continue, so the instance may keep incurring hosting costs. Check the
+reason and native hook/worker health; do not assume successful HTTP means activity
+monitoring is healthy. Always mode reports `not-checked` activity intentionally.
+A failed request is retried on the next tick and is logged
 without its target or response. It does not stop the native agent. Invalid
 keep-alive configuration disables only heartbeats for that boot and reports
 an actionable warning. A stopped scheduler or stale/failed heartbeat appears
@@ -196,6 +226,8 @@ Native hooks must remain enabled; bypassing or disabling activity hooks defeats
 observation, particularly for manually launched harnesses outside the managed
 supervisors. It cannot detect arbitrary detached OS jobs that the harness no
 longer tracks. Hosts still own cooldown, shutdown grace and recovery policy.
+See the [activity audit](operations/keepalive-audit-2026-12-03.md) for confirmed
+fixes, verification and remaining native observation limits.
 
 ## Native approval and verification
 

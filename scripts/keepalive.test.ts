@@ -16,6 +16,9 @@ import {
 	coverage,
 	initialize,
 	keepaliveConfig,
+	keepaliveStatus,
+	openCodeCoverage,
+	report,
 	includedRemotes,
 	nativeEvent,
 	tick as keepaliveTick
@@ -25,9 +28,12 @@ import openCodePlugin, { observeOpenCode } from '../plugins/fhold/opencode.js';
 const roots: string[] = [];
 // Event/heartbeat tests use an empty native location inventory. The inventory
 // boundary itself is exercised separately below, including real image tests.
-const tick = (options: Parameters<typeof keepaliveTick>[0]) => keepaliveTick({
-	nativeFetch: async () => Response.json([]), ...options
-});
+const tick = (options: Parameters<typeof keepaliveTick>[0]) =>
+	keepaliveTick({
+		nativeFetch: async (url: string) =>
+			Response.json(new URL(url).pathname === '/api/session/active' ? { data: {} } : []),
+		...options
+	});
 function fixture() {
 	const root = mkdtempSync(join(tmpdir(), 'fhold-activity-'));
 	roots.push(root);
@@ -47,7 +53,11 @@ afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 const event = (root: string, name: string, extra = {}, tool = 'codex', session = 'session-a') =>
-	nativeEvent(tool, { session_id: session, turn_id: 'turn-a', hook_event_name: name, ...extra }, root);
+	nativeEvent(
+		tool,
+		{ session_id: session, turn_id: 'turn-a', hook_event_name: name, ...extra },
+		root
+	);
 
 test('each edition observes included harnesses; omitted tools do not prevent proven idle', () => {
 	for (const remotes of [[], ['claude'], ['codex'], ['claude', 'codex']]) {
@@ -55,12 +65,19 @@ test('each edition observes included harnesses; omitted tools do not prevent pro
 		const manifest = join(root, 'image.json');
 		writeFileSync(manifest, JSON.stringify({ harnesses: ['opencode', ...remotes] }));
 		expect(includedRemotes(manifest)).toEqual(remotes);
-		const config = keepaliveConfig({ FH_KEEPALIVE_URL: 'https://instance.example/api/info' }, includedRemotes(manifest));
+		const config = keepaliveConfig(
+			{ FH_KEEPALIVE_URL: 'https://instance.example/api/info' },
+			includedRemotes(manifest)
+		);
 		expect(config.remotes).toEqual(remotes);
 		// An included harness with no trustworthy observation stays unknown.
 		expect(activityStatus(root, config.remotes)).toBe(remotes.length ? 'unknown' : 'idle');
 		mkdirSync(join(root, 'remote'), { recursive: true });
-		for (const tool of remotes) writeFileSync(join(root, 'remote', tool + '.json'), JSON.stringify({ state: 'sign-in-needed' }));
+		for (const tool of remotes)
+			writeFileSync(
+				join(root, 'remote', tool + '.json'),
+				JSON.stringify({ state: 'sign-in-needed' })
+			);
 		expect(activityStatus(root, config.remotes)).toBe('idle');
 		// Local/native work still counts independently of supervisor selection.
 		for (const tool of ['claude', 'codex']) {
@@ -72,7 +89,8 @@ test('each edition observes included harnesses; omitted tools do not prevent pro
 });
 
 test('unreadable image inventory never proves absent observers or an idle runtime', () => {
-	const root = fixture(), manifest = join(root, 'image.json');
+	const root = fixture(),
+		manifest = join(root, 'image.json');
 	for (const value of ['', '{}', '{"harnesses":[]}', '{"harnesses":["opencode","future"]}']) {
 		writeFileSync(manifest, value);
 		const expected = includedRemotes(manifest);
@@ -104,9 +122,14 @@ test('a quiet, observed runtime sends no request; a turn has no time-based expir
 test('a native Codex child remains active after its parent ends, then clears its own tool turn', () => {
 	const root = fixture();
 	event(root, 'UserPromptSubmit');
-	const child = (name: string) => event(root, name,
-		{ turn_id: 'child-turn', agent_id: 'child', tool_name: 'Bash', tool_use_id: 'shell' },
-		'codex', 'child');
+	const child = (name: string) =>
+		event(
+			root,
+			name,
+			{ turn_id: 'child-turn', agent_id: 'child', tool_name: 'Bash', tool_use_id: 'shell' },
+			'codex',
+			'child'
+		);
 	child('SubagentStart');
 	child('PreToolUse');
 	event(root, 'Stop');
@@ -118,28 +141,43 @@ test('a native Codex child remains active after its parent ends, then clears its
 	expect(activityStatus(root, [])).toBe('idle');
 });
 
-test.each(['request_user_input', 'Bash', 'apply_patch', 'mcp__fixture__tool'])('Codex %s cancellation needs no successful PostToolUse to return idle', (tool_name) => {
-	const root = fixture();
-	event(root, 'PreToolUse', { tool_name, tool_use_id: 'call-1' });
-	expect(activityStatus(root, [])).toBe('busy');
-	// Native cancellation emits Interrupt without successful PostToolUse.
-	event(root, 'Interrupt');
-	expect(activityStatus(root, [])).toBe('idle');
+test.each(['request_user_input', 'Bash', 'apply_patch', 'mcp__fixture__tool'])(
+	'Codex %s cancellation needs no successful PostToolUse to return idle',
+	(tool_name) => {
+		const root = fixture();
+		event(root, 'PreToolUse', { tool_name, tool_use_id: 'call-1' });
+		expect(activityStatus(root, [])).toBe('busy');
+		// Native cancellation emits Interrupt without successful PostToolUse.
+		event(root, 'Interrupt');
+		expect(activityStatus(root, [])).toBe('idle');
 
-	event(root, 'PreToolUse', { tool_name: 'request_user_input', tool_use_id: 'question-2' });
-	event(root, 'PreToolUse', { turn_id: 'newer', tool_name: 'Bash', tool_use_id: 'shell' });
-	event(root, 'SubagentStart', { agent_id: 'independent-agent', turn_id: 'child-turn' }, 'codex', 'child-session');
-	event(root, 'Interrupt');
-	expect(activityStatus(root, [])).toBe('busy');
-	event(root, 'PostToolUse', { tool_name: 'request_user_input', tool_use_id: 'question-2' });
-	expect(activityStatus(root, [])).toBe('busy');
-	event(root, 'Stop', { turn_id: 'newer' });
-	expect(activityStatus(root, [])).toBe('busy');
-	event(root, 'PostToolUse', { tool_use_id: 'shell' });
-	expect(activityStatus(root, [])).toBe('busy');
-	event(root, 'SubagentStop', { agent_id: 'independent-agent', turn_id: 'child-turn' }, 'codex', 'child-session');
-	expect(activityStatus(root, [])).toBe('idle');
-});
+		event(root, 'PreToolUse', { tool_name: 'request_user_input', tool_use_id: 'question-2' });
+		event(root, 'PreToolUse', { turn_id: 'newer', tool_name: 'Bash', tool_use_id: 'shell' });
+		event(
+			root,
+			'SubagentStart',
+			{ agent_id: 'independent-agent', turn_id: 'child-turn' },
+			'codex',
+			'child-session'
+		);
+		event(root, 'Interrupt');
+		expect(activityStatus(root, [])).toBe('busy');
+		event(root, 'PostToolUse', { tool_name: 'request_user_input', tool_use_id: 'question-2' });
+		expect(activityStatus(root, [])).toBe('busy');
+		event(root, 'Stop', { turn_id: 'newer' });
+		expect(activityStatus(root, [])).toBe('busy');
+		event(root, 'PostToolUse', { tool_use_id: 'shell' });
+		expect(activityStatus(root, [])).toBe('busy');
+		event(
+			root,
+			'SubagentStop',
+			{ agent_id: 'independent-agent', turn_id: 'child-turn' },
+			'codex',
+			'child-session'
+		);
+		expect(activityStatus(root, [])).toBe('idle');
+	}
+);
 
 test('a failed Codex tool is protected until its turn finishes without PostToolUse', () => {
 	const root = fixture();
@@ -192,7 +230,7 @@ test('Claude background work, session wakeups and missing status keep the runtim
 	]) {
 		event(root, 'UserPromptSubmit', {}, 'claude');
 		event(root, 'Stop', extra, 'claude');
-		expect(activityStatus(root, [])).toBe('busy');
+		expect(activityStatus(root, [])).toBe(Object.keys(extra).length ? 'busy' : 'unknown');
 	}
 	event(root, 'Stop', { background_tasks: [], session_crons: [] }, 'claude');
 	expect(activityStatus(root, [])).toBe('idle');
@@ -220,7 +258,14 @@ test('native session end only removes that session; no prompt, tool argument or 
 test('unknown startup, unobserved native workers and consent waits fail awake', async () => {
 	const root = fixture();
 	mkdirSync(join(root, 'remote'));
-	initialize({ FH_KEEPALIVE_URL: 'https://instance.example/', FH_CLAUDE_REMOTE: '0', OPENCODE_SERVER_PASSWORD: 'native-fixture' }, root);
+	initialize(
+		{
+			FH_KEEPALIVE_URL: 'https://instance.example/',
+			FH_CLAUDE_REMOTE: '0',
+			OPENCODE_SERVER_PASSWORD: 'native-fixture'
+		},
+		root
+	);
 	let requests = 0;
 	const fetch = async () => {
 		requests++;
@@ -231,18 +276,26 @@ test('unknown startup, unobserved native workers and consent waits fail awake', 
 	writeFileSync(join(root, 'remote/codex.json'), JSON.stringify({ state: 'process-running' }));
 	expect((await tick({ root, fetch })).activity).toBe('unknown');
 	event(root, 'SessionStart');
+	expect((await tick({ root, fetch })).activity).toBe('unknown');
+	writeFileSync(
+		join(root, 'remote/codex-activity.json'),
+		JSON.stringify({ activity: 'idle', checkedAt: new Date().toISOString() })
+	);
 	expect((await tick({ root, fetch })).activity).toBe('idle');
 	writeFileSync(join(root, 'remote/codex.json'), JSON.stringify({ state: 'approval-needed' }));
 	expect((await tick({ root, fetch })).activity).toBe('unknown');
 	writeFileSync(join(root, 'remote/codex.json'), JSON.stringify({ state: 'waiting-to-retry' }));
 	expect((await tick({ root, fetch })).activity).toBe('idle');
-	expect(requests).toBe(3);
+	expect(requests).toBe(4);
 });
 
 test('unsigned-in remotes are inactive, but observed work and unknown activated coverage stay awake', async () => {
 	const root = fixture();
 	mkdirSync(join(root, 'remote'));
-	initialize({ FH_KEEPALIVE_URL: 'https://instance.example/', OPENCODE_SERVER_PASSWORD: 'native-fixture' }, root);
+	initialize(
+		{ FH_KEEPALIVE_URL: 'https://instance.example/', OPENCODE_SERVER_PASSWORD: 'native-fixture' },
+		root
+	);
 	coverage('opencode', true, root);
 	for (const tool of ['claude', 'codex'])
 		writeFileSync(
@@ -263,6 +316,10 @@ test('unsigned-in remotes are inactive, but observed work and unknown activated 
 	writeFileSync(join(root, 'remote/codex.json'), JSON.stringify({ state: 'process-running' }));
 	expect((await tick({ root, fetch })).activity).toBe('unknown');
 	event(root, 'SessionStart');
+	writeFileSync(
+		join(root, 'remote/codex-activity.json'),
+		JSON.stringify({ activity: 'idle', checkedAt: new Date().toISOString() })
+	);
 	expect((await tick({ root, fetch })).activity).toBe('idle');
 	writeFileSync(join(root, 'remote/claude.json'), JSON.stringify({ state: 'approval-needed' }));
 	expect((await tick({ root, fetch })).activity).toBe('unknown');
@@ -292,15 +349,17 @@ test('a new boot clears old keep-alive failures; status reports failures without
 	const status = JSON.parse(await new Response(child.stdout).text());
 	expect(await child.exited).toBe(1);
 	expect(status.degraded).toBe(true);
-	// A separate CLI process cannot validate the fake native server used above.
-	expect(status.activity).toBe('unknown');
+	// Status reads the last tick, without making a second native API probe.
+	expect(status.activity).toBe('busy');
 	expect(status).not.toHaveProperty('url');
 	expect(status).not.toHaveProperty('authorization');
 	initialize({}, root);
 	expect(() => readFileSync(join(root, 'keepalive-status.json'))).toThrow();
 });
 
-async function withOpenCode(run: (observe: typeof observeOpenCode, root: string) => void | Promise<void>) {
+async function withOpenCode(
+	run: (observe: typeof observeOpenCode, root: string) => void | Promise<void>
+) {
 	const root = fixture();
 	const previous = process.env.FH_RUNTIME_DIR;
 	process.env.FH_RUNTIME_DIR = root;
@@ -312,33 +371,37 @@ async function withOpenCode(run: (observe: typeof observeOpenCode, root: string)
 	}
 }
 
-test('native OpenCode location shutdown preserves idle and does not retire active work', async () => {
-	await withOpenCode(async (observe, root) => {
-		const setup = () =>
-			openCodePlugin.setup({
-				location: { directory: '/work' },
-				event: {
-					async *subscribe({ signal }: { signal: AbortSignal }) {
-						yield { type: 'location.shutdown', location: { directory: '/work' } };
-						await new Promise<void>((resolve) =>
-							signal.addEventListener('abort', () => resolve(), { once: true })
-						);
+test.each([false, true])(
+	'native OpenCode location shutdown preserves idle and does not retire active work (stream ends first: %s)',
+	async (streamEnds) => {
+		await withOpenCode(async (observe, root) => {
+			const setup = () =>
+				openCodePlugin.setup({
+					location: { directory: '/work' },
+					event: {
+						async *subscribe({ signal }: { signal: AbortSignal }) {
+							yield { type: 'location.shutdown', location: { directory: '/work' } };
+							if (streamEnds) return;
+							await new Promise<void>((resolve) =>
+								signal.addEventListener('abort', () => resolve(), { once: true })
+							);
+						}
 					}
-				}
-			});
-		const cleanup = setup();
-		await Bun.sleep(0);
-		cleanup();
-		await Bun.sleep(0);
-		expect(activityStatus(root, [])).toBe('idle');
-		const nextCleanup = setup();
-		observe({ type: 'session.execution.started', data: { sessionID: 'active' } });
-		await Bun.sleep(0);
-		nextCleanup();
-		await Bun.sleep(0);
-		expect(activityStatus(root, [])).toBe('busy');
-	});
-});
+				});
+			const cleanup = setup();
+			await Bun.sleep(0);
+			cleanup();
+			await Bun.sleep(0);
+			expect(activityStatus(root, [])).toBe('idle');
+			const nextCleanup = setup();
+			observe({ type: 'session.execution.started', data: { sessionID: 'active' } });
+			await Bun.sleep(0);
+			nextCleanup();
+			await Bun.sleep(0);
+			expect(activityStatus(root, [])).toBe('busy');
+		});
+	}
+);
 
 for (const location of [
 	undefined,
@@ -487,6 +550,267 @@ test('boot observations are reset without touching native user state', () => {
 	expect(readFileSync(join(root, 'user-state'), 'utf8')).toBe('preserve');
 });
 
+test('always mode sends every tick without activity probes; URL remains the opt-in', async () => {
+	const root = fixture();
+	expect(keepaliveConfig({ FH_KEEPALIVE_MODE: 'always' })).toEqual({ enabled: false });
+	expect(() =>
+		keepaliveConfig({ FH_KEEPALIVE_URL: 'https://example.invalid', FH_KEEPALIVE_MODE: 'alway' })
+	).toThrow('MODE');
+	expect(keepaliveConfig({ FH_KEEPALIVE_URL: 'https://example.invalid' }).mode).toBe('activity');
+	initialize(
+		{
+			FH_KEEPALIVE_URL: 'https://example.invalid',
+			FH_KEEPALIVE_MODE: 'always',
+			OPENCODE_SERVER_PASSWORD_FILE: '/nonexistent/unused-native-password',
+			OPENCODE_PORT: 'invalid-unused-port'
+		},
+		root
+	);
+	let requests = 0;
+	const nativeFetch = async () => {
+		throw Error('always mode must not inspect native activity');
+	};
+	for (const state of ['unobserved', 'busy', 'idle']) {
+		if (state === 'busy') event(root, 'UserPromptSubmit');
+		if (state === 'idle') {
+			event(root, 'Stop');
+			coverage('opencode', true, root);
+		}
+		const result = await keepaliveTick({
+			root,
+			nativeFetch,
+			fetch: async () => {
+				requests++;
+				return new Response(null);
+			}
+		});
+		expect(result).toMatchObject({
+			mode: 'always',
+			activity: 'not-checked',
+			reason: 'always-on',
+			sent: true,
+			degraded: false
+		});
+	}
+	expect(requests).toBe(3);
+	expect(
+		(
+			await keepaliveTick({
+				root,
+				nativeFetch,
+				fetch: async () => new Response(null, { status: 503 })
+			})
+		).degraded
+	).toBe(true);
+});
+
+test('unknown activity is visibly degraded even when heartbeats succeed, and recovers on real coverage', async () => {
+	const root = fixture();
+	coverage('opencode', false, root);
+	const fetch = async () => new Response(null);
+	expect(await tick({ root, fetch })).toMatchObject({
+		activity: 'unknown',
+		reason: 'opencode-unobserved',
+		sent: true,
+		degraded: true
+	});
+	expect(keepaliveStatus(root).degraded).toBe(true);
+	coverage('opencode', true, root);
+	expect(await tick({ root, fetch })).toMatchObject({
+		activity: 'idle',
+		sent: false,
+		degraded: false
+	});
+	expect(keepaliveStatus(root).degraded).toBe(false);
+});
+
+test('retained work cannot conceal a lost OpenCode subscription or failed native inspection', async () => {
+	const root = fixture();
+	const setCoverage = openCodeCoverage({ directory: '/work' }, root);
+	activity('opencode', 'active', 'turn', true, root);
+	const fetch = async () => new Response(null);
+	expect(
+		await tick({ root, fetch, nativeFetch: async () => new Response(null, { status: 503 }) })
+	).toMatchObject({ activity: 'unknown', sent: true, degraded: true });
+	expect(await tick({ root, fetch })).toMatchObject({
+		activity: 'busy',
+		sent: true,
+		degraded: false
+	});
+	setCoverage(false);
+	setCoverage(true);
+	openCodeCoverage({ directory: '/work' }, root);
+	expect(await tick({ root, fetch })).toMatchObject({
+		activity: 'unknown',
+		reason: 'opencode-coverage-lost',
+		sent: true,
+		degraded: true
+	});
+	activity('opencode', 'active', 'turn', false, root);
+	expect(await tick({ root, fetch })).toMatchObject({
+		activity: 'unknown',
+		reason: 'opencode-coverage-lost',
+		sent: true,
+		degraded: true
+	});
+	initialize(
+		{
+			FH_KEEPALIVE_URL: 'https://instance.example/api/info',
+			OPENCODE_SERVER_PASSWORD: 'native-fixture',
+			FH_CODEX_REMOTE: '0',
+			FH_CLAUDE_REMOTE: '0'
+		},
+		root
+	);
+	openCodeCoverage({ directory: '/work' }, root);
+	expect(await tick({ root, fetch })).toMatchObject({
+		activity: 'idle',
+		sent: false,
+		degraded: false
+	});
+});
+
+test('status detects absent, malformed, future and stale tick times without probing the runtime', () => {
+	const root = fixture();
+	expect(keepaliveStatus(root)).toMatchObject({ degraded: true, reason: 'heartbeat-not-observed' });
+	const now = Date.now();
+	for (const checkedAt of [
+		undefined,
+		'invalid',
+		new Date(now + 1000).toISOString(),
+		new Date(now - 61000).toISOString()
+	]) {
+		writeFileSync(
+			join(root, 'keepalive-status.json'),
+			JSON.stringify({ activity: 'idle', checkedAt, degraded: false })
+		);
+		expect(keepaliveStatus(root, now)).toMatchObject({ degraded: true, activity: 'unknown' });
+	}
+});
+
+test('a session-scoped reporting error clears only after that exact session ends', () => {
+	const root = fixture();
+	report(
+		() => {
+			throw Error('private input');
+		},
+		root,
+		{ tool: 'claude', session: 'bad' }
+	);
+	event(root, 'SessionEnd', {}, 'claude', 'other');
+	expect(activityStatus(root, [])).toBe('unknown');
+	event(root, 'SessionEnd', {}, 'claude', 'bad');
+	expect(activityStatus(root, [])).toBe('idle');
+});
+
+test('Claude subagent stop without optional inventories does not invent permanent background work', () => {
+	const root = fixture();
+	event(root, 'SubagentStart', { agent_id: 'child' }, 'claude');
+	event(root, 'SubagentStop', { agent_id: 'child' }, 'claude');
+	expect(activityStatus(root, [])).toBe('idle');
+	// Missing inventory cannot erase previously observed background tasks.
+	event(root, 'Stop', { background_tasks: [{ id: 'other' }], session_crons: [] }, 'claude');
+	event(root, 'SubagentStop', { agent_id: 'child' }, 'claude');
+	expect(activityStatus(root, [])).toBe('busy');
+});
+
+test.each(['PreToolUse', 'PostToolUse', 'SubagentStart', 'SubagentStop'])(
+	'Claude %s requires a matchable native identity',
+	(name) => {
+		const root = fixture();
+		for (const id of [undefined, '', 42, 'a'.repeat(1025)]) {
+			expect(() => event(root, name, { tool_use_id: id, agent_id: id }, 'claude')).toThrow();
+		}
+		// No placeholder tool/child can strand the session after actual completion.
+		event(root, 'Stop', { background_tasks: [], session_crons: [] }, 'claude');
+		expect(activityStatus(root, [])).toBe('idle');
+	}
+);
+
+test('an OpenCode terminal event cannot clear an overlapping shell in the same session', async () => {
+	await withOpenCode((observe, root) => {
+		observe({ type: 'session.shell.started', data: { sessionID: 'a', shell: { id: 'shell' } } });
+		observe({ type: 'session.execution.started', data: { sessionID: 'a' } });
+		observe({ type: 'session.execution.succeeded', data: { sessionID: 'a' } });
+		expect(activityStatus(root, [])).toBe('busy');
+		observe({ type: 'session.idle', data: { sessionID: 'a' } });
+		expect(activityStatus(root, [])).toBe('busy');
+		observe({ type: 'session.shell.ended', data: { sessionID: 'a', shell: { id: 'shell' } } });
+		expect(activityStatus(root, [])).toBe('idle');
+	});
+});
+
+test('malformed OpenCode tool/shell identities cannot create permanent placeholder work', async () => {
+	await withOpenCode((observe, root) => {
+		for (const type of [
+			'session.tool.called',
+			'session.tool.success',
+			'session.shell.started',
+			'session.shell.ended'
+		]) {
+			observe({ type, data: { sessionID: 'bad' } });
+			expect(activityStatus(root, [])).toBe('unknown');
+			observe({ type: 'session.deleted', data: { sessionID: 'bad' } });
+			expect(activityStatus(root, [])).toBe('idle');
+		}
+	});
+});
+
+test('OpenCode coverage loss is isolated by location and replacement generation', async () => {
+	await withOpenCode(async (_observe, root) => {
+		const setup = (directory: string) =>
+			openCodePlugin.setup({
+				location: { directory },
+				event: {
+					async *subscribe({ signal }: { signal: AbortSignal }) {
+						await new Promise<void>((resolve) =>
+							signal.addEventListener('abort', () => resolve(), { once: true })
+						);
+					}
+				}
+			});
+		const first = setup('/first');
+		const old = setup('/second');
+		const replacement = setup('/second');
+		old();
+		expect(activityStatus(root, [])).toBe('idle');
+		first();
+		expect(activityStatus(root, [])).toBe('unknown');
+		const restored = setup('/first');
+		expect(activityStatus(root, [])).toBe('unknown');
+		replacement();
+		restored();
+	});
+});
+
+test('Codex native busy observations override missing hook markers and stale observations cannot prove idle', () => {
+	const root = fixture();
+	mkdirSync(join(root, 'remote'));
+	writeFileSync(join(root, 'remote/codex.json'), JSON.stringify({ state: 'process-running' }));
+	coverage('codex', true, root);
+	expect(activityStatus(root, ['codex'])).toBe('unknown');
+	const write = (activity: string, checkedAt = new Date().toISOString()) =>
+		writeFileSync(
+			join(root, 'remote/codex-activity.json'),
+			JSON.stringify({ activity, checkedAt })
+		);
+	write('busy');
+	expect(activityStatus(root, ['codex'])).toBe('busy');
+	write('idle');
+	expect(activityStatus(root, ['codex'])).toBe('idle');
+	write('idle', new Date(Date.now() - 61000).toISOString());
+	expect(activityStatus(root, ['codex'])).toBe('unknown');
+	activity('codex', 'active', 'turn:active', true, root);
+	expect(activityStatus(root, ['codex'])).toBe('unknown');
+	write('busy');
+	expect(activityStatus(root, ['codex'])).toBe('busy');
+	activity('codex', 'active', 'turn:active', false, root);
+	write('unknown');
+	expect(activityStatus(root, ['codex'])).toBe('unknown');
+	write('idle');
+	expect(activityStatus(root, ['codex'])).toBe('idle');
+});
+
 test('keep-alive is opt-in and never implicitly forwards the native password', () => {
 	expect(keepaliveConfig({ OPENCODE_SERVER_PASSWORD: 'secret' })).toEqual({ enabled: false });
 	expect(
@@ -572,27 +896,105 @@ test('failed HTTP responses and network errors are redacted and retried on the n
 test('an unloaded native runtime remains quiet without scoped requests or credential forwarding', async () => {
 	const root = fixture();
 	const paths: string[] = [];
-	const result = await keepaliveTick({ root, fetch: async (url: string, init: RequestInit) => {
-		const target = new URL(url);
-		expect(target.origin).toBe('http://127.0.0.1:4096');
-		expect(init.headers).toEqual({ Authorization: `Basic ${Buffer.from('opencode:native-fixture').toString('base64')}` });
-		expect(init.redirect).toBe('error');
-		expect(init.signal).toBeInstanceOf(AbortSignal);
-		paths.push(target.pathname);
-		return Response.json([]);
-	} });
-	expect(paths).toEqual(['/api/debug/location', '/api/debug/location']);
+	const result = await keepaliveTick({
+		root,
+		fetch: async (url: string, init: RequestInit) => {
+			const target = new URL(url);
+			expect(target.origin).toBe('http://127.0.0.1:4096');
+			expect(init.headers).toEqual({
+				Authorization: `Basic ${Buffer.from('opencode:native-fixture').toString('base64')}`
+			});
+			expect(init.redirect).toBe('error');
+			expect(init.signal).toBeInstanceOf(AbortSignal);
+			paths.push(target.pathname);
+			return Response.json(target.pathname === '/api/session/active' ? { data: {} } : []);
+		}
+	});
+	expect(paths).toEqual(['/api/debug/location', '/api/session/active', '/api/debug/location']);
 	expect(result.activity).toBe('idle');
 	expect(result.sent).toBe(false);
 });
 
-test.each(['missing', 'failed', 'malformed', 'http', 'network', 'changed', 'ambiguous'])(
-	'native plugin inventory %s cannot suppress a heartbeat', async (failure) => {
+test('oversized native inventory is cancelled and reported as unknown', async () => {
+	const root = fixture();
+	let cancelled = false;
+	const result = await tick({
+		root,
+		fetch: async () => new Response(null),
+		nativeFetch: async () =>
+			new Response(
+				new ReadableStream({
+					start(controller) {
+						controller.enqueue(new Uint8Array(1_048_577));
+					},
+					cancel() {
+						cancelled = true;
+					}
+				})
+			)
+	});
+	expect(cancelled).toBe(true);
+	expect(result).toMatchObject({ activity: 'unknown', degraded: true, sent: true });
+});
+
+test.each(['shell', 'turn', 'idle', 'invalid-shell', 'invalid-turn'])(
+	'native %s inventory protects work whose start hook was missed',
+	async (state) => {
 		const root = fixture();
-		let lists = 0;
-		let heartbeats = 0;
-		const signals: AbortSignal[] = [];
-		const result = await keepaliveTick({ root, fetch: async (url: string, init: RequestInit) => {
+		const result = await tick({
+			root,
+			fetch: async () => new Response(null),
+			nativeFetch: async (url: string) => {
+				const path = new URL(url).pathname;
+				if (path === '/api/debug/location') return Response.json([{ directory: '/work' }]);
+				if (path === '/api/plugin')
+					return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'active' } }] });
+				if (path === '/api/shell')
+					return Response.json({
+						location: { directory: '/work' },
+						data:
+							state === 'shell'
+								? [{ id: 'shell', status: 'running' }]
+								: state === 'invalid-shell'
+									? [{}]
+									: []
+					});
+				if (path === '/api/session/active')
+					return Response.json({
+						data:
+							state === 'turn' ? { turn: { type: 'running' } } : state === 'invalid-turn' ? [] : {}
+					});
+				throw Error('Unexpected native endpoint');
+			}
+		});
+		expect(result.activity).toBe(
+			state.startsWith('invalid') ? 'unknown' : state === 'idle' ? 'idle' : 'busy'
+		);
+		expect(result.sent).toBe(state !== 'idle');
+		expect(result.degraded).toBe(state.startsWith('invalid'));
+	}
+);
+
+test.each([
+	'missing',
+	'failed',
+	'malformed',
+	'empty-row',
+	'null-row',
+	'invalid-id',
+	'invalid-state',
+	'http',
+	'network',
+	'changed',
+	'ambiguous'
+])('native plugin inventory %s cannot suppress a heartbeat', async (failure) => {
+	const root = fixture();
+	let lists = 0;
+	let heartbeats = 0;
+	const signals: AbortSignal[] = [];
+	const result = await keepaliveTick({
+		root,
+		fetch: async (url: string, init: RequestInit) => {
 			const target = new URL(url);
 			if (target.hostname === 'instance.example') {
 				heartbeats++;
@@ -603,9 +1005,16 @@ test.each(['missing', 'failed', 'malformed', 'http', 'network', 'changed', 'ambi
 			signals.push(init.signal);
 			if (failure === 'network') throw Error('private-native-path');
 			if (failure === 'http') return new Response('private-native-path', { status: 401 });
+			if (target.pathname === '/api/session/active') return Response.json({ data: {} });
+			if (target.pathname === '/api/shell')
+				return Response.json({
+					location: { directory: target.searchParams.get('location[directory]') },
+					data: []
+				});
 			if (target.pathname === '/api/debug/location') {
 				lists++;
-				if (failure === 'ambiguous') return Response.json([{ directory: '/work' }, { directory: '/work' }]);
+				if (failure === 'ambiguous')
+					return Response.json([{ directory: '/work' }, { directory: '/work' }]);
 				if (failure === 'changed' && lists > 1) return Response.json([{ directory: '/new-work' }]);
 				return Response.json([{ directory: '/work' }, { directory: '/second' }]);
 			}
@@ -613,29 +1022,52 @@ test.each(['missing', 'failed', 'malformed', 'http', 'network', 'changed', 'ambi
 			if (target.searchParams.get('location[directory]') === '/work' || failure === 'changed')
 				return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'active' } }] });
 			if (failure === 'malformed') return Response.json({ data: {} });
-			return Response.json({ data: failure === 'failed'
-				? [{ id: 'fhold.activity', state: { status: 'failed' } }] : [] });
-		} });
-		expect(result.activity).toBe('unknown');
-		expect(result.sent).toBe(true);
-		expect(heartbeats).toBe(1);
-		expect(new Set(signals).size).toBe(1);
-		expect(readFileSync(join(root, 'keepalive-status.json'), 'utf8')).not.toContain('private');
+			if (failure === 'empty-row') return Response.json({ data: [{}] });
+			if (failure === 'null-row') return Response.json({ data: [null] });
+			if (failure === 'invalid-id')
+				return Response.json({ data: [{ id: 1, state: { status: 'active' } }] });
+			if (failure === 'invalid-state')
+				return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'invalid' } }] });
+			return Response.json({
+				data: failure === 'failed' ? [{ id: 'fhold.activity', state: { status: 'failed' } }] : []
+			});
+		}
+	});
+	expect(result.activity).toBe('unknown');
+	expect(result.sent).toBe(true);
+	expect(heartbeats).toBe(1);
+	expect(new Set(signals).size).toBe(1);
+	expect(readFileSync(join(root, 'keepalive-status.json'), 'utf8')).not.toContain('private');
+	// Native unload can hide still-running shells. A known plugin gap stays
+	// uncertain across empty inventories; transient read failures can recover.
+	const recovered = await tick({ root, fetch: async () => new Response(null) });
+	expect(recovered.activity).toBe(['missing', 'failed'].includes(failure) ? 'unknown' : 'idle');
+	if (['missing', 'failed'].includes(failure))
+		expect(recovered.reason).toBe('opencode-coverage-lost');
+});
+
+test.each(['busy', 'unknown', 'idle'])(
+	'events during native inventory retain the final %s decision',
+	async (state) => {
+		const root = fixture();
+		let lists = 0;
+		const result = await tick({
+			root,
+			fetch: async () => new Response(null),
+			nativeFetch: async (url: string) => {
+				if (new URL(url).pathname === '/api/session/active') return Response.json({ data: {} });
+				if (new URL(url).pathname === '/api/shell')
+					return Response.json({ location: { directory: '/work' }, data: [] });
+				if (new URL(url).pathname === '/api/plugin')
+					return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'active' } }] });
+				if (++lists === 2) {
+					if (state === 'busy') event(root, 'UserPromptSubmit');
+					if (state === 'unknown') coverage('opencode', false, root);
+				}
+				return Response.json([{ directory: '/work' }]);
+			}
+		});
+		expect(result.activity).toBe(state);
+		expect(result.sent).toBe(state !== 'idle');
 	}
 );
-
-test.each(['busy', 'unknown', 'idle'])('events during native inventory retain the final %s decision', async (state) => {
-	const root = fixture();
-	let lists = 0;
-	const result = await tick({ root, fetch: async () => new Response(null), nativeFetch: async (url: string) => {
-		if (new URL(url).pathname === '/api/plugin')
-			return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'active' } }] });
-		if (++lists === 2) {
-			if (state === 'busy') event(root, 'UserPromptSubmit');
-			if (state === 'unknown') coverage('opencode', false, root);
-		}
-		return Response.json([{ directory: '/work' }]);
-	} });
-	expect(result.activity).toBe(state);
-	expect(result.sent).toBe(state !== 'idle');
-});
