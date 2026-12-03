@@ -69,7 +69,7 @@ dependency updates; additional advisories require separate review.
 Upstream tar migration contract:
 https://github.com/isaacs/node-tar/releases/tag/v8.0.0
 
-## Additional image-only finding awaiting approval
+## Additional approved image-only finding
 
 The rebuilt Assistant image also contains npm 12.2.3's bundled tar 7.5.22 at
 `usr/local/lib/node_modules/npm/node_modules/tar/package.json`. npm 12.2.3 is
@@ -81,5 +81,8 @@ fixes it, but the official npm distribution has not adopted that fix.
 
 Fhold's workspace tar consumers are already patched for this particular finding.
 Replacing files inside npm's bundled distribution would be a vendor patch, so
-none was made. This additional image finding remains unexcepted pending a
-supported npm release or explicit owner acceptance.
+none was made. On December 3, the owner separately approved this additional
+temporary exception. It is restricted to that exact npm-bundled path and tar
+7.5.22, expires January 3, 2027, and must be removed when the official npm
+distribution incorporates the fix. It is not added to the source-audit ignore
+list, where fhold's workspace dependencies already resolve patched versions.

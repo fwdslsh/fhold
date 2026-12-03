@@ -126,6 +126,7 @@ describe('release workflows', () => {
 			'CVE-2026-140239',
 			'CVE-2026-140240',
 			'CVE-2026-140241',
+			'CVE-2026-140242',
 			'CVE-2026-140244',
 			'CVE-2026-140245',
 			'CVE-2026-140246',
@@ -141,6 +142,15 @@ describe('release workflows', () => {
 			expect(entry.expired_at).toBe('2027-01-03');
 			const advisory = String(entry.statement).match(/GHSA-[a-z0-9-]+/)?.[0];
 			expect(advisory).toBeDefined();
+			if (entry.id === 'CVE-2026-140242') {
+				expect(advisory).toBe('GHSA-ph3c-p786-j4rp');
+				expect(audit).not.toContain(`--ignore ${advisory}`);
+				expect(entry.paths).toEqual([
+					'usr/local/lib/node_modules/npm/node_modules/tar/package.json'
+				]);
+				expect(entry.purls).toEqual(['pkg:npm/tar@7.5.22']);
+				continue;
+			}
 			expect(audit).toContain(`--ignore ${advisory}`);
 			expect(entry.purls).toEqual(
 				entry.id === 'CVE-2026-137199'

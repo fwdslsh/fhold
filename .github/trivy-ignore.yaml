@@ -60,6 +60,13 @@ vulnerabilities:
       - "pkg:npm/tar@7.5.24"
     expired_at: 2027-01-03
     statement: "GHSA-72fp-85cc-g945; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
+  - id: CVE-2026-140242
+    paths:
+      - "usr/local/lib/node_modules/npm/node_modules/tar/package.json"
+    purls:
+      - "pkg:npm/tar@7.5.22"
+    expired_at: 2027-01-03
+    statement: "GHSA-ph3c-p786-j4rp; owner-approved December 3 image-only npm-bundled tar exception pending a supported npm release."
   - id: CVE-2026-140244
     purls:
       - "pkg:npm/tar@7.5.22"
