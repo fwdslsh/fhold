@@ -391,7 +391,6 @@ if (remotes.includes('codex')) {
 		try {
 			await waitFor(() => existsSync(join(f.env.CODEX_HOME, 'app-server-control/app-server-control.sock')), 'native Codex control socket');
 			assert.equal(await bootstrapCodexActivity({ env: f.env, alive: () => server.exitCode === null }), true);
-			assert.equal(existsSync(join(f.env.FH_RUNTIME_DIR, 'activity/codex.ready')), false, 'Inspection must not fabricate a SessionStart event');
 			if (boot === 1) {
 				// Only this disposable test creates a thread; the production bootstrap
 				// remains read-only. No prompt, model request or account is involved.
@@ -462,10 +461,6 @@ if (remotes.includes('codex')) {
 	]);
 	try {
 		await waitFor(() => recalled(eventFile, 'codex'), 'Codex recall', [log, eventFile]);
-		assert.ok(
-			existsSync(join(f.env.FH_RUNTIME_DIR, 'activity/codex.ready')),
-			'Codex did not load its native fhold hooks'
-		);
 		assert.ok(
 			(await import('node:fs'))
 				.readdirSync(join(f.env.FH_RUNTIME_DIR, 'activity'))

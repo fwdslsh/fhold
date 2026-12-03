@@ -60,9 +60,10 @@ test('active or unobservable native web work prevents an idle decision without a
 		const fetch = async () => {
 			throw Error('native web state must prevent an idle shortcut');
 		};
-		expect(await observedActivity(root, { remotes: [] }, fetch, async () => 'busy')).toBe(
-			'unknown'
-		);
+		expect(await observedActivity(root, { remotes: [] }, fetch, async () => 'busy')).toEqual({
+			activity: 'unknown',
+			reason: 'native-inspection-unavailable'
+		});
 		const idle = async (url: string) =>
 			Response.json(new URL(url).pathname === '/api/session/active' ? { data: {} } : []);
 		expect(
@@ -72,10 +73,11 @@ test('active or unobservable native web work prevents an idle decision without a
 				idle,
 				async () => 'busy'
 			)
-		).toBe('busy');
-		expect(await observedActivity(root, { remotes: [] }, fetch, async () => 'unknown')).toBe(
-			'unknown'
-		);
+		).toEqual({ activity: 'busy', reason: 'native-work' });
+		expect(await observedActivity(root, { remotes: [] }, fetch, async () => 'unknown')).toEqual({
+			activity: 'unknown',
+			reason: 'native-inspection-unavailable'
+		});
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

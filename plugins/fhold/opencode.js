@@ -38,9 +38,9 @@ export default Plugin.define({
 	id: 'fhold.activity',
 	setup(context) {
 		// Loading occurs before workspace initialization completes. No HTTP callback.
-		let setCoverage = () => {};
+		let loseCoverage = () => {};
 		report(() => {
-			setCoverage = openCodeCoverage(context.location);
+			loseCoverage = openCodeCoverage(context.location);
 		});
 		const abort = new AbortController();
 		let locationClosed = false;
@@ -65,7 +65,7 @@ export default Plugin.define({
 				// A failed subscription must not prevent native work.
 			} finally {
 				// An unexpected clean end also loses observation.
-				if (!abort.signal.aborted && !locationClosed) report(() => setCoverage(false));
+				if (!abort.signal.aborted && !locationClosed) report(loseCoverage);
 			}
 		})();
 		return () => {
@@ -73,7 +73,7 @@ export default Plugin.define({
 			// observation only for that lifecycle; plugin removal/replacement also
 			// calls cleanup, but leaves the location able to accept unobserved work.
 			// A replacement observer establishes its own coverage during setup.
-			if (!locationClosed) report(() => setCoverage(false));
+			if (!locationClosed) report(loseCoverage);
 			abort.abort();
 		};
 	}

@@ -60,7 +60,7 @@ const sink = createServer((request, response) => {
 });
 await new Promise(resolve => sink.listen(4100, '127.0.0.1', resolve));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-const observed = () => observedActivity('/tmp/fhold-runtime', JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive.json', 'utf8')));
+const observed = async () => (await observedActivity('/tmp/fhold-runtime', JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive.json', 'utf8')))).activity;
 async function until(check, seconds = 90) {
   const deadline = Date.now() + seconds * 1000;
   while (!await check()) {

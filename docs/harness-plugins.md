@@ -172,7 +172,8 @@ that same running server's native Unix WebSocket every 20 seconds. It verifies
 the enabled and natively approved activity hooks and a complete loaded-thread list.
 An empty list or native idle states establish coverage; active turns and pending
 input keep the worker busy even if a hook was delayed. The current observation
-is required before idle can be established and becomes unknown if missing,
+is the sole Codex readiness receipt; a SessionStart event is not required and
+cannot override missing native consent. It becomes unknown if missing,
 malformed or older than 60 seconds. It creates no session, sends no model request,
 changes no native configuration and starts no second server. A later native hook
 approval can restore coverage without a user turn or a worker restart.

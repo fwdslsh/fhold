@@ -33,6 +33,16 @@ scheduling disabled. There is no additional daemon or model call.
 
 ## Native contracts and remaining limits
 
+Follow-up simplification keeps observer generation identity but removes its
+duplicate readiness state and per-tick file scan. Activity decisions carry their
+reason through to the heartbeat receipt, retaining the final observation after
+native I/O without a third diagnostic read. Only fhold's own plugin status is
+interpreted; unrelated plugin states cannot degrade a healthy observer. Without
+an unambiguous fhold entry, malformed inventories remain transiently unknown.
+Codex's timestamped native observation is its sole readiness receipt, including
+before the first session and after hook-consent changes. Session hooks continue
+tracking work independently, including manually launched sessions.
+
 Reviewed against the pinned OpenCode 2.2.6 client/plugin event definitions,
 Claude Code 2.1.332 and Codex 0.172.0. Native metadata remains authoritative;
 there is no age-based expiry of active work, transcript parsing, CPU heuristic,
