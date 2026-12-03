@@ -56,7 +56,9 @@ try {
 	// The production observer never approves or changes hooks.
 	const review = await withCodexRecall(rpc => reviewRecall(rpc, 'fhold@fhold-plugins'), options);
 	assert.equal(review.status, 'approval-needed');
-	server = Bun.spawn(['codex', 'app-server', '--listen', 'unix://'], { env, cwd: workdir, stdout: 'ignore', stderr: 'ignore' });
+	// Match the production supervisor's detached process group. Native shutdown
+	// must not signal the test runner that is awaiting the final assertions.
+	server = Bun.spawn(['setsid', 'codex', 'app-server', '--listen', 'unix://'], { env, cwd: workdir, stdout: 'ignore', stderr: 'ignore' });
 	abort = new AbortController();
 	observer = monitorCodexActivity({ env, root: runtime, signal: abort.signal, alive: () => server.exitCode === null && !abort.signal.aborted });
 	await until(() => existsSync(join(home, 'app-server-control/app-server-control.sock')), 'native socket');

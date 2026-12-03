@@ -44,7 +44,7 @@ fi
 if [ -n "${FH_KEEPALIVE_URL:-}" ] && [ ! -s "$runtime/degraded-keepalive" ]; then
   alive scheduler || warning 'Keep-alive is unavailable. Check scheduler logs and restart; the agent is still usable.'
   if ! fhold-keepalive status >/dev/null; then
-    warning 'Keep-alive needs attention. Review its configuration and recent logs; failed requests retry automatically.'
+    warning 'Keep-alive needs attention. Run fhold-keepalive status for its reason; unknown activity continues heartbeats and may incur hosting costs. Failed requests retry automatically.'
   fi
 fi
 for tool in codex claude; do

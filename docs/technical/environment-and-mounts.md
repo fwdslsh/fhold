@@ -251,7 +251,11 @@ root-owned read-only AKM skills source, shared with the native fhold plugins.
 Custom AKM configuration is preserved; it does not prevent the built-in skills
 from being available through the native harness integrations.
 
-`FH_KEEPALIVE_URL` optionally enables conditional HTTP heartbeats using the
+`FH_KEEPALIVE_MODE=activity` (default) sends only for active or unknown work;
+`always` sends every 20 seconds without activity probes. Both require
+`FH_KEEPALIVE_URL`; leaving the URL unset disables heartbeats. Always mode
+intentionally keeps ingress active and can incur continuous hosting charges.
+`FH_KEEPALIVE_URL` optionally enables HTTP heartbeats using the
 existing scheduler, including when user schedules are disabled. Authentication
 is opt-in with `FH_KEEPALIVE_AUTH=opencode` or a mounted
 `FH_KEEPALIVE_AUTHORIZATION_FILE`. URLs and credentials are never logged.

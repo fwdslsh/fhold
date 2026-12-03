@@ -164,10 +164,25 @@ export function retireFinishedCodexTurns(finished, root) {
 }
 
 export async function monitorCodexActivity({ env, alive, signal, root }) {
+	if (env.FH_KEEPALIVE_MODE === 'always') return;
 	const control = env.CODEX_HOME || (env.HOME && join(env.HOME, '.codex'));
 	const ready = join(root, 'activity', 'codex.ready');
+	const observationFile = join(root, 'remote', 'codex-activity.json');
+	mkdirSync(dirname(observationFile), { recursive: true, mode: 0o700 });
+	const recordActivity = (activity) => {
+		const temporary = `${observationFile}.tmp`;
+		writeFileSync(temporary, JSON.stringify({ activity, checkedAt: new Date().toISOString() }), {
+			mode: 0o600
+		});
+		renameSync(temporary, observationFile);
+	};
 	const unknown = () => {
-		try { unlinkSync(ready); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+		recordActivity('unknown');
+		try {
+			unlinkSync(ready);
+		} catch (error) {
+			if (error.code !== 'ENOENT') throw error;
+		}
 	};
 	try {
 		while (control && alive()) {
@@ -181,6 +196,7 @@ export async function monitorCodexActivity({ env, alive, signal, root }) {
 				if (!alive()) return;
 				if (!observation.known) throw Error('Native observation unavailable');
 				retireFinishedCodexTurns(observation.finished, root);
+				recordActivity(observation.idle ? 'idle' : 'busy');
 				if (observation.idle) writeFileSync(ready, '', { mode: 0o600 });
 			} catch {
 				// Losing native coverage is conservative, even after an earlier success.
@@ -189,7 +205,10 @@ export async function monitorCodexActivity({ env, alive, signal, root }) {
 			await pause(20_000, undefined, { signal });
 		}
 	} catch (error) {
-		if (!signal?.aborted) { unknown(); throw error; }
+		if (!signal?.aborted) {
+			unknown();
+			throw error;
+		}
 	}
 }
 
@@ -279,6 +298,10 @@ export async function superviseRemote(
 	process.on('SIGUSR2', answer);
 	try {
 		while (!stopping) {
+			if (tool === 'codex') {
+				try { unlinkSync(join(directory, 'codex-activity.json')); }
+				catch (error) { if (error.code !== 'ENOENT') throw error; }
+			}
 			try { unlinkSync(join(dirname(directory), 'activity', `${tool}.ready`)); }
 			catch (error) { if (error.code !== 'ENOENT') throw error; }
 			child = undefined;

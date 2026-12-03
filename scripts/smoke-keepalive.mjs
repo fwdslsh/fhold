@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 
 const image = process.argv[2];
 const endurance = process.argv.includes('--endurance');
+const always = process.argv.includes('--always');
 assert.ok(image, 'Usage: node scripts/smoke-keepalive.mjs IMAGE');
 const name = `fhold-keepalive-smoke-${randomUUID().slice(0, 8)}`;
 const password = 'synthetic-keepalive-smoke-only';
@@ -35,6 +36,7 @@ function command(args, timeout = 600000) {
 
 const probe = `
 const endurance = ${endurance};
+const always = ${always};
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -95,6 +97,18 @@ try {
   }), 30);
   try { await until(() => activityStatus('/tmp/fhold-runtime') === 'idle', 15); }
   catch { throw Error('Initial activity was ' + activityStatus('/tmp/fhold-runtime') + ': ' + readdirSync('/tmp/fhold-runtime/activity').join(',')); }
+  if (always) {
+    await until(() => count > 0, 30);
+    const first = count;
+    await pause(22000);
+    assert.ok(count > first, 'Always mode must send while native work is idle');
+    const status = JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive-status.json', 'utf8'));
+    assert.equal(status.mode, 'always');
+    assert.equal(status.activity, 'not-checked');
+    assert.equal(status.degraded, false);
+    assert.equal(status.sent, true);
+    console.log(JSON.stringify({ alwaysOn: true, idleRequests: count, userSchedulesDisabled: true }));
+  } else {
   for (const username of ['', 'user']) {
     const response = await fetch('http://127.0.0.1:4096/api/info', {headers:{authorization:'Basic ' + Buffer.from(username + ':' + process.env.OPENCODE_SERVER_PASSWORD).toString('base64')}});
     assert.equal(response.status, 401, 'Only the configured username should authenticate');
@@ -179,6 +193,7 @@ try {
   assert.equal(count, restored, 'Re-enabled native observation must return to quiet idle');
   console.log(JSON.stringify({nativeActivity:true, conditionalHttp:true, unsignedRemotesIdle:true, userSchedulesDisabled:true, activeRequests:completed-quiet, idleRequests:0, nativeUnloads:unloaded, afterUnloadQuietIntervals:3, workAfterUnload:true, nativePluginDisableUnknown:true, conservativeRequests, replacementRestoresIdle:true, removalWhileUnloadedUnknown:true, unloadedConservativeRequests}));
   }
+  }
 } finally {
   events.abort(); await eventStream;
   sink.closeAllConnections(); await new Promise(resolve => sink.close(resolve));
@@ -201,6 +216,8 @@ try {
 		`OPENCODE_SERVER_PASSWORD=${password}`,
 		'-e',
 		'FH_SCHEDULER_ENABLED=0',
+		'-e',
+		`FH_KEEPALIVE_MODE=${always ? 'always' : 'activity'}`,
 		'-e',
 		'FH_KEEPALIVE_URL=http://127.0.0.1:4100/tick',
 		'-e',
