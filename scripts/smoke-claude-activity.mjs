@@ -64,7 +64,7 @@ const server = Bun.serve({
 	}
 });
 try {
-	for (const mode of ['complete', 'failure']) {
+	for (const mode of ['complete', 'failure', 'held-open']) {
 		responseMode = mode;
 		const home = join(root, mode),
 			config = join(home, '.claude'),
@@ -74,7 +74,17 @@ try {
 		cpSync('/native-defaults/claude/plugins', join(config, 'plugins'), { recursive: true });
 		const before = requests;
 		worker = Bun.spawn(
-			['claude', '-p', 'Reply with a short greeting.', '--output-format', 'json'],
+			mode === 'held-open'
+				? [
+						'claude',
+						'-p',
+						'--input-format',
+						'stream-json',
+						'--output-format',
+						'stream-json',
+						'--verbose'
+					]
+				: ['claude', '-p', 'Reply with a short greeting.', '--output-format', 'json'],
 			{
 				cwd: home,
 				env: {
@@ -87,13 +97,43 @@ try {
 					CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
 					DISABLE_AUTOUPDATER: '1'
 				},
-				stdin: 'ignore',
+				stdin: mode === 'held-open' ? 'pipe' : 'ignore',
 				stdout: 'pipe',
 				stderr: 'pipe'
 			}
 		);
 		// Drain both pipes while waiting; do not retain prompts or provider logs.
-		const output = new Response(worker.stdout).text();
+		let resultReceived = false,
+			idleBeforeExit = false;
+		const output = (async () => {
+			const decoder = new TextDecoder();
+			let text = '',
+				pending = '';
+			for await (const chunk of worker.stdout) {
+				const part = decoder.decode(chunk, { stream: true });
+				text += part;
+				pending += part;
+				if (mode === 'held-open') {
+					let newline;
+					while ((newline = pending.indexOf('\n')) >= 0) {
+						const line = pending.slice(0, newline);
+						pending = pending.slice(newline + 1);
+						if (line.trim() && JSON.parse(line).type === 'result') resultReceived = true;
+					}
+				}
+			}
+			return text + decoder.decode();
+		})();
+		if (mode === 'held-open') {
+			worker.stdin.write(
+				JSON.stringify({
+					type: 'user',
+					message: { role: 'user', content: 'Reply with a short greeting.' },
+					parent_tool_use_id: null
+				}) + '\n'
+			);
+			worker.stdin.flush();
+		}
 		const stderr = new Response(worker.stderr).text();
 		let exited = false,
 			sawBusy = false;
@@ -106,15 +146,27 @@ try {
 				? readdirSync(join(runtime, 'activity'))
 				: [];
 			sawBusy ||= files.some((name) => /^claude-[a-f0-9]{64}-[a-f0-9]{64}$/.test(name));
+			if (
+				resultReceived &&
+				!idleBeforeExit &&
+				files.includes('claude.ready') &&
+				!files.some((name) => name.startsWith('claude-') || name.startsWith('unknown'))
+			) {
+				assert.equal(worker.exitCode, null, 'Turn cleanup must precede SessionEnd');
+				idleBeforeExit = true;
+				worker.stdin.end();
+			}
 			await Bun.sleep(25);
 		}
 		assert.ok(exited, 'Native Claude completion exceeded 60 seconds');
+		if (mode === 'held-open')
+			assert.ok(idleBeforeExit, 'Claude remained active after its result while stdin stayed open');
 		const code = await worker.exited;
 		const text = await output;
 		await stderr;
 		assert.ok(requests > before, 'Claude did not reach the offline provider');
 		assert.ok(sawBusy, 'Claude prompt was never observed as active');
-		if (mode === 'complete') {
+		if (mode !== 'failure') {
 			assert.equal(code, 0, 'Native Claude completion failed');
 			assert.ok(text.includes('FH_CLAUDE_COMPLETE'));
 		} else assert.notEqual(code, 0, 'Native API failure must fail the request');
@@ -128,7 +180,13 @@ try {
 			'Native terminal hooks left stranded observations'
 		);
 		console.log(
-			JSON.stringify({ harness: 'claude', mode, nativeBusyObserved: true, terminalCleared: true })
+			JSON.stringify({
+				harness: 'claude',
+				mode,
+				nativeBusyObserved: true,
+				terminalCleared: true,
+				...(mode === 'held-open' ? { idleBeforeExit } : {})
+			})
 		);
 	}
 } finally {

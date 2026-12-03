@@ -166,8 +166,16 @@ try {
   assert.ok(count >= disabledRequests + 2, 'Unknown observation must keep sending during real work');
   assert.equal(activityStatus('/tmp/fhold-runtime'), 'unknown');
   const conservativeRequests = count - disabledRequests;
+  // Re-enable during work whose start event was missed. Plugin presence alone
+  // is not idle evidence; native shell inventory must protect this task.
+  let gapFinished = false;
+  const gapTask = api('/session/' + session.id + '/shell', {command:'sleep 20; printf fhold-gap-complete'}).then(() => { gapFinished = true; });
+  await until(async () => (await api('/shell?location[directory]=/work')).length > 0, 10);
   writeFileSync(configPath, originalConfig);
   await until(registered, 15);
+  await until(async () => await observed() === 'busy', 10);
+  assert.equal(gapFinished, false, 'Restored observer must protect the in-flight shell');
+  await gapTask;
   await until(async () => await observed() === 'idle', 10);
   const replaced = count;
   await pause(22000);
@@ -191,7 +199,7 @@ try {
   const restored = count;
   await pause(22000);
   assert.equal(count, restored, 'Re-enabled native observation must return to quiet idle');
-  console.log(JSON.stringify({nativeActivity:true, conditionalHttp:true, unsignedRemotesIdle:true, userSchedulesDisabled:true, activeRequests:completed-quiet, idleRequests:0, nativeUnloads:unloaded, afterUnloadQuietIntervals:3, workAfterUnload:true, nativePluginDisableUnknown:true, conservativeRequests, replacementRestoresIdle:true, removalWhileUnloadedUnknown:true, unloadedConservativeRequests}));
+  console.log(JSON.stringify({nativeActivity:true, conditionalHttp:true, unsignedRemotesIdle:true, userSchedulesDisabled:true, activeRequests:completed-quiet, idleRequests:0, nativeUnloads:unloaded, afterUnloadQuietIntervals:3, workAfterUnload:true, nativePluginDisableUnknown:true, conservativeRequests, restoredDuringShellProtected:true, replacementRestoresIdle:true, removalWhileUnloadedUnknown:true, unloadedConservativeRequests}));
   }
   }
 } finally {

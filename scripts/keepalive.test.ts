@@ -17,6 +17,7 @@ import {
 	initialize,
 	keepaliveConfig,
 	keepaliveStatus,
+	openCodeCoverage,
 	report,
 	includedRemotes,
 	nativeEvent,
@@ -29,7 +30,8 @@ const roots: string[] = [];
 // boundary itself is exercised separately below, including real image tests.
 const tick = (options: Parameters<typeof keepaliveTick>[0]) =>
 	keepaliveTick({
-		nativeFetch: async () => Response.json([]),
+		nativeFetch: async (url: string) =>
+			Response.json(new URL(url).pathname === '/api/session/active' ? { data: {} } : []),
 		...options
 	});
 function fixture() {
@@ -618,6 +620,35 @@ test('unknown activity is visibly degraded even when heartbeats succeed, and rec
 	expect(keepaliveStatus(root).degraded).toBe(false);
 });
 
+test('retained work cannot conceal a lost OpenCode subscription or failed native inspection', async () => {
+	const root = fixture();
+	const setCoverage = openCodeCoverage({ directory: '/work' }, root);
+	activity('opencode', 'active', 'turn', true, root);
+	const fetch = async () => new Response(null);
+	setCoverage(false);
+	expect(await tick({ root, fetch })).toMatchObject({
+		activity: 'unknown',
+		reason: 'opencode-observer-lost',
+		sent: true,
+		degraded: true
+	});
+	setCoverage(true);
+	expect(
+		await tick({ root, fetch, nativeFetch: async () => new Response(null, { status: 503 }) })
+	).toMatchObject({ activity: 'unknown', sent: true, degraded: true });
+	expect(await tick({ root, fetch })).toMatchObject({
+		activity: 'busy',
+		sent: true,
+		degraded: false
+	});
+	activity('opencode', 'active', 'turn', false, root);
+	expect(await tick({ root, fetch })).toMatchObject({
+		activity: 'idle',
+		sent: false,
+		degraded: false
+	});
+});
+
 test('status detects absent, malformed, future and stale tick times without probing the runtime', () => {
 	const root = fixture();
 	expect(keepaliveStatus(root)).toMatchObject({ degraded: true, reason: 'heartbeat-not-observed' });
@@ -690,7 +721,12 @@ test('an OpenCode terminal event cannot clear an overlapping shell in the same s
 
 test('malformed OpenCode tool/shell identities cannot create permanent placeholder work', async () => {
 	await withOpenCode((observe, root) => {
-		for (const type of ['session.tool.called', 'session.tool.success', 'session.shell.started', 'session.shell.ended']) {
+		for (const type of [
+			'session.tool.called',
+			'session.tool.success',
+			'session.shell.started',
+			'session.shell.ended'
+		]) {
 			observe({ type, data: { sessionID: 'bad' } });
 			expect(activityStatus(root, [])).toBe('unknown');
 			observe({ type: 'session.deleted', data: { sessionID: 'bad' } });
@@ -742,6 +778,11 @@ test('Codex native busy observations override missing hook markers and stale obs
 	expect(activityStatus(root, ['codex'])).toBe('idle');
 	write('idle', new Date(Date.now() - 61000).toISOString());
 	expect(activityStatus(root, ['codex'])).toBe('unknown');
+	activity('codex', 'active', 'turn:active', true, root);
+	expect(activityStatus(root, ['codex'])).toBe('unknown');
+	write('busy');
+	expect(activityStatus(root, ['codex'])).toBe('busy');
+	activity('codex', 'active', 'turn:active', false, root);
 	write('unknown');
 	expect(activityStatus(root, ['codex'])).toBe('unknown');
 	write('idle');
@@ -844,10 +885,10 @@ test('an unloaded native runtime remains quiet without scoped requests or creden
 			expect(init.redirect).toBe('error');
 			expect(init.signal).toBeInstanceOf(AbortSignal);
 			paths.push(target.pathname);
-			return Response.json([]);
+			return Response.json(target.pathname === '/api/session/active' ? { data: {} } : []);
 		}
 	});
-	expect(paths).toEqual(['/api/debug/location', '/api/debug/location']);
+	expect(paths).toEqual(['/api/debug/location', '/api/session/active', '/api/debug/location']);
 	expect(result.activity).toBe('idle');
 	expect(result.sent).toBe(false);
 });
@@ -874,6 +915,44 @@ test('oversized native inventory is cancelled and reported as unknown', async ()
 	expect(result).toMatchObject({ activity: 'unknown', degraded: true, sent: true });
 });
 
+test.each(['shell', 'turn', 'idle', 'invalid-shell', 'invalid-turn'])(
+	'native %s inventory protects work whose start hook was missed',
+	async (state) => {
+		const root = fixture();
+		const result = await tick({
+			root,
+			fetch: async () => new Response(null),
+			nativeFetch: async (url: string) => {
+				const path = new URL(url).pathname;
+				if (path === '/api/debug/location') return Response.json([{ directory: '/work' }]);
+				if (path === '/api/plugin')
+					return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'active' } }] });
+				if (path === '/api/shell')
+					return Response.json({
+						location: { directory: '/work' },
+						data:
+							state === 'shell'
+								? [{ id: 'shell', status: 'running' }]
+								: state === 'invalid-shell'
+									? [{}]
+									: []
+					});
+				if (path === '/api/session/active')
+					return Response.json({
+						data:
+							state === 'turn' ? { turn: { type: 'running' } } : state === 'invalid-turn' ? [] : {}
+					});
+				throw Error('Unexpected native endpoint');
+			}
+		});
+		expect(result.activity).toBe(
+			state.startsWith('invalid') ? 'unknown' : state === 'idle' ? 'idle' : 'busy'
+		);
+		expect(result.sent).toBe(state !== 'idle');
+		expect(result.degraded).toBe(state.startsWith('invalid'));
+	}
+);
+
 test.each(['missing', 'failed', 'malformed', 'http', 'network', 'changed', 'ambiguous'])(
 	'native plugin inventory %s cannot suppress a heartbeat',
 	async (failure) => {
@@ -894,6 +973,12 @@ test.each(['missing', 'failed', 'malformed', 'http', 'network', 'changed', 'ambi
 				signals.push(init.signal);
 				if (failure === 'network') throw Error('private-native-path');
 				if (failure === 'http') return new Response('private-native-path', { status: 401 });
+				if (target.pathname === '/api/session/active') return Response.json({ data: {} });
+				if (target.pathname === '/api/shell')
+					return Response.json({
+						location: { directory: target.searchParams.get('location[directory]') },
+						data: []
+					});
 				if (target.pathname === '/api/debug/location') {
 					lists++;
 					if (failure === 'ambiguous')
@@ -928,6 +1013,9 @@ test.each(['busy', 'unknown', 'idle'])(
 			root,
 			fetch: async () => new Response(null),
 			nativeFetch: async (url: string) => {
+				if (new URL(url).pathname === '/api/session/active') return Response.json({ data: {} });
+				if (new URL(url).pathname === '/api/shell')
+					return Response.json({ location: { directory: '/work' }, data: [] });
 				if (new URL(url).pathname === '/api/plugin')
 					return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'active' } }] });
 				if (++lists === 2) {

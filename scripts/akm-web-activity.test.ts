@@ -60,7 +60,19 @@ test('active or unobservable native web work prevents an idle decision without a
 		const fetch = async () => {
 			throw Error('native web state must prevent an idle shortcut');
 		};
-		expect(await observedActivity(root, { remotes: [] }, fetch, async () => 'busy')).toBe('busy');
+		expect(await observedActivity(root, { remotes: [] }, fetch, async () => 'busy')).toBe(
+			'unknown'
+		);
+		const idle = async (url: string) =>
+			Response.json(new URL(url).pathname === '/api/session/active' ? { data: {} } : []);
+		expect(
+			await observedActivity(
+				root,
+				{ remotes: [], opencodeAuthorization: 'fixture', opencodePort: 4096 },
+				idle,
+				async () => 'busy'
+			)
+		).toBe('busy');
 		expect(await observedActivity(root, { remotes: [] }, fetch, async () => 'unknown')).toBe(
 			'unknown'
 		);

@@ -251,7 +251,9 @@ export function activityObservation(root = runtime(), remotes = includedRemotes(
 		const busy = files.find((name) =>
 			/^(opencode|claude|codex)-[a-f0-9]{64}-[a-f0-9]{64}$/.test(name)
 		);
-		if (busy) return result('busy', `${busy.split('-')[0]}-work`);
+		let busyReason = busy ? `${busy.split('-')[0]}-work` : undefined;
+		// A retained work marker cannot conceal loss of the observer that must
+		// report its completion. Unknown still sends, but is visibly degraded.
 		if (!files.includes('opencode.ready')) return result('unknown', 'opencode-unobserved');
 		for (const name of files.filter((name) => name.startsWith('opencode-observer-')))
 			if (JSON.parse(readFileSync(join(directory(root), name), 'utf8')).ready !== true)
@@ -270,12 +272,12 @@ export function activityObservation(root = runtime(), remotes = includedRemotes(
 					!['busy', 'idle'].includes(observation.activity)
 				)
 					return result('unknown', 'codex-observation-unavailable');
-				if (observation.activity === 'busy') return result('busy', 'codex-native-work');
+				if (observation.activity === 'busy') busyReason ??= 'codex-native-work';
 			}
 			if (state !== 'process-running' || !files.includes(`${tool}.ready`))
 				return result('unknown', `${tool}-unobserved`);
 		}
-		return result('idle', 'native-idle');
+		return busyReason ? result('busy', busyReason) : result('idle', 'native-idle');
 	} catch {
 		return result('unknown', 'observation-unavailable');
 	}
@@ -347,9 +349,9 @@ export async function observedActivity(
 	probeWeb = webActivity
 ) {
 	const state = activityStatus(root, config.remotes);
-	if (state !== 'idle') return state;
+	if (state === 'unknown') return state;
 	const web = await probeWeb();
-	if (web !== 'idle') return web;
+	if (web === 'unknown') return web;
 	try {
 		if (!config.opencodeAuthorization) return 'unknown';
 		const signal = AbortSignal.timeout(5000);
@@ -400,6 +402,7 @@ export async function observedActivity(
 			return directories;
 		};
 		const before = await locations();
+		let nativeBusy = false;
 		for (const directory of before) {
 			const inventory = await read(
 				`/plugin?${new URLSearchParams({ 'location[directory]': directory })}`
@@ -411,10 +414,41 @@ export async function observedActivity(
 				)
 			)
 				return 'unknown';
+			// Plugin presence cannot reconstruct starts missed during a reload.
+			// OpenCode owns shell execution; session.active alone omits shells.
+			const shells = await read(
+				`/shell?${new URLSearchParams({ 'location[directory]': directory })}`
+			);
+			if (
+				shells?.location?.directory !== directory ||
+				!Array.isArray(shells.data) ||
+				shells.data.some(
+					(shell) =>
+						typeof shell?.id !== 'string' ||
+						!shell.id ||
+						!['running', 'exited', 'timeout', 'killed'].includes(shell.status)
+				)
+			)
+				return 'unknown';
+			nativeBusy ||= shells.data.some((shell) => shell.status === 'running');
 		}
+		const sessions = await read('/session/active');
+		if (
+			!sessions?.data ||
+			typeof sessions.data !== 'object' ||
+			Array.isArray(sessions.data) ||
+			Object.entries(sessions.data).some(([id, value]) => !id || value?.type !== 'running')
+		)
+			return 'unknown';
+		nativeBusy ||= Object.keys(sessions.data).length > 0;
 		if (JSON.stringify(before) !== JSON.stringify(await locations())) return 'unknown';
 		// Native events or an observation failure may have arrived during I/O.
-		return activityStatus(root, config.remotes);
+		const current = activityStatus(root, config.remotes);
+		return current === 'unknown'
+			? current
+			: current === 'busy' || web === 'busy' || nativeBusy
+				? 'busy'
+				: 'idle';
 	} catch {
 		return 'unknown';
 	}
@@ -464,7 +498,7 @@ export async function tick({
 				: local.activity === state
 					? local.reason
 					: state === 'busy'
-						? 'akm-web-work'
+						? 'native-work'
 						: 'native-inspection-unavailable',
 		degraded: state === 'unknown',
 		sent: false,

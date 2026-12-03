@@ -142,11 +142,15 @@ outside recovered user state.
 Normal OpenCode idle eviction preserves its last valid observation. Before
 reporting idle, the existing keep-alive command reads the native loaded-location
 list and verifies an active `fhold.activity` plugin in every listed location.
+It also reads native `session.active` and per-location `shell.list`: a freshly
+reloaded plugin cannot reconstruct starts missed while it was disabled, and
+`session.active` alone omits shell execution. Running native work prevents idle
+even when its start marker was missed.
 This catches plugin removal even when it happened while the location was
 unloaded. Missing/failed plugins, ambiguous or changing location lists and failed
-inventory reads remain unknown. Inventories have one shared five-second deadline
-and a 1 MiB response limit
-and never establish coverage themselves. Empty location lists cause no scoped
+inventory reads remain unknown, including when an earlier busy marker exists.
+Inventories have one shared five-second deadline and a 1 MiB response limit
+and never establish hook coverage themselves. Empty location lists cause no scoped
 requests; inventory reads do not reset native idle TTL. A location evicted between
 listing and inspection may be reloaded by the native scoped inventory request.
 These are conservative snapshots, not an atomic guarantee against concurrent changes.

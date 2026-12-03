@@ -28,6 +28,8 @@ scheduling disabled. There is no additional daemon or model call.
 | Hook errors were always global for the whole boot | One identifiable malformed event poisoned unrelated future sessions. | Attribute errors to the exact hashed session when possible; its native SessionEnd/session deletion clears that fault. Unidentifiable loss stays unknown. |
 | Missing Claude/OpenCode identifiers created unmatchable placeholder markers | A tool, shell or subagent could never receive a matching completion. | Reject missing identities into explicit unknown diagnostics instead of inventing IDs. |
 | Native HTTP inventory had no response-size bound | A malformed or oversized inventory could consume excessive memory on each tick. | Cancel responses exceeding 1 MiB and report unknown, retaining the existing five-second deadline. |
+| A retained busy marker concealed failed observation | A missed completion could keep heartbeats looking healthy indefinitely. | Check observation confidence even during work; subscription loss, native API failure and stale Codex observations report unknown/degraded while continuing heartbeats. |
+| Reloaded OpenCode observer could declare in-flight work idle | Work started while the plugin was disabled had no start marker. | Query native `session.active` and per-location `shell.list` before deciding idle. Native endurance coverage re-enables the plugin during a running shell. |
 
 ## Native contracts and remaining limits
 
@@ -46,9 +48,12 @@ automatic hook approval or forced shutdown.
   atomic promise that no subsequent work starts. Hooks disabled or bypassed by
   custom native configuration cannot provide complete observation.
 - OpenCode inventory is a bounded snapshot, not an atomic handshake with new
-  work. An event subscription lost during work cannot reconstruct unobserved
-  shell state from `session.active` alone. Native plugin reload restores coverage;
-  it is not proof that every missed completion was reconstructed.
+  work. `session.active` covers foreground drains and `shell.list` supplies the
+  missing running-shell evidence; the shell gap was a fhold integration omission,
+  not an absent upstream feature. Inventories prevent false idle after reload.
+  They do not retire old hashed markers from arbitrary manually launched runtimes:
+  those markers lack the process ownership needed to reconcile them against this
+  server's inventory without clearing another runtime's work.
 - Codex polls the existing worker every 20 seconds, with an eight-second RPC
   deadline and up to 100 recent turns per loaded thread. Older missed terminal
   events remain conservative. A stale polling receipt becomes unknown after
@@ -62,6 +67,27 @@ automatic hook approval or forced shutdown.
   incur continuous ingress activity. Neither mode overrides the host's shutdown,
   cooldown or minimum-replica policy, nor guarantees delivery during outages.
 
+## Process evidence as a possible follow-up
+
+Use native semantic activity APIs first. For explicitly owned executions, existing
+child handles or Linux pidfds reliably observe that process's exit without PID
+reuse ambiguity. Leader exit alone does not prove descendants finished. A dedicated
+cgroup whose complete descendant scope becomes empty provides that stronger
+termination boundary. These are established supervision patterns, not activity
+heuristics. They require ownership recorded with the observations; an empty scope
+could retire only that scope's observations, never unrelated manually launched work.
+
+A long-lived agent process can be alive while idle, thinking, awaiting approval or
+blocked on a network request. Process existence, CPU usage, sockets and elapsed
+time cannot distinguish those states reliably. Per-task cgroups also need host
+delegation, which ordinary container deployments cannot assume. This PR therefore
+uses available native APIs and does not introduce a process scanner, cgroup service
+or timeout that silently clears active work.
+
+References: [Linux cgroup empty notifications](https://docs.kernel.org/admin-guide/cgroup-v2.html#un-populated-notification),
+[pidfd process identity and exit observation](https://man7.org/linux/man-pages/man2/pidfd_open.2.html),
+and [systemd's established cgroup lifetime semantics](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#ExitType=).
+
 ## Verification
 
 Regression coverage in `scripts/keepalive.test.ts`, `scripts/codex-bootstrap.test.ts`,
@@ -72,10 +98,13 @@ authentication separation and redaction. Socket cases use disposable local serve
 
 `scripts/smoke-keepalive.mjs IMAGE --always` checks real cron heartbeats during
 native idle with user schedules disabled. The ordinary and `--endurance` profiles
-exercise real shell activity, natural idle, unload and plugin disable/re-enable.
+exercise real shell activity, natural idle, unload and plugin disable/re-enable,
+including re-enabling during work that started without an observer.
 `scripts/smoke-image.sh IMAGE assistant activity` exercises real Claude prompt,
 completion and nonretryable API-failure hooks against an offline Anthropic-format
-provider, then the actual Codex
+provider. A held-open stream-JSON Claude session must become idle after its turn
+completes, before process exit, so SessionEnd cannot conceal failed Stop cleanup.
+It then exercises the actual Codex
 server, approved hooks and observer against an offline provider, including
 failure, interruption and return to idle. Independent child completion is covered
 by the hook/observer regression tests.
