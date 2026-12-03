@@ -50,8 +50,17 @@ automatic hook approval or forced shutdown.
 - OpenCode inventory is a bounded snapshot, not an atomic handshake with new
   work. `session.active` covers foreground drains and `shell.list` supplies the
   missing running-shell evidence; the shell gap was a fhold integration omission,
-  not an absent upstream feature. Inventories prevent false idle after reload.
-  They do not retire old hashed markers from arbitrary manually launched runtimes:
+  not an absent upstream feature. Inventories prevent false idle after reload
+  while the owning location remains loaded. **A native limitation remains:**
+  OpenCode can unload a location while its shell continues,
+  then return empty inventories. The endurance regression reproduces false idle
+  after unobserved work loses its location. Fhold now latches detected observer
+  gaps as `opencode-coverage-lost` until a fresh container runtime starts; plugin
+  replacement and empty inventories cannot clear that uncertainty. Transient
+  HTTP read failures without a subscription gap can still recover. This cannot
+  detect a complete unobserved start/unload occurring between polls. See the
+  [native reproduction and evidence](./opencode-shell-unload-reproducer.md).
+  Native inventories also cannot retire old hashed markers from arbitrary manually launched runtimes:
   those markers lack the process ownership needed to reconcile them against this
   server's inventory without clearing another runtime's work.
 - Codex polls the existing worker every 20 seconds, with an eight-second RPC
@@ -99,7 +108,9 @@ authentication separation and redaction. Socket cases use disposable local serve
 `scripts/smoke-keepalive.mjs IMAGE --always` checks real cron heartbeats during
 native idle with user schedules disabled. The ordinary and `--endurance` profiles
 exercise real shell activity, natural idle, unload and plugin disable/re-enable,
-including re-enabling during work that started without an observer.
+including re-enabling during work that started without an observer. Detected
+coverage gaps must continue sending through native unload and plugin replacement,
+then clear only on a real container restart. Normal idle without a gap stays quiet.
 `scripts/smoke-image.sh IMAGE assistant activity` exercises real Claude prompt,
 completion and nonretryable API-failure hooks against an offline Anthropic-format
 provider. A held-open stream-JSON Claude session must become idle after its turn

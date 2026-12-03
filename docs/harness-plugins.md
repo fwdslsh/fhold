@@ -155,6 +155,15 @@ requests; inventory reads do not reset native idle TTL. A location evicted betwe
 listing and inspection may be reloaded by the native scoped inventory request.
 These are conservative snapshots, not an atomic guarantee against concurrent changes.
 
+A detected OpenCode event-subscription gap or missing/failed plugin is latched
+as `opencode-coverage-lost`, with degraded status and continuing heartbeats.
+OpenCode can unload a location while its shell continues and then return empty
+inventories; healthy registration cannot reconstruct those missed events.
+Restore the observer configuration and restart the container when its work can
+safely stop. Only that fresh runtime clears the fault. Ordinary HTTP probe failures
+can recover on a later tick if event coverage remained intact. Never delete
+observation files to make an uncertain runtime appear idle.
+
 Any active work or unknown observation sends a heartbeat. All observed work
 must be idle before heartbeats stop. A running process by itself is never
 classified as busy or idle. An enabled native worker with no observed fhold

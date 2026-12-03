@@ -371,33 +371,37 @@ async function withOpenCode(
 	}
 }
 
-test('native OpenCode location shutdown preserves idle and does not retire active work', async () => {
-	await withOpenCode(async (observe, root) => {
-		const setup = () =>
-			openCodePlugin.setup({
-				location: { directory: '/work' },
-				event: {
-					async *subscribe({ signal }: { signal: AbortSignal }) {
-						yield { type: 'location.shutdown', location: { directory: '/work' } };
-						await new Promise<void>((resolve) =>
-							signal.addEventListener('abort', () => resolve(), { once: true })
-						);
+test.each([false, true])(
+	'native OpenCode location shutdown preserves idle and does not retire active work (stream ends first: %s)',
+	async (streamEnds) => {
+		await withOpenCode(async (observe, root) => {
+			const setup = () =>
+				openCodePlugin.setup({
+					location: { directory: '/work' },
+					event: {
+						async *subscribe({ signal }: { signal: AbortSignal }) {
+							yield { type: 'location.shutdown', location: { directory: '/work' } };
+							if (streamEnds) return;
+							await new Promise<void>((resolve) =>
+								signal.addEventListener('abort', () => resolve(), { once: true })
+							);
+						}
 					}
-				}
-			});
-		const cleanup = setup();
-		await Bun.sleep(0);
-		cleanup();
-		await Bun.sleep(0);
-		expect(activityStatus(root, [])).toBe('idle');
-		const nextCleanup = setup();
-		observe({ type: 'session.execution.started', data: { sessionID: 'active' } });
-		await Bun.sleep(0);
-		nextCleanup();
-		await Bun.sleep(0);
-		expect(activityStatus(root, [])).toBe('busy');
-	});
-});
+				});
+			const cleanup = setup();
+			await Bun.sleep(0);
+			cleanup();
+			await Bun.sleep(0);
+			expect(activityStatus(root, [])).toBe('idle');
+			const nextCleanup = setup();
+			observe({ type: 'session.execution.started', data: { sessionID: 'active' } });
+			await Bun.sleep(0);
+			nextCleanup();
+			await Bun.sleep(0);
+			expect(activityStatus(root, [])).toBe('busy');
+		});
+	}
+);
 
 for (const location of [
 	undefined,
@@ -625,14 +629,6 @@ test('retained work cannot conceal a lost OpenCode subscription or failed native
 	const setCoverage = openCodeCoverage({ directory: '/work' }, root);
 	activity('opencode', 'active', 'turn', true, root);
 	const fetch = async () => new Response(null);
-	setCoverage(false);
-	expect(await tick({ root, fetch })).toMatchObject({
-		activity: 'unknown',
-		reason: 'opencode-observer-lost',
-		sent: true,
-		degraded: true
-	});
-	setCoverage(true);
 	expect(
 		await tick({ root, fetch, nativeFetch: async () => new Response(null, { status: 503 }) })
 	).toMatchObject({ activity: 'unknown', sent: true, degraded: true });
@@ -641,7 +637,32 @@ test('retained work cannot conceal a lost OpenCode subscription or failed native
 		sent: true,
 		degraded: false
 	});
+	setCoverage(false);
+	setCoverage(true);
+	openCodeCoverage({ directory: '/work' }, root);
+	expect(await tick({ root, fetch })).toMatchObject({
+		activity: 'unknown',
+		reason: 'opencode-coverage-lost',
+		sent: true,
+		degraded: true
+	});
 	activity('opencode', 'active', 'turn', false, root);
+	expect(await tick({ root, fetch })).toMatchObject({
+		activity: 'unknown',
+		reason: 'opencode-coverage-lost',
+		sent: true,
+		degraded: true
+	});
+	initialize(
+		{
+			FH_KEEPALIVE_URL: 'https://instance.example/api/info',
+			OPENCODE_SERVER_PASSWORD: 'native-fixture',
+			FH_CODEX_REMOTE: '0',
+			FH_CLAUDE_REMOTE: '0'
+		},
+		root
+	);
+	openCodeCoverage({ directory: '/work' }, root);
 	expect(await tick({ root, fetch })).toMatchObject({
 		activity: 'idle',
 		sent: false,
@@ -750,12 +771,13 @@ test('OpenCode coverage loss is isolated by location and replacement generation'
 			});
 		const first = setup('/first');
 		const old = setup('/second');
-		first();
 		const replacement = setup('/second');
 		old();
+		expect(activityStatus(root, [])).toBe('idle');
+		first();
 		expect(activityStatus(root, [])).toBe('unknown');
 		const restored = setup('/first');
-		expect(activityStatus(root, [])).toBe('idle');
+		expect(activityStatus(root, [])).toBe('unknown');
 		replacement();
 		restored();
 	});
@@ -953,56 +975,76 @@ test.each(['shell', 'turn', 'idle', 'invalid-shell', 'invalid-turn'])(
 	}
 );
 
-test.each(['missing', 'failed', 'malformed', 'http', 'network', 'changed', 'ambiguous'])(
-	'native plugin inventory %s cannot suppress a heartbeat',
-	async (failure) => {
-		const root = fixture();
-		let lists = 0;
-		let heartbeats = 0;
-		const signals: AbortSignal[] = [];
-		const result = await keepaliveTick({
-			root,
-			fetch: async (url: string, init: RequestInit) => {
-				const target = new URL(url);
-				if (target.hostname === 'instance.example') {
-					heartbeats++;
-					expect(init.headers).toEqual({});
-					return new Response(null);
-				}
-				if (!(init.signal instanceof AbortSignal)) throw Error('Missing inventory deadline');
-				signals.push(init.signal);
-				if (failure === 'network') throw Error('private-native-path');
-				if (failure === 'http') return new Response('private-native-path', { status: 401 });
-				if (target.pathname === '/api/session/active') return Response.json({ data: {} });
-				if (target.pathname === '/api/shell')
-					return Response.json({
-						location: { directory: target.searchParams.get('location[directory]') },
-						data: []
-					});
-				if (target.pathname === '/api/debug/location') {
-					lists++;
-					if (failure === 'ambiguous')
-						return Response.json([{ directory: '/work' }, { directory: '/work' }]);
-					if (failure === 'changed' && lists > 1)
-						return Response.json([{ directory: '/new-work' }]);
-					return Response.json([{ directory: '/work' }, { directory: '/second' }]);
-				}
-				// A healthy primary observer cannot hide a missing secondary observer.
-				if (target.searchParams.get('location[directory]') === '/work' || failure === 'changed')
-					return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'active' } }] });
-				if (failure === 'malformed') return Response.json({ data: {} });
-				return Response.json({
-					data: failure === 'failed' ? [{ id: 'fhold.activity', state: { status: 'failed' } }] : []
-				});
+test.each([
+	'missing',
+	'failed',
+	'malformed',
+	'empty-row',
+	'null-row',
+	'invalid-id',
+	'invalid-state',
+	'http',
+	'network',
+	'changed',
+	'ambiguous'
+])('native plugin inventory %s cannot suppress a heartbeat', async (failure) => {
+	const root = fixture();
+	let lists = 0;
+	let heartbeats = 0;
+	const signals: AbortSignal[] = [];
+	const result = await keepaliveTick({
+		root,
+		fetch: async (url: string, init: RequestInit) => {
+			const target = new URL(url);
+			if (target.hostname === 'instance.example') {
+				heartbeats++;
+				expect(init.headers).toEqual({});
+				return new Response(null);
 			}
-		});
-		expect(result.activity).toBe('unknown');
-		expect(result.sent).toBe(true);
-		expect(heartbeats).toBe(1);
-		expect(new Set(signals).size).toBe(1);
-		expect(readFileSync(join(root, 'keepalive-status.json'), 'utf8')).not.toContain('private');
-	}
-);
+			if (!(init.signal instanceof AbortSignal)) throw Error('Missing inventory deadline');
+			signals.push(init.signal);
+			if (failure === 'network') throw Error('private-native-path');
+			if (failure === 'http') return new Response('private-native-path', { status: 401 });
+			if (target.pathname === '/api/session/active') return Response.json({ data: {} });
+			if (target.pathname === '/api/shell')
+				return Response.json({
+					location: { directory: target.searchParams.get('location[directory]') },
+					data: []
+				});
+			if (target.pathname === '/api/debug/location') {
+				lists++;
+				if (failure === 'ambiguous')
+					return Response.json([{ directory: '/work' }, { directory: '/work' }]);
+				if (failure === 'changed' && lists > 1) return Response.json([{ directory: '/new-work' }]);
+				return Response.json([{ directory: '/work' }, { directory: '/second' }]);
+			}
+			// A healthy primary observer cannot hide a missing secondary observer.
+			if (target.searchParams.get('location[directory]') === '/work' || failure === 'changed')
+				return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'active' } }] });
+			if (failure === 'malformed') return Response.json({ data: {} });
+			if (failure === 'empty-row') return Response.json({ data: [{}] });
+			if (failure === 'null-row') return Response.json({ data: [null] });
+			if (failure === 'invalid-id')
+				return Response.json({ data: [{ id: 1, state: { status: 'active' } }] });
+			if (failure === 'invalid-state')
+				return Response.json({ data: [{ id: 'fhold.activity', state: { status: 'invalid' } }] });
+			return Response.json({
+				data: failure === 'failed' ? [{ id: 'fhold.activity', state: { status: 'failed' } }] : []
+			});
+		}
+	});
+	expect(result.activity).toBe('unknown');
+	expect(result.sent).toBe(true);
+	expect(heartbeats).toBe(1);
+	expect(new Set(signals).size).toBe(1);
+	expect(readFileSync(join(root, 'keepalive-status.json'), 'utf8')).not.toContain('private');
+	// Native unload can hide still-running shells. A known plugin gap stays
+	// uncertain across empty inventories; transient read failures can recover.
+	const recovered = await tick({ root, fetch: async () => new Response(null) });
+	expect(recovered.activity).toBe(['missing', 'failed'].includes(failure) ? 'unknown' : 'idle');
+	if (['missing', 'failed'].includes(failure))
+		expect(recovered.reason).toBe('opencode-coverage-lost');
+});
 
 test.each(['busy', 'unknown', 'idle'])(
 	'events during native inventory retain the final %s decision',

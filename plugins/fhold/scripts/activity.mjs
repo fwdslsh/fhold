@@ -99,6 +99,13 @@ export function endSession(tool, session, root = runtime()) {
 
 // Coverage belongs to a location and observer generation. Old cleanup cannot
 // revoke its replacement or conceal another workspace's lost subscription.
+function loseOpenCodeCoverage(root) {
+	// An empty location inventory cannot reconstruct events missed during a gap:
+	// native shells can outlive their location and disappear from its inventory.
+	// Only a fresh container runtime establishes a trustworthy reset boundary.
+	writeFileSync(join(directory(root), 'opencode-coverage-lost'), '', { mode: 0o600 });
+}
+
 export function openCodeCoverage(location, root = runtime()) {
 	const file = join(
 		directory(root),
@@ -108,7 +115,10 @@ export function openCodeCoverage(location, root = runtime()) {
 	publish(file, { owner, ready: true });
 	coverage('opencode', true, root);
 	return (ready) => {
-		if (JSON.parse(readFileSync(file, 'utf8')).owner === owner) publish(file, { owner, ready });
+		if (JSON.parse(readFileSync(file, 'utf8')).owner === owner) {
+			if (!ready) loseOpenCodeCoverage(root);
+			publish(file, { owner, ready });
+		}
 	};
 }
 
@@ -246,6 +256,8 @@ export function activityObservation(root = runtime(), remotes = includedRemotes(
 	try {
 		const files = readdirSync(directory(root));
 		if (files.length > 10000) return result('unknown', 'observation-limit');
+		if (files.includes('opencode-coverage-lost'))
+			return result('unknown', 'opencode-coverage-lost');
 		if (files.some((name) => name === 'unknown' || name.startsWith('unknown-')))
 			return result('unknown', 'hook-observation-failed');
 		const busy = files.find((name) =>
@@ -409,11 +421,21 @@ export async function observedActivity(
 			);
 			if (
 				!Array.isArray(inventory?.data) ||
-				!inventory.data.some(
-					(plugin) => plugin?.id === 'fhold.activity' && plugin.state?.status === 'active'
+				inventory.data.some(
+					(plugin) =>
+						(plugin?.id !== undefined && (typeof plugin.id !== 'string' || !plugin.id)) ||
+						!['active', 'failed'].includes(plugin?.state?.status)
 				)
 			)
 				return 'unknown';
+			if (
+				!inventory.data.some(
+					(plugin) => plugin?.id === 'fhold.activity' && plugin.state?.status === 'active'
+				)
+			) {
+				loseOpenCodeCoverage(root);
+				return 'unknown';
+			}
 			// Plugin presence cannot reconstruct starts missed during a reload.
 			// OpenCode owns shell execution; session.active alone omits shells.
 			const shells = await read(
@@ -466,7 +488,7 @@ export function initialize(env = process.env, root = runtime()) {
 	// Ephemeral observations belong to this boot, never to recovered home state.
 	for (const file of readdirSync(path)) {
 		if (
-			/^(?:unknown(?:-(?:opencode|claude|codex)-[a-f0-9]{64}(?:-(?:background|native-schedules))?)?|opencode-observer-[a-f0-9]{64}|(?:opencode|claude|codex)(?:\.ready|-[a-f0-9]{64}-[a-f0-9]{64}))$/.test(
+			/^(?:unknown(?:-(?:opencode|claude|codex)-[a-f0-9]{64}(?:-(?:background|native-schedules))?)?|opencode-coverage-lost|opencode-observer-[a-f0-9]{64}|(?:opencode|claude|codex)(?:\.ready|-[a-f0-9]{64}-[a-f0-9]{64}))$/.test(
 				file
 			)
 		)

@@ -65,7 +65,7 @@ export default Plugin.define({
 				// A failed subscription must not prevent native work.
 			} finally {
 				// An unexpected clean end also loses observation.
-				if (!abort.signal.aborted) report(() => setCoverage(false));
+				if (!abort.signal.aborted && !locationClosed) report(() => setCoverage(false));
 			}
 		})();
 		return () => {
