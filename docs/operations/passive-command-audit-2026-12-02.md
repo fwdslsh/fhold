@@ -12,10 +12,16 @@ configuration writers. No lab instances were used or changed.
 | `remote pair codex` and `remote setup codex/claude` | Reconciled the stack before pairing or native sign-in. | Execute against the existing Assistant without applying unrelated pending settings. |
 | Interactive `remote recall codex` | Started/reconciled containers just to present hook review. The explicit `--status` path already avoided startup. | Both review paths use the existing runtime. Native approval remains explicit. |
 | Guided `remote enable codex` | Started/reconciled before hook review and native setup, so a failed/cancelled setup could already have applied settings. | Remove the premature startup. Retain the existing shared enable operation, which applies changes only after successful native setup; explain that effect before confirmation. |
+| CLI `remote disable` | Reconciled the whole stack, applying unrelated pending settings or starting a stopped instance; Admin already deferred apply. | Both surfaces use one shared save-only operation. Explain that running workers remain unchanged until explicit apply. |
+| Admin disable controls | Always hidden, preventing operators from using the existing disable action. | Show them when the management operation is supported, respecting availability and in-flight operations. |
+| Remote status, logs, pairing and manual sign-in | Used saved startup intent as a substitute for the actual running configuration. A pending disable hid a live worker and could allow a competing manual sign-in. | Inspect the existing worker for status/pairing. Manual sign-in checks the running container's startup flag and refuses enabled or unavailable workers. |
+| Native setup, connection and recall operations | Direct Docker calls omitted the existing project-home ownership check. | Reuse the shared ownership guard before native account operations, rejecting a same-name project belonging to another home. |
 
-All four defects came from CLI calls to `runStartAction`, rather than the native
-AKM/OpenCode operations. The prior task fix remains included. No new lifecycle
-manager, automatic repair or readiness polling was introduced.
+The implicit startup defects came from CLI calls to `runStartAction`, rather
+than the native AKM/OpenCode operations. The prior task fix remains included.
+Saved intent, runtime observation and explicit lifecycle apply now remain
+separate in these remote paths. No new lifecycle manager, automatic repair or
+readiness polling was introduced.
 
 ## Other paths reviewed
 
@@ -40,14 +46,6 @@ manager, automatic repair or readiness polling was introduced.
   documented deployment effects. Bare `fhold` remains the startup convenience
   command; it is not a status query.
 
-An adjacent behavior remains worth a separate product decision: CLI
-`remote disable` reconciles the whole stack immediately, unlike Admin's
-save-only disable. It can apply unrelated pending settings and start a stopped
-instance. This audit documents that effect but does not silently change an
-explicit disabling action into a deferred operation that leaves the worker
-running. A future change should define immediate versus deferred disable
-semantics consistently before changing it.
-
 ## Verification
 
 `packages/cli/src/commands/inspection-lifecycle.test.ts` drives real CLI
@@ -57,6 +55,11 @@ Tests compare file contents and pending-restart state, check error propagation,
 and exercise native account operations separately from deployment operations.
 Interactive cases simulate terminal availability; they do not authenticate to
 real vendor services. Noninteractive cases also run against the compiled CLI.
+Disable cases exercise both CLI and Admin's shared management entry point with
+running and stopped containers, checking that only the requested saved settings
+change. Pending-enable/disable cases distinguish live worker configuration from
+saved intent. Foreign-project fixtures reject native account operations before
+any command reaches the other container.
 
 The new cases reproduce failures against the original provider/remote dispatchers
 and pass after removing their implicit startup. Existing shared management,

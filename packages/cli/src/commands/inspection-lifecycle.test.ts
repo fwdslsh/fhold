@@ -84,7 +84,7 @@ if (args[0] === 'compose' && args.includes('ps')) {
   console.log(JSON.stringify({Service:'assistant',State:process.env.TASK_TEST_RUNTIME === 'stopped' ? 'exited' : 'running',ID:'fixture-assistant',Image:'fixture:existing'}));
   process.exit(0);
 }
-if (args[0] === 'compose' && args.includes('logs')) { console.log('existing runtime log'); process.exit(0); }
+if (args[0] === 'compose' && args.includes('logs') && !args.includes('exec')) { console.log('existing runtime log'); process.exit(0); }
 if (args[0] === 'exec' && args.includes('fhold-remote-setup')) {
   console.log(JSON.stringify({error:'Fixture sign-in cancelled'})); process.exit(1);
 }
@@ -97,18 +97,20 @@ if (process.env.TASK_TEST_RUNTIME === 'stopped') {
 if (process.env.TASK_TEST_RUNTIME === 'failed') {
   console.error('native task lookup failed'); process.exit(7);
 }
+if (args.includes('printenv')) { console.log(process.env.TEST_REMOTE_STARTUP); process.exit(0); }
 const start = args.indexOf('fhold-task');
 if (start < 0) {
   if (args.includes('fhold-codex-recall.mjs')) {
     console.log(JSON.stringify({status:'ready',digest:'a'.repeat(64),hooks:[{key:'akm',hash:'hash',event:'sessionStart',command:'fixture-hook',sourcePath:'/fixture',enabled:true,trust:'trusted'}]}));
-  } else console.log(JSON.stringify({state:'running',pairingCode:'synthetic-code'}));
+  } else if (args.includes('fhold-remote') && args.includes('logs')) console.log('https://claude.ai/code/fixture');
+  else console.log(JSON.stringify({state:'running',pairingCode:'synthetic-code'}));
   process.exit(0);
 }
 console.log(JSON.stringify({taskArguments: args.slice(start + 1)}));
 `,
 		{ mode: 0o700 }
 	);
-	return { root, home, calls, docker, staged, before: inventory(home) };
+	return { root, home, calls, docker, staged, liveRemote: '1', before: inventory(home) };
 }
 
 async function run(
@@ -133,7 +135,8 @@ async function run(
 			...process.env,
 			FH_REPO_ROOT: repository,
 			FH_DOCKER_BIN: f.docker,
-			TASK_TEST_RUNTIME: runtime
+			TASK_TEST_RUNTIME: runtime,
+			TEST_REMOTE_STARTUP: f.liveRemote
 		},
 		stdout: 'pipe',
 		stderr: 'pipe'
@@ -144,6 +147,36 @@ async function run(
 		new Response(child.stderr).text()
 	]);
 	return { exitCode, stdout, stderr };
+}
+
+function manage(
+	f: Awaited<ReturnType<typeof fixture>>,
+	input: Record<string, unknown>,
+	runtime: string
+) {
+	const result = Bun.spawnSync({
+		cmd: process.env.FH_TASK_TEST_CLI
+			? [process.env.FH_TASK_TEST_CLI, 'hosting', 'session']
+			: [process.execPath, cli, 'hosting', 'session'],
+		env: {
+			...process.env,
+			FH_REPO_ROOT: repository,
+			FH_DOCKER_BIN: f.docker,
+			TASK_TEST_RUNTIME: runtime
+		},
+		stdin: Buffer.from(
+			`${JSON.stringify({ id: 1, homeDir: f.home, operation: 'agent.remote', input })}\n`
+		),
+		stdout: 'pipe',
+		stderr: 'pipe'
+	});
+	expect(result.exitCode, result.stderr.toString()).toBe(0);
+	return result.stdout
+		.toString()
+		.trim()
+		.split('\n')
+		.map((line) => JSON.parse(line))
+		.find((value) => value.id === 1);
 }
 
 function unchanged(f: Awaited<ReturnType<typeof fixture>>, expectExec = true) {
@@ -293,6 +326,7 @@ describe('inspection and account commands preserve container lifecycle', () => {
 	});
 	it('manual native sign-in uses the existing Assistant without applying settings', async () => {
 		const f = await fixture();
+		f.liveRemote = '0';
 		const config = readStackConfig(f.home);
 		if (!config.ok) throw new Error(config.error);
 		config.config.assistant.codexRemote = false;
@@ -304,6 +338,82 @@ describe('inspection and account commands preserve container lifecycle', () => {
 			expect(result.exitCode, result.stderr).toBe(0);
 			unchanged(f);
 		}
+	});
+	for (const client of ['cli', 'admin'])
+		for (const runtime of ['running', 'stopped']) {
+			it(`${client} disable saves only selected worker intent with Assistant ${runtime}`, async () => {
+				const f = await fixture();
+				const prior = readStackConfig(f.home);
+				if (!prior.ok) throw new Error(prior.error);
+				const expected = structuredClone(prior.config);
+				for (const tool of ['codex', 'claude'] as const) {
+					if (client === 'cli') {
+						const result = await run(f, ['remote', 'disable', tool], runtime, false);
+						expect(result.exitCode, result.stderr).toBe(0);
+						expect(result.stdout).toContain('Running workers are unchanged');
+					} else
+						expect(manage(f, { action: 'disable', tool }, runtime)).toMatchObject({
+							ok: true,
+							value: { stage: 'saved', enabled: false }
+						});
+					expected.assistant[tool === 'codex' ? 'codexRemote' : 'claudeRemote'] = false;
+					const saved = readStackConfig(f.home);
+					expect(saved.ok && saved.config).toEqual(expected);
+				}
+				expect(readFileSync(f.calls, 'utf8')).toBe('');
+				const after = inventory(f.home);
+				const changed = [...new Set([...Object.keys(f.before), ...Object.keys(after)])].filter(
+					(path) => f.before[path] !== after[path]
+				);
+				expect(changed.sort()).toEqual(['state/stack.env', 'state/stack.json']);
+				expect(restartStatus(f.home).required).toBe(true);
+				f.before = after;
+				// Repeating disable is idempotent, and never contacts Docker either.
+				expect((await run(f, ['remote', 'disable', 'codex'], runtime, false)).exitCode).toBe(0);
+				unchanged(f, false);
+			});
+		}
+	it('pending disable does not hide running worker status, logs or pairing', async () => {
+		const f = await fixture();
+		for (const tool of ['codex', 'claude']) {
+			expect((await run(f, ['remote', 'disable', tool], 'running', false)).exitCode).toBe(0);
+		}
+		f.before = inventory(f.home);
+		for (const tool of ['codex', 'claude']) {
+			const status = await run(f, ['remote', 'status', tool], 'running', false);
+			expect(status.exitCode, status.stderr).toBe(0);
+			expect(status.stdout).toContain('"state":"running"');
+			expect((await run(f, ['remote', 'logs', tool], 'running', false)).exitCode).toBe(0);
+			const connection = manage(f, { action: 'connection', tool }, 'running');
+			expect(connection.ok, JSON.stringify(connection)).toBe(true);
+		}
+		expect((await run(f, ['remote', 'pair', 'codex'], 'running', false)).exitCode).toBe(0);
+		unchanged(f);
+	});
+	it('pending disable does not permit competing manual sign-in', async () => {
+		const f = await fixture();
+		for (const tool of ['codex', 'claude']) {
+			expect((await run(f, ['remote', 'disable', tool], 'running', false)).exitCode).toBe(0);
+		}
+		f.before = inventory(f.home);
+		for (const tool of ['codex', 'claude']) {
+			const result = await run(f, ['remote', 'setup', tool], 'running', false, true);
+			expect(result.exitCode).not.toBe(0);
+			expect(result.stderr).toContain('explicitly apply with fhold restart');
+		}
+		const commands = readFileSync(f.calls, 'utf8');
+		expect(commands).not.toContain('"login"');
+		expect(commands).not.toContain('"fhold-codex-recall.mjs"');
+		unchanged(f);
+	});
+	it('pending enable does not block manual sign-in when the actual worker startup is off', async () => {
+		const f = await fixture();
+		f.liveRemote = '0';
+		for (const tool of ['codex', 'claude']) {
+			const result = await run(f, ['remote', 'setup', tool], 'running', false, true);
+			expect(result.exitCode, result.stderr).toBe(0);
+		}
+		unchanged(f);
 	});
 });
 
