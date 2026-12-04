@@ -44,6 +44,42 @@ export function renderPhase(lifecycle) {
 	}
 }
 
+// Only native update targets are actionable. Equal immutable versions need no
+// update; mutable tags and missing observations cannot establish equality.
+function runtimeUpdateTarget(snapshot) {
+	if (!snapshot) return '';
+	const view = instancePresentation(snapshot);
+	const versioned = (reference) =>
+		/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(reference);
+	if (view.docker?.updateImageTag) {
+		const target = view.docker.updateImageTag;
+		const current =
+			versioned(target) &&
+			view.services.length > 0 &&
+			view.services.every(
+				(service) => service.image && serviceImageDetails(service.image).value === target
+			);
+		return current ? '' : target;
+	}
+	const services = view.services.filter(
+		(service) => service.imageProvenance?.updateCandidate?.reference
+	);
+	const pending = services.filter((service) => {
+		const target = service.imageProvenance.updateCandidate.reference;
+		const observed = service.image
+			? [service.image]
+			: service.imageProvenance.observedReferences || [];
+		return !(
+			versioned(serviceImageDetails(target).value) &&
+			observed.length > 0 &&
+			observed.every((reference) => reference === target)
+		);
+	});
+	return [
+		...new Set(pending.map((service) => service.imageProvenance.updateCandidate.reference))
+	].join(', ');
+}
+
 export function renderRuntimeControls(snapshot) {
 	const view = instancePresentation(snapshot);
 	const assistant = view.services.find((service) => service.name === 'assistant');
@@ -58,6 +94,7 @@ export function renderRuntimeControls(snapshot) {
 	]) {
 		const capability = instanceCapability(operationKey, snapshot);
 		const button = byId(`${action}-stack`);
+		button.hidden = snapshot.operations?.[operationKey]?.support !== 'supported';
 		button.disabled =
 			state.operationInFlight ||
 			!capability.supported ||
@@ -70,11 +107,33 @@ export function renderRuntimeControls(snapshot) {
 							? view.services.length === 0
 							: false));
 		button.title = capability.supported ? '' : capability.reason;
-		if (!capability.supported && action !== 'update')
-			reasons.push(`${action[0].toUpperCase()}${action.slice(1)}: ${capability.reason}`);
+		if (!button.hidden && !capability.supported && action !== 'update' && capability.reason)
+			reasons.push(capability.reason);
 	}
-	setText('runtime-action-help', reasons.join(' '));
+	setText('runtime-action-help', [...new Set(reasons)].join(' '));
 	byId('runtime-action-help').hidden = reasons.length === 0;
+	const update = instanceCapability('host.deployment.update', snapshot);
+	const reference = runtimeUpdateTarget(snapshot);
+	setText(
+		'update-image-tag',
+		[
+			...new Set(
+				reference
+					.split(', ')
+					.filter(Boolean)
+					.map((image) => serviceImageDetails(image).value)
+			)
+		].join(', ')
+	);
+	byId('update-image-tag').title = reference;
+	const showUpdate = !byId('update-stack').hidden && !!reference;
+	byId('runtime-update').hidden = !showUpdate;
+	byId('update-stack').hidden = !showUpdate;
+	byId('update-stack').disabled ||= !showUpdate;
+	const updateReason =
+		!update.supported && showUpdate && !reasons.includes(update.reason) ? update.reason || '' : '';
+	setText('runtime-version-help', updateReason);
+	byId('runtime-version-help').hidden = !updateReason;
 	renderRestartStatus(snapshot);
 	if (snapshot.data?.recovery?.state === 'known') updateRecoveryFields();
 }
@@ -82,23 +141,6 @@ export function renderRuntimeControls(snapshot) {
 export function renderServices(snapshot) {
 	const view = instancePresentation(snapshot);
 	const reportedServices = view.services;
-	const candidates = reportedServices.flatMap((service) =>
-		service.imageProvenance?.updateCandidate ? [service.imageProvenance.updateCandidate] : []
-	);
-	const updateReference =
-		view.docker?.updateImageTag ||
-		[...new Set(candidates.map((candidate) => candidate.reference))].join(', ');
-	setText('update-image-tag', updateReference || 'Not reported');
-	setText(
-		'runtime-version-help',
-		!instanceCapability('host.deployment.update', snapshot).supported
-			? instanceCapability('host.deployment.update', snapshot).reason
-			: view.docker?.updateImageTag
-				? 'Included with the fhold CLI managing this instance. Custom image settings are kept.'
-				: candidates.length
-					? `Update candidate from ${[...new Set(candidates.map((candidate) => candidate.source))].join(', ')}.`
-					: 'No update reported. Set custom images in System → Deployment.'
-	);
 	renderConnectionStatus(snapshot);
 	updateGuardianGuide();
 	setText('instance-client-guidance', view.deployment.guidance?.client || '');
@@ -178,6 +220,7 @@ export function renderServices(snapshot) {
 	}
 	const assistant = view.services.find((service) => service.name === 'assistant');
 	const degraded = isHealthy(assistant) && assistant.warnings?.length > 0;
+	const stopped = ['exited', 'stopped'].includes(assistant?.state?.toLowerCase());
 	setBadge(
 		byId('assistant-summary'),
 		unavailable
@@ -188,7 +231,7 @@ export function renderServices(snapshot) {
 					? degraded
 						? 'Running · needs attention'
 						: 'Running'
-					: assistant
+					: assistant && !stopped
 						? 'Needs attention'
 						: 'Stopped',
 		unavailable || view.deployment.state
@@ -237,7 +280,12 @@ export function renderServices(snapshot) {
 export function bindRuntimeEvents() {
 	bindProvisioningEvents();
 	byId('update-stack').addEventListener('click', async (event) => {
-		if (state.operationInFlight || !instanceCapability('host.deployment.update').supported) return;
+		if (
+			state.operationInFlight ||
+			!instanceCapability('host.deployment.update').supported ||
+			!runtimeUpdateTarget(state.currentSnapshot)
+		)
+			return;
 		const statusTarget = event.currentTarget;
 		let confirmed = false;
 		setBusy(true);

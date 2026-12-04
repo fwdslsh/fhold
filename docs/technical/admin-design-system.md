@@ -94,8 +94,10 @@ section's native fieldset and explains why immediately above it. The navigation 
 remains usable so users can discover the feature and its limitation. Unavailable
 does not mean unconfigured, disabled at runtime, or signed out. Never carry a
 previous instance's credentials, settings or readiness into an uninspectable target.
-Lifecycle and image-update buttons remain in their ordinary positions, disabled
-with a reason when unsupported. A platform status is not native-agent readiness.
+Unsupported lifecycle and image-update actions are omitted. Temporarily unavailable
+actions remain disabled with one concise explanation. Image updates show an
+explicit native target beside service versions; missing candidates produce no
+placeholder action. A platform status is not native-agent readiness.
 Logs and installation details remain under System, not on a separate cloud page.
 
 - **Assistant library:** full-width searchable cards across all connected hosts,
@@ -104,11 +106,13 @@ Logs and installation details remain under System, not on a separate cloud page.
   The selected assistant picker belongs in the workspace header. There is no
   host browser. New/import select a destination host inside their own forms;
   saved host connections are managed in Admin settings.
+  New, Import and Open existing folder share a compact action group. Paths are
+  bounded to two visual lines, with full values preserved for search and access.
 - **Overview:** named assistant, observed status/location/path, one OpenCode
   action and one service card. Update/version information stays together.
   Task cards lead to models, apps and directly to Backup and recovery without
   executing an operation.
-- **AI model:** OpenCode's conversational model and providers; native service/model editing uses
+- **AI model:** OpenCode's conversational model and providers, with a Current model card; native service/model editing uses
   the same fields, list choices and action hierarchy. Never imply saved sign-in
   proves readiness.
 - **Knowledge:** AKM owns its embedded settings, including its library and its

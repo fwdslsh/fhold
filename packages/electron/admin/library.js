@@ -48,6 +48,7 @@ export function renderInstanceLibrary() {
 		card.className = 'instance-choice';
 		card.dataset.homeDir = targetLocation(target);
 		card.dataset.instanceKey = targetKey(target);
+		card.title = targetLocation(target);
 		card.disabled = !target.available;
 		for (const [className, text] of [
 			['instance-name', target.name],
@@ -59,9 +60,10 @@ export function renderInstanceLibrary() {
 					? 'Unavailable'
 					: errors.has(id)
 						? 'Saved instance · host unavailable'
-						: 'Open assistant'
+						: ''
 			]
 		]) {
+			if (!text) continue;
 			const span = document.createElement('span');
 			span.className = className;
 			span.textContent = text;
@@ -69,7 +71,7 @@ export function renderInstanceLibrary() {
 		}
 		card.setAttribute(
 			'aria-label',
-			`${target.available ? 'Open' : 'Unavailable:'} ${target.name} on ${host}`
+			`${target.available ? 'Open' : 'Unavailable:'} ${target.name} on ${host}, ${targetLocation(target)}`
 		);
 		card.addEventListener('click', () => {
 			if (target.available) void openInstance(target);
@@ -84,7 +86,7 @@ export function renderInstanceLibrary() {
 			? 'No matching assistants'
 			: 'No assistants found';
 	byId('instance-empty-help').textContent = errors.size
-		? 'The list may be incomplete. Retry the affected host below; other hosts remain available.'
+		? 'The list may be incomplete. Retry the affected host; other hosts remain available.'
 		: words.length
 			? 'Try another name, host or location.'
 			: 'Add a connection, open an existing folder, or set up a new assistant.';

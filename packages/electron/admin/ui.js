@@ -29,11 +29,14 @@ export function setBadge(element, text, tone = 'neutral') {
 }
 
 function actionStatus(source, value, tone) {
-	const form = source?.tagName === 'FORM' ? source : source?.form || source?.closest?.('form');
+	const owner =
+		source?.tagName === 'FORM'
+			? source
+			: source?.form || source?.closest?.('form') || source?.closest?.('[data-action-feedback]');
 	const button = source?.tagName === 'BUTTON' ? source : undefined;
-	if (!form && !button) return;
-	let status = form
-		? [...form.children].find((element) => element.hasAttribute('data-action-status'))
+	if (!owner && !button) return;
+	let status = owner
+		? [...owner.children].find((element) => element.hasAttribute('data-action-status'))
 		: button.nextElementSibling?.hasAttribute('data-action-status')
 			? button.nextElementSibling
 			: undefined;
@@ -41,7 +44,7 @@ function actionStatus(source, value, tone) {
 	if (!status) {
 		status = document.createElement('p');
 		status.setAttribute('data-action-status', '');
-		if (form) form.append(status);
+		if (owner) owner.append(status);
 		else button.insertAdjacentElement('afterend', status);
 	}
 	status.className = `action-status ${tone}`;

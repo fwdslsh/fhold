@@ -122,12 +122,19 @@ it('shows all connected hosts progressively, deduplicates recents and filters by
 	renderInstanceLibrary();
 	expect(control('recent-instances').children).toHaveLength(1);
 	expect(control('recent-instances').children[0].getAttribute('aria-label')).toContain('Krang');
+	expect(control('recent-instances').children[0].getAttribute('aria-label')).toContain('/remote/april');
+	expect(control('recent-instances').children[0].title).toBe('/remote/april');
+	expect(control('recent-instances').children[0].children.some((item) => item.textContent === 'Open assistant')).toBe(false);
+	control('instance-search').value = '/remote/april';
+	renderInstanceLibrary();
+	expect(control('recent-instances').children).toHaveLength(1);
 	expect(state.dirtyForms.has('draft')).toBe(true);
 	control('instance-search').value = 'missing';
 	renderInstanceLibrary();
 	expect(control('instance-empty').hidden).toBe(false);
 	expect(control('instance-empty-title').textContent).toBe('Some hosts could not be checked');
 	expect(control('instance-empty-help').textContent).toContain('incomplete');
+	expect(control('instance-empty-help').textContent).not.toContain('below');
 });
 
 it('ignores a discovery result from before a library refresh', async () => {
@@ -1329,7 +1336,7 @@ describe('Admin static security boundary', () => {
 		});
 		const rows = control('recent-instances').children;
 		expect(rows.length).toBe(2);
-		expect(rows[0].getAttribute('aria-label')).toBe('Open april on This computer');
+		expect(rows[0].getAttribute('aria-label')).toBe('Open april on This computer, /default');
 		expect(rows[1].disabled).toBe(true);
 		expect(rows[1].children.find((child) => child.className === 'instance-meta')?.textContent).toBe(
 			'Unavailable'
@@ -2536,7 +2543,84 @@ describe('Admin instance picker and automatic status', () => {
 		);
 		expect(imageInRow(0)).toBe('Not reported');
 		renderServices({ ...snapshot, docker: { ...snapshot.docker, updateImageTag: undefined } });
-		expect(control('update-image-tag').textContent).toBe('Not reported');
+		expect(control('update-stack').hidden).toBe(true);
+		expect(control('update-image-tag').textContent).toBe('');
+	});
+	it('offers updates only from native candidates and clears stale update controls when targets change', () => {
+		const snapshot = normalizedSnapshot({
+			operations: { 'host.deployment.update': supported() },
+			services: [{
+				name: 'assistant', state: 'running', health: 'healthy',
+				imageProvenance: {
+					configuredReference: 'registry.example/assistant:configured-only',
+					updateCandidate: { reference: 'registry.example/assistant:approved-target', source: 'native deployment' }
+				}
+			}]
+		});
+		renderServices(snapshot);
+		expect(control('update-stack').hidden).toBe(false);
+		expect(control('update-stack').disabled).toBe(false);
+		expect(control('update-image-tag').textContent).toBe('approved-target');
+		expect(control('update-image-tag').title).toBe('registry.example/assistant:approved-target');
+		renderServices(withServices(snapshot, [{ name: 'assistant', state: 'running', health: 'healthy', imageProvenance: { configuredReference: 'registry.example/assistant:configured-only' } }]));
+		expect(control('update-stack').hidden).toBe(true);
+		expect(control('update-stack').disabled).toBe(true);
+		expect(control('update-image-tag').textContent).toBe('');
+		renderServices({ ...snapshot, operations: { 'host.deployment.update': unsupported('No image management.') } });
+		expect(control('update-stack').hidden).toBe(true);
+	});
+	it('hides unsupported lifecycle controls but preserves temporary availability and clears obsolete reasons', () => {
+		const snapshot = normalizedSnapshot({ services: [{ name: 'assistant', state: 'running', health: 'healthy' }] });
+		renderServices({ ...snapshot, operations: {} });
+		for (const action of ['start', 'restart', 'stop']) {
+			expect(control(`${action}-stack`).hidden).toBe(true);
+			expect(control(`${action}-stack`).disabled).toBe(true);
+		}
+		expect(control('runtime-action-help').hidden).toBe(true);
+		const unavailable = { support: 'supported', availability: { state: 'unavailable', reason: 'Reconnect to the host.' } };
+		renderServices({ ...snapshot, operations: { ...snapshot.operations, 'host.restart': unavailable, 'host.stop': unavailable } });
+		for (const action of ['restart', 'stop']) {
+			expect(control(`${action}-stack`).hidden).toBe(false);
+			expect(control(`${action}-stack`).disabled).toBe(true);
+		}
+		expect(control('runtime-action-help').textContent).toBe('Reconnect to the host.');
+		expect(control('runtime-action-help').hidden).toBe(false);
+		renderServices(snapshot);
+		expect(control('restart-stack').hidden).toBe(false);
+		expect(control('restart-stack').disabled).toBe(false);
+		expect(control('runtime-action-help').hidden).toBe(true);
+		expect(control('runtime-action-help').textContent).toBe('');
+	});
+	it('suppresses an already observed immutable update target without equating mutable or unknown images with current', () => {
+		const snapshot = runtimeSnapshot();
+		snapshot.docker!.updateImageTag = '0.4.1203-beta';
+		const current = [
+			{ name: 'assistant', state: 'running', health: 'healthy', image: 'fwdslsh/fhold-assistant:0.4.1203-beta' },
+			{ name: 'guardian', state: 'running', health: 'healthy', image: 'fwdslsh/fhold-guardian:0.4.1203-beta' }
+		];
+		renderServices(withServices(snapshot, current));
+		expect(control('update-stack').hidden).toBe(true);
+		renderServices(withServices(snapshot, [current[0], { ...current[1], image: 'fwdslsh/fhold-guardian:0.4.1202-beta' }]));
+		expect(control('update-stack').hidden).toBe(false);
+		renderServices(withServices(snapshot, [{ name: 'assistant', state: 'running', health: 'healthy' }]));
+		expect(control('update-stack').hidden).toBe(false);
+		renderServices({ ...withServices(snapshot, [{ ...current[0], image: 'fwdslsh/fhold-assistant:beta' }]), docker: { ...snapshot.docker!, updateImageTag: 'beta' } });
+		expect(control('update-stack').hidden).toBe(false);
+		const reference = 'fwdslsh/fhold-assistant:0.4.1203-beta';
+		const candidate = { reference, source: 'native deployment' };
+		const cloud = normalizedSnapshot({ operations: { 'host.deployment.update': supported() } });
+		renderServices(withServices(cloud, [{ name: 'assistant', state: 'running', health: 'healthy', imageProvenance: { observedReferences: [reference], updateCandidate: candidate } }]));
+		expect(control('update-stack').hidden).toBe(true);
+		renderServices(withServices(cloud, [{ name: 'assistant', state: 'running', health: 'healthy', imageProvenance: { observedReferences: [reference, 'fwdslsh/fhold-assistant:0.4.1202-beta'], updateCandidate: candidate } }]));
+		expect(control('update-stack').hidden).toBe(false);
+		renderServices(withServices(cloud, [{ name: 'assistant', state: 'running', health: 'healthy', imageProvenance: { configuredReference: reference, updateCandidate: candidate } }]));
+		expect(control('update-stack').hidden).toBe(false);
+		renderServices(withServices(cloud, [
+			{ name: 'assistant', state: 'running', health: 'healthy', imageProvenance: { observedReferences: ['fwdslsh/fhold-assistant:0.4.1202-beta'], updateCandidate: candidate } },
+			{ name: 'guardian', state: 'running', health: 'healthy', imageProvenance: { observedReferences: ['fwdslsh/fhold-guardian:0.4.1201'], updateCandidate: { reference: 'fwdslsh/fhold-guardian:0.4.1201', source: 'native deployment' } } }
+		]));
+		expect(control('update-image-tag').textContent).toBe('0.4.1203-beta');
+		expect(control('update-image-tag').title).toBe(reference);
 	});
 	it('labels configured deployment image references as non-runtime evidence', () => {
 		const snapshot = withServices(runtimeSnapshot(), [
@@ -2600,6 +2684,9 @@ describe('Admin instance picker and automatic status', () => {
 		for (const [services, label] of [
 			[[{ name: 'assistant', state: 'running', health: 'healthy' }], 'Running'],
 			[[{ name: 'assistant', state: 'running', health: 'unhealthy' }], 'Needs attention'],
+			[[{ name: 'assistant', state: 'exited', health: '' }], 'Stopped'],
+			[[{ name: 'assistant', state: 'stopped', health: '' }], 'Stopped'],
+			[[{ name: 'assistant', state: 'restarting', health: '' }], 'Needs attention'],
 			[[], 'Stopped']
 		] as const) {
 			renderServices(withServices(snapshot, services));
@@ -2623,6 +2710,7 @@ describe('Admin instance picker and automatic status', () => {
 		});
 		expect(control('start-stack').disabled).toBe(true);
 		expect(control('start-stack').title).toContain('does not support starting');
+		expect(control('start-stack').hidden).toBe(true);
 	});
 	it('combines pure operation metadata with observed lifecycle eligibility for disabled actions', () => {
 		const snapshot = normalizedSnapshot({
@@ -2643,6 +2731,7 @@ describe('Admin instance picker and automatic status', () => {
 		renderServices(snapshot);
 		expect(control('start-stack').disabled).toBe(true);
 		expect(control('start-stack').title).toContain('inspect-only');
+		expect(control('start-stack').hidden).toBe(false);
 	});
 	it('shows optional-feature warnings without reporting a usable agent stopped or blocking setup', () => {
 		const assistant = {
@@ -3613,6 +3702,7 @@ describe('Admin renderer behavior', () => {
 	});
 	it('does not turn an accepted update or lifecycle request into a completion message', async () => {
 		const snapshot = normalizedSnapshot({ config: defaultStackConfig() });
+		snapshot.docker!.updateImageTag = '0.4.1203-beta';
 		state.currentSnapshot = snapshot;
 		state.api = {
 			confirmRestart: async () => true,
