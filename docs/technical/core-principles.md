@@ -270,9 +270,9 @@ automatic migration, import or deletion; no refresh-untouched-seeds or startup
 configuration writer is added. New named homes live under `~/fhold/instances/<name>`; Admin's unnamed
 default is `~/fhold/instances/default`. CLI home selection is an explicit
 `--name`/`-n` directory name under that root or an absolute path, then optional
-`FH_HOME`, then cwd. Admin reopens the last-used compatible instance once per app
-launch, using its existing recent-folder list. First launch or an unavailable/
-incompatible previous home shows Welcome without seeding or adopting a folder.
+`FH_HOME`, then cwd. Admin launches into a searchable, cross-host instance library.
+Its recent-folder list supplements provider discovery; it never implicitly opens
+a previous instance, seeds a home or adopts a folder on launch.
 Browsing other instances preserves the selected instance and drafts; Back returns
 without switching. Only explicit Open replaces the target. Cancelling setup/import
 returns to Welcome without starting a stack. `~/fhold`

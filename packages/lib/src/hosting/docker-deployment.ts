@@ -1,6 +1,7 @@
 import { assistantImage, ASSISTANT_EDITIONS } from '../control-plane/assistant-editions.js';
 import { parseStackConfig, type StackConfig } from '../control-plane/stack-config.js';
 import { parseDeploymentPatch } from '../control-plane/provisioning-input.js';
+import { KEEPALIVE_FIELDS, keepaliveEnvironment, parseKeepaliveSettings } from '../control-plane/keepalive-config.js';
 import {
 	invokeOperation,
 	supportedOperation,
@@ -43,6 +44,14 @@ function changedConfig(base: StackConfig, input: DeploymentPatch): StackConfig {
 		config.deployment.images[name] = patch.image.slice(prefix.length);
 	}
 	for (const [key, value] of Object.entries(patch.environment || {})) {
+		if (Object.hasOwn(KEEPALIVE_FIELDS, key)) {
+			const field = KEEPALIVE_FIELDS[key as keyof typeof KEEPALIVE_FIELDS];
+			config.assistant.keepalive = parseKeepaliveSettings({
+				...config.assistant.keepalive,
+				[field]: value ?? (field === 'mode' ? 'off' : field === 'auth' ? 'none' : '')
+			});
+			continue;
+		}
 		if (!Object.hasOwn(environmentFields, key) || value === null)
 			throw new Error(
 				`This Docker editor cannot change ${key}. Use explicit instance configuration.`
@@ -81,6 +90,7 @@ export function dockerDeploymentOperations(
 				image: `${config.deployment.imageNamespace}/${name === 'assistant' ? assistantImage(config.assistant.edition) : `fhold-${name}`}:${tag}`
 			})),
 			environment: {
+				...keepaliveEnvironment(config.assistant.keepalive),
 				FH_TIMEZONE: config.assistant.timezone,
 				FH_CLAUDE_REMOTE: config.assistant.claudeRemote ? '1' : '0',
 				FH_CODEX_REMOTE: config.assistant.codexRemote ? '1' : '0',

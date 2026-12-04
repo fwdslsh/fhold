@@ -16,6 +16,7 @@ export function openDetail(id, { focus = true } = {}) {
 	const parent = scope.closest('[data-detail-page]');
 	if (parent) openDetail(parent.id, { focus: false });
 	display(scope, page);
+	page.dispatchEvent(new CustomEvent('detail-open'));
 	if (focus) {
 		page.querySelector('h2').focus();
 		page.scrollIntoView({ block: 'start' });

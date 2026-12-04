@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path';
 import { isInstanceName, parseStackConfig, validTimezone } from './stack-config.js';
 import type { ProvisioningRequest, DeploymentPatch } from '../dto/hosting.js';
 import { parseRecoverySettings } from './recovery-config.js';
+import { KEEPALIVE_FIELDS, parseKeepaliveSettings } from './keepalive-config.js';
 import { normalizeSelection } from '../../../../containers/assistant/recovery/selection.mjs';
 
 function record(value: unknown): Record<string, unknown> {
@@ -15,6 +16,7 @@ function text(value: unknown, label: string): string {
 	return value;
 }
 export const DEPLOYMENT_ENVIRONMENT = new Set([
+	...Object.keys(KEEPALIVE_FIELDS),
 	'FH_TIMEZONE',
 	'FH_SCHEDULER_ENABLED',
 	'FH_CODEX_REMOTE',
@@ -90,6 +92,8 @@ export function parseDeploymentPatch(value: unknown): DeploymentPatch {
 				throw new Error('Only non-secret native deployment preferences can be saved here.');
 			if (key === 'FH_TIMEZONE' && value !== null && !validTimezone(value as string))
 				throw new Error('Choose a valid timezone.');
+			if (Object.hasOwn(KEEPALIVE_FIELDS, key) && value !== null)
+				parseKeepaliveSettings({ [KEEPALIVE_FIELDS[key as keyof typeof KEEPALIVE_FIELDS]]: value });
 			result.environment[key] = value as string | null;
 		}
 	}

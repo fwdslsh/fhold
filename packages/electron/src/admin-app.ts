@@ -596,11 +596,10 @@ export function registerAdminIpc(): void {
 	});
 	ipcMain.handle(ADMIN_CHANNELS.hostingInstances, async (event, id: unknown) => {
 		requireAdminSender(event);
-		requireSwitchable();
 		if (typeof id !== 'string') throw new Error('Choose a hosting connection.');
-		return instances.runConnection(() =>
-			hostingProvider(instances.hosting.connection(id)).listInstances()
-		);
+		// Independent read: a slow/offline host must not lock selection or block
+		// discovery of the other connections. No selected session is touched.
+		return hostingProvider(instances.hosting.connection(id)).listInstances();
 	});
 	ipcMain.handle(ADMIN_CHANNELS.welcome, (event) => {
 		requireAdminSender(event);

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Admin opens a searchable card library of assistants across all saved local, SSH
+and Azure connections. Cards identify their host; discovery failures remain
+scoped to that host. Returning to the library preserves the open assistant's drafts.
+
+Configure Off, Confirmed, Aggressive or Always keep-alive in **System → Deployment
+& keep-alive**, with heartbeat URL, authentication and cost guidance. Changes use
+the existing explicit save/apply flow and preserve unrelated deployment settings.
+
 ## 0.4.1202-beta — Explicit keep-alive policies, off by default
 
 Keep-alive now defaults to `off`, including when a URL remains configured.

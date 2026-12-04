@@ -1360,6 +1360,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			window.qaOps['data.restoreInstance']=async input=>{if(input.apply)qa.imports++;return {projectName:'restored-agent',sourceHome:input.sourceHome,destinationHome:'/home/user/fhold/instances/restored-agent',copyCount:142,skipped:[],warnings:['The source export must remain private: it includes sign-ins and access keys.'],digest:'fixture-preview'};};
 			state.api.confirmRestart=async()=>{qa.confirmations++;return qa.approve;};
 			window.instanceQaWelcome={instancesDirectory:'/home/user/fhold/instances',defaultInstance:{kind:'local',homeDir:'/home/user/fhold/instances/default',available:false},recentInstances:[]};
+			state.api.welcome=async()=>window.instanceQaWelcome;
 			state.recentInstances=[];renderWelcome(window.instanceQaWelcome);bindInstanceRestoreEvents();
 			document.querySelector('#install-instance-name').value='personal-agent';
 		})()`);
@@ -1370,6 +1371,14 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			mobile: false
 		});
 		await capture('instances-first-use-desktop.png');
+		expect(await evaluate("[...document.querySelectorAll('#recent-instances .instance-name')].map(el=>el.textContent)")).toEqual(['april', 'lab-agent']);
+		await value('#instance-search', 'KRANG');
+		expect(await evaluate("[...document.querySelectorAll('#recent-instances .instance-name')].map(el=>el.textContent)")).toEqual(['lab-agent']);
+		await capture('instances-host-filter.png');
+		await value('#instance-search', 'no such assistant');
+		expect(await evaluate("document.querySelector('#instance-empty-title').textContent")).toBe('No matching assistants');
+		await value('#instance-search', '');
+		expect(await evaluate(`(async()=>{const card=document.querySelector('#recent-instances button');card.focus();const key=card.dataset.instanceKey;const {renderInstanceLibrary}=await import('./library.js');renderInstanceLibrary();return document.activeElement?.dataset.instanceKey===key;})()`)).toBe(true);
 		// Browsing from a cloud instance preserves its view behind the chooser;
 		// finishing discovery must refresh controls, not navigate back to that view.
 		await evaluate(`(async()=>{const {state}=await import('./state.js');const {render}=await import('./snapshot.js');render({
@@ -1388,15 +1397,13 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await evaluate(`(async()=>{const {setBusy}=await import('./ui.js');setBusy(false);})()`);
 		expect(await evaluate("document.querySelector('#instance-picker').disabled")).toBe(false);
 		await click('#instance-picker');
-		await click('[data-connection-id=local]');
 		expect(
 			await evaluate(
-				"!document.querySelector('#open-hosting').hidden && document.querySelector('#app-shell').hidden"
+				"!document.querySelector('#instance-welcome').hidden && document.querySelector('#app-shell').hidden"
 			)
 		).toBe(true);
-		expect(await evaluate("window.providerQa.state.hostingConnectionId")).toBe('local');
 		expect(
-			await evaluate("document.querySelector('#hosting-instance-list .instance-name').textContent")
+			await evaluate("document.querySelector('#recent-instances .instance-name').textContent")
 		).toBe('april');
 		expect(
 			await evaluate("document.querySelector('#instance-welcome').getAttribute('aria-busy')")
@@ -1405,7 +1412,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			'cloud-agent'
 		);
 		await capture('instances-from-aca-desktop.png');
-		await click('#hosting-back');
+		await click('#library-back');
 		expect(
 			await evaluate(
 				"document.querySelector('#instance-welcome').hidden && !document.querySelector('#app-shell').hidden"
@@ -1644,9 +1651,19 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await click('#load-deployment-settings');
 		await value('#deployment-availability', 'on-demand');
 		await value('#deployment-timezone', 'America/New_York');
+		await value('#deployment-keepalive-mode', 'confirmed', 'change');
+		expect(await evaluate("document.querySelector('#deployment-edit-form').checkValidity()")).toBe(false);
+		await value('#deployment-keepalive-url', 'https://assistant.example/api/info');
+		await value('#deployment-keepalive-auth', 'opencode');
+		for (const [mode, wording] of [['off', 'Never'], ['confirmed', 'unobserved work'], ['aggressive', 'incurring charges'], ['always', 'even while idle']]) {
+			await value('#deployment-keepalive-mode', mode, 'change');
+			expect(await evaluate("document.querySelector('#deployment-keepalive-help').textContent")).toContain(wording);
+		}
+		await value('#deployment-keepalive-mode', 'confirmed', 'change');
+		await capture('keepalive-confirmed-desktop.png');
 		await click('#deployment-edit-form button[type="submit"]');
 		expect(await evaluate('window.cloudDraftQa.prepared')).toEqual([
-			{ availability: 'on-demand', environment: { FH_TIMEZONE: 'America/New_York' } }
+			{ availability: 'on-demand', environment: { FH_TIMEZONE: 'America/New_York', FH_KEEPALIVE_MODE: 'confirmed', FH_KEEPALIVE_URL: 'https://assistant.example/api/info', FH_KEEPALIVE_AUTH: 'opencode' } }
 		]);
 		expect(parseDeploymentPatch(await evaluate('window.cloudDraftQa.prepared[0]'))).toMatchObject({
 			environment: { FH_TIMEZONE: 'America/New_York' }

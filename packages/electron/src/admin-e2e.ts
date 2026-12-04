@@ -544,6 +544,8 @@ async function assertRadioLabelClick(window: BrowserWindow, id: string): Promise
 
 async function browseLocalInstances(window: BrowserWindow): Promise<void> {
 	await window.webContents.executeJavaScript("document.querySelector('#instance-picker').click()");
+	await waitForRenderer(window, "!document.querySelector('#instance-welcome').hidden", 'cross-host instance library');
+	await window.webContents.executeJavaScript("document.querySelector('#connect-host').click()");
 	await waitForRenderer(
 		window,
 		"document.querySelector('[data-connection-id=local]')?.checkVisibility() && document.body.dataset.busy !== 'true'",
@@ -3538,14 +3540,23 @@ async function verifyReopenedLaunch(): Promise<Record<string, unknown>> {
 		await waitForLoad(window);
 		await waitForRenderer(
 			window,
+			"document.body.dataset.phase === 'welcome' && !document.querySelector('#instance-welcome').hidden",
+			'cross-host library on a new app launch'
+		);
+		assert(await window.webContents.executeJavaScript('(async () => !(await window.fholdAdmin.welcome()).selectedInstance)()'), 'Launch implicitly selected an instance.');
+		assert(readFileSync(preferencesPath, 'utf8') === preferences, 'Library startup rewrote preferences.');
+		await waitForRenderer(window, `[...document.querySelectorAll('#recent-instances button')].some(button => button.dataset.homeDir === ${JSON.stringify(expectedHome)} && !button.disabled)`, 'saved instance card');
+		await window.webContents.executeJavaScript(`[...document.querySelectorAll('#recent-instances button')].find(button => button.dataset.homeDir === ${JSON.stringify(expectedHome)}).click()`);
+		await waitForRenderer(
+			window,
 			"document.body.dataset.phase === 'ready' && !document.querySelector('#app-shell').hidden",
-			'automatic instance reopening in a new Electron process'
+			'explicit instance opening from the library'
 		);
 		assert(
 			await window.webContents.executeJavaScript(
 				`document.querySelector('#instance-picker').tagName === 'BUTTON' && document.querySelector('#overview-home').textContent === ${JSON.stringify(expectedHome)}`
 			),
-			'A fresh app launch did not select the last-used instance.'
+			'Explicit Open did not select the requested instance.'
 		);
 		assert(
 			await window.webContents.executeJavaScript(
@@ -3559,14 +3570,14 @@ async function verifyReopenedLaunch(): Promise<Record<string, unknown>> {
 		);
 		assert(
 			services(await adminSnapshot()).length === 0,
-			'Automatically reopening the instance started a container.'
+			'Opening the instance started a container.'
 		);
 		const reopened = await capture(window, outputDir, '09-reopened-instance.png');
 		await browseLocalInstances(window);
 		await waitForRenderer(
 			window,
 			"!document.querySelector('#open-hosting').hidden && document.body.dataset.busy!=='true'",
-			'browse other instances after automatic reopening'
+			'browse other instances after explicit opening'
 		);
 		assert(
 			await window.webContents.executeJavaScript(
@@ -3591,21 +3602,21 @@ async function verifyReopenedLaunch(): Promise<Record<string, unknown>> {
 		assert(window.getSize().join('x') === size, 'Reopening or switching resized the window.');
 		assert(
 			readFileSync(preferencesPath, 'utf8') === preferences,
-			'Automatic reopening rewrote recent-instance preferences.'
+			'Library browsing rewrote recent-instance preferences.'
 		);
 		assert(
 			readFileSync(join(expectedHome, 'state', 'stack.json'), 'utf8') === intent,
-			'Automatic reopening changed instance intent.'
+			'Library browsing changed instance intent.'
 		);
 		const welcome = await capture(window, outputDir, '09a-manual-instance-selection.png');
 		progress(
-			'new process reopened the previous instance read-only; browsing/Back preserved it across renderer reload without resizing or container startup'
+			'new process opened the library; explicit selection and browsing/Back preserved drafts across renderer reload without resizing or container startup'
 		);
 		return {
 			ok: true,
 			instanceLaunchVerified: {
-				automaticReopen: true,
-				welcomeOnlyOnFirstOrManualLaunch: true,
+				libraryOnEveryLaunch: true,
+				explicitOpenOnly: true,
 				noHomeOrPreferenceWrites: true,
 				noContainerStartup: true,
 				subtitleRemoved: true,

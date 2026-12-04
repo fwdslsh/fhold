@@ -1,10 +1,11 @@
 import { refresh } from './snapshot.js';
 import { state } from './state.js';
 import { all, byId, message, notice, setBusy, setSkipTarget, setText } from './ui.js';
-import { showHostingChooser, targetKey, targetLocation } from './hosting.js';
+import { targetLocation } from './hosting.js';
 import { chooseManagedDirectory } from './directories.js';
 import { resetProviderState } from './providers.js';
 import { renderInstallPlacement } from './provisioning.js';
+import { loadInstanceLibrary, renderInstanceLibrary } from './library.js';
 
 function instanceName(target) {
 	const parts = targetLocation(target)?.split(/[\\/]/).filter(Boolean) || [];
@@ -149,57 +150,28 @@ export function renderWelcome(welcome) {
 	byId('instance-welcome').hidden = false;
 	document.body.dataset.phase = 'welcome';
 	setSkipTarget('instance-welcome');
-	const targets = [...welcome.recentInstances];
-	if (
-		welcome.defaultInstance.available &&
-		!targets.some((target) => targetKey(target) === targetKey(welcome.defaultInstance))
-	)
-		targets.push(welcome.defaultInstance);
-	byId('instance-empty').hidden = targets.length > 0;
 	setText('hosting-chooser-title', 'Assistants');
 	byId('instance-options').hidden = false;
 	byId('open-hosting').hidden = true;
-	const recent = byId('recent-instances');
-	recent.replaceChildren();
-	byId('recent-instances-section').hidden = !targets.length;
-	setText(
-		'recent-instances-title',
-		welcome.recentInstances.length ? 'Recent instances' : 'On this computer'
-	);
-	for (const target of targets) {
-		const row = document.createElement('button');
-		row.type = 'button';
-		row.className = 'instance-choice';
-		row.dataset.homeDir = targetLocation(target);
-		row.disabled = !target.available;
-		const name = document.createElement('span');
-		name.className = 'instance-name';
-		name.textContent = instanceName(target);
-		row.append(name);
-		if (
-			!target.available ||
-			(welcome.recentInstances[0] && targetKey(target) === targetKey(welcome.recentInstances[0]))
-		) {
-			const meta = document.createElement('span');
-			meta.className = 'instance-meta';
-			meta.textContent = target.available ? 'Last used' : 'Unavailable';
-			row.append(meta);
-		}
-		const path = document.createElement('span');
-		path.className = 'instance-path';
-		path.textContent = targetLocation(target);
-		row.setAttribute(
-			'aria-label',
-			`${target.available ? 'Open' : 'Unavailable:'} ${instanceName(target)} at ${targetLocation(target)}`
-		);
-		row.addEventListener('click', () => {
-			if (target.available) void openInstance(target);
-		});
-		row.append(path);
-		recent.append(row);
-	}
+	byId('recent-instances-section').hidden = false;
+	byId('library-back').hidden = !state.currentSnapshot;
+	void loadInstanceLibrary(welcome);
 	setText('instance-preference-warning', welcome.preferenceError || '');
 	byId('instance-preference-warning').hidden = !welcome.preferenceError;
+}
+
+export async function showInstanceLibrary() {
+	if (state.operationInFlight) return;
+	await state.snapshotPromise;
+	await state.providerLoadPromise?.catch(() => {});
+	if (state.operationInFlight) return;
+	try {
+		const welcome = await state.api.welcome();
+		if (state.operationInFlight) return;
+		renderWelcome(welcome);
+		byId('hosting-chooser-title').focus();
+	}
+	catch (error) { showInstanceError(error); }
 }
 
 export async function openInstance(target) {
@@ -244,7 +216,18 @@ export function bindInstanceEvents() {
 		state.installationReadiness = undefined;
 		showNewInstanceSetup();
 	});
-	byId('instance-picker').addEventListener('click', () => showHostingChooser());
+	byId('instance-picker').addEventListener('click', () => showInstanceLibrary());
+	byId('instance-welcome').addEventListener('library-refresh', () => {
+		if (!byId('instance-welcome').hidden && byId('open-hosting').hidden) void showInstanceLibrary();
+	});
+	byId('instance-search').addEventListener('input', renderInstanceLibrary);
+	byId('instance-refresh').addEventListener('click', () => void showInstanceLibrary());
+	byId('library-back').addEventListener('click', () => {
+		byId('instance-welcome').hidden = true;
+		byId('app-shell').hidden = false;
+		setSkipTarget('main-content');
+		byId('instance-picker').focus();
+	});
 	byId('install-instance-name').addEventListener('input', suggestInstanceHome);
 	byId('install-home').addEventListener('input', suggestInstanceHome);
 	for (const field of all('#install-advanced input'))
@@ -291,7 +274,6 @@ export async function initializeAdmin() {
 		if (welcome.selectedInstance) await refresh();
 		else {
 			renderWelcome(welcome);
-			void checkInstallationReadiness();
 		}
 	} catch (error) {
 		byId('loading-state').hidden = true;

@@ -42,6 +42,22 @@ const ref = {
 	connectionId: connection.id,
 	resourceId: azureInstallNames(connection, input).app
 };
+test('keep-alive mode patches preserve Azure scale, other containers and secret references', () => {
+	const source = document();
+	const before = structuredClone(source);
+	const patch = azureDeploymentPatch(source, { environment: { FH_KEEPALIVE_MODE: 'confirmed', FH_KEEPALIVE_URL: 'https://assistant.example/api/info', FH_KEEPALIVE_AUTH: 'opencode' } });
+	const template = azureObject(patch.template);
+	const containers = template.containers as typeof source.properties.template.containers;
+	expect(source).toEqual(before);
+	expect(template.scale).toEqual(before.properties.template.scale);
+	expect(containers.find(item => item.name === 'assistant')?.env).toEqual([
+		...before.properties.template.containers.find(item => item.name === 'assistant')!.env,
+		{ name: 'FH_KEEPALIVE_MODE', value: 'confirmed' },
+		{ name: 'FH_KEEPALIVE_URL', value: 'https://assistant.example/api/info' },
+		{ name: 'FH_KEEPALIVE_AUTH', value: 'opencode' }
+	]);
+	expect(containers.filter(item => item.name !== 'assistant')).toEqual(before.properties.template.containers.filter(item => item.name !== 'assistant'));
+});
 function preferences() {
 	const store = new HostingPreferencesStore(
 		join(mkdtempSync(join(tmpdir(), 'fhold-cloud-test-')), 'hosting.json')

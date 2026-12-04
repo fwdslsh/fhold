@@ -62,7 +62,7 @@ describe('Admin instance selection', () => {
 		expect(instances.current()).toEqual(target);
 		expect(existsSync(target.ref.remoteHome)).toBe(false);
 		expect(instances.hosting.read().recent).toEqual([target.ref]);
-		expect(new AdminInstances(profile, home).current()).toEqual(target);
+		expect(new AdminInstances(profile, home).welcome().selectedInstance).toBeUndefined();
 	});
 	it('blocks switching during connection discovery even before an instance is selected', async () => {
 		const { profile, home } = fixture();
@@ -101,7 +101,7 @@ describe('Admin instance selection', () => {
 		expect(existsSync(profile)).toBe(false);
 	});
 
-	it('reopens the most recent instance across launches and deduplicates canonical paths', () => {
+	it('retains deduplicated recents across launches without selecting an instance', () => {
 		const { root, home, profile } = fixture();
 		const other = join(root, 'other');
 		installed(home);
@@ -116,28 +116,30 @@ describe('Admin instance selection', () => {
 		const preferences = readFileSync(join(profile, 'hosting.json'), 'utf8');
 		const stack = readFileSync(join(home, 'state', 'stack.json'), 'utf8');
 		const restarted = new AdminInstances(profile, other);
-		expect(restarted.current()).toEqual({ kind: 'local', homeDir: home });
-		expect(restarted.welcome().selectedInstance).toEqual(restarted.current());
+		expect(() => restarted.current()).toThrow('welcome screen');
+		expect(restarted.welcome().selectedInstance).toBeUndefined();
 		expect(restarted.welcome().defaultInstance.homeDir).toBe(other);
 		expect(restarted.welcome().recentInstances.map((item) => item.homeDir)).toEqual([home, other]);
 		expect(readFileSync(join(profile, 'hosting.json'), 'utf8')).toBe(preferences);
 		expect(readFileSync(join(home, 'state', 'stack.json'), 'utf8')).toBe(stack);
 	});
 
-	it('keeps Welcome open after manual switching, but reopens the previous instance on a new launch', () => {
+	it('starts at the library and preserves an explicit selection across renderer reloads only', () => {
 		const { home, profile } = fixture();
 		installed(home);
 		markInstalled(home);
 		const instances = new AdminInstances(profile, home);
 		instances.open({ kind: 'local', homeDir: home });
 		const restarted = new AdminInstances(profile, home);
+		expect(restarted.welcome().selectedInstance).toBeUndefined();
+		restarted.open({ kind: 'local', homeDir: home });
 		expect(restarted.current().homeDir).toBe(home);
 		restarted.close();
 		for (let reload = 0; reload < 3; reload++) {
 			expect(restarted.welcome().selectedInstance).toBeUndefined();
 			expect(() => restarted.current()).toThrow('welcome screen');
 		}
-		expect(new AdminInstances(profile, home).current().homeDir).toBe(home);
+		expect(new AdminInstances(profile, home).welcome().selectedInstance).toBeUndefined();
 	});
 
 	it('returns to Welcome for unavailable or incompatible previous homes without opening an older instance or writing data', () => {
@@ -162,7 +164,7 @@ describe('Admin instance selection', () => {
 			// Even a missing default must not silently open fresh setup on launch.
 			const instances = new AdminInstances(profile, folder);
 			expect(instances.welcome().selectedInstance).toBeUndefined();
-			expect(instances.welcome().preferenceError).toContain('previous instance could not be opened');
+			expect(instances.welcome().preferenceError).toBeUndefined();
 			expect(instances.welcome().recentInstances.map((item) => item.homeDir)).toEqual([folder, home]);
 			expect(instances.welcome().recentInstances.map((item) => item.available)).toEqual([false, true]);
 			expect(instances.welcome().defaultInstance.available).toBe(false);

@@ -28,6 +28,16 @@ export async function loadDeploymentSettings() {
 	);
 	if (!settings) return;
 	state.deploymentSettings = settings;
+	byId('deployment-keepalive-mode').value = settings.pending?.environment?.FH_KEEPALIVE_MODE ?? '';
+	byId('deployment-keepalive-url').value = settings.pending?.environment?.FH_KEEPALIVE_URL ?? settings.environment.FH_KEEPALIVE_URL ?? '';
+	byId('deployment-keepalive-auth').value = settings.pending?.environment?.FH_KEEPALIVE_AUTH ?? '';
+	for (const key of ['MODE', 'URL', 'AUTH']) {
+		const field = byId(`deployment-keepalive-${key.toLowerCase()}`);
+		field.disabled = Boolean(settings.unavailable?.[`FH_KEEPALIVE_${key}`]);
+	}
+	byId('deployment-keepalive-current').textContent = settings.unavailable?.FH_KEEPALIVE_MODE ||
+		(settings.environment.FH_KEEPALIVE_MODE ? `Saved mode: ${settings.environment.FH_KEEPALIVE_MODE}.` : 'No mode reported. The current image defaults to Off; custom deployment overrides may apply.');
+	renderKeepaliveHelp();
 	setOptions(
 		byId('deployment-container'),
 		settings.containers.map((item) => ({
@@ -69,6 +79,18 @@ export async function loadDeploymentSettings() {
 	if (settings.operation) deploymentOutcomeNotice(settings.operation);
 }
 
+function renderKeepaliveHelp() {
+	const mode = byId('deployment-keepalive-mode').value || state.deploymentSettings?.environment.FH_KEEPALIVE_MODE || 'off';
+	const descriptions = {
+		off: 'Never sends heartbeats. This is the default. Work may stop if your host scales an instance to zero.',
+		confirmed: 'Sends only while work is confirmed. Stops if activity tracking is lost, allowing scale-to-zero even if unobserved work is running.',
+		aggressive: 'Sends while busy or when activity tracking is lost. An observation outage can keep the instance online and incurring charges.',
+		always: 'Sends continuously, even while idle. Can keep an on-demand instance online and incurring charges.'
+	};
+	byId('deployment-keepalive-help').textContent = descriptions[mode] || 'Choose a supported mode to replace this unrecognized setting.';
+	byId('deployment-keepalive-url').required = mode !== 'off' && !byId('deployment-keepalive-url').disabled;
+}
+
 export async function saveConfigAndOfferRestart(config, formId, progress, success) {
 	const saved = await operation(
 		progress,
@@ -85,6 +107,10 @@ export async function saveConfigAndOfferRestart(config, formId, progress, succes
 }
 
 export function bindConfigurationEvents() {
+	byId('deployment-keepalive-mode').addEventListener('change', renderKeepaliveHelp);
+	byId('deployment-settings').addEventListener('detail-open', () => {
+		if (!state.deploymentSettings && !state.operationInFlight) void loadDeploymentSettings();
+	});
 	byId('load-deployment-settings').addEventListener('click', () => void loadDeploymentSettings());
 	byId('deployment-edit-form').addEventListener('submit', async (event) => {
 		event.preventDefault();
@@ -102,6 +128,13 @@ export function bindConfigurationEvents() {
 			patch.container = byId('deployment-container').value;
 		}
 		const environment = {};
+		for (const key of ['MODE', 'AUTH']) {
+			const field = byId(`deployment-keepalive-${key.toLowerCase()}`);
+			if (!field.disabled && field.value) environment[`FH_KEEPALIVE_${key}`] = field.value;
+		}
+		const heartbeatUrl = byId('deployment-keepalive-url');
+		if (!heartbeatUrl.disabled && heartbeatUrl.value.trim() !== (state.deploymentSettings.environment.FH_KEEPALIVE_URL ?? ''))
+			environment.FH_KEEPALIVE_URL = heartbeatUrl.value.trim();
 		if (!byId('deployment-timezone').disabled && byId('deployment-timezone').value.trim())
 			environment.FH_TIMEZONE = byId('deployment-timezone').value.trim();
 		for (const [field, name] of [
@@ -121,6 +154,7 @@ export function bindConfigurationEvents() {
 		);
 		if (!saved) return;
 		state.deploymentSettings = saved;
+		byId('deployment-keepalive-current').textContent = 'Changes saved. Apply changes to activate the selected keep-alive settings.';
 		byId('discard-deployment').disabled =
 			!saved.pending || !instanceCapability('host.deployment.discard').supported;
 		setFormClean('deployment-edit-form');

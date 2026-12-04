@@ -153,14 +153,20 @@ edit release-owned `system/` files or generated `state/stack.env`.
 
 ## Admin
 
-Admin automatically opens the last-used instance on launch. First launch, or a
-previous folder that is missing or incompatible, shows Welcome instead without
-creating or changing anything. Use the instance dropdown → **Open another instance…**
-to open a recent instance, browse for an existing one or start new setup.
-On first launch, choose **Set up a new agent**, **Open existing instance…** or
-**Import an instance…** from an entire-instance export.
-Recent compatible instances are listed by saved name, with their folder paths
-to distinguish them; unavailable folders cannot be opened as new installations.
+Admin opens a card library on every launch, listing assistants across all saved
+local, SSH and Azure connections. Each card identifies its host and location.
+Filter by name, host or location without first choosing a host. Discovery is
+read-only; an unavailable host does not block the other cards. Unavailable saved
+folders cannot be opened as new installations.
+The sidebar assistant button returns to the library; **Back to assistant**
+preserves unsaved drafts. Use **Add or open by host** for an unlisted location, or
+choose setup/import for a new assistant.
+
+Choose **System → Deployment & keep-alive** to configure Off (the default),
+Confirmed, Aggressive or Always, the heartbeat URL and authentication. Save the
+pending change, then explicitly apply it when ready. The form explains how each
+mode handles uncertain activity and affects scale-to-zero. It requires Assistant
+0.4.1202-beta or newer; keep-alive cannot wake a stopped instance.
 **Set up a new agent** opens the Install → Connect → Ready wizard. Name the agent
 once; its suggested folder is `~/fhold/instances/<name>`. Docker and Compose
 checks run in the background without blocking typing or selecting a home.
