@@ -11,6 +11,23 @@ restricted to the observed npm package versions through Trivy PURLs. These image
 exceptions expire January 3, 2027; do not renew them automatically. Raw image
 reporting remains unfiltered, and unapproved findings still block qualification.
 
+## Additional PR 142 approval
+
+On December 3, 2026 (Chicago), the owner separately approved
+[GHSA-m6qr-m48x-3xhh / CVE-2026-137198](https://github.com/advisories/GHSA-m6qr-m48x-3xhh)
+after PR 142's audit reported it. This is distinct from the previously approved
+GHSA-ghv9-86vm-4v8m, not an alias or an extension of its approval.
+The new high-severity advisory concerns Windows `cmd.exe` argument injection
+through incorrectly escaped backslashes; the maintainer states other platforms
+are unaffected. The fix is cross-spawn 7.1.0 (or 6.0.7 on the older line).
+Compatible consumers already resolve 7.1.0; OpenCode util 2.2.6 and AKM's util
+2.1.4 still pin 7.0.6 exactly. No vendor patch or forced override is introduced.
+
+The source exception names only this GHSA. The image exception names its verified
+CVE and only `pkg:npm/cross-spawn@7.0.6`, expiring January 3, 2027. Remove both
+when supported upstream pins are patched. This does not assert Windows tooling
+is safe or waive other advisories; raw reports and all other gates remain enabled.
+
 ## Applied fixes
 
 - Updated cross-spawn 7.1.0 wherever upstream ranges permit it, fast-xml-parser
