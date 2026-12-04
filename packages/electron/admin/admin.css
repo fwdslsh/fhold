@@ -2114,37 +2114,9 @@ dialog h2 {
 	gap: 40px;
 	min-width: 0;
 }
-.library-recent-navigation,
 .library-host-navigation {
 	display: grid;
 	gap: 8px;
-}
-.library-section-label {
-	color: var(--ink-faint);
-	font-size: var(--text-caption);
-	margin-bottom: 8px;
-}
-.library-current {
-	padding: 12px;
-	margin-inline: -12px;
-	border-radius: var(--control-radius);
-	background: var(--surface-raised);
-	font-weight: var(--weight-medium);
-}
-.library-browse {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	padding: 12px;
-	margin-inline: -12px;
-	color: var(--ink-soft);
-	background: transparent;
-	border-color: transparent;
-	text-align: start;
-}
-.library-browse:hover:not(:disabled) {
-	background: var(--surface);
-	color: var(--ink);
 }
 .library-host-navigation .field {
 	margin-bottom: 0;
@@ -2266,7 +2238,7 @@ dialog h2 {
 	display: none;
 }
 .instance-library:has(#open-hosting:not([hidden]))
-	:is(.library-recent-navigation, .instance-create-actions) {
+	:is(.library-home-actions, .instance-create-actions) {
 	display: none;
 }
 .instance-library:has(#open-hosting:not([hidden]))
@@ -2297,19 +2269,6 @@ dialog h2 {
 	}
 	.library-rail {
 		gap: 16px;
-	}
-	.library-recent-navigation {
-		grid-template-columns: 1fr auto;
-		align-items: center;
-	}
-	.library-section-label,
-	.library-current {
-		display: none;
-	}
-	.library-browse {
-		grid-column: 1 / -1;
-		margin-inline: 0;
-		padding-inline: 0;
 	}
 	.library-create {
 		padding-top: 0;
@@ -2908,7 +2867,9 @@ body[data-admin-settings="true"]
 }
 .sidebar-instance-picker { display: flex; justify-content: space-between; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 .sidebar-instance-picker::after { content: ' →'; }
-.instance-library:has(#open-hosting[hidden]) .library-create { display: none; }
+.instance-library:has(#open-hosting[hidden]) .library-rail { display: none; }
+.instance-library:has(#open-hosting[hidden]) .library-layout { grid-template-columns: minmax(0, 1fr); }
+.library-header-actions, .library-home-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 .library-create { border: 0; padding-top: 0; }
 
 .instance-search-row { display: flex; align-items: end; gap: 1rem; margin-bottom: 1rem; }

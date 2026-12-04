@@ -221,7 +221,6 @@ export function bindInstanceEvents() {
 		if (!byId('instance-welcome').hidden && byId('open-hosting').hidden) void showInstanceLibrary();
 	});
 	byId('instance-search').addEventListener('input', renderInstanceLibrary);
-	byId('instance-refresh').addEventListener('click', () => void showInstanceLibrary());
 	byId('library-back').addEventListener('click', () => {
 		byId('instance-welcome').hidden = true;
 		byId('app-shell').hidden = false;

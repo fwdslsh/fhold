@@ -99,16 +99,10 @@
       <section class="welcome-card instance-card" aria-label="Choose an instance">
         <header class="instance-intro">
           <p class="instance-wordmark">f<span aria-hidden="true">/</span>hold</p>
-          <button class="text-button" type="button" data-admin-settings>Admin settings<span data-admin-update-badge class="admin-update-badge" hidden>Update ready</span></button>
+          <div class="button-row library-header-actions"><span class="library-home-actions"><button id="library-back" class="text-button" type="button" hidden>← Back to assistant</button><button id="connect-host" class="text-button" type="button">Add or open by host</button></span><button class="text-button" type="button" data-admin-settings>Admin settings<span data-admin-update-badge class="admin-update-badge" hidden>Update ready</span></button></div>
         </header>
         <div class="library-layout">
           <aside class="library-rail" aria-label="Instance locations and actions">
-            <div class="library-recent-navigation">
-              <span class="library-section-label">Library</span>
-              <span class="library-current">All assistants</span>
-              <button id="library-back" class="text-button" type="button" hidden>← Back to assistant</button>
-              <button id="connect-host" class="library-browse" type="button">Add or open by host <span aria-hidden="true">→</span></button>
-            </div>
             <div class="library-host-navigation">
               <button id="hosting-back" class="text-button" type="button">← All assistants</button>
               <button id="hosting-locations-back" class="text-button" type="button" hidden>← All locations</button>
@@ -128,7 +122,7 @@
             <div id="instance-options" class="instance-options">
           <section id="existing-instance-section" class="instance-existing" aria-label="Existing instances">
             <section id="recent-instances-section" class="instance-recents" aria-labelledby="recent-instances-title" hidden>
-              <div class="instance-search-row"><label class="field" for="instance-search"><span>Find an assistant</span><input id="instance-search" type="search" placeholder="Search by name, host or location" autocomplete="off" /></label><button id="instance-refresh" class="secondary" type="button">Refresh list</button></div>
+              <div class="instance-search-row"><label class="field" for="instance-search"><span>Find an assistant</span><input id="instance-search" type="search" placeholder="Search by name, host or location" autocomplete="off" /></label></div>
               <p id="instance-count" class="help-text" role="status" aria-live="polite"></p>
               <div id="instance-discovery-errors" role="status" aria-live="polite"></div>
               <h2 id="recent-instances-title" class="sr-only">All assistants</h2>

@@ -1371,6 +1371,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			mobile: false
 		});
 		await capture('instances-first-use-desktop.png');
+		expect(await evaluate("!document.querySelector('.library-rail').checkVisibility() && !document.querySelector('#instance-refresh')")).toBe(true);
 		expect(await evaluate("[...document.querySelectorAll('#recent-instances .instance-name')].map(el=>el.textContent)")).toEqual(['april', 'lab-agent']);
 		await value('#instance-search', 'KRANG');
 		expect(await evaluate("[...document.querySelectorAll('#recent-instances .instance-name')].map(el=>el.textContent)")).toEqual(['lab-agent']);
