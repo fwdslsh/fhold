@@ -444,7 +444,7 @@ to check the current model; the result describes this check, not permanent healt
 
 To change or add a service:
 
-1. Choose **Add AI service**, then OpenCode Zen/Go, OpenAI, Ollama, LM Studio,
+1. Choose **Add connection** under **Connections**, then OpenCode Zen/Go, OpenAI, Ollama, LM Studio,
    llama.cpp or a custom OpenAI-compatible endpoint. **Another provider** searches
    OpenCode's native catalog.
 2. Sign in or save an API key for a cloud service. For your own server, enter its
@@ -471,10 +471,10 @@ models using native capabilities. Custom endpoint capabilities are native defaul
 their advertised IDs do not prove tool-call support. The short response test
 proves inference, not every agent tool or vendor entitlement.
 
-Expand **Saved AI setups** to review old sign-ins, including restored records.
-They are not labeled connected or verified. Removing a saved sign-in deletes only
+Use **Connections → Edit** to manage a saved sign-in or endpoint, including restored records.
+Saved credentials are not proof of a working connection. Removing a saved sign-in deletes only
 that instance's native credential, not vendor access or endpoint/environment
-settings. **Disable endpoint** preserves its definition and separate sign-in,
+settings. **Disable connection** preserves its definition and separate sign-in,
 using OpenCode's native provider resource policy. Edit and test it to explicitly
 re-enable it; other disabled services stay disabled. Choose
 another default first if the setup is currently used by your agent. Advanced

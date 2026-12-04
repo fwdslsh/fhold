@@ -106,15 +106,21 @@ Logs and installation details remain under System, not on a separate cloud page.
   The selected assistant picker belongs in the workspace header. There is no
   host browser. New/import select a destination host inside their own forms;
   saved host connections are managed in Admin settings.
-  New, Import and Open existing folder share a compact action group. Paths are
+  New, Import and Open folder share one three-column row, including on narrow
+  screens; accessible names retain their full purpose. Paths are
   bounded to two visual lines, with full values preserved for search and access.
 - **Overview:** named assistant, observed status/location/path, one OpenCode
   action and one service card. Update/version information stays together.
   Task cards lead to models, apps and directly to Backup and recovery without
   executing an operation.
-- **AI model:** OpenCode's conversational model and providers, with a Current model card; native service/model editing uses
-  the same fields, list choices and action hierarchy. Never imply saved sign-in
-  proves readiness.
+- **AI model:** a Default model card with Change model and Test response, followed
+  by Connections with Add and Edit. The editor replaces both cards; destructive
+  connection actions belong inside Edit. One centralized loading/access/error state
+  replaces the entire form when settings cannot be read. Unknown inventory is never
+  presented as an empty configuration. Preserve drafts across transient failures;
+  restore focus to the action that opened the editor. Use concise status results
+  rather than tutorial text, while retaining usage-cost and security consequences.
+  Never imply saved sign-in proves readiness.
 - **Knowledge:** AKM owns its embedded settings, including its library and its
   own model connections. These do not configure OpenCode's conversational
   model. Do not duplicate AKM settings or imply that these separate native

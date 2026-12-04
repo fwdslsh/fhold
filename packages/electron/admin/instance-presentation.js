@@ -156,13 +156,6 @@ export function renderPlatformAccess(snapshot) {
 		byId('opencode-connection-status'),
 		deployment.clientUrl ? 'Address available' : 'Address not reported'
 	);
-	if (!state.providersLoaded) {
-		setText('provider-default-service', 'Not inspected');
-		setText('provider-default-model', 'Not available');
-		setText('provider-default-status', 'Connect to inspect native agent settings.');
-		setText('provider-saved-empty', 'Connect to inspect saved provider setups.');
-		byId('provider-saved-list').replaceChildren();
-	}
 	for (const id of [
 		'claude-guardian-help',
 		'mcp-guardian-help',

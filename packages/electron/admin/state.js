@@ -14,6 +14,9 @@ export function createAdminState() {
 		setupCheckPromise: undefined,
 		providerSummaries: [],
 		providersLoaded: false,
+		providerInventoryUnavailable: false,
+		providerLoadError: undefined,
+		providerWriteUnconfirmed: false,
 		providerLoadPromise: undefined,
 		providerCatalogExpanded: false,
 		providerHome: undefined,
@@ -82,7 +85,7 @@ export const viewMeta = {
 	provider: {
 		kicker: 'AI CONNECTION',
 		title: 'AI model',
-		description: 'Default AI model and connected services.'
+		description: ''
 	},
 	connections: {
 		kicker: 'YOUR APPS',

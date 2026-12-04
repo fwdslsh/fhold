@@ -214,8 +214,6 @@ export function renderConnectionDetails(snapshot) {
 	byId('native-agent-password-field').hidden =
 		snapshot.operations?.['agent.connect']?.input?.requiresPassword !== true &&
 		snapshot.operations?.['agent.connect']?.input?.acceptsPassword !== true;
-	byId('provider-agent-access').hidden =
-		snapshot.agent?.access?.state === 'known' || !ready('agent.connect');
 	for (const id of ['load-direct-password', 'copy-direct-password', 'show-direct-password'])
 		byId(id).disabled = state.operationInFlight || !ready('agent.assistantPassword');
 	for (const control of byId('opencode-network-form').querySelectorAll('input, select, button'))

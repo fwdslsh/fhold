@@ -8,7 +8,12 @@ import {
 	updateConditionalConnections,
 	updatePortalTokenFields
 } from './connections.js';
-import { loadProviders, renderReadiness, resetProviderState } from './providers.js';
+import {
+	loadProviders,
+	renderReadiness,
+	resetProviderState,
+	renderProviderAvailability
+} from './providers.js';
 import { known } from './model.js';
 import { renderPhase, renderServices } from './runtime.js';
 import { renderInstallationReadiness, renderInstancePicker } from './instances.js';
@@ -17,6 +22,7 @@ import { renderRecovery, updateRecoveryFields } from './recovery.js';
 import { state } from './state.js';
 import {
 	renderInstanceCapabilities,
+	instanceCapability,
 	renderInstanceDetails,
 	renderPlatformAccess
 } from './instance-presentation.js';
@@ -74,6 +80,7 @@ export function render(snapshot, options = {}) {
 	renderInstanceDetails(snapshot);
 	renderPlatformAccess(snapshot);
 	renderConnectionDetails(snapshot);
+	renderProviderAvailability(snapshot);
 	renderServices(snapshot);
 	renderRemoteStatus(snapshot);
 	// App policy is an independent provider-neutral observation. It must remain
@@ -84,7 +91,12 @@ export function render(snapshot, options = {}) {
 	renderConnectionKeys(snapshot);
 	renderPortalSecrets(snapshot);
 	const agentConnected = snapshot.agent?.access?.state === 'known';
-	if (agentConnected && !state.providersLoaded) queueMicrotask(() => void loadProviders(false));
+	if (
+		agentConnected &&
+		instanceCapability('agent.providers', snapshot).supported &&
+		!state.providersLoaded
+	)
+		queueMicrotask(() => void loadProviders(false));
 	renderNetworkDetails(snapshot);
 	renderRecovery(snapshot);
 	updateRecoveryFields();

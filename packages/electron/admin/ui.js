@@ -248,6 +248,7 @@ export function showView(name, options = {}) {
 			? 'Choose a provider and verify that your agent can respond.'
 			: meta.description
 	);
+	byId('view-description').hidden = !byId('view-description').textContent;
 	if (options.focus === true) byId(overview ? 'overview-name' : 'view-title').focus();
 	// Navigation opens native access once. Snapshot renders must not reload the
 	// browser or repeatedly retry a failed launch.

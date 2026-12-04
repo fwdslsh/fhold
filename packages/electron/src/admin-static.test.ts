@@ -52,6 +52,7 @@ import {
 import {
 	resetOAuthAttempt,
 	renderProviders,
+	renderProviderAvailability,
 	loadProviders,
 	openProviderEditor,
 	verifyProvider
@@ -122,9 +123,15 @@ it('shows all connected hosts progressively, deduplicates recents and filters by
 	renderInstanceLibrary();
 	expect(control('recent-instances').children).toHaveLength(1);
 	expect(control('recent-instances').children[0].getAttribute('aria-label')).toContain('Krang');
-	expect(control('recent-instances').children[0].getAttribute('aria-label')).toContain('/remote/april');
+	expect(control('recent-instances').children[0].getAttribute('aria-label')).toContain(
+		'/remote/april'
+	);
 	expect(control('recent-instances').children[0].title).toBe('/remote/april');
-	expect(control('recent-instances').children[0].children.some((item) => item.textContent === 'Open assistant')).toBe(false);
+	expect(
+		control('recent-instances').children[0].children.some(
+			(item) => item.textContent === 'Open assistant'
+		)
+	).toBe(false);
 	control('instance-search').value = '/remote/april';
 	renderInstanceLibrary();
 	expect(control('recent-instances').children).toHaveLength(1);
@@ -788,7 +795,7 @@ describe('Admin static security boundary', () => {
 		);
 		expect(control('restart-stack').disabled).toBe(true);
 		expect(control('provider-fields').disabled).toBe(true);
-		expect(control('provider-fields-unavailable').hidden).toBe(false);
+		expect(control('provider-agent-access').hidden).toBe(false);
 		showView('provider');
 		expect(control('view-provider').hidden).toBe(false);
 		showView('connections');
@@ -974,7 +981,7 @@ describe('Admin static security boundary', () => {
 		expect(control('log-container').value).toBe('assistant');
 		expect(control('deployment-revisions').textContent).toContain('unknown replica(s)');
 		expect(control('overview-location').textContent).toBe('Cloud provider');
-		expect(control('provider-default-status').textContent).toContain('Connect');
+		expect(control('provider-access-title').textContent).toBe('AI settings unavailable');
 		expect(control('instance-client-guidance').textContent).toBe(
 			'Explicit open may wake the agent'
 		);
@@ -982,18 +989,24 @@ describe('Admin static security boundary', () => {
 	it('enables the same sections for a managed connection and uses capabilities, not its provider name', () => {
 		const config = defaultStackConfig();
 		const snapshot = normalizedSnapshot({ config });
+		state.currentSnapshot = snapshot;
+		snapshot.agent.access = known({ endpoint: 'http://127.0.0.1' });
+		state.providersLoaded = true;
 		renderInstanceCapabilities(snapshot);
+		renderProviderAvailability();
 		expect(control('provider-fields').disabled).toBe(false);
 		expect(control('transfer-fields').disabled).toBe(false);
-		expect(control('provider-fields-unavailable').hidden).toBe(true);
+		expect(control('provider-agent-access').hidden).toBe(true);
 		expect(instanceCapability('host.deployment.update', snapshot).supported).toBe(true);
 		expect(instanceCapability('update', snapshot).supported).toBe(false);
-		renderInstanceCapabilities(
-			normalizedSnapshot({
-				lifecycle: 'deployed',
-				operations: { 'agent.providers': supported() }
-			})
-		);
+		const managed = normalizedSnapshot({
+			lifecycle: 'deployed',
+			operations: { 'agent.providers': supported() }
+		});
+		managed.agent.access = known({ endpoint: 'https://agent.example' });
+		state.currentSnapshot = managed;
+		renderInstanceCapabilities(managed);
+		renderProviderAvailability();
 		expect(control('provider-fields').disabled).toBe(false);
 		expect(control('transfer-fields').disabled).toBe(false);
 	});
@@ -1748,6 +1761,8 @@ describe('Admin static security boundary', () => {
 	});
 
 	it('keeps account selection explicit and hides a redundant single sign-in method', () => {
+		state.currentSnapshot = normalizedSnapshot();
+		state.currentSnapshot.agent.access = known({ endpoint: 'http://127.0.0.1' });
 		renderProviders({
 			providers: [
 				{
@@ -1784,11 +1799,13 @@ describe('Admin static security boundary', () => {
 		expect(control('provider').value).toBe('');
 		expect(state.providerEditor).toBeNull();
 		expect(control('test-current-model').disabled).toBe(true);
-		expect(control('provider-default-service').textContent).toBe('No default AI service selected');
+		expect(control('provider-default-model').textContent).toBe('No model selected');
 		expect(html.indexOf('id="test-provider"')).toBeGreaterThan(html.indexOf('id="provider-form"'));
 	});
 
 	it('reports provider transport failures as actionable guidance without raw JSON', async () => {
+		state.currentSnapshot = normalizedSnapshot();
+		state.currentSnapshot.agent.access = known({ endpoint: 'http://127.0.0.1' });
 		state.api = {
 			operation: operations({
 				'agent.providers': async () => {
@@ -1797,21 +1814,15 @@ describe('Admin static security boundary', () => {
 			})
 		};
 		await loadProviders(false);
-		expect(control('provider-default-status').children[0].textContent).toBe(
-			'Cannot load AI settings.'
-		);
-		expect(control('provider-default-status').children[1].textContent).toContain(
-			'refresh the setup list'
-		);
-		expect(control('provider-default-status').children[1].textContent).not.toContain(
-			'invoking remote method'
-		);
-		expect(html).not.toContain('id="provider-result"');
+		expect(control('provider-fields').hidden).toBe(true);
+		expect(control('provider-agent-access').hidden).toBe(false);
+		expect(control('provider-access-title').textContent).toBe('Could not load AI settings');
+		expect(control('provider-access-message').textContent).toContain('fetch failed');
+		expect(control('provider-retry-load').hidden).toBe(false);
 		expect(state.providerLoadPromise).toBeUndefined();
 		await loadProviders(true);
-		expect(control('notice-message').textContent).toBe(
-			'Cannot reach your agent. Check that it is running, then refresh the setup list.'
-		);
+		expect(control('provider-access-message').textContent).toContain('fetch failed');
+		expect(control('notice-message').textContent).toBe('');
 	});
 
 	it('focuses visible portal tokens for a validation or setup target', async () => {
@@ -2549,36 +2560,63 @@ describe('Admin instance picker and automatic status', () => {
 	it('offers updates only from native candidates and clears stale update controls when targets change', () => {
 		const snapshot = normalizedSnapshot({
 			operations: { 'host.deployment.update': supported() },
-			services: [{
-				name: 'assistant', state: 'running', health: 'healthy',
-				imageProvenance: {
-					configuredReference: 'registry.example/assistant:configured-only',
-					updateCandidate: { reference: 'registry.example/assistant:approved-target', source: 'native deployment' }
+			services: [
+				{
+					name: 'assistant',
+					state: 'running',
+					health: 'healthy',
+					imageProvenance: {
+						configuredReference: 'registry.example/assistant:configured-only',
+						updateCandidate: {
+							reference: 'registry.example/assistant:approved-target',
+							source: 'native deployment'
+						}
+					}
 				}
-			}]
+			]
 		});
 		renderServices(snapshot);
 		expect(control('update-stack').hidden).toBe(false);
 		expect(control('update-stack').disabled).toBe(false);
 		expect(control('update-image-tag').textContent).toBe('approved-target');
 		expect(control('update-image-tag').title).toBe('registry.example/assistant:approved-target');
-		renderServices(withServices(snapshot, [{ name: 'assistant', state: 'running', health: 'healthy', imageProvenance: { configuredReference: 'registry.example/assistant:configured-only' } }]));
+		renderServices(
+			withServices(snapshot, [
+				{
+					name: 'assistant',
+					state: 'running',
+					health: 'healthy',
+					imageProvenance: { configuredReference: 'registry.example/assistant:configured-only' }
+				}
+			])
+		);
 		expect(control('update-stack').hidden).toBe(true);
 		expect(control('update-stack').disabled).toBe(true);
 		expect(control('update-image-tag').textContent).toBe('');
-		renderServices({ ...snapshot, operations: { 'host.deployment.update': unsupported('No image management.') } });
+		renderServices({
+			...snapshot,
+			operations: { 'host.deployment.update': unsupported('No image management.') }
+		});
 		expect(control('update-stack').hidden).toBe(true);
 	});
 	it('hides unsupported lifecycle controls but preserves temporary availability and clears obsolete reasons', () => {
-		const snapshot = normalizedSnapshot({ services: [{ name: 'assistant', state: 'running', health: 'healthy' }] });
+		const snapshot = normalizedSnapshot({
+			services: [{ name: 'assistant', state: 'running', health: 'healthy' }]
+		});
 		renderServices({ ...snapshot, operations: {} });
 		for (const action of ['start', 'restart', 'stop']) {
 			expect(control(`${action}-stack`).hidden).toBe(true);
 			expect(control(`${action}-stack`).disabled).toBe(true);
 		}
 		expect(control('runtime-action-help').hidden).toBe(true);
-		const unavailable = { support: 'supported', availability: { state: 'unavailable', reason: 'Reconnect to the host.' } };
-		renderServices({ ...snapshot, operations: { ...snapshot.operations, 'host.restart': unavailable, 'host.stop': unavailable } });
+		const unavailable = {
+			support: 'supported',
+			availability: { state: 'unavailable', reason: 'Reconnect to the host.' }
+		};
+		renderServices({
+			...snapshot,
+			operations: { ...snapshot.operations, 'host.restart': unavailable, 'host.stop': unavailable }
+		});
 		for (const action of ['restart', 'stop']) {
 			expect(control(`${action}-stack`).hidden).toBe(false);
 			expect(control(`${action}-stack`).disabled).toBe(true);
@@ -2595,30 +2633,101 @@ describe('Admin instance picker and automatic status', () => {
 		const snapshot = runtimeSnapshot();
 		snapshot.docker!.updateImageTag = '0.4.1203-beta';
 		const current = [
-			{ name: 'assistant', state: 'running', health: 'healthy', image: 'fwdslsh/fhold-assistant:0.4.1203-beta' },
-			{ name: 'guardian', state: 'running', health: 'healthy', image: 'fwdslsh/fhold-guardian:0.4.1203-beta' }
+			{
+				name: 'assistant',
+				state: 'running',
+				health: 'healthy',
+				image: 'fwdslsh/fhold-assistant:0.4.1203-beta'
+			},
+			{
+				name: 'guardian',
+				state: 'running',
+				health: 'healthy',
+				image: 'fwdslsh/fhold-guardian:0.4.1203-beta'
+			}
 		];
 		renderServices(withServices(snapshot, current));
 		expect(control('update-stack').hidden).toBe(true);
-		renderServices(withServices(snapshot, [current[0], { ...current[1], image: 'fwdslsh/fhold-guardian:0.4.1202-beta' }]));
+		renderServices(
+			withServices(snapshot, [
+				current[0],
+				{ ...current[1], image: 'fwdslsh/fhold-guardian:0.4.1202-beta' }
+			])
+		);
 		expect(control('update-stack').hidden).toBe(false);
-		renderServices(withServices(snapshot, [{ name: 'assistant', state: 'running', health: 'healthy' }]));
+		renderServices(
+			withServices(snapshot, [{ name: 'assistant', state: 'running', health: 'healthy' }])
+		);
 		expect(control('update-stack').hidden).toBe(false);
-		renderServices({ ...withServices(snapshot, [{ ...current[0], image: 'fwdslsh/fhold-assistant:beta' }]), docker: { ...snapshot.docker!, updateImageTag: 'beta' } });
+		renderServices({
+			...withServices(snapshot, [{ ...current[0], image: 'fwdslsh/fhold-assistant:beta' }]),
+			docker: { ...snapshot.docker!, updateImageTag: 'beta' }
+		});
 		expect(control('update-stack').hidden).toBe(false);
 		const reference = 'fwdslsh/fhold-assistant:0.4.1203-beta';
 		const candidate = { reference, source: 'native deployment' };
 		const cloud = normalizedSnapshot({ operations: { 'host.deployment.update': supported() } });
-		renderServices(withServices(cloud, [{ name: 'assistant', state: 'running', health: 'healthy', imageProvenance: { observedReferences: [reference], updateCandidate: candidate } }]));
+		renderServices(
+			withServices(cloud, [
+				{
+					name: 'assistant',
+					state: 'running',
+					health: 'healthy',
+					imageProvenance: { observedReferences: [reference], updateCandidate: candidate }
+				}
+			])
+		);
 		expect(control('update-stack').hidden).toBe(true);
-		renderServices(withServices(cloud, [{ name: 'assistant', state: 'running', health: 'healthy', imageProvenance: { observedReferences: [reference, 'fwdslsh/fhold-assistant:0.4.1202-beta'], updateCandidate: candidate } }]));
+		renderServices(
+			withServices(cloud, [
+				{
+					name: 'assistant',
+					state: 'running',
+					health: 'healthy',
+					imageProvenance: {
+						observedReferences: [reference, 'fwdslsh/fhold-assistant:0.4.1202-beta'],
+						updateCandidate: candidate
+					}
+				}
+			])
+		);
 		expect(control('update-stack').hidden).toBe(false);
-		renderServices(withServices(cloud, [{ name: 'assistant', state: 'running', health: 'healthy', imageProvenance: { configuredReference: reference, updateCandidate: candidate } }]));
+		renderServices(
+			withServices(cloud, [
+				{
+					name: 'assistant',
+					state: 'running',
+					health: 'healthy',
+					imageProvenance: { configuredReference: reference, updateCandidate: candidate }
+				}
+			])
+		);
 		expect(control('update-stack').hidden).toBe(false);
-		renderServices(withServices(cloud, [
-			{ name: 'assistant', state: 'running', health: 'healthy', imageProvenance: { observedReferences: ['fwdslsh/fhold-assistant:0.4.1202-beta'], updateCandidate: candidate } },
-			{ name: 'guardian', state: 'running', health: 'healthy', imageProvenance: { observedReferences: ['fwdslsh/fhold-guardian:0.4.1201'], updateCandidate: { reference: 'fwdslsh/fhold-guardian:0.4.1201', source: 'native deployment' } } }
-		]));
+		renderServices(
+			withServices(cloud, [
+				{
+					name: 'assistant',
+					state: 'running',
+					health: 'healthy',
+					imageProvenance: {
+						observedReferences: ['fwdslsh/fhold-assistant:0.4.1202-beta'],
+						updateCandidate: candidate
+					}
+				},
+				{
+					name: 'guardian',
+					state: 'running',
+					health: 'healthy',
+					imageProvenance: {
+						observedReferences: ['fwdslsh/fhold-guardian:0.4.1201'],
+						updateCandidate: {
+							reference: 'fwdslsh/fhold-guardian:0.4.1201',
+							source: 'native deployment'
+						}
+					}
+				}
+			])
+		);
 		expect(control('update-image-tag').textContent).toBe('0.4.1203-beta');
 		expect(control('update-image-tag').title).toBe(reference);
 	});
@@ -2850,7 +2959,7 @@ describe('Admin instance picker and automatic status', () => {
 			}
 		});
 		expect(state.providersLoaded).toBe(false);
-		expect(control('provider-default-service').textContent).toBe('Not inspected');
+		expect(control('provider-fields').hidden).toBe(true);
 		expect(control('provider-saved-list').children).toHaveLength(0);
 	});
 	it('discards an old background read if an operation or a newer snapshot has superseded it', async () => {
@@ -3967,6 +4076,8 @@ describe('Admin renderer behavior', () => {
 	});
 
 	it('treats failed readiness and thrown errors as persistent accessible failures', async () => {
+		state.currentSnapshot = normalizedSnapshot();
+		state.currentSnapshot.agent.access = known({ endpoint: 'http://127.0.0.1' });
 		renderProviders({
 			providers: [
 				{

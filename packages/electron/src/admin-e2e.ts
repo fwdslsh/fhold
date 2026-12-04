@@ -197,11 +197,16 @@ async function welcomeKeyboardNavigation(window: BrowserWindow): Promise<void> {
 	);
 	await press('Tab');
 	assert(
-		await window.webContents.executeJavaScript("document.activeElement.matches('[data-admin-settings]')"),
+		await window.webContents.executeJavaScript(
+			"document.activeElement.matches('[data-admin-settings]')"
+		),
 		'Settings was not reachable immediately after the skip link.'
 	);
 	await press('Tab');
-	assert(await window.webContents.executeJavaScript("document.activeElement.id === 'instance-search'"), 'Search was not keyboard reachable.');
+	assert(
+		await window.webContents.executeJavaScript("document.activeElement.id === 'instance-search'"),
+		'Search was not keyboard reachable.'
+	);
 	await press('Tab');
 	assert(
 		await window.webContents.executeJavaScript(
@@ -224,9 +229,16 @@ async function welcomeKeyboardNavigation(window: BrowserWindow): Promise<void> {
 		),
 		'Setup did not reveal the one install form and move focus to its name.'
 	);
-	await waitForRenderer(window, "!document.querySelector('#install-host').disabled", 'setup host choices loaded');
+	await waitForRenderer(
+		window,
+		"!document.querySelector('#install-host').disabled",
+		'setup host choices loaded'
+	);
 	await press('Tab', ['shift']);
-	assert(await window.webContents.executeJavaScript("document.activeElement.id === 'install-host'"), 'Setup host was not keyboard reachable.');
+	assert(
+		await window.webContents.executeJavaScript("document.activeElement.id === 'install-host'"),
+		'Setup host was not keyboard reachable.'
+	);
 	await press('Tab', ['shift']);
 	assert(
 		await window.webContents.executeJavaScript(
@@ -857,7 +869,7 @@ async function connectProviderUi(
 async function connectFixtureAgent(window: BrowserWindow): Promise<void> {
 	await window.webContents.executeJavaScript(`(() => {
 		document.querySelector('[data-view=provider]').click();
-		if (!document.querySelector('#provider-agent-access').hidden)
+		if (!document.querySelector('#provider-connect-agent').hidden)
 			document.querySelector('#provider-connect-agent').click();
 	})()`);
 	await waitForRenderer(
@@ -3511,10 +3523,24 @@ async function verifyReopenedLaunch(): Promise<Record<string, unknown>> {
 			"document.body.dataset.phase === 'welcome' && !document.querySelector('#instance-welcome').hidden",
 			'cross-host library on a new app launch'
 		);
-		assert(await window.webContents.executeJavaScript('(async () => !(await window.fholdAdmin.welcome()).selectedInstance)()'), 'Launch implicitly selected an instance.');
-		assert(readFileSync(preferencesPath, 'utf8') === preferences, 'Library startup rewrote preferences.');
-		await waitForRenderer(window, `[...document.querySelectorAll('#recent-instances button')].some(button => button.dataset.homeDir === ${JSON.stringify(expectedHome)} && !button.disabled)`, 'saved instance card');
-		await window.webContents.executeJavaScript(`[...document.querySelectorAll('#recent-instances button')].find(button => button.dataset.homeDir === ${JSON.stringify(expectedHome)}).click()`);
+		assert(
+			await window.webContents.executeJavaScript(
+				'(async () => !(await window.fholdAdmin.welcome()).selectedInstance)()'
+			),
+			'Launch implicitly selected an instance.'
+		);
+		assert(
+			readFileSync(preferencesPath, 'utf8') === preferences,
+			'Library startup rewrote preferences.'
+		);
+		await waitForRenderer(
+			window,
+			`[...document.querySelectorAll('#recent-instances button')].some(button => button.dataset.homeDir === ${JSON.stringify(expectedHome)} && !button.disabled)`,
+			'saved instance card'
+		);
+		await window.webContents.executeJavaScript(
+			`[...document.querySelectorAll('#recent-instances button')].find(button => button.dataset.homeDir === ${JSON.stringify(expectedHome)}).click()`
+		);
 		await waitForRenderer(
 			window,
 			"document.body.dataset.phase === 'ready' && !document.querySelector('#app-shell').hidden",
