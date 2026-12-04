@@ -1,6 +1,7 @@
 import { azureContinuation, type AzureManagement, type AzurePoller } from './azure-client.js';
 import { HostingPreferencesStore } from './preferences.js';
 import { DEPLOYMENT_ENVIRONMENT, parseDeploymentPatch } from './provisioning.js';
+import { mergeDeploymentDraft } from '../control-plane/provisioning-input.js';
 import {
 	supportedOperation,
 	type DeploymentOperations,
@@ -32,7 +33,8 @@ export function selectedAzureContainer(
 		: containers.filter(
 				(item) =>
 					item.name === 'assistant' ||
-					(typeof item.image === 'string' && /(?:^|\/)fhold-assistant(?:-(?:slim|claude|codex))?(?::|@)/.test(item.image))
+					(typeof item.image === 'string' &&
+						/(?:^|\/)fhold-assistant(?:-(?:slim|claude|codex))?(?::|@)/.test(item.image))
 			);
 	const selected =
 		matching.length === 1
@@ -413,13 +415,7 @@ export function azureDeploymentOperations(
 				throw new Error('Continue the outstanding native operation before editing this draft.');
 			store.saveDeployment(ref, {
 				resumeAfterUpdate: saved.resumeAfterUpdate,
-				draft: {
-					...saved.draft,
-					...patch,
-					...(patch.environment
-						? { environment: { ...saved.draft?.environment, ...patch.environment } }
-						: {})
-				}
+				draft: mergeDeploymentDraft(saved.draft, patch)
 			});
 			return inspect();
 		}),
@@ -472,7 +468,8 @@ export function azureDeploymentOperations(
 			store.saveDeployment(ref, {
 				draft: parseDeploymentPatch({
 					container: String(selected.name),
-					image: input.image ?? existing.slice(0, existing.lastIndexOf(':') + 1) + FH_RUNTIME_VERSION
+					image:
+						input.image ?? existing.slice(0, existing.lastIndexOf(':') + 1) + FH_RUNTIME_VERSION
 				})
 			});
 			return apply();

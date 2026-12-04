@@ -4,7 +4,11 @@ import { renderRuntimeControls } from './runtime.js';
 import { refresh, render } from './snapshot.js';
 import { managedFormIds, state, viewMeta } from './state.js';
 import { renderInstallationReadiness } from './instances.js';
-import { instanceCapability, instancePresentation, selectedLogOptions } from './instance-presentation.js';
+import {
+	instanceCapability,
+	instancePresentation,
+	selectedLogOptions
+} from './instance-presentation.js';
 import { bindDetailNavigation, openDetail, resetDetails } from './navigation.js';
 
 export const byId = (id) => document.getElementById(id);
@@ -89,10 +93,15 @@ export function setBusy(value) {
 	byId('instance-picker').disabled = value;
 }
 
-export async function operation(progress, action, success = `${progress} complete.`) {
+export async function operation(
+	progress,
+	action,
+	success = `${progress} complete.`,
+	{ quiet = false } = {}
+) {
 	if (state.operationInFlight) return undefined;
 	setBusy(true);
-	notice(`${progress}…`, 'progress', { persist: true });
+	if (!quiet) notice(`${progress}…`, 'progress', { persist: true });
 	try {
 		const result = await action();
 		if (readinessResult(result)) {
@@ -104,10 +113,10 @@ export async function operation(progress, action, success = `${progress} complet
 			}
 		}
 		if (result?.identity && result?.operations) render(result);
-		notice(success, 'success');
+		if (!quiet) notice(success, 'success');
 		return result;
 	} catch (error) {
-		notice(message(error), 'error', { persist: true });
+		if (!quiet) notice(message(error), 'error', { persist: true });
 		return undefined;
 	} finally {
 		setBusy(false);
@@ -175,8 +184,7 @@ export function showView(name, options = {}) {
 	const ready = lifecycle === 'ready' || lifecycle === 'deployed';
 	if (!ready && name !== 'provider') return;
 	const enteringKnowledge = name === 'knowledge' && state.currentView !== name;
-	if (state.currentView !== name || options.focus === true)
-		resetDetails(byId(`view-${name}`));
+	if (state.currentView !== name || options.focus === true) resetDetails(byId(`view-${name}`));
 	if (state.currentView !== name && !byId('notice').className.includes('error')) notice('');
 	state.currentView = name;
 	document.body.dataset.activeView = name;
@@ -256,7 +264,10 @@ export function bindUiEvents() {
 		button.addEventListener('click', () => {
 			showView(button.dataset.viewTarget, { focus: true });
 			const section = button.dataset.sectionTarget ? byId(button.dataset.sectionTarget) : null;
-			if (section && section.closest('[data-view-panel]')?.dataset.viewPanel === state.currentView) {
+			if (
+				section &&
+				section.closest('[data-view-panel]')?.dataset.viewPanel === state.currentView
+			) {
 				openDetail(section.id);
 			}
 		});

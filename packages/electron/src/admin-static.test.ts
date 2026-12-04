@@ -66,7 +66,9 @@ import { loadInstanceLibrary, renderInstanceLibrary } from '../admin/library.js'
 
 it('shows all connected hosts progressively, deduplicates recents and filters by host without lifecycle operations', async () => {
 	let finish!: (value: unknown[]) => void;
-	const slow = new Promise<unknown[]>(resolve => { finish = resolve; });
+	const slow = new Promise<unknown[]>((resolve) => {
+		finish = resolve;
+	});
 	const local = { kind: 'local', homeDir: '/local/april', name: 'April', available: true };
 	state.currentSnapshot = normalizedSnapshot({});
 	state.dirtyForms.add('draft');
@@ -76,17 +78,34 @@ it('shows all connected hosts progressively, deduplicates recents and filters by
 			{ id: 'krang', kind: 'ssh-docker', label: 'Krang', host: 'krang.lab' },
 			{ id: 'azure', kind: 'azure-container-apps', label: 'Azure', resourceGroup: 'test' }
 		],
-		hostingInstances: async id => id === 'krang' ? slow : id === 'azure' ? Promise.reject(Error('Sign in required')) : [
-			{ name: 'April', ref: { kind: 'local-docker', connectionId: 'local', homeDir: '/local/april' }, location: '/local/april' }
-		]
+		hostingInstances: async (id) =>
+			id === 'krang'
+				? slow
+				: id === 'azure'
+					? Promise.reject(Error('Sign in required'))
+					: [
+							{
+								name: 'April',
+								ref: { kind: 'local-docker', connectionId: 'local', homeDir: '/local/april' },
+								location: '/local/april'
+							}
+						]
 	};
 	const loading = loadInstanceLibrary({ defaultInstance: local, recentInstances: [local] });
-	await new Promise(resolve => setTimeout(resolve, 0));
+	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(control('recent-instances').children).toHaveLength(1);
 	expect(control('recent-instances').children[0].disabled).toBe(false);
-	expect(control('instance-discovery-errors').children[0].textContent).toContain('Sign in required');
+	expect(control('instance-discovery-errors').children[0].textContent).toContain(
+		'Sign in required'
+	);
 	expect(state.operationInFlight).toBe(false);
-	finish([{ name: 'April', ref: { kind: 'ssh-docker', connectionId: 'krang', remoteHome: '/remote/april' }, location: '/remote/april' }]);
+	finish([
+		{
+			name: 'April',
+			ref: { kind: 'ssh-docker', connectionId: 'krang', remoteHome: '/remote/april' },
+			location: '/remote/april'
+		}
+	]);
 	await loading;
 	expect(control('recent-instances').children).toHaveLength(2);
 	control('instance-search').value = 'APRIL KRANG';
@@ -97,30 +116,62 @@ it('shows all connected hosts progressively, deduplicates recents and filters by
 	control('instance-search').value = 'missing';
 	renderInstanceLibrary();
 	expect(control('instance-empty').hidden).toBe(false);
-	expect(control('instance-empty-title').textContent).toBe('No matching assistants');
+	expect(control('instance-empty-title').textContent).toBe('Some hosts could not be checked');
+	expect(control('instance-empty-help').textContent).toContain('incomplete');
 });
 
 it('ignores a discovery result from before a library refresh', async () => {
-	const welcome = { defaultInstance: { kind: 'local', homeDir: '/none', available: false }, recentInstances: [] };
+	const welcome = {
+		defaultInstance: { kind: 'local', homeDir: '/none', available: false },
+		recentInstances: []
+	};
 	let finish!: (value: unknown[]) => void;
-	state.api = { hostingConnections: async () => [{ id: 'local', kind: 'local-docker' }], hostingInstances: () => new Promise(resolve => { finish = resolve; }) };
+	state.api = {
+		hostingConnections: async () => [{ id: 'local', kind: 'local-docker' }],
+		hostingInstances: () =>
+			new Promise((resolve) => {
+				finish = resolve;
+			})
+	};
 	const old = loadInstanceLibrary(welcome);
-	await new Promise(resolve => setTimeout(resolve, 0));
+	await new Promise((resolve) => setTimeout(resolve, 0));
 	state.api.hostingInstances = async () => [];
 	await loadInstanceLibrary(welcome);
-	finish([{ name: 'Stale', location: '/stale', ref: { kind: 'local-docker', connectionId: 'local', homeDir: '/stale' } }]);
+	finish([
+		{
+			name: 'Stale',
+			location: '/stale',
+			ref: { kind: 'local-docker', connectionId: 'local', homeDir: '/stale' }
+		}
+	]);
 	await old;
 	expect(control('recent-instances').children).toHaveLength(0);
 	expect(control('instance-count').textContent).toBe('0 assistants');
 });
 
 it('shows Azure instances and deduplicates case-insensitive resource IDs against saved recents', async () => {
-	const ref = { kind: 'azure-container-apps', connectionId: 'cloud', resourceId: '/subscriptions/sub/resourceGroups/lab/providers/Microsoft.App/containerApps/april' };
+	const ref = {
+		kind: 'azure-container-apps',
+		connectionId: 'cloud',
+		resourceId: '/subscriptions/sub/resourceGroups/lab/providers/Microsoft.App/containerApps/april'
+	};
 	state.api = {
-		hostingConnections: async () => [{ kind: 'azure-container-apps', id: 'cloud', label: 'Cloud assistants', resourceGroup: 'lab' }],
+		hostingConnections: async () => [
+			{ kind: 'azure-container-apps', id: 'cloud', label: 'Cloud assistants', resourceGroup: 'lab' }
+		],
 		hostingInstances: async () => [{ name: 'April', ref, location: ref.resourceId }]
 	};
-	await loadInstanceLibrary({ defaultInstance: { kind: 'local', homeDir: '/none', available: false }, recentInstances: [{ kind: 'hosted', name: 'April', available: true, ref: { ...ref, resourceId: ref.resourceId.toUpperCase() } }] });
+	await loadInstanceLibrary({
+		defaultInstance: { kind: 'local', homeDir: '/none', available: false },
+		recentInstances: [
+			{
+				kind: 'hosted',
+				name: 'April',
+				available: true,
+				ref: { ...ref, resourceId: ref.resourceId.toUpperCase() }
+			}
+		]
+	});
 	control('instance-search').value = 'cloud lab';
 	renderInstanceLibrary();
 	expect(control('recent-instances').children).toHaveLength(1);
@@ -244,7 +295,9 @@ class Control {
 	setAttribute(name: string, value: string) {
 		this.attributes.set(name, value);
 	}
-	hasAttribute(name: string) { return this.attributes.has(name); }
+	hasAttribute(name: string) {
+		return this.attributes.has(name);
+	}
 	getAttribute(name: string) {
 		return this.attributes.get(name) ?? null;
 	}
@@ -1262,7 +1315,9 @@ describe('Admin static security boundary', () => {
 		expect(rows.length).toBe(2);
 		expect(rows[0].getAttribute('aria-label')).toBe('Open april on This computer');
 		expect(rows[1].disabled).toBe(true);
-		expect(rows[1].children.find(child => child.className === 'instance-meta')?.textContent).toBe('Unavailable');
+		expect(rows[1].children.find((child) => child.className === 'instance-meta')?.textContent).toBe(
+			'Unavailable'
+		);
 		state.api = {
 			openInstance: async () => {
 				throw new Error('Unavailable folder must not open.');
@@ -2225,7 +2280,9 @@ describe('Admin instance picker and automatic status', () => {
 		const sidebar = html.slice(sidebarStart, html.indexOf('</aside>', sidebarStart));
 		expect(sidebar).not.toContain('id="instance-picker"');
 		const headerStart = html.indexOf('<header class="app-header"');
-		expect(html.slice(headerStart, html.indexOf('</header>', headerStart))).toContain('aria-label="Choose another assistant"');
+		expect(html.slice(headerStart, html.indexOf('</header>', headerStart))).toContain(
+			'aria-label="Choose another assistant"'
+		);
 		for (const removed of [
 			'sidebar-footer',
 			'stack-status',
@@ -2272,7 +2329,10 @@ describe('Admin instance picker and automatic status', () => {
 			}
 		} as unknown as Location;
 		state.api = {
-			welcome: async () => ({ defaultInstance: { kind: 'local', homeDir: '/default', available: false }, recentInstances: [] }),
+			welcome: async () => ({
+				defaultInstance: { kind: 'local', homeDir: '/default', available: false },
+				recentInstances: []
+			}),
 			closeInstance: async () => {
 				closed = true;
 			},
@@ -3162,6 +3222,46 @@ describe('Admin runtime recovery controls', () => {
 });
 
 describe('Admin renderer behavior', () => {
+	it('preserves native pending removals and never resets unavailable keep-alive fields', async () => {
+		const snapshot = normalizedSnapshot({ config: defaultStackConfig() });
+		for (const name of ['inspect', 'prepare'])
+			snapshot.operations[`host.deployment.${name}`] = supported();
+		state.currentSnapshot = snapshot;
+		const settings = {
+			containers: [],
+			environment: {
+				FH_KEEPALIVE_MODE: 'always',
+				FH_KEEPALIVE_URL: 'https://old.example',
+				FH_KEEPALIVE_AUTH: 'opencode'
+			},
+			pending: {
+				environment: { FH_KEEPALIVE_MODE: null, FH_KEEPALIVE_URL: null, FH_KEEPALIVE_AUTH: null }
+			},
+			unavailable: { FH_KEEPALIVE_AUTH: 'Authentication is not inspectable.' }
+		};
+		let prepared;
+		state.api = {
+			snapshot: async () => snapshot,
+			operation: operations({
+				'host.deployment.inspect': async () => settings,
+				'host.deployment.prepare': async (patch) => {
+					prepared = parseDeploymentPatch(patch);
+					return settings;
+				}
+			})
+		};
+		await loadDeploymentSettings();
+		expect(control('deployment-keepalive-mode').value).toBe('off');
+		expect(control('deployment-keepalive-url').value).toBe('');
+		expect(control('deployment-keepalive-auth').disabled).toBe(true);
+		expect(control('deployment-keepalive-auth-current').textContent).toContain('not inspectable');
+		bindConfigurationEvents();
+		await control('keepalive-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+		expect(prepared).toEqual({
+			reset: { fields: [], environment: ['FH_KEEPALIVE_MODE', 'FH_KEEPALIVE_URL'] },
+			environment: { FH_KEEPALIVE_MODE: null, FH_KEEPALIVE_URL: null }
+		});
+	});
 	it('keeps ambiguous Assistant fields disabled while allowing an explicit sidecar image change', async () => {
 		const snapshot = normalizedSnapshot({ config: defaultStackConfig() });
 		for (const name of ['inspect', 'prepare', 'apply', 'discard'])
@@ -3197,10 +3297,16 @@ describe('Admin renderer behavior', () => {
 		control('deployment-image').value = 'custom/sidecar:new';
 		bindConfigurationEvents();
 		await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
-		expect(calls).toEqual([{ container: 'sidecar', image: 'custom/sidecar:new' }]);
+		expect(calls).toEqual([
+			{
+				container: 'sidecar',
+				image: 'custom/sidecar:new',
+				reset: { fields: ['container', 'image'], environment: [] }
+			}
+		]);
 	});
 	for (const kind of ['local-docker', 'ssh-docker', 'azure-container-apps']) {
-		it(`uses the same deployment form and native API keys for ${kind}`, async () => {
+		it(`uses separate editors with the same host-neutral deployment API for ${kind}`, async () => {
 			const snapshot = normalizedSnapshot({ config: defaultStackConfig() });
 			snapshot.identity.ref.kind = kind;
 			snapshot.pendingChanges = known({ pending: true });
@@ -3251,9 +3357,42 @@ describe('Admin renderer behavior', () => {
 			bindConfigurationEvents();
 			await control('deployment-keepalive-mode').listeners.get('change')?.({});
 			expect(control('deployment-keepalive-help').textContent).toContain('unobserved work');
+			await control('keepalive-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+			expect(calls).toEqual([
+				{
+					reset: {
+						fields: [],
+						environment: ['FH_KEEPALIVE_MODE', 'FH_KEEPALIVE_URL', 'FH_KEEPALIVE_AUTH']
+					},
+					environment: {
+						FH_KEEPALIVE_MODE: 'confirmed',
+						FH_KEEPALIVE_URL: 'https://assistant.example/api/info',
+						FH_KEEPALIVE_AUTH: 'opencode'
+					}
+				},
+				'apply'
+			]);
+			calls.length = 0;
+			control('deployment-timezone').value = 'Asia/Tokyo';
+			control('deployment-claude').value = '0';
 			await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 			expect(calls).toEqual([
-				{ environment: { FH_TIMEZONE: 'Asia/Tokyo', FH_CLAUDE_REMOTE: '0', FH_KEEPALIVE_MODE: 'confirmed', FH_KEEPALIVE_URL: 'https://assistant.example/api/info', FH_KEEPALIVE_AUTH: 'opencode' } },
+				{
+					reset: {
+						fields: [
+							'container',
+							'image',
+							...(kind === 'azure-container-apps' ? ['availability'] : [])
+						],
+						environment: [
+							'FH_TIMEZONE',
+							...(kind === 'azure-container-apps' ? ['FH_SCHEDULER_ENABLED'] : []),
+							'FH_CLAUDE_REMOTE',
+							'FH_CODEX_REMOTE'
+						]
+					},
+					environment: { FH_TIMEZONE: 'Asia/Tokyo', FH_CLAUDE_REMOTE: '0' }
+				},
 				'apply'
 			]);
 			expect(control('apply-pending-restart').textContent).toBe('Apply changes');
@@ -3298,7 +3437,21 @@ describe('Admin renderer behavior', () => {
 		bindConfigurationEvents();
 		await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 		expect(calls).toEqual([
-			['prepare', { availability: 'on-demand' }],
+			[
+				'prepare',
+				{
+					availability: 'on-demand',
+					reset: {
+						fields: ['container', 'image', 'availability'],
+						environment: [
+							'FH_TIMEZONE',
+							'FH_SCHEDULER_ENABLED',
+							'FH_CLAUDE_REMOTE',
+							'FH_CODEX_REMOTE'
+						]
+					}
+				}
+			],
 			['confirm', 'apply']
 		]);
 		expect(control('pending-restart').hidden).toBe(false);

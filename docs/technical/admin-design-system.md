@@ -90,8 +90,10 @@ Lifecycle and image-update buttons remain in their ordinary positions, disabled
 with a reason when unsupported. A platform status is not native-agent readiness.
 Logs and installation details remain under System, not on a separate cloud page.
 
-- **Assistant library:** stable location/task rail and named recent/discovered
-  cards with locations. Empty recents do not mean no instances exist. New/import are separate.
+- **Assistant library:** full-width searchable cards across all connected hosts,
+  with host and location on each card. No home navigation rail or global refresh
+  action. Failed discovery explains incomplete results and offers a scoped retry.
+  The selected assistant picker belongs in the workspace header. New/import are separate.
 - **Overview:** named assistant, observed status/location/path, one OpenCode
   action and one service card. Update/version information stays together.
   Task cards lead to models, apps and directly to Backup and recovery without
@@ -102,13 +104,18 @@ Logs and installation details remain under System, not on a separate cloud page.
 - **Apps:** one inventory ordered OpenCode, Claude, Codex, Discord, Slack, MCP.
   Each card opens a dedicated page with a Back to Apps action. Settings and
   permissions stay visible with the app instead of requiring nested expansion.
-- **System:** Backup and recovery comes first, followed by deployment,
+- **System:** Backup and recovery comes first, followed by Keep-alive, deployment,
   installation, logs, key maintenance and experimental private task access.
   Each card explains its purpose before opening. Common automatic backup settings do
   not ask users to classify a container as ephemeral. Manual export actions
   remain inside the hub with accurate coverage and
   stopped-writer/sensitive-data consequences. Instructions must name
   actual current controls, not retired Welcome/import toggles.
+  Keep-alive is a focused sibling editor with its own save/discard actions;
+  mode, authentication, cost consequences and pending state stay together.
+  Shared draft preparation replaces only an editor's explicit owned fields.
+  Refresh and Back preserve unsaved input, including edits made during a read;
+  apply rereads saved settings without replacing the operation outcome.
 - **Admin Settings:** separate cards for host connections, application-menu
   installation and desktop updates, with bounded editors and preference rows.
   The page explains its Admin-wide scope; assistant settings stay in the workspace.

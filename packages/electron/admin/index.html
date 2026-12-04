@@ -349,7 +349,7 @@
     </main>
 
     <div id="app-shell" class="app-shell" hidden>
-      <header class="app-header" aria-label="Assistant selection">
+      <header class="app-header">
         <div class="assistant-switcher">
           <span class="workspace-context">Selected assistant</span>
           <button id="instance-picker" class="assistant-picker" type="button" aria-label="Choose another assistant">Loading…</button>
@@ -1009,22 +1009,31 @@
 
             </div>
             </section>
-            <section id="deployment-settings" class="panel" data-detail-page data-title="Deployment &amp; keep-alive" data-description="Choose when to keep this assistant awake, change images and manage worker startup." hidden>
-              <h2 tabindex="-1"><span>Deployment &amp; keep-alive<small>Choose when this assistant stays awake. Review changes before applying.</small></span></h2>
-              <p id="deployment-fields-unavailable" class="capability-note" hidden></p>
-              <fieldset id="deployment-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="deployment-fields-unavailable">
-                <p class="help-text">Save a small pending change, then choose when to apply it. Unrelated deployment settings are preserved. Changing availability does not silently change scheduling.</p>
-                <button id="load-deployment-settings" class="secondary" type="button">Refresh settings</button>
-                <form id="deployment-edit-form" class="form-stack" hidden>
-                  <p id="deployment-current" class="help-text"></p>
-                  <fieldset class="form-stack keepalive-preferences">
-                    <legend>Keep alive</legend>
-                    <p class="help-text">Heartbeats can prevent an on-demand host from scaling to zero. They do not start a stopped instance or change the host’s minimum replica count. Requires Assistant 0.4.1202-beta or newer.</p>
+            <section id="keepalive-settings" class="panel" data-detail-page data-title="Keep-alive" data-description="Choose when this assistant stays awake and understand the hosting-cost tradeoff." hidden>
+              <h2 tabindex="-1"><span>Keep-alive<small>Choose when to send heartbeats. Save a pending change, then apply it when ready.</small></span></h2>
+              <p id="keepalive-fields-unavailable" class="capability-note" hidden></p>
+              <fieldset id="keepalive-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="keepalive-fields-unavailable">
+                <button id="load-keepalive-settings" class="secondary" type="button">Refresh saved settings</button>
+                <form id="keepalive-edit-form" class="form-stack" hidden>
+                  <p id="keepalive-pending" role="status"></p>
+                    <p class="help-text">Keep an on-demand host awake while needed. This does not start stopped instances or change minimum replicas. Requires Assistant 0.4.1202-beta or newer.</p>
                     <label class="field" for="deployment-keepalive-mode"><span>Keep-alive mode</span><select id="deployment-keepalive-mode" aria-describedby="deployment-keepalive-current deployment-keepalive-help"><option value="">Keep current</option><option value="off">Off — never send (default)</option><option value="confirmed">Confirmed — only confirmed work</option><option value="aggressive">Aggressive — work or uncertain activity</option><option value="always">Always — including while idle</option></select><small id="deployment-keepalive-current"></small></label>
                     <p id="deployment-keepalive-help" class="help-text" role="status"></p>
-                    <label class="field" for="deployment-keepalive-url"><span>Heartbeat URL</span><input id="deployment-keepalive-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-assistant.example/api/info" aria-describedby="deployment-keepalive-url-help" /><small id="deployment-keepalive-url-help">Required for enabled modes. Use an HTTP(S) endpoint that keeps this instance awake, without inline credentials. Custom Compose overrides remain authoritative.</small></label>
-                    <label class="field" for="deployment-keepalive-auth"><span>Heartbeat authentication</span><select id="deployment-keepalive-auth"><option value="">Keep current</option><option value="none">No built-in authentication</option><option value="opencode">Use this assistant’s OpenCode credentials</option></select><small>Use OpenCode credentials only for this assistant’s trusted URL. Credentials are resolved inside the container. Existing mounted authorization files stay configured; do not combine one with OpenCode authentication.</small></label>
-                  </fieldset>
+                    <label class="field" for="deployment-keepalive-url"><span>Heartbeat URL</span><input id="deployment-keepalive-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-assistant.example/api/info" aria-describedby="deployment-keepalive-url-help" /><small id="deployment-keepalive-url-help">Required when enabled: this instance’s HTTP(S) endpoint, without credentials in the URL.</small></label>
+                    <label class="field" for="deployment-keepalive-auth"><span>Heartbeat authentication</span><select id="deployment-keepalive-auth" aria-describedby="deployment-keepalive-auth-current"><option value="">Keep current</option><option value="none">No built-in authentication</option><option value="opencode">Use this assistant’s OpenCode credentials</option></select><small id="deployment-keepalive-auth-current"></small><small>OpenCode uses this assistant’s existing credentials. Use only with its trusted URL; don’t combine with a mounted authorization file.</small></label>
+                  <div class="button-row"><button class="primary" type="submit">Save keep-alive changes</button><button id="discard-keepalive" class="secondary" type="button">Discard pending keep-alive changes</button></div>
+                </form>
+              </fieldset>
+              <p class="help-text">To inspect why heartbeats are being sent or withheld, run <code>fhold-keepalive status</code> in the Assistant terminal. It reads the existing scheduler receipt without sending a heartbeat or starting work. Check its mode, activity, reason, timestamp and degraded status; saved preferences alone do not prove the runtime is using them.</p>
+            </section>
+            <section id="deployment-settings" class="panel" data-detail-page data-title="Deployment" data-description="Change images, host availability, scheduling and worker startup." hidden>
+              <h2 tabindex="-1"><span>Deployment<small>Save changes, then apply them with explicit confirmation.</small></span></h2>
+              <p id="deployment-fields-unavailable" class="capability-note" hidden></p>
+              <fieldset id="deployment-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="deployment-fields-unavailable">
+                <p class="help-text">Changing host availability does not silently change scheduling. Keep-alive has its own System card; all saved pending changes apply together.</p>
+                <button id="load-deployment-settings" class="secondary" type="button">Refresh saved settings</button>
+                <form id="deployment-edit-form" class="form-stack" hidden>
+                  <p id="deployment-current" class="help-text"></p>
                   <label class="field" for="deployment-availability"><span>Availability</span><select id="deployment-availability" aria-describedby="deployment-availability-help"><option value="">Keep current</option><option value="always">Always running</option><option value="on-demand">On demand</option></select><small id="deployment-availability-help"></small></label>
                   <label class="field" for="deployment-container"><span>Image to update</span><select id="deployment-container"></select></label>
                   <label class="field" for="deployment-image"><span>New image (optional)</span><input id="deployment-image" autocomplete="off" spellcheck="false" placeholder="Keep current image" aria-describedby="deployment-image-help" /><small id="deployment-image-help"></small></label>
@@ -1034,7 +1043,7 @@
                   <label class="field" for="deployment-claude"><span>Claude worker startup</span><select id="deployment-claude"><option value="">Keep current</option><option value="1">Enabled</option><option value="0">Disabled</option></select><small id="deployment-claude-current"></small></label>
                   <label class="field" for="deployment-codex"><span>Codex worker startup</span><select id="deployment-codex"><option value="">Keep current</option><option value="1">Enabled</option><option value="0">Disabled</option></select><small id="deployment-codex-current"></small></label>
                   <p class="help-text">Worker startup is separate from native sign-in and consent. Outbound connections cannot wake an on-demand instance. No credentials are saved in this draft.</p>
-                  <div class="button-row"><button class="primary" type="submit">Save changes</button><button id="discard-deployment" class="secondary" type="button">Discard pending changes</button></div>
+                  <div class="button-row"><button class="primary" type="submit">Save deployment changes</button><button id="discard-deployment" class="secondary" type="button">Discard all pending changes</button></div>
                 </form>
               </fieldset>
             </section>

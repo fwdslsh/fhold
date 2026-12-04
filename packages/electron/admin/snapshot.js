@@ -47,6 +47,7 @@ export function render(snapshot, options = {}) {
 		resetProviderState();
 		state.deploymentSettings = null;
 		byId('deployment-edit-form').hidden = true;
+		byId('keepalive-edit-form').hidden = true;
 		byId('runtime-recovery-details').value = 'No checkpoint operation has run for this instance.';
 		byId('runtime-recovery-connection-string').value = '';
 	}

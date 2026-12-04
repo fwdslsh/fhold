@@ -3,7 +3,7 @@ import { refresh, render } from './snapshot.js';
 import { state } from './state.js';
 import { byId, message, notice, operation, setBusy, setText } from './ui.js';
 import { instanceCapability } from './instance-presentation.js';
-import { deploymentOutcomeNotice } from './configuration.js';
+import { deploymentOutcomeNotice, loadDeploymentSettings } from './configuration.js';
 
 export function renderRestartStatus(snapshot) {
 	const pending = known(snapshot.pendingChanges);
@@ -65,6 +65,7 @@ export async function requestStackAction(operationKey) {
 		deploymentOutcomeNotice(result.outcome);
 	}
 	if (!result) await refresh();
+	if (state.deploymentSettings) await loadDeploymentSettings({ quiet: true });
 	return result;
 }
 
@@ -98,6 +99,7 @@ export async function offerRestart(snapshot = state.currentSnapshot) {
 		deploymentOutcomeNotice(result.outcome);
 	}
 	if (!result) await refresh();
+	if (state.deploymentSettings) await loadDeploymentSettings({ quiet: true });
 	return result;
 }
 

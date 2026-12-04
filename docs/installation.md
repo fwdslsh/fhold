@@ -193,7 +193,7 @@ The header instance picker returns to this library without discarding drafts.
 Use **Add or open by host** for remote setup or a folder outside discovered
 locations. **New assistant** and **Import assistant** remain separate actions.
 
-In an assistant, open **System → Deployment & keep-alive** to select `off`
+In an assistant, open **System → Keep-alive** to select `off`
 (default), `confirmed`, `aggressive` or `always`. Enabled modes need a heartbeat
 URL. `confirmed` stops sending when activity is uncertain; `aggressive` keeps
 sending and may continue hosting charges during an observation outage. `always`

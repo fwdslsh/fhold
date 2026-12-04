@@ -162,11 +162,19 @@ The header assistant button returns to the library; **Back to assistant**
 preserves unsaved drafts. Use **Add or open by host** for an unlisted location, or
 choose setup/import for a new assistant.
 
-Choose **System → Deployment & keep-alive** to configure Off (the default),
+Choose **System → Keep-alive** to configure Off (the default),
 Confirmed, Aggressive or Always, the heartbeat URL and authentication. Save the
 pending change, then explicitly apply it when ready. The form explains how each
 mode handles uncertain activity and affects scale-to-zero. It requires Assistant
 0.4.1202-beta or newer; keep-alive cannot wake a stopped instance.
+The saved mode and authentication appear beside the choices. Refresh preserves
+unsaved input. Choosing **Keep current** and saving removes that field's pending
+edit; **Discard pending keep-alive changes** keeps other deployment edits.
+**Apply changes** activates all pending deployment changes after confirmation.
+Saved settings are not runtime evidence: run `fhold-keepalive status` inside
+Assistant to read the existing heartbeat receipt, reason, timestamp and degraded
+state without sending a heartbeat or starting work.
+
 **Set up a new agent** opens the Install → Connect → Ready wizard. Name the agent
 once; its suggested folder is `~/fhold/instances/<name>`. Docker and Compose
 checks run in the background without blocking typing or selecting a home.

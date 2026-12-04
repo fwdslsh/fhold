@@ -278,15 +278,20 @@ Unknown outcomes are not permission to replay installation or initialization.
 Deployment completion opens the ordinary Connect stage; it is not model-provider
 or native-worker readiness. A real native no-tool response is still required.
 
-All providers use **System → Deployment settings** for supported image, timezone
+All providers use **System → Deployment** for supported image, timezone
 and native worker-startup changes. Load settings, choose changes and save them.
 The draft stays on this computer, bound to the selected target. **Later** changes
-neither the instance files nor the running deployment. **Discard pending changes**
+neither the instance files nor the running deployment. **Discard all pending changes**
 removes only this draft, not settings already saved to the instance by other
 operations or an earlier failed apply. **Apply changes** always uses the same
 confirmation and postponement flow, with an explanation of the host's effect.
 Docker starts/recreates containers through its existing lifecycle path; Azure
 updates its deployment and preserves the final stopped state when applicable.
+**System → Keep-alive** uses the same draft/apply operations through a focused
+editor. Its discard removes only pending heartbeat preferences. Returning a
+choice to **Keep current** and saving removes its pending override. Refresh
+preserves unsaved input; apply refreshes saved settings while retaining the
+actual operation outcome.
 
 Local and SSH Docker use the same editor and intent-saving implementation.
 Docker image edits select a new tag in the current component repository; the

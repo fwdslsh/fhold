@@ -37,6 +37,7 @@ export function parseDeploymentPatch(value: unknown): DeploymentPatch {
 		Object.keys(input).some(
 			(key) =>
 				![
+					'reset',
 					'container',
 					'image',
 					'availability',
@@ -49,6 +50,23 @@ export function parseDeploymentPatch(value: unknown): DeploymentPatch {
 	)
 		throw new Error('Unknown deployment setting.');
 	const result: DeploymentPatch = {};
+	if (input.reset !== undefined) {
+		const reset = record(input.reset);
+		if (Object.keys(reset).some((key) => !['fields', 'environment'].includes(key)))
+			throw Error('Unknown pending field reset.');
+		const fields = reset.fields ?? [];
+		const environment = reset.environment ?? [];
+		if (
+			!Array.isArray(fields) ||
+			fields.some(
+				(key) => !['container', 'image', 'availability', 'cpu', 'memory', 'recovery'].includes(key)
+			)
+		)
+			throw Error('Unknown pending deployment field.');
+		if (!Array.isArray(environment) || environment.some((key) => !DEPLOYMENT_ENVIRONMENT.has(key)))
+			throw Error('Unknown pending environment field.');
+		result.reset = { fields, environment };
+	}
 	if (input.recovery !== undefined) {
 		const recovery = record(input.recovery);
 		result.recovery = {
@@ -98,6 +116,27 @@ export function parseDeploymentPatch(value: unknown): DeploymentPatch {
 		}
 	}
 	return result;
+}
+
+/** Edit an owned part of a pending draft without losing another editor's changes. */
+export function mergeDeploymentDraft(
+	previous: DeploymentPatch | undefined,
+	input: DeploymentPatch
+): DeploymentPatch | undefined {
+	const { reset, ...patch } = parseDeploymentPatch(input);
+	const draft = structuredClone(previous || {});
+	delete draft.reset;
+	for (const field of reset?.fields || []) delete draft[field];
+	for (const key of reset?.environment || []) if (draft.environment) delete draft.environment[key];
+	const result = {
+		...draft,
+		...patch,
+		...(draft.environment || patch.environment
+			? { environment: { ...draft.environment, ...patch.environment } }
+			: {})
+	};
+	if (result.environment && !Object.keys(result.environment).length) delete result.environment;
+	return Object.keys(result).length ? result : undefined;
 }
 export function parseProvisioningRequest(value: unknown): ProvisioningRequest {
 	const input = record(value);

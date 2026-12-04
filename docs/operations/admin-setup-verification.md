@@ -84,11 +84,18 @@ Host connections remain in **Admin settings**, with Open/Edit/Check/Remove.
 Returning from settings refreshes the library without automatically opening an
 instance. **New assistant** / **Import assistant** remain distinct actions.
 
-In **System → Deployment & keep-alive**, verify all four modes and their cost
+In **System → Keep-alive**, verify all four modes and their cost
 explanations. Enabled modes require a valid heartbeat URL. Saving stages a narrow
 deployment patch; choosing Later must leave containers and Azure revisions alone.
 Applying preserves unrelated settings, secret references and custom overrides.
 Check that changing the mode does not change minimum replicas or scheduling.
+Save another Deployment field, then save and revert keep-alive choices: only the
+owned pending values should disappear. Test discard confirmation/cancellation,
+refresh with dirty input (including typing while the read is pending), Back and
+re-entry, successful apply and failed activation. Saved mode/authentication and
+pending state must match the authoritative post-operation inspection, without
+equating them with observed runtime activity. Failed host discovery must explain
+the incomplete list and retry only the affected host.
 
 Verify first use, named local/SSH recents, local folder cancellation, unavailable
 homes, discovery failure/retry, host Edit/Check/repair/remove, and an in-flight
