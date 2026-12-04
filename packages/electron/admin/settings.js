@@ -27,9 +27,9 @@ function renderDesktop(status) {
 			? `The menu copy may be newer. Replace it only if you want to use this running version (${status.version}).`
 			: status.installed
 				? status.runningInstalledCopy
-					? 'Installed. Menu launches and automatic updates use this copy.'
-					: 'Installed. Open Admin from the application menu next time.'
-				: 'Adds the fhold icon and a launcher for your user account.'
+					? 'Installed.'
+					: 'Installed. You’re running a different app copy.'
+				: 'Not installed in your application menu.'
 	);
 	setText(
 		'admin-desktop-install',
@@ -47,9 +47,16 @@ export function settingsMessage(value, error = false) {
 	element.hidden = !value;
 	element.className = `help-text${error ? ' danger-text' : ''}`;
 	element.setAttribute('role', error ? 'alert' : 'status');
+	if (value) byId('admin-update-status').hidden = true;
 }
 
 export function renderAdminSettings(snapshot) {
+	const previous = state.appSettingsSnapshot?.update;
+	if (
+		previous &&
+		(previous.phase !== snapshot.update.phase || previous.error !== snapshot.update.error)
+	)
+		settingsMessage('');
 	state.appSettingsSnapshot = snapshot;
 	const { settings, update } = snapshot;
 	if (!preferencesDirty) {
@@ -60,18 +67,20 @@ export function renderAdminSettings(snapshot) {
 	setText(
 		'admin-update-channel-help',
 		{
-			stable: 'Stable releases only. Switching channels never downgrades Admin.',
-			beta: 'Beta and stable releases. Preview builds may have unfinished features.',
-			alpha: 'Alpha, beta and stable releases. For testing the newest experimental builds.'
+			stable: '',
+			beta: 'Includes beta releases, which may have unfinished features.',
+			alpha: 'Includes experimental alpha and beta releases.'
 		}[byId('admin-update-channel').value]
 	);
+	byId('admin-update-channel-help').hidden = !byId('admin-update-channel-help').textContent;
 	const busy = updateAction || ['checking', 'downloading', 'installing'].includes(update.phase);
 	byId('admin-desktop-install').disabled =
 		desktopAction || ['ready', 'installing'].includes(update.phase);
 	byId('admin-desktop-update-notice').hidden = !['ready', 'installing'].includes(update.phase);
-	for (const id of ['admin-update-channel', 'admin-update-automatic', 'admin-updates-save'])
-		byId(id).disabled = busy;
+	for (const id of ['admin-update-channel', 'admin-update-automatic']) byId(id).disabled = busy;
 	byId('admin-update-check').disabled = busy || !update.supported || update.phase === 'ready';
+	byId('admin-update-check').hidden =
+		!update.supported || ['available', 'ready', 'downloading', 'installing'].includes(update.phase);
 	byId('admin-update-download').hidden = update.phase !== 'available';
 	byId('admin-update-download').disabled = busy;
 	byId('admin-update-install').hidden = update.phase !== 'ready';
@@ -83,7 +92,7 @@ export function renderAdminSettings(snapshot) {
 		{
 			idle: update.checkedAt
 				? `No newer update found on the ${settings.updates.channel} channel.`
-				: 'Updates have not been checked yet.',
+				: '',
 			checking: `Checking the ${settings.updates.channel} channel…`,
 			available: `Admin ${update.availableVersion} is available.`,
 			downloading: `Downloading Admin ${update.availableVersion}…`,
@@ -91,6 +100,7 @@ export function renderAdminSettings(snapshot) {
 			installing: 'Restarting Admin to install its update…'
 		}[update.phase];
 	status.className = `help-text${update.error ? ' danger-text' : ''}`;
+	status.hidden = !status.textContent || !byId('admin-settings-message').hidden;
 	status.setAttribute('role', update.error ? 'alert' : 'status');
 	const progress = byId('admin-update-progress');
 	progress.hidden = update.phase !== 'downloading';
@@ -177,26 +187,32 @@ export function bindAdminSettingsEvents() {
 	for (const button of all('[data-admin-settings]'))
 		button.addEventListener('click', () => void openAdminSettings());
 	byId('admin-settings-back').addEventListener('click', closeAdminSettings);
-	byId('admin-updates-form').addEventListener('input', () => {
+	const savePreferences = () => {
+		if (updateAction) return;
 		preferencesDirty = true;
-	});
-	byId('admin-update-channel').addEventListener('change', () => {
-		preferencesDirty = true;
-		if (state.appSettingsSnapshot) renderAdminSettings(state.appSettingsSnapshot);
-	});
-	byId('admin-updates-form').addEventListener('submit', (event) => {
-		event.preventDefault();
 		void updateOperation(async () => {
-			const snapshot = await state.api.saveAppSettings({
-				updates: {
-					channel: byId('admin-update-channel').value,
-					automatic: byId('admin-update-automatic').checked
-				}
-			});
+			let snapshot;
+			try {
+				snapshot = await state.api.saveAppSettings({
+					updates: {
+						channel: byId('admin-update-channel').value,
+						automatic: byId('admin-update-automatic').checked
+					}
+				});
+			} catch (error) {
+				preferencesDirty = false;
+				throw error;
+			}
 			preferencesDirty = false;
-			settingsMessage('Admin preferences saved.');
+			settingsMessage('Saved.');
 			return snapshot;
 		});
+	};
+	for (const id of ['admin-update-channel', 'admin-update-automatic'])
+		byId(id).addEventListener('change', savePreferences);
+	byId('admin-updates-form').addEventListener('submit', (event) => {
+		event.preventDefault();
+		savePreferences();
 	});
 	byId('admin-update-check').addEventListener(
 		'click',

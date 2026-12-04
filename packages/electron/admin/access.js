@@ -239,9 +239,7 @@ function openEditor({ username, portal, userId } = {}) {
 	setText(
 		'permissions-heading',
 		portal
-			? userId
-				? `Permissions for user ${userId}`
-				: 'Permissions for a person'
+			? `${appLabels[portal]} permissions`
 			: username
 				? `Permissions for ${username}`
 				: 'New saved access'
@@ -296,7 +294,7 @@ async function saveEditor() {
 		byId('person-id').readOnly = true;
 		byId(`dialog-policy-${appConfig(state.currentSnapshot).credentials[username].policy}`).checked =
 			true;
-		setText('permissions-heading', `Permissions for user ${userId}`);
+		setText('permissions-heading', `${appLabels[draft.portal]} permissions`);
 		setText(
 			'permissions-impact',
 			'Changing these permissions affects every app or person using this access. Existing conversations are preserved.'

@@ -112,6 +112,9 @@ export async function chooseDirectory(purpose, inputId) {
 
 export function updateBackupScope() {
 	const full = byId('backup-scope').value === 'instance';
+	byId('backup-scope-help').textContent = full
+		? 'Conversations, credentials, permissions, plugins and active task settings. All writers must remain stopped.'
+		: 'Knowledge, workspace, selected settings and inactive task definitions. Conversations and remote sign-ins are not included.';
 	byId('backup-sensitive-options').hidden = full;
 	byId('backup-full-help').hidden = !full;
 	byId('export-backup').textContent = full ? 'Export entire instance' : 'Export portable content';
@@ -139,21 +142,19 @@ function updateInstanceRestoreFormat() {
 	byId('instance-restore-backups').disabled = !checkpoint;
 	setText(
 		'instance-restore-source-label',
-		checkpoint
-			? 'Checkpoint package folder on the selected host'
-			: 'Export folder on this computer'
+		checkpoint ? 'Checkpoint package folder on the selected host' : 'Export folder on this computer'
 	);
 	setText(
 		'instance-restore-source-help',
 		checkpoint
-			? 'Choose an exported Assistant checkpoint package on the selected host. Its original writers must remain stopped.'
-			: 'Choose a folder created by Entire instance export on this computer. The original instance must be stopped.'
+			? 'Keep the original assistant and its writers stopped.'
+			: 'Keep the original assistant stopped.'
 	);
 	setText(
 		'instance-import-format-help',
 		checkpoint
-			? 'Restore the same Assistant from its checkpoint package, including private sign-ins and task intent. Host settings and other services need separate configuration.'
-			: 'Continue an assistant from an entire-instance export, including conversations, sign-ins and settings.'
+			? 'Includes the Assistant’s conversations, sign-ins and tasks. Host settings and other services are separate.'
+			: 'Includes conversations, sign-ins, settings and active schedules.'
 	);
 	setText(
 		'instance-restore-safety',

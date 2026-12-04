@@ -72,8 +72,8 @@ context; active work must never appear completed optimistically.
 
 Use the available workspace width with consistent page gutters and left-aligned
 headers. Keep reading measures on explanatory text, not a centered width cap on
-the whole screen. The assistant library uses cards for recent assistants, locations,
-creation and import. The header assistant button opens that browsing flow without
+the whole screen. The assistant library uses cards for assistants across locations,
+with compact New, Import and Open folder actions. The header assistant button opens that browsing flow without
 discarding drafts; only selecting another assistant asks to discard unsaved work.
 This includes authored task scripts; credential values must never become persisted drafts.
 
@@ -89,8 +89,9 @@ Knowledge, Apps and System. Knowledge retains its native embedded AKM browser,
 header and full-height layout. Card styles belong to management content, not
 the embedded browser or its shell. Hosting providers never replace the navigation or page layout.
 The renderer maps the selected snapshot into one presentation contract; it does
-not branch on provider names. A missing management capability disables the existing
-section's native fieldset and explains why immediately above it. The navigation card
+not branch on provider names. An unavailable management capability replaces its
+form with one concise reason. Keep its controls disabled and mounted so drafts
+survive recovery, but do not display a wall of unusable fields. The navigation card
 remains usable so users can discover the feature and its limitation. Unavailable
 does not mean unconfigured, disabled at runtime, or signed out. Never carry a
 previous instance's credentials, settings or readiness into an uninspectable target.
@@ -126,8 +127,11 @@ Logs and installation details remain under System, not on a separate cloud page.
   model. Do not duplicate AKM settings or imply that these separate native
   configurations are synchronized.
 - **Apps:** one inventory ordered OpenCode, Claude, Codex, Discord, Slack, MCP.
-  Each card opens a dedicated page with a Back to Apps action. Settings and
-  permissions stay visible with the app instead of requiring nested expansion.
+  Each card opens a dedicated page with a Back to Apps action. Start with the
+  connection's status and useful access details. Credential replacement,
+  permissions and network administration are focused editing tasks, not a stack
+  of simultaneously open forms. Use the existing navigate-and-return pattern;
+  do not replace stacked forms with nested expanding sections.
 - **System:** Backup and recovery comes first, followed by Keep-alive, deployment,
   installation, logs, key maintenance and experimental private task access.
   Each card explains its purpose before opening. Common automatic backup settings do
@@ -142,6 +146,12 @@ Logs and installation details remain under System, not on a separate cloud page.
   apply rereads saved settings without replacing the operation outcome.
 - **Admin Settings:** separate cards for host connections, application-menu
   installation and desktop updates, with bounded editors and preference rows.
+  Channel and automatic-update preferences save on change, with one adjacent
+  result. Failed saves restore confirmed values. Do not require a Save button
+  for these two preferences or display a disabled updater action when native
+  updates are unsupported.
+  Editing a host replaces its list and unrelated settings; Cancel returns focus
+  to the originating action. Do not insert another bordered editor inside a list.
   The page explains its Admin-wide scope; assistant settings stay in the workspace.
 - **Setup/import:** stable top anchor, compact task identity, one step at a
   time, a visible exit and shared field/action components. Do not restore the
@@ -157,6 +167,11 @@ fix widths that force horizontal document scrolling. Reduced motion suppresses
 non-essential animation; it does not hide busy or focus states.
 
 ## Verification
+
+Review every form and state in [the coverage checklist](../operations/admin-ux-coverage.md).
+Checking one representative card or passing accessibility automation does not
+qualify its other forms. Review field order, task identity, action grouping and
+actual screen composition, including long content and unsupported connections.
 
 The real Chromium walkthrough in `admin-providers-browser.test.ts` renders the
 actual modules/CSS, records screenshots and axe findings, traverses controls with

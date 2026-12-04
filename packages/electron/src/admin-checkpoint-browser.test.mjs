@@ -328,7 +328,7 @@ it('imports a checkpoint without an existing instance, reviews native coverage a
 			'Export folder on this computer'
 		);
 		expect(await page.locator('#instance-restore-source-help').textContent()).toContain(
-			'on this computer'
+			'Keep the original assistant stopped'
 		);
 		await page.locator('#choose-instance-restore-source').click();
 		await idle();

@@ -101,6 +101,7 @@ export function updateGuardianGuide() {
 			'mcp-guardian-help',
 			'This app configuration is not managed through the selected connection.'
 		);
+		byId('mcp-guardian-help').hidden = false;
 		return;
 	}
 	const saved = config.gateway.enabled;
@@ -115,7 +116,8 @@ export function updateGuardianGuide() {
 					: 'MCP access is enabled in settings. Your instance must be running to connect.'
 				: 'MCP access is disabled.';
 	setText('claude-guardian-help', guide);
-	setText('mcp-guardian-help', guide);
+	setText('mcp-guardian-help', selected !== saved || pending ? guide : '');
+	byId('mcp-guardian-help').hidden = !byId('mcp-guardian-help').textContent;
 	for (const button of all('[data-enable-gateway]')) button.hidden = saved;
 }
 
@@ -181,11 +183,18 @@ export function renderConnectionLinks(snapshot) {
 	const extensionLink = byId('claude-extension-download');
 	extensionLink.setAttribute('href', claude?.extension || 'about:blank');
 	extensionLink.hidden = !claude?.extension;
-	for (const id of ['direct-url', 'claude-url', 'mcp-url', 'guardian-health-url-detail'])
+	for (const id of [
+		'direct-url',
+		'direct-username',
+		'claude-url',
+		'mcp-url',
+		'guardian-health-url-detail'
+	])
 		for (const button of all(`[data-copy-field="${id}"]`))
 			button.disabled =
 				!byId(id).textContent ||
 				byId(id).textContent === 'Not connected' ||
+				byId(id).textContent === 'Not reported' ||
 				state.operationInFlight;
 	updateGuardianGuide();
 }
@@ -254,9 +263,10 @@ export function renderNetworkDetails(snapshot) {
 	setText(
 		'guardian-api-status',
 		links?.mcp?.url
-			? 'MCP access is enabled in settings.'
+			? ''
 			: 'Enable MCP access above to use these endpoints.'
 	);
+	byId('guardian-api-status').hidden = !byId('guardian-api-status').textContent;
 }
 
 async function connectNativeAgent() {

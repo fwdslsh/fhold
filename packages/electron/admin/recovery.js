@@ -44,8 +44,11 @@ export function updateRecoveryFields() {
 	);
 	const editable = Boolean(known(state.currentSnapshot?.data?.recovery)?.digest);
 	const canSave = recoveryOperation('save');
+	byId('recovery-fields').hidden =
+		!canSave && !recoveryOperation('inspect') && !recoveryOperation('status');
 	byId(id('options')).disabled = !editable || !canSave;
-	byId(id('form')).hidden = !recovery?.settings && !snapshot?.docker?.config?.recovery;
+	byId(id('form')).hidden =
+		!canSave || (!recovery?.settings && !snapshot?.docker?.config?.recovery);
 	const unavailable = byId('recovery-fields-unavailable');
 	unavailable.hidden = editable && canSave;
 	unavailable.textContent = !canSave
@@ -59,8 +62,8 @@ export function updateRecoveryFields() {
 		? '/path/on/instance-host/private-backups'
 		: '/recovery/instance-name';
 	byId(id('directory-help')).textContent = directoryPicker
-		? 'Choose a private directory on the instance host outside the instance home. Checkpoints finish locally, then copy here. A mounted network directory needs atomic creation and rename, not hard links. Live SQLite stays on local storage.'
-		: 'Enter a path inside the container on an already mounted persistent backup volume. This does not create or mount storage. Checkpoints finish on local disk, then copy here; live SQLite stays local.';
+		? 'Use a private directory on the instance host, outside the instance home.'
+		: 'Use an already mounted persistent backup volume inside the container. This does not create or mount storage.';
 	byId(id('credential-status')).textContent = !blob
 		? 'Directory access uses the existing host or volume mount; no Blob credential is required.'
 		: identity
@@ -78,17 +81,22 @@ export function updateRecoveryFields() {
 	byId('inspect-recovery').disabled = state.operationInFlight || !recoveryOperation('inspect');
 	byId('check-recovery-status').disabled =
 		!saved || state.operationInFlight || !recoveryOperation('status');
+	const offlineSupported = ['initialize', 'restore'].some(recoveryOperation);
+	byId('recovery-maintenance-fields').hidden = !offlineSupported;
 	byId(id('offline-availability')).textContent = [
-		!stopped
-			? 'Stop the instance and wait for completion before initializing or restoring offline.'
-			: '',
-		...['initialize', 'restore'].map((action) => {
-			const capability = instanceCapability(`data.recovery.${action}`, snapshot);
-			return capability.supported ? '' : capability.reason;
-		})
-	]
-		.filter(Boolean)
-		.join(' ');
+		...new Set(
+			[
+				!stopped
+					? 'Stop the instance and wait for completion before initializing or restoring offline.'
+					: '',
+				...['initialize', 'restore'].map((action) => {
+					const capability = instanceCapability(`data.recovery.${action}`, snapshot);
+					return capability.supported ? '' : capability.reason;
+				})
+			].filter(Boolean)
+		)
+	].join(' ');
+	byId(id('offline-availability')).hidden = !byId(id('offline-availability')).textContent;
 	updateCheckpointPackageActions();
 }
 
@@ -319,8 +327,9 @@ export function bindRecoveryEvents() {
 			);
 			if (result === undefined) return;
 			if (action === 'inspect') await refresh();
-			byId(id('details')).value =
-				typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+			byId(
+				action === 'init' || action === 'restore' ? 'recovery-maintenance-details' : id('details')
+			).value = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
 			if (action === 'status') renderRecoveryStatus(result);
 			updateRecoveryFields();
 		});

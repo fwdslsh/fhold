@@ -45,6 +45,7 @@ export function renderInstanceCapabilities(snapshot) {
 	for (const fields of all('[data-instance-feature]')) {
 		const capability = instanceCapability(fields.dataset.instanceFeature, snapshot);
 		fields.disabled = !capability.supported;
+		if (fields.tagName === 'FIELDSET') fields.hidden = !capability.supported;
 		fields.setAttribute('aria-disabled', String(!capability.supported));
 		for (const link of fields.querySelectorAll('a')) {
 			link.inert = !capability.supported;
@@ -54,7 +55,7 @@ export function renderInstanceCapabilities(snapshot) {
 		note.hidden = capability.supported;
 		note.textContent = capability.supported
 			? ''
-			: `Unavailable for this instance. ${capability.reason || 'Review its connection and deployment settings.'}`;
+			: capability.reason || 'This connection cannot manage these settings.';
 	}
 }
 

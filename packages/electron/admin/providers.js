@@ -13,7 +13,8 @@ const text = (id, value) => {
 				'provider-model-help',
 				'provider-use-help',
 				'provider-editor-message',
-				'provider-access-message'
+				'provider-access-message',
+				'provider-account-help'
 			].includes(id)
 		)
 			byId(id).hidden = !value;
@@ -163,6 +164,12 @@ export function resetOAuthAttempt() {
 }
 
 function lockOAuthControls(locked) {
+	hide('provider-details-actions', locked);
+	hide('provider-oauth-help', locked);
+	hide(
+		'provider-service-back',
+		locked || state.providerEditor?.stage !== 'details' || state.providerEditor?.kind === 'edit'
+	);
 	for (const control of all(
 		'#provider-editor input, #provider-editor select, #provider-editor button, [data-provider-id], [data-provider-shortcut]'
 	)) {
@@ -429,6 +436,7 @@ function renderEditorActions() {
 	const provider = providerById(state.providerEditor?.provider);
 	container.hidden =
 		state.providerEditor?.kind !== 'edit' ||
+		state.providerEditor?.stage !== 'details' ||
 		!provider ||
 		state.providerCurrentModel?.provider === provider.id;
 	if (container.hidden) return;
@@ -440,7 +448,7 @@ function renderEditorActions() {
 	]) {
 		const button = document.createElement('button');
 		button.type = 'button';
-		button.className = 'text-button';
+		button.className = 'text-button danger';
 		button.dataset.providerId = provider.id;
 		button.dataset.providerAction = kind;
 		button.textContent = label;
@@ -512,23 +520,27 @@ export function renderProviderMethod() {
 	hide('provider-method-field', endpoint || !provider || (provider.authMethods || []).length < 2);
 	hide('api-key-fields', endpoint || method?.type !== 'api');
 	hide('oauth-provider-note', endpoint || method?.type !== 'oauth');
+	hide('provider-key-submit', endpoint || method?.type !== 'api');
+	hide('start-provider-oauth', endpoint || method?.type !== 'oauth');
 	text(
 		'provider-account-heading',
 		endpoint ? 'Server details' : `${provider?.name || 'AI service'} sign-in`
 	);
 	text(
 		'provider-account-help',
-		endpoint
-			? 'Enter the API address shown by your running model server.'
-			: provider
-				? accountEvidence(provider)
-				: 'Choose a service first.'
+		!endpoint &&
+			!method &&
+			!provider?.connected &&
+			!provider?.configured &&
+			!provider?.authenticated
+			? 'This service has no sign-in method available in OpenCode.'
+			: ''
 	);
 	text(
 		'provider-endpoint-key-help',
 		provider?.authenticated
-			? 'Leave blank to keep the saved key. Enter a new key only to replace it. Existing keys are never shown.'
-			: 'Only needed if your server requires authentication. Keys are stored privately in your agent.'
+			? 'Leave blank to keep the saved key. Existing keys are never shown.'
+			: 'Stored in your assistant. Existing keys are never shown.'
 	);
 	text('provider-key-heading', provider?.authenticated ? 'Replace API key' : 'Add API key');
 	text(
@@ -539,12 +551,18 @@ export function renderProviderMethod() {
 		'start-provider-oauth',
 		provider?.authenticated ? 'Sign in again' : 'Sign in with your account'
 	);
-	text('finish-provider-oauth', 'Finish sign-in & choose model');
+	text('finish-provider-oauth', 'Finish sign-in');
 	hide(
 		'provider-details-next',
 		!endpoint && !(provider?.authenticated || provider?.connected || provider?.configured)
 	);
-	text('provider-details-next', endpoint ? 'Choose model' : 'Keep saved setup & choose model');
+	text('provider-details-next', endpoint ? 'Choose model' : 'Use saved connection');
+	byId('provider-details-next').className = endpoint ? 'primary' : 'secondary';
+	hide(
+		'provider-details-actions',
+		Boolean(state.activeOAuth) || (!endpoint && !method && byId('provider-details-next').hidden)
+	);
+	renderEndpointAddressHelp();
 	if (method?.type === 'oauth' && !endpoint) renderOAuthPrompts(method);
 }
 
@@ -681,7 +699,25 @@ function showEditorStage(stage, focus = true) {
 	hide('provider-service-step', stage !== 'service');
 	hide('provider-account-actions', stage !== 'details');
 	hide('provider-model-step', stage !== 'model');
-	hide('provider-connection-choice', stage === 'service');
+	const editor = state.providerEditor;
+	const name =
+		providerById(editor.provider)?.name || field('provider-endpoint-name') || editor.provider;
+	text(
+		'provider-editor-title',
+		stage === 'service'
+			? editor.kind === 'change'
+				? 'Choose connection'
+				: 'Add connection'
+			: stage === 'model'
+				? 'Choose model'
+				: editor.kind === 'edit'
+					? `Edit ${name}`
+					: editor.endpoint
+						? 'Add endpoint'
+						: `Connect ${name}`
+	);
+	hide('provider-connection-choice', stage !== 'model');
+	hide('provider-service-back', stage !== 'details' || editor.kind === 'edit');
 	text(
 		'provider-connection-name',
 		providerById(state.providerEditor.provider)?.name ||
@@ -701,14 +737,19 @@ function showEditorStage(stage, focus = true) {
 	);
 	if (stage === 'details') renderProviderMethod();
 	if (stage === 'model') renderModels();
-	if (focus)
-		byId(
-			stage === 'model'
-				? 'provider-model'
-				: stage === 'details'
-					? 'provider-account-heading'
-					: 'provider-editor-title'
-		)?.focus();
+	renderEditorActions();
+	if (focus) byId(stage === 'model' ? 'provider-model' : 'provider-editor-title')?.focus();
+}
+
+function renderEndpointAddressHelp() {
+	let host = '';
+	try {
+		host = new URL(field('provider-base-url')).hostname.toLowerCase();
+	} catch {}
+	hide(
+		'provider-local-url-help',
+		!['localhost', '127.0.0.1', '[::1]', '0.0.0.0', '[::]'].includes(host)
+	);
 }
 
 function renderModels() {
@@ -801,6 +842,7 @@ export function openProviderEditor(kind = 'add', id = '') {
 	)
 		return;
 	closeProviderEditor({ focus: false });
+	notice('', 'success', { statusTarget: byId('provider-form') });
 	const provider = providerById(id);
 	state.providerEditor = {
 		kind,
@@ -818,14 +860,6 @@ export function openProviderEditor(kind = 'add', id = '') {
 	hide('provider-editor', false);
 	hide('provider-current-model', true);
 	hide('provider-saved-accounts', true);
-	text(
-		'provider-editor-title',
-		kind === 'edit'
-			? `Edit ${provider?.name || 'saved setup'}`
-			: kind === 'change'
-				? 'Change model'
-				: 'Add connection'
-	);
 	text(
 		'provider-editor-message',
 		provider?.disabled
@@ -980,7 +1014,7 @@ async function saveKey() {
 	const provider = selectedId();
 	const key = field('provider-key');
 	if (!provider || selectedProviderMethod()?.type !== 'api' || !key) {
-		notice('Choose an API-key service and enter its key first.', 'error', { persist: true });
+		notice('Enter an API key.', 'error', { persist: true, statusTarget: byId('provider-form') });
 		byId('provider-key').focus();
 		return;
 	}
@@ -1145,6 +1179,12 @@ export function bindProvidersEvents() {
 				: 'service'
 		);
 	});
+	on('provider-service-back', 'click', () => {
+		if (!state.operationInFlight && !state.activeOAuth && state.providerEditor?.kind !== 'edit') {
+			clearTest();
+			showEditorStage('service');
+		}
+	});
 	for (const button of all('[data-provider-shortcut]'))
 		button.addEventListener('click', () => chooseShortcut(button.dataset.providerShortcut));
 	for (const id of ['provider-saved-list', 'provider-editor-actions'])
@@ -1194,7 +1234,8 @@ export function bindProvidersEvents() {
 		if (state.operationInFlight || state.activeOAuth || state.providerEditor?.stage !== 'details')
 			return;
 		if (state.providerEditor.endpoint) byId('provider-details-next').click();
-		else void saveKey();
+		else if (selectedProviderMethod()?.type === 'oauth') byId('start-provider-oauth').click();
+		else if (selectedProviderMethod()?.type === 'api') void saveKey();
 	});
 	on('provider-details-next', 'click', () => {
 		if (state.operationInFlight || state.activeOAuth || !state.providerEditor) return;
@@ -1205,11 +1246,10 @@ export function bindProvidersEvents() {
 				!field('provider-endpoint-name').trim() ||
 				!field('provider-base-url').trim()
 			) {
-				notice(
-					'Complete the service name and server address first. Custom services also need an ID under Advanced.',
-					'error',
-					{ persist: true }
-				);
+				notice('Enter a name, API address and connection ID.', 'error', {
+					persist: true,
+					statusTarget: byId('provider-form')
+				});
 				return;
 			}
 			state.providerEditor.provider = provider;
@@ -1224,7 +1264,10 @@ export function bindProvidersEvents() {
 		'provider-endpoint-key'
 	])
 		on(id, 'input', () => {
-			if (!state.operationInFlight && !state.activeOAuth) invalidateDraft();
+			if (!state.operationInFlight && !state.activeOAuth) {
+				invalidateDraft();
+				if (id === 'provider-base-url') renderEndpointAddressHelp();
+			}
 		});
 	on('provider-model', 'change', () => {
 		if (!state.operationInFlight && !state.activeOAuth) {

@@ -71,6 +71,9 @@ class Control {
 		Object.defineProperty(document, 'activeElement', { value: this, configurable: true });
 	}
 	scrollIntoView() {}
+	click() {
+		if (!this.disabled) this.listeners.get('click')?.({ target: this });
+	}
 }
 const html = readFileSync(join(import.meta.dir, '..', 'admin', 'index.html'), 'utf8');
 const globals = {
@@ -615,6 +618,77 @@ describe('Model-first provider manager', () => {
 });
 
 describe('AI model page states and navigation', () => {
+	it('keeps fixed connection edits focused and separates model-selection actions', () => {
+		openProviderEditor('edit', 'orphan');
+		expect(control('provider-editor-title').textContent).toBe('Edit orphan');
+		expect(control('provider-connection-choice').hidden).toBe(true);
+		expect(control('provider-service-back').hidden).toBe(true);
+		expect(control('provider-account-help').hidden).toBe(true);
+		expect(control('provider-key-submit').hidden).toBe(false);
+		expect(control('start-provider-oauth').hidden).toBe(true);
+		fire('provider-details-next');
+		expect(control('provider-editor-title').textContent).toBe('Choose model');
+		expect(control('provider-connection-choice').hidden).toBe(false);
+		expect(control('provider-editor-actions').hidden).toBe(true);
+		fire('provider-editor-back');
+		expect(control('provider-editor-actions').hidden).toBe(false);
+	});
+	it('shows address warnings only for loopback or wildcard endpoints', () => {
+		openProviderEditor('add');
+		shortcuts
+			.find((button) => button.dataset.providerShortcut === 'custom')
+			?.listeners.get('click')?.({});
+		expect(control('provider-editor-title').textContent).toBe('Add endpoint');
+		expect(control('provider-connection-choice').hidden).toBe(true);
+		expect(control('provider-service-back').hidden).toBe(false);
+		for (const url of [
+			'http://localhost:8080/v1',
+			'http://127.0.0.1/v1',
+			'http://[::1]:11434/v1',
+			'http://0.0.0.0:8080/v1'
+		]) {
+			control('provider-base-url').value = url;
+			fire('provider-base-url', 'input');
+			expect(control('provider-local-url-help').hidden).toBe(false);
+		}
+		for (const url of [
+			'',
+			'not a URL',
+			'https://api.example.com/v1',
+			'http://192.0.2.30:1234/v1'
+		]) {
+			control('provider-base-url').value = url;
+			fire('provider-base-url', 'input');
+			expect(control('provider-local-url-help').hidden).toBe(true);
+		}
+		fire('provider-service-back');
+		expect(control('provider-service-step').hidden).toBe(false);
+	});
+	it('routes keyboard submission through the selected OAuth method and keeps its active actions focused', async () => {
+		renderProviders({
+			...settings(),
+			providers: [
+				...settings().providers,
+				account('oauth', { authMethods: [{ index: 0, type: 'oauth', label: 'Browser' }] })
+			]
+		});
+		operations['agent.oauthStart'] = async () => ({
+			method: 'code',
+			instructions: 'Enter the native code.'
+		});
+		openProviderEditor('edit', 'oauth');
+		expect(control('provider-key-submit').hidden).toBe(true);
+		expect(control('start-provider-oauth').hidden).toBe(false);
+		fire('provider-form', 'submit', { preventDefault() {} });
+		await settled();
+		expect(state.activeOAuth.provider).toBe('oauth');
+		expect(control('provider-details-actions').hidden).toBe(true);
+		expect(control('provider-oauth-help').hidden).toBe(true);
+		expect(control('oauth-progress').hidden).toBe(false);
+		fire('cancel-provider-oauth');
+		expect(state.activeOAuth).toBeNull();
+		expect(control('provider-details-actions').hidden).toBe(false);
+	});
 	it('distinguishes a known empty inventory from unavailable and disconnected settings', () => {
 		renderProviders({ providers: [] });
 		expect(control('provider-fields').hidden).toBe(false);

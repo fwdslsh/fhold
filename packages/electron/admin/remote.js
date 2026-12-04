@@ -43,7 +43,8 @@ function renderRecallStatus(review, error) {
 			? 'AKM hooks need approval or are partly disabled. Review to enable complete automatic recall.'
 			: review?.status === 'ready'
 				? 'Native approval was verified in this explicit review. Review again after a restart or hook changes.'
-				: 'Review AKM hooks here; no Codex command is needed. Start Assistant to check approval.');
+				: '');
+	byId('codex-recall-guidance').hidden = !byId('codex-recall-guidance').textContent;
 }
 
 export function renderRemoteStatus(snapshot) {
@@ -138,8 +139,13 @@ function showProgress(progress) {
 		progress.stage === 'trust-and-consent'
 			? 'Read the native prompts before answering. fhold will not approve workspace trust or remote access for you.'
 			: progress.stage === 'sign-in'
-				? 'Complete sign-in in the browser. If Claude asks for a code, paste it below. Codex device codes are entered in the browser.'
-				: 'Keep connection details private. Startup alone does not confirm that your client is connected.';
+				? tool === 'claude'
+					? 'Sign in in your browser. Paste a code below only if Claude requests one.'
+					: 'Enter the Codex device code in your browser.'
+				: progress.stage === 'connection' || progress.enabled
+					? 'Keep pairing codes and links private.'
+					: '';
+	byId('remote-guidance').hidden = !byId('remote-guidance').textContent;
 	const step = ['starting', 'sandbox', 'container-isolation'].includes(progress.stage)
 		? 'access'
 		: ['sign-in', 'account', 'trust-and-consent'].includes(progress.stage)
@@ -229,6 +235,7 @@ export function bindRemoteEvents() {
 				: connectionOnly
 					? 'Use these details in a supported client. Do not share pairing codes or links.'
 					: 'Sign in through your browser, then approve any account or workspace prompts yourself.';
+			byId('remote-guidance').hidden = false;
 			for (const item of all('[data-remote-step]'))
 				item.setAttribute(
 					'aria-current',

@@ -918,6 +918,50 @@ code {
 	margin-top: var(--space-lg);
 }
 
+.form-stack .form-stack {
+	margin-top: 0;
+}
+.form-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-sm);
+	padding-top: var(--space-md);
+	border-top: 1px solid var(--border-soft);
+}
+.form-actions > button {
+	max-width: 100%;
+}
+.editor-heading {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-md);
+}
+.editor-heading > :is(h2, h3) {
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.editor-heading > button {
+	flex: 0 0 auto;
+}
+.form-section {
+	padding-block: var(--space-md);
+	border-top: 1px solid var(--border-soft);
+}
+.form-section > :is(h2, h3) {
+	margin: 0 0 var(--space-md);
+}
+.form-stack > .help-text {
+	margin: 0;
+	font-size: var(--text-label);
+}
+.field > .help-text {
+	font-weight: var(--weight-normal);
+}
+
 .form-stack > button,
 .field-grid > button {
 	justify-self: start;
@@ -1601,6 +1645,19 @@ body[data-busy="true"] #main-content {
 	.sidebar-alerts {
 		grid-column: 1 / -1;
 		margin: 0;
+		padding-top: 0;
+	}
+	.sidebar-alerts:has(.notice:not([hidden]), .pending-restart:not([hidden])) {
+		padding-top: 0;
+	}
+	.sidebar-alerts .pending-restart {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: center;
+		gap: var(--space-sm);
+		padding: var(--space-sm);
+	}
+	.sidebar-alerts .pending-restart button {
+		width: auto;
 	}
 
 	#primary-nav {
@@ -1974,7 +2031,7 @@ dialog h2 {
 	margin: 0;
 }
 .provider-editor > .section-heading {
-	align-items: center;
+	align-items: flex-start;
 	flex-direction: row;
 	gap: var(--space-md);
 }
@@ -2003,10 +2060,8 @@ dialog h2 {
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-md);
-	padding: var(--space-md);
-	border: 1px solid var(--border-soft);
-	border-radius: var(--control-radius);
-	background: var(--surface-muted);
+	padding-bottom: var(--space-md);
+	border-bottom: 1px solid var(--border-soft);
 }
 .provider-connection-choice > div {
 	display: grid;
@@ -2180,6 +2235,9 @@ dialog h2 {
 	margin-top: var(--space-lg);
 	padding-top: var(--space-md);
 	border-top: 1px solid var(--border-soft);
+}
+.provider-editor-actions {
+	justify-content: flex-start;
 }
 .provider-account-list:empty {
 	display: none;
@@ -2408,10 +2466,11 @@ dialog h2 {
 }
 .wizard-navigation {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
-	margin-bottom: 36px;
+	margin-bottom: var(--space-lg);
 }
 .wizard-navigation .text-button {
 	min-height: var(--control-height);
@@ -2420,8 +2479,9 @@ dialog h2 {
 	font-weight: var(--weight-medium);
 }
 .wizard-title {
-	font-size: var(--text-section);
-	font-weight: var(--weight-medium);
+	margin: 0;
+	font-size: var(--text-title);
+	font-weight: var(--weight-emphasis);
 }
 .wizard-context {
 	margin: 0 0 var(--space-lg);
@@ -2434,14 +2494,11 @@ dialog h2 {
 #instance-restore-back {
 	margin-right: auto;
 }
-.wizard-navigation:has(#instance-restore-back:not([hidden])) .wizard-title {
-	display: none;
-}
 .wizard-steps {
 	display: flex;
 	justify-content: space-between;
 	gap: 12px;
-	margin: 0 0 40px;
+	margin: 0 0 var(--space-lg);
 	padding: 0;
 	list-style: none;
 }
@@ -2474,13 +2531,13 @@ dialog h2 {
 	color: var(--success);
 }
 #install-form {
-	margin-top: 28px;
+	margin-top: var(--space-lg);
 }
 #install-form .field {
 	margin-bottom: 0;
 }
 #install-advanced {
-	margin: 24px 0 0;
+	margin: 0;
 }
 #install-advanced > summary {
 	min-height: var(--control-height);
@@ -2491,10 +2548,15 @@ dialog h2 {
 	margin-top: 16px;
 }
 .wizard-actions {
-	margin-top: var(--space-lg);
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-sm);
+	margin-top: var(--space-md);
+	padding-top: var(--space-md);
+	border-top: 1px solid var(--border-soft);
 }
 .wizard-actions > .primary {
-	width: 100%;
+	max-width: 100%;
 }
 #instance-restore-form .wizard-actions {
 	margin-top: 0;
@@ -2643,6 +2705,9 @@ body[data-admin-settings="true"]
 .preference-row > div {
 	max-width: 52ch;
 }
+.preference-row:has(+ .form-actions) {
+	border-bottom: 0;
+}
 .preference-row label {
 	font-weight: var(--weight-medium);
 }
@@ -2682,6 +2747,42 @@ body[data-admin-settings="true"]
 }
 .admin-settings-shell .form-stack > .help-text {
 	margin: 0;
+}
+#admin-updates-form {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	align-items: start;
+	gap: var(--space-lg);
+}
+#admin-updates-form .preference-row {
+	gap: var(--space-md);
+	min-height: var(--control-height);
+	padding: var(--space-sm) 0;
+	border: 0;
+}
+#admin-updates-form small {
+	display: block;
+	color: var(--ink-soft);
+	font-weight: var(--weight-normal);
+}
+#admin-updates-section .app-update-state {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-sm) var(--space-md);
+	margin-top: var(--space-md);
+}
+#admin-updates-section .app-update-state > .help-text {
+	margin: 0;
+}
+#admin-updates-section .update-actions {
+	margin: 0;
+}
+@media (max-width: 700px) {
+	#admin-updates-form {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-sm);
+	}
 }
 .admin-settings-shell h2 {
 	font-size: var(--text-section);
@@ -2783,11 +2884,13 @@ body[data-admin-settings="true"]
 	overflow-wrap: anywhere;
 }
 .hosting-editor {
-	margin-top: 24px;
-	padding: 24px;
-	background: var(--surface);
-	border: 1px solid var(--border-soft);
-	border-radius: var(--panel-radius);
+	margin: 0;
+	padding: 0;
+}
+.admin-settings-sections:has(#hosting-add-form:not([hidden])) > :not(#hosting-manager),
+#hosting-manager:has(#hosting-add-form:not([hidden]))
+	> :is(.hosting-manager-header, #hosting-manager-list) {
+	display: none;
 }
 .hosting-editor h3 {
 	margin: 0 0 8px;
@@ -2942,7 +3045,8 @@ body[data-admin-settings="true"]
 [data-detail-page] > h2:focus {
 	outline: none;
 }
-[data-detail-page] > h2 {
+[data-detail-page] > h2,
+[data-detail-page] > .section-heading > h2 {
 	font-size: var(--text-model);
 }
 [data-detail-page] > h2 small {

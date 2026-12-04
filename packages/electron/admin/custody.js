@@ -3,6 +3,28 @@ import { byId, operation, formDraft, setFormClean } from './ui.js';
 import { instanceCapability } from './instance-presentation.js';
 
 let review;
+let returnControl;
+function showPage(page, { focus = true } = {}) {
+	if (page !== 'secret') byId('custody-secret-value').value = '';
+	for (const node of byId('custody-forms').querySelectorAll('[data-custody-page]'))
+		node.hidden = node.dataset.custodyPage !== page;
+	byId('custody-heading').textContent = {
+		list: 'Private task access · Experimental',
+		secret: 'Add or replace a credential',
+		task: 'New task draft',
+		review: review?.name ? `Review ${review.name}` : 'Review task access'
+	}[page];
+	byId('custody-back').hidden = page === 'list';
+	const parentBack = byId('custody-panel').querySelector(':scope > .detail-back');
+	if (parentBack) parentBack.hidden = page !== 'list';
+	byId('custody-load-actions').hidden = page !== 'list';
+	byId('custody-status').hidden = page !== 'list';
+	if (focus) {
+		const target =
+			page === 'list' && returnControl?.isConnected ? returnControl : byId('custody-heading');
+		target.focus();
+	}
+}
 export function resetCustody() {
 	review = undefined;
 	setFormClean('custody-task-form');
@@ -23,13 +45,18 @@ export function resetCustody() {
 	byId('custody-status').textContent = 'Load private task access to inspect this instance.';
 	byId('custody-forms').hidden = true;
 	byId('custody-review-panel').hidden = true;
+	returnControl = undefined;
+	showPage('list', { focus: false });
 }
 function renderReview(value) {
 	review = value;
 	byId('custody-reviewed').checked = false;
 	byId('custody-approve').disabled = true;
 	byId('custody-review-panel').hidden = !value;
-	if (!value) return;
+	if (!value) {
+		showPage('list');
+		return;
+	}
 	byId('custody-review').textContent =
 		`Task definition\n${value.task}\nScript\n${value.script}\nCommand\n${value.command}`;
 	byId('custody-grant-status').textContent = value.approved
@@ -37,6 +64,7 @@ function renderReview(value) {
 		: 'Not approved.';
 	byId('custody-revoke').hidden = !value.approved;
 	byId('custody-approve').hidden = value.approved;
+	showPage('review');
 }
 async function invoke(input, confirmed = false, options = {}) {
 	const progress = ['inspect', 'review'].includes(input.action)
@@ -78,7 +106,10 @@ async function load({ quiet = false } = {}) {
 		button.type = 'button';
 		button.className = 'secondary';
 		button.textContent = `Review ${name}`;
-		button.addEventListener('click', () => invoke({ action: 'review', name }));
+		button.addEventListener('click', () => {
+			returnControl = button;
+			return invoke({ action: 'review', name });
+		});
 		byId('custody-task-list').append(button);
 		if (result.grants?.includes(name)) {
 			const revoke = document.createElement('button');
@@ -101,8 +132,25 @@ async function load({ quiet = false } = {}) {
 			byId('custody-task-list').append(revoke);
 		}
 	}
+	if (!result.tasks?.length) {
+		const empty = document.createElement('p');
+		empty.textContent = 'No Admin-created tasks yet.';
+		byId('custody-task-list').append(empty);
+	}
 }
 export function bindCustodyEvents() {
+	byId('custody-panel').addEventListener('detail-open', () => {
+		if (!state.operationInFlight) void load({ quiet: true });
+	});
+	byId('custody-back').addEventListener('click', () => showPage('list'));
+	for (const [id, page] of [
+		['custody-add-task', 'task'],
+		['custody-add-credential', 'secret']
+	])
+		byId(id).addEventListener('click', (event) => {
+			returnControl = event.currentTarget;
+			showPage(page);
+		});
 	byId('custody-approve').disabled = true;
 	byId('custody-reviewed').addEventListener('change', () => {
 		byId('custody-approve').disabled = !byId('custody-reviewed').checked;
@@ -128,10 +176,11 @@ export function bindCustodyEvents() {
 		if (state.operationInFlight) return;
 		const form = byId('custody-task-form');
 		const submitted = JSON.stringify(formDraft(form));
+		const name = byId('custody-task-name').value;
 		const result = await invoke(
 			{
 				action: 'save-task',
-				name: byId('custody-task-name').value,
+				name,
 				credential: byId('custody-task-credential').value,
 				script: byId('custody-task-script').value
 			},
@@ -139,8 +188,11 @@ export function bindCustodyEvents() {
 			{ statusTarget: form }
 		);
 		if (result) {
-			if (JSON.stringify(formDraft(form)) === submitted) setFormClean('custody-task-form');
+			const unchanged = JSON.stringify(formDraft(form)) === submitted;
+			if (unchanged) setFormClean('custody-task-form');
 			await load({ quiet: true });
+			if (unchanged && JSON.stringify(formDraft(form)) === submitted)
+				await invoke({ action: 'review', name }, false, { statusTarget: form });
 		}
 	});
 	byId('custody-approve').addEventListener('click', async (event) => {

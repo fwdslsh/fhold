@@ -1127,7 +1127,7 @@ describe('Admin static security boundary', () => {
 	});
 	it('explains and exposes whole-instance snapshot/import as a separate stopped choice', async () => {
 		expect(html).toContain('Entire instance (must be stopped)');
-		expect(html).toContain('Assistants → Import assistant');
+		expect(html).toContain('Assistants → Import');
 		expect(html).toContain('Choose a new or empty folder. Nothing is copied until you confirm.');
 		expect(html).toContain('The original instance must be stopped');
 		control('backup-scope').value = 'instance';
@@ -1135,6 +1135,7 @@ describe('Admin static security boundary', () => {
 		expect(control('backup-full-help').hidden).toBe(false);
 		expect(control('backup-sensitive-options').hidden).toBe(true);
 		expect(control('export-backup').textContent).toBe('Export entire instance');
+		expect(control('backup-scope-help').textContent).toContain('All writers must remain stopped');
 		let exported = false;
 		state.api = {
 			confirmRestart: async () => false,
@@ -1198,14 +1199,14 @@ describe('Admin static security boundary', () => {
 		expect(html).toContain('Backup and recovery');
 		expect(html).toContain('Automatic Assistant backups');
 		expect(html).not.toContain('Ephemeral container support');
-		expect(html).toContain('Keep backups private: they contain credentials.');
-		expect(html).toContain('No native conversations or remote sign-ins');
-		expect(html).toContain('Restore automatically before the assistant starts.');
+		expect(html).toContain('Includes conversations, credentials and task state. Keep backups private');
+		expect(html).toContain('Conversations and remote sign-ins are not included.');
+		expect(html).toContain('startup also restores automatically before writers run');
 		expect(html).not.toContain('native tool versions must match');
-		expect(html).toContain('Guardian/Portal state');
+		expect(html).toContain('Guardian/Portal and external drives');
 		expect(html).toContain('Initialize new destination');
-		expect(html).toContain('For portable content, create a new assistant');
-		expect(html).toContain('never overwrites surviving local data');
+		expect(html).toContain('For portable content, choose New');
+		expect(html).toContain('preserves surviving local data');
 		expect(html).toContain('id="runtime-recovery-connection-string" type="password"');
 	});
 	it('groups automatic backup and manual export in one System hub without a container-lifetime mode', () => {
@@ -1932,13 +1933,15 @@ describe('Admin static security boundary', () => {
 	});
 
 	it('labels both native remote workers experimental without labeling Claude Desktop MCP', () => {
-		for (const name of ['Claude remote connection', 'Codex'])
+		for (const name of ['Remote connection', 'Codex'])
 			expect(html).toMatch(
 				new RegExp(
-					`<h[23][^>]*><span>${name}<small>[^<]*<\\/small><\\/span><span class="card-label">Experimental<\\/span><\\/h[23]>`
+					`<h[23][^>]*><span>${name}<\\/span><span class="card-label">Experimental<\\/span><\\/h[23]>`
 				)
 			);
-		expect(html).toMatch(/<h3><span>Desktop chat<small>[^<]*<\/small><\/span><\/h3>/);
+		expect(html).toContain('<h2 tabindex="-1">Claude Desktop</h2>');
+		expect(html).toContain('id="claude-fields" data-navigation="Claude"');
+		expect(html).toContain('data-title="Remote connection · Experimental"');
 		for (const tool of ['claude', 'codex']) {
 			const button = new Control();
 			button.dataset.remoteConnect = tool;
@@ -3383,6 +3386,25 @@ describe('Admin runtime recovery controls', () => {
 		await control('restore-runtime-recovery').listeners.get('click')?.({});
 		expect(calls).toEqual(['recovery-init', 'recovery-restore']);
 	});
+	it('keeps offline maintenance results on the maintenance page after confirmed execution', async () => {
+		const snapshot = fixture(false);
+		snapshot.data.recovery.value.settings.enabled = true;
+		state.currentSnapshot = snapshot;
+		const calls: string[] = [];
+		state.api = {
+			confirmRestart: async () => true,
+			operation: async (name: string, _input: unknown, options: { confirmed: boolean }) => {
+				expect(options.confirmed).toBe(true);
+				calls.push(name);
+				return { state: 'restored', detail: 'Synthetic offline result' };
+			}
+		};
+		bindRecoveryEvents();
+		await control('restore-runtime-recovery').listeners.get('click')?.({});
+		expect(calls).toEqual(['data.recovery.restore']);
+		expect(control('recovery-maintenance-details').value).toContain('Synthetic offline result');
+		expect(html).toContain('id="recovery-maintenance"');
+	});
 	it('uses a refreshed normalized snapshot after saving recovery settings or a credential', async () => {
 		const snapshot = fixture(false);
 		const saved = structuredClone(snapshot);
@@ -3929,8 +3951,8 @@ describe('Admin renderer behavior', () => {
 	it('labels Guardian as an MCP API and keeps diagnostic endpoints copy-only', () => {
 		expect(html).not.toContain('Protected-access');
 		expect(html).toContain('for="gateway-bind"');
-		expect(html).toContain('not a website');
-		expect(html).toContain('connection; external apps may not be listed');
+		expect(html).toContain('Create a connection to get its /mcp address and key');
+		expect(html).toContain('every app sharing a connection, including unlisted apps');
 		for (const id of ['mcp-url', 'guardian-health-url-detail']) {
 			expect(html).toContain(`data-copy-field="${id}"`);
 			expect(html).toContain(`<code id="${id}">`);
@@ -3999,7 +4021,8 @@ describe('Admin renderer behavior', () => {
 		);
 		expect(link.getAttribute('href')).toBe('http://[::1]:3810');
 		expect(control('guardian-health-url-detail').textContent).toBe('http://127.0.0.1:3830/health');
-		expect(control('guardian-api-status').textContent).toContain('enabled');
+		expect(control('guardian-api-status').textContent).toBe('');
+		expect(control('guardian-api-status').hidden).toBe(true);
 	});
 
 	it('offers the matching public MCPB download and hides unavailable links', () => {

@@ -56,11 +56,13 @@ function actionStatus(source, value, tone) {
 	// Do not move keyboard focus or scroll for background/progress messages.
 	if (value && tone !== 'progress' && status.getClientRects().length)
 		status.scrollIntoView({ block: 'nearest' });
+	return status;
 }
 
 export function notice(value, tone = 'success', options = {}) {
-	if (value || options.statusTarget) actionStatus(options.statusTarget, value, tone);
-	else
+	const localStatus =
+		value || options.statusTarget ? actionStatus(options.statusTarget, value, tone) : undefined;
+	if (!value && !options.statusTarget)
 		for (const status of all('[data-action-status]')) {
 			status.hidden = true;
 			status.textContent = '';
@@ -79,14 +81,17 @@ export function notice(value, tone = 'success', options = {}) {
 		return;
 	}
 	setText('notice-message', value);
-	if (wizardStatus) {
+	const localVisible = Boolean(
+		localStatus && !localStatus.hidden && localStatus.getClientRects().length
+	);
+	if (wizardStatus && !localVisible) {
 		wizardStatus.textContent = value;
 		wizardStatus.hidden = false;
 		wizardStatus.className = `help-text${tone === 'error' ? ' danger-text' : ''}`;
 		wizardStatus.setAttribute('role', tone === 'error' ? 'alert' : 'status');
 	}
 	element.className = `notice ${tone}`;
-	element.hidden = !!wizardStatus;
+	element.hidden = !!wizardStatus || localVisible;
 	if (tone === 'error') {
 		element.setAttribute('role', 'alert');
 		element.setAttribute('aria-live', 'assertive');

@@ -19,6 +19,7 @@ export function targetLocation(target) {
 
 let savedConnections = [];
 let editingId;
+let editorReturnFocus;
 function selectedConnectionId() {
 	return state.currentSnapshot?.identity?.ref?.connectionId;
 }
@@ -175,6 +176,7 @@ async function loadAzureChoices(field) {
 }
 function editConnection(connection) {
 	if (state.operationInFlight) return;
+	editorReturnFocus = document.activeElement;
 	hostingStatus('');
 	byId('hosting-check-details').replaceChildren();
 	editingId = connection?.id;
@@ -203,9 +205,16 @@ function editConnection(connection) {
 	byId('hosting-label').focus();
 }
 function closeEditor() {
+	const previousId = editingId;
 	editingId = undefined;
 	byId('hosting-add-form').hidden = true;
 	byId('hosting-new').hidden = false;
+	const returnButton = editorReturnFocus?.isConnected
+		? editorReturnFocus
+		: [...byId('hosting-manager-list').querySelectorAll('[data-edit-connection]')].find(
+				(button) => button.dataset.editConnection === previousId
+			);
+	(returnButton || byId('hosting-new')).focus();
 }
 function renderConnectionList() {
 	const list = byId('hosting-manager-list');
@@ -236,6 +245,7 @@ function renderConnectionList() {
 			button.className = 'text-button';
 			button.textContent = label;
 			button.setAttribute('aria-label', `${label} ${connection.label}`);
+			if (label === 'Edit') button.dataset.editConnection = connection.id;
 			button.addEventListener('click', () => void action());
 			buttons.append(button);
 		}
