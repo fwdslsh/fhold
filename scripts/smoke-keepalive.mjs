@@ -9,7 +9,7 @@ const image = process.argv[2];
 const endurance = process.argv.includes('--endurance');
 const mode = process.argv.find(arg => arg.startsWith('--mode='))?.slice(7) ??
 	(process.argv.includes('--always') ? 'always' : endurance ? 'aggressive' : undefined);
-assert.ok(mode === undefined || ['default', 'off', 'passive', 'aggressive', 'always'].includes(mode));
+assert.ok(mode === undefined || ['default', 'off', 'confirmed', 'aggressive', 'always'].includes(mode));
 assert.ok(!endurance || mode === 'aggressive', 'Endurance exercises the aggressive coverage-loss policy');
 const always = mode === 'always';
 assert.ok(image, 'Usage: node scripts/smoke-keepalive.mjs IMAGE');
@@ -178,7 +178,7 @@ try {
     assert.equal(unknown.activity, 'unknown');
     assert.equal(unknown.degraded, true);
     assert.equal(unknown.sent, mode === 'aggressive');
-    if (mode === 'passive') assert.equal(count, beforeUnknown, 'Passive must suppress heartbeats despite unobserved real work');
+    if (mode === 'confirmed') assert.equal(count, beforeUnknown, 'Confirmed must suppress heartbeats despite unobserved real work');
     else assert.ok(count > beforeUnknown, 'Aggressive must keep sending during unknown work');
     console.log(JSON.stringify({mode, lostObserverDegraded:true, unknownRequests:count-beforeUnknown}));
   }
@@ -255,7 +255,7 @@ try {
 if (mode === undefined) {
 	// Run short policies in one lane beside the two native-work cases, keeping
 	// both peak memory and elapsed CI time bounded.
-	const results = await Promise.allSettled([['aggressive'], ['passive'], ['always', 'off', 'default']].map(async lane => {
+	const results = await Promise.allSettled([['aggressive'], ['confirmed'], ['always', 'off', 'default']].map(async lane => {
 		for (const selected of lane)
 			console.log((await command([process.argv[1], image, `--mode=${selected}`], 660000, process.execPath)).trim());
 	}));

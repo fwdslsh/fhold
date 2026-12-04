@@ -93,19 +93,19 @@ when `FH_KEEPALIVE_URL` is configured.
 | Mode | Confirmed busy | Confirmed idle | Unknown activity |
 | --- | --- | --- | --- |
 | `off` (default) | No heartbeat | No heartbeat | No heartbeat |
-| `passive` | Send | Stop | Stop; report degraded observation |
+| `confirmed` | Send | Stop | Stop; report degraded observation |
 | `aggressive` | Send | Stop | Send; report degraded observation |
 | `always` | Send | Send | Send without activity probes |
 
 All enabled modes also require `FH_KEEPALIVE_URL`. Leaving it unset disables
 heartbeats. Off mode does not read heartbeat credentials, run heartbeat ticks,
-or start the Codex activity poller. Passive mode favors allowing scale-in when
+or start the Codex activity poller. Confirmed mode favors allowing scale-in when
 observation fails; it can let the host interrupt real work that fhold cannot
 observe. Aggressive mode favors keeping uncertain work alive and may incur
 hosting charges until observation recovers or the owner intervenes. Always
 mode intentionally generates continuous ingress traffic and hosting charges.
 Both activity-based modes use the same native observations and report the same
-faults; passive does not relabel unknown activity as idle.
+faults; confirmed does not relabel unknown activity as idle.
 
 When upgrading from the earlier beta, replace explicit `activity` settings with
 `aggressive` to retain that policy, or choose another mode. A URL alone no longer
@@ -122,7 +122,7 @@ services:
     environment:
       FH_KEEPALIVE_URL: https://agent.example.com/api/info
       FH_KEEPALIVE_AUTH: opencode
-      FH_KEEPALIVE_MODE: passive # aggressive keeps sending when observation is uncertain
+      FH_KEEPALIVE_MODE: confirmed # aggressive keeps sending when observation is uncertain
 ```
 
 The deployment can interpolate the URL from its provisioned hostname. fhold
@@ -175,7 +175,7 @@ These are conservative snapshots, not an atomic guarantee against concurrent cha
 
 A detected OpenCode event-subscription gap or missing/failed plugin is latched
 as `opencode-coverage-lost`, with degraded status. Aggressive mode continues
-heartbeat attempts; passive mode suppresses them.
+heartbeat attempts; confirmed mode suppresses them.
 OpenCode can unload a location while its shell continues and then return empty
 inventories; healthy registration cannot reconstruct those missed events.
 Restore the observer configuration and restart the container when its work can
@@ -225,7 +225,7 @@ request succeeded, plus the selected mode and a redacted decision reason.
 Status reads that receipt without running a second native probe. Missing, invalid,
 future-dated or older-than-60-second tick timestamps report degraded status.
 Unknown activity reports degraded status in both activity-based modes, whether
-aggressive sends heartbeats or passive suppresses them. Check the
+aggressive sends heartbeats or confirmed suppresses them. Check the
 reason and native hook/worker health; do not assume successful HTTP means activity
 monitoring is healthy. Always mode reports `not-checked` activity intentionally.
 A failed request is retried on the next tick and is logged

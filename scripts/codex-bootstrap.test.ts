@@ -14,7 +14,7 @@ test.each([undefined, 'off', 'always'])('mode %s does not start the separate Cod
 	expect(control).not.toHaveBeenCalled();
 });
 
-test.each(['passive', 'aggressive'])('mode %s without a URL does not start the Codex activity poller', async (mode) => {
+test.each(['confirmed', 'aggressive'])('mode %s without a URL does not start the Codex activity poller', async (mode) => {
 	const control = spyOn(recall, 'withCodexControl');
 	await monitorCodexActivity({ env: { FH_KEEPALIVE_MODE: mode }, alive: () => { throw Error('must not inspect worker'); }, root: '/nonexistent/unused-keepalive-fixture' });
 	expect(control).not.toHaveBeenCalled();

@@ -10,7 +10,7 @@ No live assistant settings or scaling policies were changed.
 
 This section records the published `0.4.1201-beta` behavior. The subsequent
 [four-mode policy](../harness-plugins.md#http-keep-alive) replaces the default
-with `off`, renames `activity` to `aggressive`, and adds `passive` suppression
+with `off`, renames `activity` to `aggressive`, and adds `confirmed` suppression
 on unknown activity. Observation and coverage-loss detection remain shared.
 
 `FH_KEEPALIVE_URL` remains opt-in. `FH_KEEPALIVE_MODE=activity` is the default;

@@ -94,7 +94,7 @@ describe('Assistant readiness and optional-feature degradation', () => {
 				initialize({ ...env, FH_KEEPALIVE_MODE: mode }, root);
 				expect(await run(env)).toEqual({ exitCode: 0, output: '' });
 			}
-			for (const mode of ['passive', 'aggressive']) {
+			for (const mode of ['confirmed', 'aggressive']) {
 				initialize({ ...env, FH_KEEPALIVE_MODE: mode }, root);
 				writeFileSync(join(root, 'keepalive-status.json'), JSON.stringify({ activity: 'unknown', degraded: true, sent: mode === 'aggressive', checkedAt: new Date().toISOString() }));
 				const unknown = await run(env);

@@ -564,7 +564,7 @@ test.each([undefined, 'off'])('mode %s disables keep-alive even with a URL and u
 	expect(keepaliveStatus(root)).toEqual({ enabled: false, activity: 'disabled', degraded: false });
 });
 
-test.each(['passive', 'aggressive'])('%s keeps confirmed work alive and applies its uncertainty policy', async (mode) => {
+test.each(['confirmed', 'aggressive'])('%s keeps confirmed work alive and applies its uncertainty policy', async (mode) => {
 	const root = fixture();
 	initialize({ FH_KEEPALIVE_MODE: mode, FH_KEEPALIVE_URL: 'https://example.invalid/',
 		OPENCODE_SERVER_PASSWORD: 'synthetic', FH_CODEX_REMOTE: '0', FH_CLAUDE_REMOTE: '0' }, root);
@@ -592,25 +592,25 @@ test.each(['passive', 'aggressive'])('%s keeps confirmed work alive and applies 
 	expect(await tick({ root, fetch })).toMatchObject({ activity: 'unknown', reason: 'opencode-coverage-lost', sent: mode === 'aggressive', degraded: true });
 });
 
-test('passive unknown diagnostics describe suppression without inventing a failed request', async () => {
+test('confirmed unknown diagnostics describe suppression without inventing a failed request', async () => {
 	const root = fixture();
-	initialize({ FH_KEEPALIVE_MODE: 'passive', FH_KEEPALIVE_URL: 'https://example.invalid/' }, root);
+	initialize({ FH_KEEPALIVE_MODE: 'confirmed', FH_KEEPALIVE_URL: 'https://example.invalid/' }, root);
 	const child = Bun.spawn([process.execPath, new URL('../plugins/fhold/scripts/activity.mjs', import.meta.url).pathname, 'tick'], {
 		env: { ...process.env, FH_RUNTIME_DIR: root }, stdout: 'pipe', stderr: 'pipe'
 	});
 	expect(await child.exited).toBe(0);
 	const diagnostic = await new Response(child.stderr).text();
-	expect(diagnostic).toContain('passive mode suppresses heartbeats');
+	expect(diagnostic).toContain('confirmed mode suppresses heartbeats');
 	expect(diagnostic).not.toContain('request failed');
 	expect(diagnostic).not.toContain('example.invalid');
 	expect(keepaliveStatus(root)).toMatchObject({ activity: 'unknown', sent: false, degraded: true });
 });
 
 test('enabled policies require a URL and reject unsupported mode names', () => {
-	for (const mode of ['off', 'passive', 'aggressive', 'always']) {
+	for (const mode of ['off', 'confirmed', 'aggressive', 'always']) {
 		expect(keepaliveConfig({ FH_KEEPALIVE_MODE: mode })).toEqual({ enabled: false });
 	}
-	for (const mode of ['activity', 'alway', 'PASSIVE']) {
+	for (const mode of ['activity', 'passive', 'alway', 'CONFIRMED']) {
 		expect(() => keepaliveConfig({ FH_KEEPALIVE_MODE: mode })).toThrow('FH_KEEPALIVE_MODE');
 	}
 });

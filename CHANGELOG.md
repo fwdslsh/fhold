@@ -3,7 +3,7 @@
 ## Unreleased
 
 Keep-alive now defaults to `off`, including when a URL remains configured.
-Choose `passive` to send only for confirmed work, `aggressive` to also send when
+Choose `confirmed` to send only for confirmed work, `aggressive` to also send when
 observation is uncertain, or `always` to send regardless of activity. Both
 activity-based modes retain degraded diagnostics when observation fails.
 Replace the earlier beta's explicit `FH_KEEPALIVE_MODE=activity` with

@@ -294,8 +294,8 @@ export function activityStatus(root = runtime(), remotes = includedRemotes()) {
 
 export function keepaliveConfig(env, installed = includedRemotes()) {
 	const heartbeatMode = env.FH_KEEPALIVE_MODE || 'off';
-	if (!['off', 'passive', 'aggressive', 'always'].includes(heartbeatMode))
-		throw Error('FH_KEEPALIVE_MODE must be off, passive, aggressive or always');
+	if (!['off', 'confirmed', 'aggressive', 'always'].includes(heartbeatMode))
+		throw Error('FH_KEEPALIVE_MODE must be off, confirmed, aggressive or always');
 	if (heartbeatMode === 'off' || !env.FH_KEEPALIVE_URL) return { enabled: false };
 	let url;
 	try {
@@ -592,11 +592,11 @@ if (invokedDirectly()) {
 			const changed = previous?.reason !== result.reason || previous?.sent !== result.sent;
 			if (result.activity === 'unknown' && changed)
 				console.error(
-					`fhold: keep-alive observation unavailable (${result.reason}); ${result.mode === 'passive' ? 'passive mode suppresses heartbeats; running work may be interrupted by scale-in' : 'aggressive mode continues heartbeat attempts and may incur hosting costs'}`
+					`fhold: keep-alive observation unavailable (${result.reason}); ${result.mode === 'confirmed' ? 'confirmed mode suppresses heartbeats; running work may be interrupted by scale-in' : 'aggressive mode continues heartbeat attempts and may incur hosting costs'}`
 				);
 			if (
 				result.enabled && result.activity !== 'idle' && !result.sent && changed &&
-				!(result.mode === 'passive' && result.activity === 'unknown')
+				!(result.mode === 'confirmed' && result.activity === 'unknown')
 			)
 				console.error('fhold: keep-alive request failed');
 		} else if (command === 'status') {

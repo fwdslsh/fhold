@@ -474,7 +474,7 @@ describe('Assistant recovery lifecycle command fixtures', () => {
 			await finished(run.child);
 		}
 	});
-	for (const mode of [undefined, 'off', 'passive', 'aggressive', 'always'])
+	for (const mode of [undefined, 'off', 'confirmed', 'aggressive', 'always'])
 		it(`keepalive mode ${mode ?? 'default'} controls scheduler startup despite a configured URL`, async () => {
 			const run = fixture({ FH_KEEPALIVE_MODE: mode, FH_KEEPALIVE_URL: 'http://synthetic.invalid/tick' });
 			try {
