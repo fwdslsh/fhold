@@ -470,7 +470,7 @@ function updateModelControls() {
 			? providerById(editor.provider)?.disabled
 				? 'This saves and re-enables the endpoint, then sends a small real request that may incur a charge. It remains enabled if the response test fails. Your default model does not change.'
 				: 'This saves the server setup, then sends a small real request that may incur a charge. Saved setup remains if the response test fails.'
-			: 'This sends a small real request that may incur a charge. It does not change your default model.'
+			: 'Testing may incur usage charges.'
 	);
 	const saved = editor && (!editor.endpoint || editor.saved);
 	if (byId('use-provider-model'))
@@ -478,6 +478,7 @@ function updateModelControls() {
 	hide('use-provider-model', !editor?.provider || !model || !saved);
 	const useActions = byId('use-provider-model')?.closest('.provider-use-actions');
 	if (useActions) useActions.hidden = byId('use-provider-model').hidden;
+	hide('provider-use-help', byId('use-provider-model').hidden);
 	hide('provider-model-id-field', !byId('provider-model-manual')?.checked);
 	if (byId('provider-model'))
 		byId('provider-model').disabled = disabled || Boolean(byId('provider-model-manual')?.checked);
@@ -680,14 +681,23 @@ function showEditorStage(stage, focus = true) {
 	hide('provider-service-step', stage !== 'service');
 	hide('provider-account-actions', stage !== 'details');
 	hide('provider-model-step', stage !== 'model');
+	hide('provider-connection-choice', stage === 'service');
+	text(
+		'provider-connection-name',
+		providerById(state.providerEditor.provider)?.name ||
+			field('provider-endpoint-name') ||
+			state.providerEditor.provider
+	);
 	hide('provider-editor-back', stage === 'service');
+	byId('provider-editor-back')?.setAttribute(
+		'aria-label',
+		stage === 'model' && state.providerEditor.kind !== 'change'
+			? 'Edit connection details'
+			: 'Change connection'
+	);
 	text(
 		'provider-editor-back',
-		stage === 'model'
-			? state.providerEditor.kind === 'change'
-				? 'Change connection'
-				: 'Connection details'
-			: 'Choose another connection'
+		stage === 'model' ? (state.providerEditor.kind === 'change' ? 'Change' : 'Edit') : 'Change'
 	);
 	if (stage === 'details') renderProviderMethod();
 	if (stage === 'model') renderModels();
@@ -716,7 +726,11 @@ function renderModels() {
 			{ value: '', label: 'Choose a model' },
 			...models.map((model) => ({
 				value: model.id,
-				label: model.name === model.id ? model.name : `${model.name} (${model.id})`
+				label:
+					model.name === model.id ||
+					!models.some((other) => other.id !== model.id && other.name === model.name)
+						? model.name
+						: `${model.name} (${model.id})`
 			}))
 		],
 		previous
@@ -731,14 +745,11 @@ function renderModels() {
 				: ''
 			: 'No models listed. Load models or enter an ID that supports text and tools.'
 	);
-	text(
-		'load-provider-models',
-		editor.endpoint ? 'Load models from server' : 'Refresh model choices'
+	byId('load-provider-models')?.setAttribute(
+		'aria-label',
+		editor.endpoint ? 'Load models from server' : 'Refresh models'
 	);
-	text(
-		'provider-use-help',
-		'Applies to new conversations; existing conversations may keep their model.'
-	);
+	text('provider-use-help', 'Used for new conversations.');
 	renderProviderSelection();
 }
 

@@ -497,10 +497,13 @@
               <section id="provider-editor" class="panel provider-editor" aria-labelledby="provider-editor-title" hidden>
                 <div class="section-heading">
                   <div><h2 id="provider-editor-title" tabindex="-1">Add connection</h2><p id="provider-editor-message" class="help-text" role="status" aria-live="polite" hidden></p></div>
-                  <button id="cancel-provider-editor" class="text-button" type="button">Back</button>
+                  <button id="cancel-provider-editor" class="secondary" type="button">Cancel</button>
                 </div>
-                <button id="provider-editor-back" class="text-button" type="button" hidden><span aria-hidden="true">←</span> Back</button>
                 <form id="provider-form" class="form-stack">
+                  <div id="provider-connection-choice" class="provider-connection-choice" hidden>
+                    <div><span class="provider-field-caption">Connection</span><strong id="provider-connection-name"></strong></div>
+                    <button id="provider-editor-back" class="secondary" type="button" hidden>Change</button>
+                  </div>
                   <section id="provider-service-step" aria-labelledby="provider-service-heading">
                     <h3 id="provider-service-heading">Choose a service</h3>
                     <fieldset class="provider-shortcuts" aria-label="AI services">
@@ -551,19 +554,20 @@
                   </section>
 
                   <section id="provider-model-step" class="form-stack" aria-labelledby="provider-model-heading" hidden>
-                    <h3 id="provider-model-heading">Choose a model</h3>
+                    <h3 id="provider-model-heading" class="visually-hidden">Choose a model</h3>
                     <div id="provider-model-fields" class="form-stack">
-                      <label class="field" for="provider-model"><span>Model</span><select id="provider-model" aria-describedby="provider-model-help"><option value="">Load models first</option></select></label>
+                      <div class="provider-model-picker"><label class="field" for="provider-model"><span>Model</span><select id="provider-model" aria-describedby="provider-model-help"><option value="">Load models first</option></select></label><button id="load-provider-models" class="secondary" type="button" aria-label="Refresh models" title="Refresh models">↻</button></div>
                       <p id="provider-model-help" class="help-text" hidden></p>
-                      <button id="load-provider-models" class="text-button" type="button">Refresh models</button>
-                      <label class="check-row"><input id="provider-model-manual" type="checkbox" /> Enter a model ID instead</label>
+                      <label class="check-row provider-custom-model"><input id="provider-model-manual" type="checkbox" /> Custom model ID</label>
                       <label id="provider-model-id-field" class="field" for="provider-model-id" hidden><span>Model ID</span><input id="provider-model-id" autocomplete="off" spellcheck="false" placeholder="Exact model ID from your server" /></label>
                     </div>
-                    <p id="provider-test-cost" class="help-text">Testing sends a short message to this service. Its usual usage charges may apply.</p>
-                    <button id="test-provider" class="secondary" type="button">Test response</button>
                     <div id="provider-status" class="inline-status neutral" role="status" aria-live="polite" hidden><strong>No response test yet.</strong><span>Testing does not change your agent’s current model.</span></div>
                     <span id="provider-badge" class="visually-hidden status-badge neutral">Not tested</span>
-                    <div class="provider-use-actions"><p id="provider-use-help" class="help-text" hidden></p><button id="use-provider-model" class="primary" type="button" hidden>Use this model</button></div>
+                    <div class="provider-model-footer">
+                      <p id="provider-test-cost" class="help-text">Testing may incur usage charges.</p>
+                      <div class="provider-submit-row"><button id="test-provider" class="secondary" type="button" aria-describedby="provider-test-cost">Test response</button><div class="provider-use-actions"><button id="use-provider-model" class="primary" type="button" aria-describedby="provider-use-help" hidden>Use model</button></div></div>
+                      <p id="provider-use-help" class="help-text" hidden></p>
+                    </div>
                   </section>
                 </form>
                 <div id="provider-editor-actions" class="button-row compact provider-editor-actions" hidden></div>

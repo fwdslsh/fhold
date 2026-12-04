@@ -691,7 +691,7 @@ describe('AI model page states and navigation', () => {
 		openProviderEditor('change', 'current-service');
 		expect(control('provider-model').value).toBe('team/second-model');
 		expect(control('provider-model-heading').textContent).toContain('current-service');
-		expect(control('provider-editor-back').textContent).toBe('Change connection');
+		expect(control('provider-editor-back').textContent).toBe('Change');
 		closeProviderEditor();
 		expect(control('provider-default-status').hidden).toBe(false);
 		expect(content(control('provider-default-status'))).toContain('confirmation pending');

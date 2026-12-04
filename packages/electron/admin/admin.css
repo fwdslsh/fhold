@@ -1974,11 +1974,15 @@ dialog h2 {
 	margin: 0;
 }
 .provider-editor > .section-heading {
-	align-items: flex-start;
-	gap: 12px;
+	align-items: center;
+	flex-direction: row;
+	gap: var(--space-md);
 }
-.provider-editor > .section-heading .text-button {
+.provider-editor > .section-heading > button {
 	flex: 0 0 auto;
+}
+.provider-editor > .section-heading h2 {
+	margin-bottom: 0;
 }
 .provider-editor > .section-heading .help-text {
 	margin: 8px 0 0;
@@ -1993,6 +1997,73 @@ dialog h2 {
 }
 #provider-form .help-text {
 	margin: 0;
+}
+.provider-connection-choice {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-md);
+	padding: var(--space-md);
+	border: 1px solid var(--border-soft);
+	border-radius: var(--control-radius);
+	background: var(--surface-muted);
+}
+.provider-connection-choice > div {
+	display: grid;
+	gap: var(--space-xs);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.provider-connection-choice > button {
+	flex: 0 0 auto;
+}
+.provider-field-caption {
+	font-size: var(--text-label);
+	color: var(--ink-soft);
+}
+.provider-model-picker {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: end;
+	gap: var(--space-sm);
+}
+.provider-model-picker .field {
+	min-width: 0;
+}
+#load-provider-models {
+	width: 44px;
+	min-height: var(--control-height);
+	padding: 0;
+	font-size: var(--text-model);
+}
+.provider-custom-model {
+	color: var(--ink-soft);
+	font-size: var(--text-label);
+	min-height: 44px;
+}
+.provider-model-footer {
+	display: grid;
+	gap: var(--space-sm);
+	padding-top: var(--space-lg);
+	border-top: 1px solid var(--border-soft);
+}
+.provider-submit-row {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-sm);
+}
+.provider-submit-row button {
+	width: 100%;
+	padding-inline: var(--space-sm);
+}
+.provider-submit-row:has(.provider-use-actions[hidden]) {
+	grid-template-columns: minmax(0, 1fr);
+}
+#provider-form .provider-model-footer .help-text {
+	font-size: var(--text-label);
+}
+#provider-use-help {
+	text-align: right;
 }
 .provider-shortcuts {
 	min-width: 0;
@@ -2086,12 +2157,6 @@ dialog h2 {
 }
 .provider-use-actions {
 	display: grid;
-	gap: 12px;
-	padding-top: 24px;
-	border-top: 1px solid var(--border-soft);
-}
-.provider-use-actions > button {
-	justify-self: start;
 }
 .provider-use-actions:has(#use-provider-model[hidden]),
 #provider-current-model > .wizard-actions:has(#finish-provider-setup[hidden]),
