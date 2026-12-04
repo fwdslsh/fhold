@@ -262,7 +262,7 @@ export function activityObservation(root = runtime(), remotes = includedRemotes(
 		);
 		let busyReason = busy ? `${busy.split('-')[0]}-work` : undefined;
 		// A retained work marker cannot conceal loss of the observer that must
-		// report its completion. Unknown still sends, but is visibly degraded.
+		// report its completion. Unknown stays degraded under either send policy.
 		if (!files.includes('opencode.ready')) return result('unknown', 'opencode-unobserved');
 		for (const tool of remotes) {
 			const state = JSON.parse(readFileSync(join(root, 'remote', `${tool}.json`), 'utf8')).state;
@@ -293,10 +293,10 @@ export function activityStatus(root = runtime(), remotes = includedRemotes()) {
 }
 
 export function keepaliveConfig(env, installed = includedRemotes()) {
-	if (!env.FH_KEEPALIVE_URL) return { enabled: false };
-	const heartbeatMode = env.FH_KEEPALIVE_MODE || 'activity';
-	if (!['activity', 'always'].includes(heartbeatMode))
-		throw Error('FH_KEEPALIVE_MODE must be activity or always');
+	const heartbeatMode = env.FH_KEEPALIVE_MODE || 'off';
+	if (!['off', 'passive', 'aggressive', 'always'].includes(heartbeatMode))
+		throw Error('FH_KEEPALIVE_MODE must be off, passive, aggressive or always');
+	if (heartbeatMode === 'off' || !env.FH_KEEPALIVE_URL) return { enabled: false };
 	let url;
 	try {
 		url = new URL(env.FH_KEEPALIVE_URL);
@@ -311,7 +311,7 @@ export function keepaliveConfig(env, installed = includedRemotes()) {
 		(mode === 'opencode' && env.FH_KEEPALIVE_AUTHORIZATION_FILE)
 	)
 		throw Error('Choose FH_KEEPALIVE_AUTH=none|opencode or an authorization file');
-	const needsNativeAuth = heartbeatMode === 'activity' || mode === 'opencode';
+	const needsNativeAuth = heartbeatMode !== 'always' || mode === 'opencode';
 	const password =
 		needsNativeAuth &&
 		(env.OPENCODE_SERVER_PASSWORD ||
@@ -515,7 +515,11 @@ export async function tick({
 		sent: false,
 		checkedAt: new Date().toISOString()
 	};
-	if (state !== 'idle') {
+	const shouldSend =
+		config.mode === 'always' ||
+		state === 'busy' ||
+		(config.mode === 'aggressive' && state === 'unknown');
+	if (shouldSend) {
 		try {
 			const response = await fetch(config.url, {
 				method: 'GET',
@@ -529,7 +533,7 @@ export async function tick({
 			/* Never include URLs, headers or upstream response bodies in diagnostics. */
 		}
 	}
-	result.degraded ||= state !== 'idle' && !result.sent;
+	result.degraded ||= shouldSend && !result.sent;
 	publish(join(root, 'keepalive-status.json'), result);
 	return result;
 }
@@ -588,9 +592,12 @@ if (invokedDirectly()) {
 			const changed = previous?.reason !== result.reason || previous?.sent !== result.sent;
 			if (result.activity === 'unknown' && changed)
 				console.error(
-					`fhold: keep-alive observation unavailable (${result.reason}); heartbeats continue and may incur hosting costs`
+					`fhold: keep-alive observation unavailable (${result.reason}); ${result.mode === 'passive' ? 'passive mode suppresses heartbeats; running work may be interrupted by scale-in' : 'aggressive mode continues heartbeat attempts and may incur hosting costs'}`
 				);
-			if (result.enabled && result.activity !== 'idle' && !result.sent && changed)
+			if (
+				result.enabled && result.activity !== 'idle' && !result.sent && changed &&
+				!(result.mode === 'passive' && result.activity === 'unknown')
+			)
 				console.error('fhold: keep-alive request failed');
 		} else if (command === 'status') {
 			const status = keepaliveStatus();

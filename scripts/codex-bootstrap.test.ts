@@ -8,9 +8,15 @@ import { activityStatus, coverage, nativeEvent } from '../plugins/fhold/scripts/
 
 afterEach(() => mock.restore());
 
-test('always-on mode does not start the separate Codex activity poller', async () => {
+test.each([undefined, 'off', 'always'])('mode %s does not start the separate Codex activity poller', async (mode) => {
 	const control = spyOn(recall, 'withCodexControl');
-	await monitorCodexActivity({ env: { FH_KEEPALIVE_MODE: 'always' }, alive: () => { throw Error('must not inspect worker'); }, root: '/nonexistent/unused-keepalive-fixture' });
+	await monitorCodexActivity({ env: { FH_KEEPALIVE_MODE: mode, FH_KEEPALIVE_URL: 'https://example.invalid/' }, alive: () => { throw Error('must not inspect worker'); }, root: '/nonexistent/unused-keepalive-fixture' });
+	expect(control).not.toHaveBeenCalled();
+});
+
+test.each(['passive', 'aggressive'])('mode %s without a URL does not start the Codex activity poller', async (mode) => {
+	const control = spyOn(recall, 'withCodexControl');
+	await monitorCodexActivity({ env: { FH_KEEPALIVE_MODE: mode }, alive: () => { throw Error('must not inspect worker'); }, root: '/nonexistent/unused-keepalive-fixture' });
 	expect(control).not.toHaveBeenCalled();
 });
 

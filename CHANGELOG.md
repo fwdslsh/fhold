@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Keep-alive now defaults to `off`, including when a URL remains configured.
+Choose `passive` to send only for confirmed work, `aggressive` to also send when
+observation is uncertain, or `always` to send regardless of activity. Both
+activity-based modes retain degraded diagnostics when observation fails.
+Replace the earlier beta's explicit `FH_KEEPALIVE_MODE=activity` with
+`aggressive` to retain its behavior; a URL alone no longer enables heartbeats.
+
+## Unreleased
+
 ## 0.4.1201-beta — Stable AKM, reliable heartbeats and clearer Admin navigation
 
 Add `FH_KEEPALIVE_MODE=always` for continuous HTTP heartbeats, preserving

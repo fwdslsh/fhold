@@ -61,7 +61,8 @@ try {
 	// must not signal the test runner that is awaiting the final assertions.
 	server = Bun.spawn(['setsid', 'codex', 'app-server', '--listen', 'unix://'], { env, cwd: workdir, stdout: 'ignore', stderr: 'ignore' });
 	abort = new AbortController();
-	observer = monitorCodexActivity({ env, root: runtime, signal: abort.signal, alive: () => server.exitCode === null && !abort.signal.aborted });
+	// The supervisor owns heartbeat policy; the native child's sanitized env does not.
+	observer = monitorCodexActivity({ env: { ...env, FH_KEEPALIVE_MODE: 'passive', FH_KEEPALIVE_URL: 'http://127.0.0.1:9/tick' }, root: runtime, signal: abort.signal, alive: () => server.exitCode === null && !abort.signal.aborted });
 	await until(() => existsSync(join(home, 'app-server-control/app-server-control.sock')), 'native socket');
 	await Bun.sleep(500);
 	assert.equal(ready(), false, 'Unapproved hooks must not establish coverage');

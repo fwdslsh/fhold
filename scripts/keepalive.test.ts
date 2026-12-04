@@ -39,7 +39,7 @@ function fixture() {
 	roots.push(root);
 	initialize(
 		{
-			FH_KEEPALIVE_URL: 'https://instance.example/api/info',
+			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/api/info',
 			OPENCODE_SERVER_PASSWORD: 'native-fixture',
 			FH_CODEX_REMOTE: '0',
 			FH_CLAUDE_REMOTE: '0'
@@ -66,7 +66,7 @@ test('each edition observes included harnesses; omitted tools do not prevent pro
 		writeFileSync(manifest, JSON.stringify({ harnesses: ['opencode', ...remotes] }));
 		expect(includedRemotes(manifest)).toEqual(remotes);
 		const config = keepaliveConfig(
-			{ FH_KEEPALIVE_URL: 'https://instance.example/api/info' },
+			{ FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/api/info' },
 			includedRemotes(manifest)
 		);
 		expect(config.remotes).toEqual(remotes);
@@ -260,7 +260,7 @@ test('unknown startup, unobserved native workers and consent waits fail awake', 
 	mkdirSync(join(root, 'remote'));
 	initialize(
 		{
-			FH_KEEPALIVE_URL: 'https://instance.example/',
+			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/',
 			FH_CLAUDE_REMOTE: '0',
 			OPENCODE_SERVER_PASSWORD: 'native-fixture'
 		},
@@ -293,7 +293,7 @@ test('unsigned-in remotes are inactive, but observed work and unknown activated 
 	const root = fixture();
 	mkdirSync(join(root, 'remote'));
 	initialize(
-		{ FH_KEEPALIVE_URL: 'https://instance.example/', OPENCODE_SERVER_PASSWORD: 'native-fixture' },
+		{ FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/', OPENCODE_SERVER_PASSWORD: 'native-fixture' },
 		root
 	);
 	coverage('opencode', true, root);
@@ -550,13 +550,78 @@ test('boot observations are reset without touching native user state', () => {
 	expect(readFileSync(join(root, 'user-state'), 'utf8')).toBe('preserve');
 });
 
-test('always mode sends every tick without activity probes; URL remains the opt-in', async () => {
+test.each([undefined, 'off'])('mode %s disables keep-alive even with a URL and unusable credentials', async (mode) => {
+	const root = fixture();
+	expect(initialize({
+		FH_KEEPALIVE_MODE: mode,
+		FH_KEEPALIVE_URL: 'not-a-valid-url',
+		FH_KEEPALIVE_AUTHORIZATION_FILE: '/nonexistent/disabled-auth',
+		OPENCODE_SERVER_PASSWORD_FILE: '/nonexistent/disabled-native-auth'
+	}, root)).toEqual({ enabled: false });
+	activity('opencode', 'work', 'turn', true, root);
+	const unexpected = async () => { throw Error('disabled mode must not make requests'); };
+	expect(await keepaliveTick({ root, fetch: unexpected, nativeFetch: unexpected })).toEqual({ enabled: false });
+	expect(keepaliveStatus(root)).toEqual({ enabled: false, activity: 'disabled', degraded: false });
+});
+
+test.each(['passive', 'aggressive'])('%s keeps confirmed work alive and applies its uncertainty policy', async (mode) => {
+	const root = fixture();
+	initialize({ FH_KEEPALIVE_MODE: mode, FH_KEEPALIVE_URL: 'https://example.invalid/',
+		OPENCODE_SERVER_PASSWORD: 'synthetic', FH_CODEX_REMOTE: '0', FH_CLAUDE_REMOTE: '0' }, root);
+	let requests = 0;
+	const fetch = async () => { requests++; return new Response(null); };
+	for (const fault of ['initial-coverage', 'native-api']) {
+		if (fault === 'native-api') coverage('opencode', true, root);
+		const result = await tick({ root, fetch, ...(fault === 'native-api' ? {
+			nativeFetch: async () => new Response(null, { status: 503 })
+		} : {}) });
+		expect(result).toMatchObject({ mode, activity: 'unknown', sent: mode === 'aggressive', degraded: true });
+		expect(keepaliveStatus(root)).toMatchObject({ mode, activity: 'unknown', degraded: true });
+	}
+	expect(requests).toBe(mode === 'aggressive' ? 2 : 0);
+	activity('opencode', 'work', 'turn', true, root);
+	expect(await tick({ root, fetch })).toMatchObject({ activity: 'busy', sent: true, degraded: false });
+	expect(await tick({ root, fetch: async () => new Response(null, { status: 503 }) })).toMatchObject({ activity: 'busy', sent: false, degraded: true });
+	activity('opencode', 'work', 'turn', false, root);
+	const beforeIdle = requests;
+	expect(await tick({ root, fetch })).toMatchObject({ activity: 'idle', sent: false, degraded: false });
+	expect(requests).toBe(beforeIdle);
+	// Losing event coverage after confirmed work must not silently become idle.
+	const lose = openCodeCoverage({ directory: '/work' }, root);
+	lose();
+	expect(await tick({ root, fetch })).toMatchObject({ activity: 'unknown', reason: 'opencode-coverage-lost', sent: mode === 'aggressive', degraded: true });
+});
+
+test('passive unknown diagnostics describe suppression without inventing a failed request', async () => {
+	const root = fixture();
+	initialize({ FH_KEEPALIVE_MODE: 'passive', FH_KEEPALIVE_URL: 'https://example.invalid/' }, root);
+	const child = Bun.spawn([process.execPath, new URL('../plugins/fhold/scripts/activity.mjs', import.meta.url).pathname, 'tick'], {
+		env: { ...process.env, FH_RUNTIME_DIR: root }, stdout: 'pipe', stderr: 'pipe'
+	});
+	expect(await child.exited).toBe(0);
+	const diagnostic = await new Response(child.stderr).text();
+	expect(diagnostic).toContain('passive mode suppresses heartbeats');
+	expect(diagnostic).not.toContain('request failed');
+	expect(diagnostic).not.toContain('example.invalid');
+	expect(keepaliveStatus(root)).toMatchObject({ activity: 'unknown', sent: false, degraded: true });
+});
+
+test('enabled policies require a URL and reject unsupported mode names', () => {
+	for (const mode of ['off', 'passive', 'aggressive', 'always']) {
+		expect(keepaliveConfig({ FH_KEEPALIVE_MODE: mode })).toEqual({ enabled: false });
+	}
+	for (const mode of ['activity', 'alway', 'PASSIVE']) {
+		expect(() => keepaliveConfig({ FH_KEEPALIVE_MODE: mode })).toThrow('FH_KEEPALIVE_MODE');
+	}
+});
+
+test('always mode sends every tick without activity probes; a URL is also required', async () => {
 	const root = fixture();
 	expect(keepaliveConfig({ FH_KEEPALIVE_MODE: 'always' })).toEqual({ enabled: false });
 	expect(() =>
 		keepaliveConfig({ FH_KEEPALIVE_URL: 'https://example.invalid', FH_KEEPALIVE_MODE: 'alway' })
 	).toThrow('MODE');
-	expect(keepaliveConfig({ FH_KEEPALIVE_URL: 'https://example.invalid' }).mode).toBe('activity');
+	expect(keepaliveConfig({ FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://example.invalid' }).mode).toBe('aggressive');
 	initialize(
 		{
 			FH_KEEPALIVE_URL: 'https://example.invalid',
@@ -654,7 +719,7 @@ test('retained work cannot conceal a lost OpenCode subscription or failed native
 	});
 	initialize(
 		{
-			FH_KEEPALIVE_URL: 'https://instance.example/api/info',
+			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/api/info',
 			OPENCODE_SERVER_PASSWORD: 'native-fixture',
 			FH_CODEX_REMOTE: '0',
 			FH_CLAUDE_REMOTE: '0'
@@ -817,13 +882,13 @@ test('keep-alive is opt-in and never implicitly forwards the native password', (
 	expect(keepaliveConfig({ OPENCODE_SERVER_PASSWORD: 'secret' })).toEqual({ enabled: false });
 	expect(
 		keepaliveConfig({
-			FH_KEEPALIVE_URL: 'https://other.example/',
+			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://other.example/',
 			OPENCODE_SERVER_PASSWORD: 'secret'
 		}).authorization
 	).toBeUndefined();
 	expect(
 		keepaliveConfig({
-			FH_KEEPALIVE_URL: 'https://instance.example/api/info',
+			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/api/info',
 			FH_KEEPALIVE_AUTH: 'opencode',
 			OPENCODE_SERVER_PASSWORD: 'synthetic'
 		}).authorization
@@ -834,7 +899,7 @@ test('keep-alive is opt-in and never implicitly forwards the native password', (
 		'https://host/#fragment',
 		'/relative'
 	])
-		expect(() => keepaliveConfig({ FH_KEEPALIVE_URL: url })).toThrow();
+		expect(() => keepaliveConfig({ FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: url })).toThrow();
 });
 
 test('arbitrary endpoints accept a private authorization file; diagnostics never retain it', async () => {
@@ -843,7 +908,7 @@ test('arbitrary endpoints accept a private authorization file; diagnostics never
 	writeFileSync(file, 'Bearer synthetic-credential\n', { mode: 0o600 });
 	initialize(
 		{
-			FH_KEEPALIVE_URL: 'https://example.invalid/?private=synthetic',
+			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://example.invalid/?private=synthetic',
 			FH_KEEPALIVE_AUTHORIZATION_FILE: file
 		},
 		root
@@ -864,7 +929,7 @@ test('arbitrary endpoints accept a private authorization file; diagnostics never
 	writeFileSync(file, 'Bearer a\nInjected: value');
 	expect(() =>
 		keepaliveConfig({
-			FH_KEEPALIVE_URL: 'https://example.invalid/',
+			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://example.invalid/',
 			FH_KEEPALIVE_AUTHORIZATION_FILE: file
 		})
 	).toThrow();

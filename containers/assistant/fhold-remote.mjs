@@ -164,7 +164,7 @@ export function retireFinishedCodexTurns(finished, root) {
 }
 
 export async function monitorCodexActivity({ env, alive, signal, root }) {
-	if (env.FH_KEEPALIVE_MODE === 'always') return;
+	if (!env.FH_KEEPALIVE_URL || !['aggressive', 'passive'].includes(env.FH_KEEPALIVE_MODE)) return;
 	const control = env.CODEX_HOME || (env.HOME && join(env.HOME, '.codex'));
 	const observationFile = join(root, 'remote', 'codex-activity.json');
 	mkdirSync(dirname(observationFile), { recursive: true, mode: 0o700 });

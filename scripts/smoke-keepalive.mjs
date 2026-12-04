@@ -7,14 +7,18 @@ import { randomUUID } from 'node:crypto';
 
 const image = process.argv[2];
 const endurance = process.argv.includes('--endurance');
-const always = process.argv.includes('--always');
+const mode = process.argv.find(arg => arg.startsWith('--mode='))?.slice(7) ??
+	(process.argv.includes('--always') ? 'always' : endurance ? 'aggressive' : undefined);
+assert.ok(mode === undefined || ['default', 'off', 'passive', 'aggressive', 'always'].includes(mode));
+assert.ok(!endurance || mode === 'aggressive', 'Endurance exercises the aggressive coverage-loss policy');
+const always = mode === 'always';
 assert.ok(image, 'Usage: node scripts/smoke-keepalive.mjs IMAGE');
 const name = `fhold-keepalive-smoke-${randomUUID().slice(0, 8)}`;
 const password = 'synthetic-keepalive-smoke-only';
 
-function command(args, timeout = 600000) {
+function command(args, timeout = 600000, executable = 'docker') {
 	return new Promise((resolve, reject) => {
-		const child = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+		const child = spawn(executable, args, { stdio: ['ignore', 'pipe', 'pipe'] });
 		const chunks = [];
 		const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
 		child.stdout.on('data', (chunk) => chunks.push(chunk));
@@ -37,10 +41,11 @@ function command(args, timeout = 600000) {
 const probe = `
 const endurance = ${endurance};
 const always = ${always};
+const mode = ${JSON.stringify(mode ?? 'aggressive')};
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { activityStatus, observedActivity, includedRemotes } from '/fhold-plugins/fhold/scripts/activity.mjs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { activityStatus, observedActivity, includedRemotes, keepaliveStatus } from '/fhold-plugins/fhold/scripts/activity.mjs';
 import { OpenCode } from '/opt/fhold/tools/node_modules/@opencode/client/dist/promise/index.js';
 const authorization = 'Basic ' + Buffer.from('opencode:' + process.env.OPENCODE_SERVER_PASSWORD).toString('base64');
 const events = new AbortController();
@@ -82,6 +87,15 @@ async function api(path, body) {
 }
 try {
   await until(async () => { try { await api('/info'); return true; } catch { return false; } });
+  if (mode === 'off' || mode === 'default') {
+    await pause(22000);
+    assert.equal(count, 0, 'Disabled keep-alive must never send with a configured URL');
+    assert.equal(existsSync('/tmp/fhold-runtime/scheduler.pid'), false);
+    assert.equal(existsSync('/tmp/fhold-runtime/remote/codex-activity.json'), false);
+    assert.equal(existsSync('/tmp/fhold-runtime/degraded-keepalive'), false);
+    assert.deepEqual(keepaliveStatus('/tmp/fhold-runtime'), {enabled:false, activity:'disabled', degraded:false});
+    console.log(JSON.stringify({mode, heartbeatDisabled:true, schedulerNotStarted:true}));
+  } else {
   const client = OpenCode.make({ baseUrl: 'http://127.0.0.1:4096', headers: { authorization } });
   eventStream = (async () => {
     try {
@@ -149,6 +163,26 @@ try {
   assert.ok(!cron.includes('# akm:task'), 'User scheduling remains disabled');
   console.log(JSON.stringify({nativeActivity:true, conditionalHttp:true, unsignedRemotesIdle:true, userSchedulesDisabled:true, activeRequests:completed-quiet, idleRequests:0}));
 
+  if (!endurance) {
+    // Lose the actual native observer while keeping OpenCode usable. Policy
+    // changes must not conceal the fault or require simulated activity files.
+    const configPath = process.env.OPENCODE_CONFIG;
+    const config = JSON.parse(readFileSync(configPath, 'utf8'));
+    writeFileSync(configPath, JSON.stringify({...config, plugins:[...(config.plugins || []), '-fhold.activity']}));
+    await api('/config?location[directory]=/work');
+    await until(() => keepaliveStatus('/tmp/fhold-runtime').activity === 'unknown', 40);
+    const beforeUnknown = count;
+    await api('/session/' + session.id + '/shell', {command:'sleep 25; printf unobserved-work'});
+    const unknown = keepaliveStatus('/tmp/fhold-runtime');
+    assert.equal(unknown.mode, mode);
+    assert.equal(unknown.activity, 'unknown');
+    assert.equal(unknown.degraded, true);
+    assert.equal(unknown.sent, mode === 'aggressive');
+    if (mode === 'passive') assert.equal(count, beforeUnknown, 'Passive must suppress heartbeats despite unobserved real work');
+    else assert.ok(count > beforeUnknown, 'Aggressive must keep sending during unknown work');
+    console.log(JSON.stringify({mode, lostObserverDegraded:true, unknownRequests:count-beforeUnknown}));
+  }
+
   if (endurance) {
   // Plugin deactivation also calls cleanup, but the location can still accept
   // work. Exercise native config reload and inventory, never activity markers.
@@ -211,13 +245,24 @@ try {
   console.log(JSON.stringify({nativeActivity:true, conditionalHttp:true, unsignedRemotesIdle:true, userSchedulesDisabled:true, activeRequests:completed-quiet, initialIdleRequests:0, nativeUnloads:unloaded, afterUnloadQuietIntervals:3, workAfterUnload:true, nativePluginDisableUnknown:true, conservativeRequests, restoredDuringShellProtected:true, replacementPreservesGap:true, removalWhileUnloadedUnknown:true, unloadedConservativeRequests}));
   }
   }
+  }
 } finally {
   events.abort(); await eventStream;
   sink.closeAllConnections(); await new Promise(resolve => sink.close(resolve));
 }
 `;
 
-try {
+if (mode === undefined) {
+	// Run short policies in one lane beside the two native-work cases, keeping
+	// both peak memory and elapsed CI time bounded.
+	const results = await Promise.allSettled([['aggressive'], ['passive'], ['always', 'off', 'default']].map(async lane => {
+		for (const selected of lane)
+			console.log((await command([process.argv[1], image, `--mode=${selected}`], 660000, process.execPath)).trim());
+	}));
+	for (const result of results) {
+		if (result.status === 'rejected') { console.error(result.reason); process.exitCode = 1; }
+	}
+} else try {
 	await command([
 		'run',
 		'-d',
@@ -233,8 +278,8 @@ try {
 		`OPENCODE_SERVER_PASSWORD=${password}`,
 		'-e',
 		'FH_SCHEDULER_ENABLED=0',
-		'-e',
-		`FH_KEEPALIVE_MODE=${always ? 'always' : 'activity'}`,
+		...(mode === 'default' ? [] : ['-e', `FH_KEEPALIVE_MODE=${mode}`]),
+		...(['off', 'default'].includes(mode) ? ['-e', 'FH_KEEPALIVE_AUTHORIZATION_FILE=/nonexistent/unused-heartbeat-secret'] : []),
 		'-e',
 		'FH_KEEPALIVE_URL=http://127.0.0.1:4100/tick',
 		'-e',

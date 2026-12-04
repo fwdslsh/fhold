@@ -255,7 +255,7 @@ verify_optional_failure_isolation() {
 	docker run -d --name "$container" --init --network none \
 		--cap-drop=ALL --security-opt no-new-privileges:true \
 		-e OPENCODE_SERVER_PASSWORD=assistant-smoke-password-0000000000000000 \
-		-e FH_SCHEDULER_ENABLED=invalid -e FH_KEEPALIVE_URL=invalid \
+		-e FH_SCHEDULER_ENABLED=invalid -e FH_KEEPALIVE_MODE=aggressive -e FH_KEEPALIVE_URL=invalid \
 		-e FH_CODEX_REMOTE=invalid -e FH_CLAUDE_REMOTE=0 \
 		-e FH_SHUTDOWN_SECONDS=invalid "$image" >/dev/null
 	wait_for_health

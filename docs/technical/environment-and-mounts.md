@@ -251,12 +251,17 @@ root-owned read-only AKM skills source, shared with the native fhold plugins.
 Custom AKM configuration is preserved; it does not prevent the built-in skills
 from being available through the native harness integrations.
 
-`FH_KEEPALIVE_MODE=activity` (default) sends only for active or unknown work;
-`always` sends every 20 seconds without activity probes. Both require
-`FH_KEEPALIVE_URL`; leaving the URL unset disables heartbeats. Always mode
-intentionally keeps ingress active and can incur continuous hosting charges.
-`FH_KEEPALIVE_URL` optionally enables HTTP heartbeats using the
-existing scheduler, including when user schedules are disabled. Authentication
+`FH_KEEPALIVE_MODE=off` is the default, including when a URL is configured.
+`passive` sends for confirmed active work and stops on idle or unknown activity.
+`aggressive` sends for active or unknown work and stops on idle.
+`always` sends every 20 seconds without activity probes. All enabled modes also
+require `FH_KEEPALIVE_URL`; leaving the URL unset disables heartbeats.
+Unknown observations remain degraded in both activity-based modes. Passive may
+allow scale-in during unobserved work; aggressive and always can incur ongoing
+hosting charges. The earlier beta's `activity` name must be explicitly changed
+to `aggressive` to retain its policy; it is no longer accepted.
+Enabled heartbeats use the existing scheduler, including when user schedules
+are disabled. Off does not schedule heartbeat ticks or read heartbeat credentials. Authentication
 is opt-in with `FH_KEEPALIVE_AUTH=opencode` or a mounted
 `FH_KEEPALIVE_AUTHORIZATION_FILE`. URLs and credentials are never logged.
 See [harness plugins and keep-alive](../harness-plugins.md) for behavior, native
