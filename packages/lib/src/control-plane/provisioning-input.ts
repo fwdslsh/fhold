@@ -128,6 +128,16 @@ export function mergeDeploymentDraft(
 	delete draft.reset;
 	for (const field of reset?.fields || []) delete draft[field];
 	for (const key of reset?.environment || []) if (draft.environment) delete draft.environment[key];
+	// Container is shared context for every image/resource edit, not an independently
+	// owned preference. Retained intent must never move to a newly selected target.
+	const retainedScopedFields = (['image', 'cpu', 'memory'] as const).filter(
+		(field) => draft[field] !== undefined && patch[field] === undefined
+	);
+	const target = patch.container ?? draft.container;
+	if (retainedScopedFields.length && target !== previous?.container)
+		throw new Error(
+			`Pending ${retainedScopedFields.join('/')} changes target ${previous?.container || 'the automatically selected Assistant'}. Apply or discard those changes before selecting a different container.`
+		);
 	const result = {
 		...draft,
 		...patch,
@@ -135,6 +145,8 @@ export function mergeDeploymentDraft(
 			? { environment: { ...draft.environment, ...patch.environment } }
 			: {})
 	};
+	if (result.image === undefined && result.cpu === undefined && result.memory === undefined)
+		delete result.container;
 	if (result.environment && !Object.keys(result.environment).length) delete result.environment;
 	return Object.keys(result).length ? result : undefined;
 }

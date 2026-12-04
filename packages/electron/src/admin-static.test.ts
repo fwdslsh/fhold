@@ -18,7 +18,12 @@ import {
 	showPortalTokenForm
 } from '../admin/connections.js';
 import { bindConfigurationEvents, loadDeploymentSettings } from '../admin/configuration.js';
-import { parseDeploymentPatch } from '../../lib/src/control-plane/provisioning-input.js';
+import {
+	parseDeploymentPatch,
+	mergeDeploymentDraft
+} from '../../lib/src/control-plane/provisioning-input.js';
+import type { DeploymentPatch } from '../../lib/src/dto/hosting.js';
+import { azureDeploymentPatch } from '../../lib/src/hosting/azure-deployment.js';
 import { offerRestart, renderRestartStatus, requestStackAction } from '../admin/restart.js';
 import {
 	isHealthy,
@@ -3222,6 +3227,141 @@ describe('Admin runtime recovery controls', () => {
 });
 
 describe('Admin renderer behavior', () => {
+	it('keeps Azure resource intent bound to its container through a timezone-only save and rejects incompatible image selection', async () => {
+		const snapshot = normalizedSnapshot({ config: defaultStackConfig() });
+		for (const name of ['inspect', 'prepare'])
+			snapshot.operations[`host.deployment.${name}`] = supported();
+		state.currentSnapshot = snapshot;
+		const document = {
+			properties: {
+				template: {
+					containers: [
+						{
+							name: 'assistant',
+							image: 'example/assistant:old',
+							resources: { cpu: 2, memory: '4Gi' },
+							env: []
+						},
+						{
+							name: 'guardian',
+							image: 'example/guardian:old',
+							resources: { cpu: 0.25, memory: '0.5Gi' },
+							env: []
+						}
+					]
+				}
+			}
+		};
+		let draft: DeploymentPatch | undefined = { container: 'guardian', cpu: 0.5, memory: '1Gi' };
+		const settings = () => ({
+			containers: document.properties.template.containers,
+			environment: {},
+			availability: 'always',
+			pending: draft
+		});
+		state.api = {
+			snapshot: async () => snapshot,
+			operation: operations({
+				'host.deployment.inspect': async () => settings(),
+				'host.deployment.prepare': async (patch) => {
+					draft = mergeDeploymentDraft(draft, patch);
+					return settings();
+				}
+			})
+		};
+		await loadDeploymentSettings();
+		bindConfigurationEvents();
+		control('deployment-timezone').value = 'UTC';
+		await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+		expect(draft).toEqual({
+			container: 'guardian',
+			cpu: 0.5,
+			memory: '1Gi',
+			environment: { FH_TIMEZONE: 'UTC' }
+		});
+		const actual = azureDeploymentPatch(document, draft || {});
+		expect(actual.template).toMatchObject({
+			containers: [
+				{
+					name: 'assistant',
+					resources: { cpu: 2, memory: '4Gi' },
+					env: [{ name: 'TZ', value: 'UTC' }]
+				},
+				{ name: 'guardian', resources: { cpu: 0.5, memory: '1Gi' }, env: [] }
+			]
+		});
+		const before = structuredClone(draft);
+		control('deployment-container').value = 'assistant';
+		control('deployment-image').value = 'example/assistant:next';
+		await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+		expect(draft).toEqual(before);
+		expect(control('notice-message').textContent).toContain('Apply or discard');
+		expect(control('notice-message').textContent).toContain('guardian');
+	});
+	it('shows and preserves general pending native removals until the operator explicitly reverts them', async () => {
+		const snapshot = normalizedSnapshot({ config: defaultStackConfig() });
+		for (const name of ['inspect', 'prepare'])
+			snapshot.operations[`host.deployment.${name}`] = supported();
+		state.currentSnapshot = snapshot;
+		let draft: DeploymentPatch | undefined = {
+			environment: {
+				FH_TIMEZONE: null,
+				FH_SCHEDULER_ENABLED: null,
+				FH_CLAUDE_REMOTE: null,
+				FH_CODEX_REMOTE: null
+			}
+		};
+		const settings = () => ({
+			containers: [{ name: 'assistant', image: 'example/assistant:old' }],
+			environment: {
+				FH_TIMEZONE: 'UTC',
+				FH_SCHEDULER_ENABLED: '0',
+				FH_CLAUDE_REMOTE: '0',
+				FH_CODEX_REMOTE: '0'
+			},
+			availability: 'always',
+			pending: draft
+		});
+		state.api = {
+			snapshot: async () => snapshot,
+			operation: operations({
+				'host.deployment.inspect': async () => settings(),
+				'host.deployment.prepare': async (patch) => {
+					draft = mergeDeploymentDraft(draft, patch);
+					return settings();
+				}
+			})
+		};
+		await loadDeploymentSettings();
+		bindConfigurationEvents();
+		expect(control('deployment-timezone-remove').checked).toBe(true);
+		expect(control('deployment-timezone').disabled).toBe(true);
+		expect(control('deployment-timezone-removal').hidden).toBe(false);
+		for (const field of ['schedule', 'claude', 'codex']) {
+			expect(control(`deployment-${field}`).value).toBe('remove');
+			expect(control(`deployment-${field}-removal`).hidden).toBe(false);
+		}
+		control('deployment-availability').value = 'on-demand';
+		await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+		expect(draft).toEqual({
+			availability: 'on-demand',
+			environment: {
+				FH_TIMEZONE: null,
+				FH_SCHEDULER_ENABLED: null,
+				FH_CLAUDE_REMOTE: null,
+				FH_CODEX_REMOTE: null
+			}
+		});
+		control('deployment-timezone-remove').checked = false;
+		await control('deployment-timezone-remove').listeners.get('change')?.({});
+		expect(control('deployment-timezone').disabled).toBe(false);
+		control('deployment-claude').value = '';
+		await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+		expect(draft).toEqual({
+			availability: 'on-demand',
+			environment: { FH_SCHEDULER_ENABLED: null, FH_CODEX_REMOTE: null }
+		});
+	});
 	it('preserves native pending removals and never resets unavailable keep-alive fields', async () => {
 		const snapshot = normalizedSnapshot({ config: defaultStackConfig() });
 		for (const name of ['inspect', 'prepare'])
@@ -3301,7 +3441,7 @@ describe('Admin renderer behavior', () => {
 			{
 				container: 'sidecar',
 				image: 'custom/sidecar:new',
-				reset: { fields: ['container', 'image'], environment: [] }
+				reset: { fields: ['image'], environment: [] }
 			}
 		]);
 	});
@@ -3379,11 +3519,7 @@ describe('Admin renderer behavior', () => {
 			expect(calls).toEqual([
 				{
 					reset: {
-						fields: [
-							'container',
-							'image',
-							...(kind === 'azure-container-apps' ? ['availability'] : [])
-						],
+						fields: ['image', ...(kind === 'azure-container-apps' ? ['availability'] : [])],
 						environment: [
 							'FH_TIMEZONE',
 							...(kind === 'azure-container-apps' ? ['FH_SCHEDULER_ENABLED'] : []),
@@ -3442,7 +3578,7 @@ describe('Admin renderer behavior', () => {
 				{
 					availability: 'on-demand',
 					reset: {
-						fields: ['container', 'image', 'availability'],
+						fields: ['image', 'availability'],
 						environment: [
 							'FH_TIMEZONE',
 							'FH_SCHEDULER_ENABLED',

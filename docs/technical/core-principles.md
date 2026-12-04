@@ -251,6 +251,12 @@ Each editor explicitly resets only its owned pending fields before merging its
 replacement values. This reset changes the draft, never the saved deployment;
 environment `null` remains a distinct request to remove a saved native value.
 Unrelated fields, recovery settings and other editors' pending changes survive.
+The container selector is shared context for image, CPU and memory intent.
+Retained scoped edits cannot be silently retargeted or lose their selector;
+apply or explicitly discard them before choosing a different target. A selector
+without any image/resource edits is removed with the empty scoped draft.
+Native pending environment removals remain visible as removals, rather than
+being rendered as "Keep current" and lost on an unrelated save.
 Unsupported individual fields remain disabled with reasons. The persistent
 action is always Apply changes; host operation effect metadata supplies the
 confirmation detail, not provider-specific page logic. A Docker apply uses its

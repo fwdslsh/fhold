@@ -1,6 +1,60 @@
 import { expect, test } from 'bun:test';
 import { mergeDeploymentDraft, parseDeploymentPatch } from './provisioning-input.js';
 
+test('container context remains bound to retained image or resource edits and incompatible selections require resolution', () => {
+	const previous = {
+		container: 'guardian',
+		cpu: 0.5,
+		memory: '1Gi',
+		image: 'example/guardian:next'
+	};
+	expect(
+		mergeDeploymentDraft(previous, {
+			reset: { fields: ['image'] },
+			environment: { FH_TIMEZONE: 'UTC' }
+		})
+	).toEqual({
+		container: 'guardian',
+		cpu: 0.5,
+		memory: '1Gi',
+		environment: { FH_TIMEZONE: 'UTC' }
+	});
+	for (const input of [
+		{ reset: { fields: ['container'] as const } },
+		{ container: 'assistant' },
+		{
+			container: 'assistant',
+			image: 'example/assistant:next',
+			reset: { fields: ['image'] as const }
+		}
+	])
+		expect(() =>
+			mergeDeploymentDraft(previous, input as Parameters<typeof mergeDeploymentDraft>[1])
+		).toThrow('Apply or discard');
+	expect(
+		mergeDeploymentDraft(previous, {
+			container: 'assistant',
+			image: 'example/assistant:next',
+			reset: { fields: ['image', 'cpu', 'memory'] }
+		})
+	).toEqual({ container: 'assistant', image: 'example/assistant:next' });
+	expect(
+		mergeDeploymentDraft(
+			{ container: 'guardian', image: 'example/guardian:next' },
+			{ reset: { fields: ['image'] } }
+		)
+	).toBeUndefined();
+	expect(() =>
+		mergeDeploymentDraft({ cpu: 0.5 }, { container: 'guardian', image: 'example/guardian:next' })
+	).toThrow('automatically selected Assistant');
+	expect(previous).toEqual({
+		container: 'guardian',
+		cpu: 0.5,
+		memory: '1Gi',
+		image: 'example/guardian:next'
+	});
+});
+
 test('returning to saved values removes only the selected pending fields, without mutating the previous draft', () => {
 	const previous = {
 		image: 'example/image:next',

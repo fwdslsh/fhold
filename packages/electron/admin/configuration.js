@@ -109,14 +109,14 @@ function renderDeploymentSettings(settings) {
 	byId('deployment-image-help').textContent =
 		settings.imageHelp || 'Use a full image reference. Unrelated containers are unchanged.';
 	byId('deployment-timezone').value = settings.pending?.environment?.FH_TIMEZONE || '';
-	byId('deployment-timezone').disabled = Boolean(settings.unavailable?.FH_TIMEZONE);
+	byId('deployment-timezone-remove').checked = pending.FH_TIMEZONE === null;
 	byId('deployment-timezone-help').textContent = settings.unavailable?.FH_TIMEZONE || '';
 	for (const [field, name] of [
 		['schedule', 'FH_SCHEDULER_ENABLED'],
 		['claude', 'FH_CLAUDE_REMOTE'],
 		['codex', 'FH_CODEX_REMOTE']
 	]) {
-		byId(`deployment-${field}`).value = settings.pending?.environment?.[name] ?? '';
+		byId(`deployment-${field}`).value = pending[name] === null ? 'remove' : (pending[name] ?? '');
 		byId(`deployment-${field}`).disabled = Boolean(settings.unavailable?.[name]);
 		byId(`deployment-${field}-current`).textContent =
 			settings.unavailable?.[name] ||
@@ -133,7 +133,27 @@ function renderDeploymentSettings(settings) {
 	byId('discard-keepalive').disabled =
 		!keepalivePending || !instanceCapability('host.deployment.prepare').supported;
 	restoreDirtyForms(drafts);
+	renderDeploymentRemovals();
 	renderKeepaliveHelp();
+}
+
+function renderDeploymentRemovals() {
+	const settings = state.deploymentSettings;
+	if (!settings) return;
+	const removeTimezone = byId('deployment-timezone-remove');
+	removeTimezone.disabled = Boolean(settings.unavailable?.FH_TIMEZONE);
+	byId('deployment-timezone-removal').hidden =
+		!removeTimezone.checked && settings.pending?.environment?.FH_TIMEZONE !== null;
+	byId('deployment-timezone').disabled = removeTimezone.disabled || removeTimezone.checked;
+	for (const [field, name] of [
+		['schedule', 'FH_SCHEDULER_ENABLED'],
+		['claude', 'FH_CLAUDE_REMOTE'],
+		['codex', 'FH_CODEX_REMOTE']
+	]) {
+		byId(`deployment-${field}-removal`).hidden =
+			byId(`deployment-${field}`).value !== 'remove' &&
+			settings.pending?.environment?.[name] !== null;
+	}
 }
 
 function renderKeepaliveHelp() {
@@ -173,6 +193,7 @@ export async function saveConfigAndOfferRestart(config, formId, progress, succes
 
 export function bindConfigurationEvents() {
 	byId('deployment-keepalive-mode').addEventListener('change', renderKeepaliveHelp);
+	byId('deployment-timezone-remove').addEventListener('change', renderDeploymentRemovals);
 	for (const id of ['deployment-settings', 'keepalive-settings'])
 		byId(id).addEventListener('detail-open', () => {
 			if (!state.operationInFlight) void loadDeploymentSettings();
@@ -197,11 +218,7 @@ export function bindConfigurationEvents() {
 				reset: {
 					fields: keepalive
 						? []
-						: [
-								'container',
-								'image',
-								...(!byId('deployment-availability').disabled ? ['availability'] : [])
-							],
+						: ['image', ...(!byId('deployment-availability').disabled ? ['availability'] : [])],
 					environment: ownedEnvironment
 				}
 			};
@@ -246,6 +263,12 @@ export function bindConfigurationEvents() {
 				byId('deployment-timezone').value.trim()
 			)
 				environment.FH_TIMEZONE = byId('deployment-timezone').value.trim();
+			if (
+				!keepalive &&
+				!state.deploymentSettings.unavailable?.FH_TIMEZONE &&
+				byId('deployment-timezone-remove').checked
+			)
+				environment.FH_TIMEZONE = null;
 			for (const [field, name] of keepalive
 				? []
 				: [
@@ -254,7 +277,10 @@ export function bindConfigurationEvents() {
 						['codex', 'FH_CODEX_REMOTE']
 					]) {
 				if (!byId(`deployment-${field}`).disabled && byId(`deployment-${field}`).value !== '')
-					environment[name] = byId(`deployment-${field}`).value;
+					environment[name] =
+						byId(`deployment-${field}`).value === 'remove'
+							? null
+							: byId(`deployment-${field}`).value;
 			}
 			if (Object.keys(environment).length) patch.environment = environment;
 			const saved = await operation(

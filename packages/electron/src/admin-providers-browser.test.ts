@@ -1768,7 +1768,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			expect(parseDeploymentPatch(await evaluate('window.cloudDraftQa.prepared[0]'))).toEqual({
 				environment: { FH_TIMEZONE: 'Asia/Tokyo', FH_CLAUDE_REMOTE: '0' },
 				reset: {
-					fields: ['container', 'image'],
+					fields: ['image'],
 					environment: ['FH_TIMEZONE', 'FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE']
 				}
 			});

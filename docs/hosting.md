@@ -292,6 +292,11 @@ editor. Its discard removes only pending heartbeat preferences. Returning a
 choice to **Keep current** and saving removes its pending override. Refresh
 preserves unsaved input; apply refreshes saved settings while retaining the
 actual operation outcome.
+Pending native removals appear as **Remove saved override (pending)**. Select
+**Keep current** (or uncheck timezone removal) to revert one without discarding
+other pending fields. If a pending resource change targets a different container
+from a new image choice, apply or explicitly discard that change first; Admin
+will not move its CPU or memory settings to the newly selected container.
 
 Local and SSH Docker use the same editor and intent-saving implementation.
 Docker image edits select a new tag in the current component repository; the
