@@ -1,4 +1,4 @@
-import { chooseDirectory } from './backup.js';
+import { chooseDirectory, renderCheckpointSummary } from './backup.js';
 import { offerRestart } from './restart.js';
 import { refresh, render } from './snapshot.js';
 import { known } from './model.js';
@@ -190,7 +190,7 @@ export function renderRecoveryStatus(status) {
 	if (status.state === 'disabled') {
 		title.textContent = 'Automatic Assistant backups are off.';
 		detail.textContent =
-			'Existing local data and backups are unchanged. Manual export remains available below.';
+			'Existing local data and backups are unchanged. Manual export is available in Backup and recovery → Export Assistant backup.';
 	} else if (status.state === 'ready' && (status.durable === false || status.lastAttemptFailed)) {
 		title.textContent = 'Agent is running; backups need attention.';
 		detail.textContent =
@@ -343,6 +343,10 @@ function updateCheckpointPackageActions() {
 			byId(`checkpoint-${name}`).value = '';
 		byId('checkpoint-package-result').value =
 			'No checkpoint package operation has run for this instance.';
+		byId('checkpoint-export-result').value =
+			'No checkpoint export operation has run for this instance.';
+		renderCheckpointSummary('checkpoint-package-summary', null);
+		renderCheckpointSummary('checkpoint-export-summary', null);
 	}
 	const supported = instanceCapability('data.recovery.package').supported;
 	byId('export-checkpoint').disabled = !supported || state.operationInFlight;
@@ -364,6 +368,7 @@ function bindCheckpointPackageEvents() {
 	for (const name of ['source', 'home', 'backups'])
 		byId(`checkpoint-${name}`).addEventListener('input', () => {
 			state.checkpointPackagePreview = null;
+			renderCheckpointSummary('checkpoint-package-summary', null);
 			updateCheckpointPackageActions();
 		});
 	byId('checkpoint-export-form').addEventListener('submit', async (event) => {
@@ -378,14 +383,24 @@ function bindCheckpointPackageEvents() {
 				}),
 			'Assistant checkpoint package exported. Keep this backup private.'
 		);
-		if (result) byId('checkpoint-package-result').value = JSON.stringify(result, null, 2);
+		if (result) {
+			byId('checkpoint-export-result').value = JSON.stringify(result, null, 2);
+			state.checkpointPackagePreview = null;
+			renderCheckpointSummary('checkpoint-package-summary', null);
+			renderCheckpointSummary('checkpoint-export-summary', result, {
+				directory: byId('checkpoint-export-directory').value.trim(),
+				phase: 'exported'
+			});
+		}
 		updateCheckpointPackageActions();
 	});
 	byId('preview-checkpoint').addEventListener('click', async () => {
 		if (!instanceCapability('data.recovery.package').supported) return;
+		if (!byId('checkpoint-import-form').reportValidity()) return;
 		const input = checkpointRequest(),
 			signature = JSON.stringify(input);
 		state.checkpointPackagePreview = null;
+		renderCheckpointSummary('checkpoint-package-summary', null);
 		const result = await operation(
 			'Validating Assistant backup',
 			() =>
@@ -395,9 +410,16 @@ function bindCheckpointPackageEvents() {
 				}),
 			'Assistant backup validated. Review its identity, private state and coverage before importing.'
 		);
-		if (result) {
+		if (result && signature === JSON.stringify(checkpointRequest())) {
 			byId('checkpoint-package-result').value = JSON.stringify(result, null, 2);
 			state.checkpointPackagePreview = { digest: result.previewDigest, signature };
+			renderCheckpointSummary('checkpoint-package-summary', result, input);
+		} else if (result) {
+			notice(
+				'The destination choices changed. Review the backup again before importing.',
+				'error',
+				{ persist: true }
+			);
 		}
 		updateCheckpointPackageActions();
 	});
@@ -421,6 +443,20 @@ function bindCheckpointPackageEvents() {
 			setBusy(false);
 		}
 		if (!confirmed) return;
+		if (
+			state.checkpointPackagePreview !== preview ||
+			preview.signature !== JSON.stringify(checkpointRequest())
+		) {
+			state.checkpointPackagePreview = null;
+			renderCheckpointSummary('checkpoint-package-summary', null);
+			updateCheckpointPackageActions();
+			notice(
+				'The destination choices changed. Review the backup again before importing.',
+				'error',
+				{ persist: true }
+			);
+			return;
+		}
 		const result = await operation(
 			'Importing Assistant backup',
 			() =>
@@ -429,11 +465,13 @@ function bindCheckpointPackageEvents() {
 					{ operation: 'import', ...input, previewDigest: preview.digest },
 					{ confirmed: true }
 				),
-			'Assistant restored into the new home. Open that folder to review settings and start it; original writers must remain stopped.'
+			'Assistant restored into the new home. Open that folder to review settings and start it; original writers must remain stopped.',
+			{ statusTarget: byId('checkpoint-import-form') }
 		);
 		if (result) {
 			byId('checkpoint-package-result').value = JSON.stringify(result, null, 2);
 			state.checkpointPackagePreview = null;
+			renderCheckpointSummary('checkpoint-package-summary', result, input);
 		}
 		updateCheckpointPackageActions();
 	});

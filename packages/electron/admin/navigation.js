@@ -35,6 +35,8 @@ export function bindDetailNavigation() {
 		index.className = 'navigation-cards';
 		index.setAttribute('aria-label', scope.dataset.navigation);
 		for (const page of pages(scope)) {
+			// A detail replaces its index header and owns the visible page heading.
+			page.querySelector('h2').setAttribute('aria-level', '1');
 			const button = document.createElement('button');
 			button.type = 'button';
 			button.className = 'navigation-card';

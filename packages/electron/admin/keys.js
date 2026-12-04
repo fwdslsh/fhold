@@ -24,6 +24,7 @@ export function bindKeyEvents() {
 	byId('key-rotation-form').addEventListener('submit', async (event) => {
 		event.preventDefault();
 		if (state.operationInFlight) return;
+		const statusTarget = event.currentTarget;
 		const select = byId('key-rotation-credential');
 		const username = select.value;
 		const apps =
@@ -46,7 +47,8 @@ export function bindKeyEvents() {
 					state.api
 						.operation('apps.credentials.rotate', { username })
 						.then(() => state.api.snapshot()),
-				'Connection key rotated. Update external apps using this connection.'
+				'Connection key rotated. Update external apps using this connection.',
+				{ statusTarget }
 			);
 		} finally {
 			select.disabled = false;
@@ -55,7 +57,7 @@ export function bindKeyEvents() {
 		rotatedUsername = username;
 		select.value = username;
 		byId('rotated-key-details').hidden = false;
-		await offerRestart(saved);
+		await offerRestart(saved, statusTarget);
 	});
 	byId('copy-rotated-key').addEventListener('click', () => {
 		if (rotatedUsername && byId('key-rotation-credential').value === rotatedUsername)

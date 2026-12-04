@@ -5,7 +5,18 @@ import { renderRestartStatus, requestStackAction } from './restart.js';
 import { updateRecoveryFields } from './recovery.js';
 import { renderConnectionStatus, updateGuardianGuide } from './connections.js';
 import { checkInstallationReadiness, prepareInstallTarget } from './instances.js';
-import { all, byId, notice, operation, setBadge, setSkipTarget, setText, showView } from './ui.js';
+import {
+	all,
+	byId,
+	notice,
+	operation,
+	setBadge,
+	setBusy,
+	message,
+	setSkipTarget,
+	setText,
+	showView
+} from './ui.js';
 import { instanceCapability, instancePresentation } from './instance-presentation.js';
 import { bindProvisioningEvents, submitCloudInstall } from './provisioning.js';
 import { deploymentOutcomeNotice } from './configuration.js';
@@ -81,12 +92,12 @@ export function renderServices(snapshot) {
 	setText(
 		'runtime-version-help',
 		!instanceCapability('host.deployment.update', snapshot).supported
-				? `${instanceCapability('host.deployment.update', snapshot).reason} Images above are deployment references; platform status is not agent readiness.`
-				: view.docker?.updateImageTag
-					? 'Included with the fhold CLI managing this instance. Custom image settings are kept.'
-					: candidates.length
-						? `Update candidate from ${[...new Set(candidates.map((candidate) => candidate.source))].join(', ')}. Configured images above remain distinct from running image observations.`
-						: 'No update candidate was reported. Custom images require an explicit image reference in System → Deployment settings. Your agent keeps running.'
+			? instanceCapability('host.deployment.update', snapshot).reason
+			: view.docker?.updateImageTag
+				? 'Included with the fhold CLI managing this instance. Custom image settings are kept.'
+				: candidates.length
+					? `Update candidate from ${[...new Set(candidates.map((candidate) => candidate.source))].join(', ')}.`
+					: 'No update reported. Set custom images in System → Deployment.'
 	);
 	renderConnectionStatus(snapshot);
 	updateGuardianGuide();
@@ -137,8 +148,7 @@ export function renderServices(snapshot) {
 			image.title =
 				(references.length
 					? `${configured ? 'Configured deployment image, not a running-replica observation: ' : ''}${references.join(', ')}`
-					: '') ||
-				'This connection did not report an image reference.';
+					: '') || 'This connection did not report an image reference.';
 			const details = serviceImageDetails(references[0]);
 			const label = document.createElement('span');
 			label.className = configured && references.length ? 'image-origin' : 'visually-hidden';
@@ -226,17 +236,28 @@ export function renderServices(snapshot) {
 
 export function bindRuntimeEvents() {
 	bindProvisioningEvents();
-	byId('update-stack').addEventListener('click', async () => {
+	byId('update-stack').addEventListener('click', async (event) => {
 		if (state.operationInFlight || !instanceCapability('host.deployment.update').supported) return;
-		if (!(await state.api.confirmRestart('update'))) return;
+		const statusTarget = event.currentTarget;
+		let confirmed = false;
+		setBusy(true);
+		try {
+			confirmed = await state.api.confirmRestart('update');
+		} catch (error) {
+			notice(message(error), 'error', { persist: true, statusTarget });
+		} finally {
+			setBusy(false);
+		}
+		if (!confirmed) return;
 		const result = await operation(
 			'Updating instance',
 			() => state.api.update({ confirmed: true }),
-			'Update result received.'
+			'Update result received.',
+			{ statusTarget }
 		);
 		if (result) {
 			render(result.snapshot);
-			deploymentOutcomeNotice(result.outcome);
+			deploymentOutcomeNotice(result.outcome, statusTarget);
 		}
 	});
 	for (const button of all('[data-check-prerequisites]'))

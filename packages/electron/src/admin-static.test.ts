@@ -3,7 +3,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { defaultStackConfig } from '@fhold/lib';
 import { isManagementOperation } from '../../lib/src/management/wire-input.js';
-import { bindAccessEvents, copyAccessKey, renderCredentials } from '../admin/access.js';
+import {
+	bindAccessEvents,
+	copyAccessKey,
+	renderCredentials,
+	updateAppPermissions
+} from '../admin/access.js';
 import {
 	restoreInput,
 	restoreSignature,
@@ -202,6 +207,7 @@ import {
 } from '../admin/instances.js';
 import {
 	captureDirtyForms,
+	notice,
 	operation,
 	restoreDirtyForms,
 	setFormClean,
@@ -349,6 +355,9 @@ class Control {
 		this.focused = true;
 	}
 	scrollIntoView() {}
+	getClientRects() {
+		return [];
+	}
 }
 
 let controls: Map<string, Control>;
@@ -442,6 +451,7 @@ function normalizedSnapshot({
 			'agent.remote': supported(),
 			'agent.codexRecall': supported(),
 			'apps.credentials.create': supported(),
+			'apps.credentials.updatePolicy': supported(),
 			'apps.credentials.revealKey': supported(),
 			'apps.portal.saveToken': supported(),
 			'data.backup': supported(),
@@ -1097,7 +1107,7 @@ describe('Admin static security boundary', () => {
 	});
 	it('explains and exposes whole-instance snapshot/import as a separate stopped choice', async () => {
 		expect(html).toContain('Entire instance (must be stopped)');
-		expect(html).toContain('“Open another instance…” → “Import assistant…”');
+		expect(html).toContain('Assistants → Import assistant');
 		expect(html).toContain('Choose a new or empty folder. Nothing is copied until you confirm.');
 		expect(html).toContain('The original instance must be stopped');
 		control('backup-scope').value = 'instance';
@@ -1162,18 +1172,19 @@ describe('Admin static security boundary', () => {
 		expect(control('instance-import-choices').hidden).toBe(false);
 	});
 	it('explains portable content versus same-instance runtime recovery and keeps storage credentials out of saved settings', () => {
-		expect(html).toContain('Export / import Assistant backup');
-		expect(html).toContain('Other export options');
+		expect(html).toContain('Export Assistant backup');
+		expect(html).toContain('Import Assistant backup');
+		expect(html).toContain('Portable / full-instance export');
 		expect(html).toContain('Backup and recovery');
 		expect(html).toContain('Automatic Assistant backups');
 		expect(html).not.toContain('Ephemeral container support');
-		expect(html).toContain('Their format is not an import/export file');
+		expect(html).toContain('Keep backups private: they contain credentials.');
 		expect(html).toContain('No native conversations or remote sign-ins');
-		expect(html).toContain('including after ordinary image upgrades');
+		expect(html).toContain('Restore automatically before the assistant starts.');
 		expect(html).not.toContain('native tool versions must match');
-		expect(html).toContain('Guardian/portal state');
+		expect(html).toContain('Guardian/Portal state');
 		expect(html).toContain('Initialize new destination');
-		expect(html).toContain('To import portable content, create a fresh instance');
+		expect(html).toContain('For portable content, create a new assistant');
 		expect(html).toContain('never overwrites surviving local data');
 		expect(html).toContain('id="runtime-recovery-connection-string" type="password"');
 	});
@@ -4089,5 +4100,121 @@ describe('Admin renderer behavior', () => {
 			},
 			gateway: { bindAddress: '127.0.0.1', port: 9180, enabled: true }
 		});
+	});
+});
+
+describe('Admin form ownership and capability regressions', () => {
+	it('retains the initiating form through native confirmation and quiet follow-up', async () => {
+		const form = control('assistant-edition-form');
+		state.currentSnapshot = normalizedSnapshot({ config: defaultStackConfig(), pending: true });
+		state.api = {
+			confirmRestart: async () => {
+				Object.defineProperty(document, 'activeElement', {
+					value: control('opencode-network-form'),
+					configurable: true
+				});
+				return true;
+			},
+			action: async () => {
+				throw Error('The host refused the restart.');
+			},
+			snapshot: async () => state.currentSnapshot
+		};
+		await offerRestart(state.currentSnapshot, form);
+		const status = form.children.find((item) => item.hasAttribute('data-action-status'))!;
+		expect(status.textContent).toBe('The host refused the restart.');
+		expect(status.getAttribute('role')).toBe('alert');
+		expect(control('opencode-network-form').children).toHaveLength(0);
+		await operation('Background read', async () => undefined, '', { quiet: true });
+		expect(status.textContent).toBe('The host refused the restart.');
+		notice('', 'success', { statusTarget: control('opencode-network-form') });
+		expect(status.hidden).toBe(false);
+		notice('', 'success', { statusTarget: form });
+		expect(status.hidden).toBe(true);
+	});
+	it('saves edition independently for local and SSH config providers without applying it', async () => {
+		bindConfigurationEvents();
+		for (const ref of [
+			{ kind: 'local-docker', homeDir: '/personal-agent' },
+			{ kind: 'ssh-docker', connectionId: 'lab', homeDir: '/personal-agent' }
+		]) {
+			const config = defaultStackConfig();
+			const snapshot = normalizedSnapshot({ ref, config, pending: true });
+			render(snapshot);
+			control('assistant-edition').value = 'slim';
+			let saved;
+			let actions = 0;
+			state.api = {
+				saveConfig: async (input) => {
+					saved = input;
+					return normalizedSnapshot({ ref, config: input.config, pending: true });
+				},
+				confirmRestart: async () => false,
+				action: async () => {
+					actions++;
+				}
+			};
+			await control('assistant-edition-form').listeners.get('submit')?.({ preventDefault() {} });
+			expect(saved).toEqual({
+				baseConfig: config,
+				config: { ...config, assistant: { ...config.assistant, edition: 'slim' } }
+			});
+			expect(actions).toBe(0);
+		}
+		render(
+			normalizedSnapshot({
+				ref: { kind: 'azure-container-apps', connectionId: 'cloud', resourceId: '/resource/agent' }
+			})
+		);
+		expect(control('assistant-edition').value).toBe('');
+		let saves = 0;
+		state.api.saveConfig = async () => {
+			saves++;
+		};
+		await control('assistant-edition-form').listeners.get('submit')?.({ preventDefault() {} });
+		expect(saves).toBe(0);
+	});
+	it('does not include unsaved edition changes in a network save', async () => {
+		const config = defaultStackConfig();
+		render(normalizedSnapshot({ config }));
+		control('assistant-edition').value = 'slim';
+		let saved;
+		state.api = {
+			saveConfig: async (input) => {
+				saved = input.config;
+				return normalizedSnapshot({ config: input.config });
+			}
+		};
+		bindConfigurationEvents();
+		await control('opencode-network-form').listeners.get('submit')?.({ preventDefault() {} });
+		expect(saved.assistant.edition).toBe(config.assistant.edition);
+	});
+	it('gates Claude Desktop separately from remote access and reflects create versus update permissions', () => {
+		state.currentSnapshot = normalizedSnapshot({
+			operations: { 'agent.remote': unsupported(), 'apps.credentials.create': supported() }
+		});
+		updateAppPermissions('claude');
+		expect(control('claude-desktop-fields').disabled).toBe(false);
+		expect(control('claude-desktop-fields').dataset.instanceFeature).toBe(
+			'apps.credentials.create'
+		);
+		state.currentSnapshot = normalizedSnapshot({
+			apps: { credentials: { desktop: { policy: 'read' } } },
+			operations: {
+				'agent.remote': unsupported(),
+				'apps.credentials.create': unsupported(),
+				'apps.credentials.updatePolicy': supported()
+			}
+		});
+		control('claude-credential').value = 'desktop';
+		updateAppPermissions('claude');
+		expect(control('claude-desktop-fields').disabled).toBe(false);
+		expect(control('claude-desktop-fields').dataset.instanceFeature).toBe(
+			'apps.credentials.updatePolicy'
+		);
+		control('claude-credential').value = '';
+		updateAppPermissions('claude');
+		expect(control('claude-desktop-fields').disabled).toBe(true);
+		expect(control('claude-desktop-fields-unavailable').hidden).toBe(false);
 	});
 });

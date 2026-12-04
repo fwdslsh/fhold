@@ -28,7 +28,40 @@ export function setBadge(element, text, tone = 'neutral') {
 	element.className = `status-badge ${tone}`;
 }
 
+function actionStatus(source, value, tone) {
+	const form = source?.tagName === 'FORM' ? source : source?.form || source?.closest?.('form');
+	const button = source?.tagName === 'BUTTON' ? source : undefined;
+	if (!form && !button) return;
+	let status = form
+		? [...form.children].find((element) => element.hasAttribute('data-action-status'))
+		: button.nextElementSibling?.hasAttribute('data-action-status')
+			? button.nextElementSibling
+			: undefined;
+	if (!status && !value) return;
+	if (!status) {
+		status = document.createElement('p');
+		status.setAttribute('data-action-status', '');
+		if (form) form.append(status);
+		else button.insertAdjacentElement('afterend', status);
+	}
+	status.className = `action-status ${tone}`;
+	status.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+	status.setAttribute('aria-live', tone === 'error' ? 'assertive' : 'polite');
+	status.hidden = !value;
+	status.textContent = value;
+	// Keep the outcome at its action, not in the unrelated mobile sidebar.
+	// Do not move keyboard focus or scroll for background/progress messages.
+	if (value && tone !== 'progress' && status.getClientRects().length)
+		status.scrollIntoView({ block: 'nearest' });
+}
+
 export function notice(value, tone = 'success', options = {}) {
+	if (value || options.statusTarget) actionStatus(options.statusTarget, value, tone);
+	else
+		for (const status of all('[data-action-status]')) {
+			status.hidden = true;
+			status.textContent = '';
+		}
 	const element = byId('notice');
 	const wizardStatus = !byId('install-section').hidden
 		? byId('install-status')
@@ -97,26 +130,26 @@ export async function operation(
 	progress,
 	action,
 	success = `${progress} complete.`,
-	{ quiet = false } = {}
+	{ quiet = false, statusTarget = document.activeElement } = {}
 ) {
 	if (state.operationInFlight) return undefined;
 	setBusy(true);
-	if (!quiet) notice(`${progress}…`, 'progress', { persist: true });
+	if (!quiet) notice(`${progress}…`, 'progress', { persist: true, statusTarget });
 	try {
 		const result = await action();
 		if (readinessResult(result)) {
 			state.lastReadiness = result;
 			renderReadiness(result);
 			if (!result.ok) {
-				notice('');
+				if (!quiet) notice('', 'success', { statusTarget });
 				return undefined;
 			}
 		}
 		if (result?.identity && result?.operations) render(result);
-		if (!quiet) notice(success, 'success');
+		if (!quiet) notice(success, 'success', { statusTarget });
 		return result;
 	} catch (error) {
-		if (!quiet) notice(message(error), 'error', { persist: true });
+		if (!quiet) notice(message(error), 'error', { persist: true, statusTarget });
 		return undefined;
 	} finally {
 		setBusy(false);

@@ -51,13 +51,13 @@ instructions and editable prose do not.
 | Component | Rule |
 | --- | --- |
 | Button | Primary for the main action; outlined secondary or padded ghost for supporting actions. Related actions share size and 8px spacing. Never render adjacent action words with no hit-area padding. |
-| Field | Persistent visible label, full-width control within its form, helper below, common height with its adjacent button. A placeholder is not a label. |
+| Field | Persistent visible label, full-width control within its form, helper only where a choice needs context, common height with its adjacent button. A placeholder is not a label. Show invalid styling after interaction or submission, never because an untouched required field is empty. |
 | Checkbox/radio | 16px native mark and a generous clickable label. Never turn ordinary options into oversized colored switches or policy cards. |
 | Navigation | Same icon/text alignment and neutral selected surface; `aria-current` identifies the active page. The agent picker has no brand mark or path. |
 | Detail navigation | Apps and System cards navigate to one editor, replacing the index. Back returns to the originating card and restores focus. Form drafts survive navigation and snapshot refreshes. Backup categories use the same flow. |
 | Disclosure | Reserve for optional technical output or advanced parameters. Do not use expanding cards or nested accordions as primary navigation. |
 | Status | Concise text, optionally a small decorative dot. Running is not authenticated or paired. Color alone never carries meaning. |
-| Feedback | Shared bordered notice/callout, contextual error and next action. Keep pending restart in the sidebar and preserve explicit restart confirmation. |
+| Feedback | Show action outcomes beside their initiating form or button, including on narrow screens. A global notice alone is insufficient. Preserve drafts on failure. Keep pending restart in the sidebar and preserve explicit restart confirmation. |
 | Dialog | Named native dialog, bounded width/height, ordinary form components and separated footer. Cancel precedes the final primary action. Escape and native focus containment remain available. |
 | Data row | Align service / observed image / status on desktop; wrap metadata under identity at narrow sizes. Never substitute desired state for observed state. |
 | Provider choice | Compact name/description list control, not a repeated promotional tile. Choosing a service must not change the active model. |
@@ -73,8 +73,16 @@ context; active work must never appear completed optimistically.
 Use the available workspace width with consistent page gutters and left-aligned
 headers. Keep reading measures on explanatory text, not a centered width cap on
 the whole screen. The assistant library uses cards for recent assistants, locations,
-creation and import. The sidebar assistant button opens that browsing flow without
+creation and import. The header assistant button opens that browsing flow without
 discarding drafts; only selecting another assistant asks to discard unsaved work.
+This includes authored task scripts; credential values must never become persisted drafts.
+
+Use one visible page heading: an editor replaces the card index heading, with a
+Back action to return. On narrow screens, Admin settings belongs inside the
+navigation menu. Do not repeat the task description at each nesting level.
+Prefer clear control names to paragraphs explaining how to use controls. Retain
+brief consequences for cost, credential access, destructive operations and
+irreversible choices. Keep optional technical detail out of the primary task flow.
 
 Every selected instance uses the same navigation: Overview, Agent settings,
 Knowledge, Apps and System. Knowledge retains its native embedded AKM browser,

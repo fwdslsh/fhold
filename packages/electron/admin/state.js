@@ -51,6 +51,8 @@ export function createAdminState() {
 export const state = createAdminState();
 
 export const managedFormIds = [
+	'custody-task-form',
+	'assistant-edition-form',
 	'keepalive-edit-form',
 	'deployment-edit-form',
 	'mcp-connections-form',
@@ -81,14 +83,12 @@ export const viewMeta = {
 	provider: {
 		kicker: 'AI CONNECTION',
 		title: 'Agent settings',
-		description:
-			'Choose the default AI model for new conversations. Test its response before you start working.'
+		description: 'Default AI model and connected services.'
 	},
 	connections: {
 		kicker: 'YOUR APPS',
 		title: 'Apps',
-		description:
-			'Choose how to work with this assistant. Open a card for connection steps, permissions and access details.'
+		description: 'Connect your assistant to the apps you use.'
 	},
 	knowledge: {
 		kicker: 'KNOWLEDGE',
@@ -98,7 +98,6 @@ export const viewMeta = {
 	system: {
 		kicker: 'SYSTEM',
 		title: 'System',
-		description:
-			'Protect this assistant, manage its deployment and investigate problems. Open a card to review its settings.'
+		description: 'Backups, hosting and maintenance.'
 	}
 };

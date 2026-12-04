@@ -118,6 +118,111 @@ export function invalidateInstanceRestorePreview() {
 	showInstanceImportStep(false);
 }
 
+function instanceRestoreChoices() {
+	return {
+		format: byId('instance-restore-format').value === 'checkpoint' ? 'checkpoint' : 'instance',
+		sourceHome: byId('instance-restore-source').value.trim(),
+		targetHome: byId('instance-restore-home').value.trim(),
+		backupDirectory: byId('instance-restore-backups').value.trim()
+	};
+}
+
+function updateInstanceRestoreFormat() {
+	const checkpoint = instanceRestoreChoices().format === 'checkpoint';
+	byId('instance-restore-backups-field').hidden = !checkpoint;
+	byId('instance-restore-backups').required = checkpoint;
+	byId('instance-restore-backups').disabled = !checkpoint;
+	setText(
+		'instance-restore-source-label',
+		checkpoint ? 'Checkpoint package folder on the instance host' : 'Export folder on this computer'
+	);
+	setText(
+		'instance-restore-source-help',
+		checkpoint
+			? 'Choose an exported Assistant checkpoint package on the selected host. Its original writers must remain stopped.'
+			: 'Choose a folder created by Entire instance export on this computer. The original instance must be stopped.'
+	);
+	setText(
+		'instance-import-format-help',
+		checkpoint
+			? 'Restore the same Assistant from its checkpoint package, including private sign-ins and task intent. Host settings and other services need separate configuration.'
+			: 'Continue an assistant from an entire-instance export, including conversations, sign-ins and settings.'
+	);
+	setText(
+		'instance-restore-safety',
+		checkpoint
+			? 'The Assistant keeps its identity and private state. Host settings, Guardian/Portal state and external drives are not restored. Containers stay stopped; review settings before starting. Keep the original writers stopped.'
+			: 'The saved name, ports, sign-ins and active schedules are retained. Containers stay stopped. Never run the original and restored copies together. External drives and checkpoint storage need separate protection.'
+	);
+	invalidateInstanceRestorePreview();
+}
+
+/** Human review of the native package plan; technical output remains available separately. */
+export function renderCheckpointSummary(id, result, destinations = {}) {
+	const summary = byId(id);
+	summary.replaceChildren();
+	summary.hidden = !result;
+	if (!result) return;
+	const heading = document.createElement('h3');
+	heading.textContent =
+		destinations.phase === 'exported'
+			? 'Assistant backup exported'
+			: result.restored
+				? 'Assistant backup imported'
+				: 'Review Assistant backup';
+	const details = document.createElement('dl');
+	details.className = 'detail-list compact';
+	const date = new Date(result.createdAt);
+	for (const [label, value] of [
+		['Assistant', destinations.hideIdentity ? undefined : result.instanceId],
+		[
+			'Backup created',
+			Number.isFinite(result.createdAt) && result.createdAt > 0 && Number.isFinite(date.getTime())
+				? date.toLocaleString()
+				: 'Not reported'
+		],
+		[
+			'Package size',
+			Number.isFinite(result.totalBytes)
+				? `${(result.totalBytes / 1048576).toLocaleString(undefined, { maximumFractionDigits: 2 })} MiB · ${result.files?.toLocaleString() ?? 'Unknown'} files`
+				: 'Not reported'
+		],
+		['Package folder', destinations.directory],
+		['Restore to', destinations.destinationHome || result.homeDir],
+		['New backup directory', destinations.backupDirectory]
+	]) {
+		if (!value) continue;
+		const row = document.createElement('div'),
+			term = document.createElement('dt'),
+			description = document.createElement('dd');
+		term.textContent = label;
+		description.textContent = value;
+		row.append(term, description);
+		details.append(row);
+	}
+	if (!destinations.hideIdentity) summary.append(heading);
+	summary.append(details);
+	for (const [label, values] of [
+		['Warnings to review', result.warnings],
+		['Included files and folders', result.selection?.paths],
+		['Included databases', result.selection?.sqlite],
+		['Excluded paths', result.selection?.excludePaths],
+		['External mounts requiring separate protection', result.selection?.externalMounts],
+		['Additional restored mounts', result.selection?.recoverMounts]
+	]) {
+		if (!values?.length) continue;
+		const title = document.createElement('h4'),
+			list = document.createElement('ul');
+		title.textContent = label;
+		for (const value of values) {
+			const item = document.createElement('li');
+			item.textContent = value;
+			list.append(item);
+		}
+		summary.append(title, list);
+	}
+}
+
 function showInstanceImportStep(reviewing) {
 	byId('instance-import-choices').hidden = reviewing;
 	byId('instance-import-review').hidden = !reviewing;
@@ -159,7 +264,7 @@ export function bindInstanceRestoreEvents() {
 		}
 		state.currentSnapshot = null;
 		state.currentConfig = null;
-		invalidateInstanceRestorePreview();
+		updateInstanceRestoreFormat();
 		byId('instance-welcome').hidden = true;
 		byId('install-section').hidden = true;
 		byId('instance-import-section').hidden = false;
@@ -178,13 +283,22 @@ export function bindInstanceRestoreEvents() {
 	});
 	byId('choose-instance-restore-source').addEventListener(
 		'click',
-		() => void chooseDirectory('restore', 'instance-restore-source')
+		() =>
+			void chooseDirectory(
+				instanceRestoreChoices().format === 'checkpoint' ? 'recovery' : 'restore',
+				'instance-restore-source'
+			)
 	);
 	byId('choose-instance-restore-home').addEventListener(
 		'click',
 		() => void chooseDirectory('new-instance', 'instance-restore-home')
 	);
-	for (const id of ['instance-restore-source', 'instance-restore-home'])
+	byId('choose-instance-restore-backups').addEventListener(
+		'click',
+		() => void chooseDirectory('recovery', 'instance-restore-backups')
+	);
+	byId('instance-restore-format').addEventListener('change', updateInstanceRestoreFormat);
+	for (const id of ['instance-restore-source', 'instance-restore-home', 'instance-restore-backups'])
 		for (const event of ['input', 'change'])
 			byId(id).addEventListener(event, invalidateInstanceRestorePreview);
 	byId('instance-restore-form').addEventListener('submit', async (event) => {
@@ -192,10 +306,11 @@ export function bindInstanceRestoreEvents() {
 		if (state.operationInFlight || byId('instance-import-section').hidden) return;
 		invalidateInstanceRestorePreview();
 		if (!byId('instance-restore-form').reportValidity()) return;
-		const sourceHome = byId('instance-restore-source').value.trim();
-		const targetHome = byId('instance-restore-home').value.trim();
+		const choices = instanceRestoreChoices();
+		const { sourceHome, targetHome } = choices;
+		const checkpoint = choices.format === 'checkpoint';
 		const result = await operation(
-			'Previewing entire instance',
+			checkpoint ? 'Previewing Assistant checkpoint' : 'Previewing entire instance',
 			async () => {
 				await state.api.prepareNewInstance(
 					state.installConnection?.kind === 'ssh-docker'
@@ -209,22 +324,44 @@ export function bindInstanceRestoreEvents() {
 							}
 						: { kind: 'local', homeDir: targetHome }
 				);
-				return state.api.operation('data.restoreInstance', { sourceHome });
+				return checkpoint
+					? state.api.operation('data.recovery.package', {
+							operation: 'preview',
+							directory: sourceHome
+						})
+					: state.api.operation('data.restoreInstance', { sourceHome });
 			},
-			'Full-instance preview is ready. Review before importing.'
+			'Backup preview is ready. Review before importing.'
 		);
 		if (!result) return;
-		if (
-			sourceHome !== byId('instance-restore-source').value.trim() ||
-			targetHome !== byId('instance-restore-home').value.trim()
-		) {
+		if (JSON.stringify(choices) !== JSON.stringify(instanceRestoreChoices())) {
 			notice('The folder choices changed. Review them again before importing.', 'error', {
 				persist: true
 			});
 			return;
 		}
-		renderInstanceRestorePlan(result);
-		state.instanceRestorePreview = { sourceHome, targetHome, digest: result.digest };
+		if (checkpoint) {
+			byId('instance-restore-result').value = JSON.stringify(result, null, 2);
+			setText('instance-restore-name', result.instanceId);
+			setText('instance-restore-review-source', sourceHome);
+			setText('instance-restore-review-home', targetHome);
+			setText(
+				'instance-restore-summary',
+				'Review this Assistant checkpoint and its destination before importing.'
+			);
+			byId('instance-restore-warnings').hidden = true;
+			renderCheckpointSummary('instance-checkpoint-summary', result, {
+				hideIdentity: true,
+				backupDirectory: choices.backupDirectory
+			});
+		} else {
+			byId('instance-checkpoint-summary').hidden = true;
+			renderInstanceRestorePlan(result);
+		}
+		state.instanceRestorePreview = {
+			...choices,
+			digest: checkpoint ? result.previewDigest : result.digest
+		};
 		showInstanceImportStep(true);
 		notice('');
 		byId('instance-restore-review-title').focus();
@@ -237,14 +374,14 @@ export function bindInstanceRestoreEvents() {
 		)
 			return;
 		const preview = state.instanceRestorePreview;
-		const sourceHome = byId('instance-restore-source').value.trim();
+		const choices = instanceRestoreChoices();
+		const { sourceHome } = choices;
 		if (
-			!preview ||
-			preview.sourceHome !== sourceHome ||
-			preview.targetHome !== byId('instance-restore-home').value.trim()
+			!preview?.digest ||
+			Object.entries(choices).some(([key, value]) => preview[key] !== value)
 		) {
 			invalidateInstanceRestorePreview();
-			notice('Preview this full-instance export again before importing.', 'error', {
+			notice('Preview these backup and destination choices again before importing.', 'error', {
 				persist: true
 			});
 			return;
@@ -252,27 +389,54 @@ export function bindInstanceRestoreEvents() {
 		let confirmed = false;
 		setBusy(true);
 		try {
-			confirmed = await state.api.confirmRestart('instance-import');
+			confirmed = await state.api.confirmRestart(
+				choices.format === 'checkpoint' ? 'checkpoint-import' : 'instance-import'
+			);
 		} catch (error) {
 			notice(message(error), 'error', { persist: true });
 		} finally {
 			setBusy(false);
 		}
 		if (!confirmed) return;
+		// Recheck after the asynchronous native confirmation; edited choices need a fresh preview.
+		if (
+			state.instanceRestorePreview !== preview ||
+			Object.entries(instanceRestoreChoices()).some(([key, value]) => preview[key] !== value)
+		) {
+			invalidateInstanceRestorePreview();
+			notice('Import choices changed. Review them again before importing.', 'error', {
+				persist: true
+			});
+			return;
+		}
+		const checkpoint = choices.format === 'checkpoint';
 		const result = await operation(
-			'Importing entire instance',
+			checkpoint ? 'Importing Assistant checkpoint' : 'Importing entire instance',
 			() =>
-				state.api.operation(
-					'data.restoreInstance',
-					{ sourceHome, apply: true, previewDigest: preview.digest },
-					{ confirmed: true }
-				),
-			'Entire instance imported. Containers remain stopped; review settings before starting.'
+				checkpoint
+					? state.api.operation(
+							'data.recovery.package',
+							{
+								operation: 'import',
+								directory: sourceHome,
+								destinationHome: choices.targetHome,
+								backupDirectory: choices.backupDirectory,
+								previewDigest: preview.digest
+							},
+							{ confirmed: true }
+						)
+					: state.api.operation(
+							'data.restoreInstance',
+							{ sourceHome, apply: true, previewDigest: preview.digest },
+							{ confirmed: true }
+						),
+			'Assistant imported. Containers remain stopped; review settings before starting.',
+			{ statusTarget: byId('apply-instance-restore') }
 		);
 		if (!result) return;
 		invalidateInstanceRestorePreview();
 		await refresh();
-		notice('Entire instance imported. Containers remain stopped; review settings before starting.');
+		notice('Assistant imported. Containers remain stopped; review settings before starting.');
 		byId('view-title').focus();
 	});
 }
@@ -316,7 +480,8 @@ export function bindBackupEvents() {
 				),
 			full
 				? 'Entire instance exported, including conversations. Containers remain stopped.'
-				: 'Export created. Native conversation history is not included.'
+				: 'Export created. Native conversation history is not included.',
+			{ statusTarget: byId('backup-form') }
 		);
 		if (!result) return;
 		byId('backup-result').value = JSON.stringify(result, null, 2);

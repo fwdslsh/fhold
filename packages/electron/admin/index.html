@@ -22,7 +22,7 @@
     </svg>
     <main id="admin-settings" class="admin-settings-shell" tabindex="-1" hidden aria-labelledby="admin-settings-title">
       <button id="admin-settings-back" class="text-button" type="button"><span aria-hidden="true">←</span> Back</button>
-      <header class="page-header"><h1 id="admin-settings-title" tabindex="-1">Admin settings</h1><p class="page-description">Manage host connections and this desktop app. For an assistant’s model, apps or backups, return to its workspace.</p></header>
+      <header class="page-header"><h1 id="admin-settings-title" tabindex="-1">Admin settings</h1><p class="page-description">Host connections and desktop app preferences.</p></header>
       <div class="admin-settings-sections">
     <section id="hosting-manager" class="settings-section" aria-labelledby="hosting-manager-title">
       <header class="hosting-manager-header"><div><h2 id="hosting-manager-title">Host connections</h2><p class="help-text">Your saved remote locations. This computer is always available.</p></div><button id="hosting-new" class="secondary" type="button">Add connection</button></header>
@@ -35,13 +35,13 @@
         <label class="field" for="hosting-provider"><span>Hosting</span><select id="hosting-provider"><option value="ssh-docker">Docker over SSH</option><option value="azure-container-apps">Azure Container Apps (experimental)</option></select></label>
         <div id="hosting-ssh-fields" class="form-stack">
           <label class="field" for="hosting-host"><span>SSH host or config alias</span><input id="hosting-host" placeholder="user@server" autocomplete="off" /></label>
-          <p class="help-text">Use your normal SSH connection. If sign-in or host trust needs attention, first run <code>ssh &lt;host&gt;</code> in a terminal. No password or private key is stored here.</p>
+          <p class="help-text">Uses your SSH configuration. Complete sign-in and host trust with <code>ssh &lt;host&gt;</code> in a terminal first.</p>
         </div>
         <div id="hosting-azure-fields" class="form-stack" hidden>
           <div class="button-row"><button id="hosting-sign-in" class="secondary" type="button">Sign in to Azure</button><button id="hosting-load-scopes" class="secondary" type="button">Load subscriptions</button></div>
           <label class="field" for="hosting-subscription"><span>Subscription</span><select id="hosting-subscription"><option value="">Choose a subscription</option></select></label>
           <label class="field" for="hosting-group"><span>Resource group</span><select id="hosting-group"><option value="">Choose a resource group</option></select></label>
-          <p class="help-text">Uses Azure CLI on this computer. Sign-in opens its native browser flow; no Azure credentials are saved by fhold. Choose where your existing agents are deployed.</p>
+          <p class="help-text">Uses your Azure CLI sign-in. Select the subscription and resource group containing your assistants.</p>
         </div>
         <details id="hosting-advanced" class="disclosure"><summary>Advanced</summary><div class="form-stack disclosure-body">
           <label class="field" for="hosting-id"><span>CLI connection name</span><input id="hosting-id" required pattern="[a-z0-9][a-z0-9-]{0,62}" autocomplete="off" /></label>
@@ -117,7 +117,7 @@
             </div>
           </aside>
           <div class="library-content">
-            <header class="library-heading"><h1 id="hosting-chooser-title" tabindex="-1">Assistants</h1><p class="page-description">All your assistants, across this computer and your connected hosts. Choose one to manage its model, apps and backups.</p></header>
+            <header class="library-heading"><h1 id="hosting-chooser-title" tabindex="-1">Assistants</h1><p class="page-description">Your assistants across all connected hosts.</p></header>
             <p id="instance-preference-warning" class="inline-status error" role="status" hidden></p>
             <div id="instance-options" class="instance-options">
           <section id="existing-instance-section" class="instance-existing" aria-label="Existing instances">
@@ -307,10 +307,11 @@
           </div>
         </div>
         <div id="instance-import-choices">
-          <p class="help-text">Continue an assistant from an entire-instance export, including conversations, sign-ins and settings.</p>
+          <p id="instance-import-format-help" class="help-text">Restore conversations, sign-ins and settings from an entire-instance export.</p>
           <form id="instance-restore-form" class="form-stack">
+            <label class="field" for="instance-restore-format"><span>Backup format</span><select id="instance-restore-format"><option value="instance">Entire-instance export</option><option value="checkpoint">Assistant checkpoint package</option></select></label>
             <div class="field">
-              <label for="instance-restore-source">Export folder</label>
+              <label id="instance-restore-source-label" for="instance-restore-source">Export folder</label>
               <div class="instance-folder-input">
                 <input id="instance-restore-source" autocomplete="off" spellcheck="false" placeholder="/path/to/instance-export" aria-describedby="instance-restore-source-help" required />
                 <button id="choose-instance-restore-source" class="secondary" type="button">Choose folder…</button>
@@ -325,6 +326,11 @@
               </div>
               <p id="instance-restore-home-help" class="help-text">Choose a new or empty folder. Nothing is copied until you confirm.</p>
             </div>
+            <div id="instance-restore-backups-field" class="field" hidden>
+              <label for="instance-restore-backups">New backup directory on the instance host</label>
+              <div class="instance-folder-input"><input id="instance-restore-backups" autocomplete="off" spellcheck="false" /><button id="choose-instance-restore-backups" class="secondary" type="button">Choose folder…</button></div>
+              <p class="help-text">Choose an unused directory, separate from the package and restored home.</p>
+            </div>
             <div class="wizard-actions">
               <button id="preview-instance-restore" class="primary" type="submit" disabled>Review import</button>
             </div>
@@ -338,7 +344,8 @@
             <div><dt>Restore to</dt><dd id="instance-restore-review-home"></dd></div>
           </dl>
           <p id="instance-restore-summary" class="help-text"></p>
-          <p class="help-text">The saved name, ports, sign-ins and active schedules are retained. Containers stay stopped. Never run the original and restored copies together. External drives and checkpoint storage need separate protection.</p>
+          <div id="instance-checkpoint-summary" hidden></div>
+          <p id="instance-restore-safety" class="help-text">The saved name, ports, sign-ins and active schedules are retained. Containers stay stopped. Never run the original and restored copies together. External drives and checkpoint storage need separate protection.</p>
           <ul id="instance-restore-warnings" class="help-text" hidden></ul>
           <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="instance-restore-result" class="technical-output" readonly spellcheck="false" aria-label="Full-instance import technical details"></textarea></details>
           <div class="wizard-actions">
@@ -379,6 +386,7 @@
             <svg class="icon" aria-hidden="true"><use href="#icon-system"/></svg>
             <span>System</span>
           </button>
+          <button class="nav-item mobile-admin-settings" type="button" data-admin-settings><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span>Admin settings</span><span data-admin-update-badge class="admin-update-badge" hidden>Update ready</span></button>
         </nav>
         </details>
         <div id="sidebar-alerts" class="sidebar-alerts">
@@ -557,7 +565,7 @@
                       <label class="field" for="provider-endpoint-name"><span>Service name</span><input id="provider-endpoint-name" autocomplete="off" placeholder="My AI server" /></label>
                       <label class="field" for="provider-base-url"><span>API server address</span><input id="provider-base-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://server-address:1234/v1" aria-describedby="provider-endpoint-help provider-local-url-help" /></label>
                       <p id="provider-endpoint-help" class="help-text">Use the API address shown by your server, usually ending in /v1.</p>
-                      <p id="provider-local-url-help" class="warning-callout">Your agent runs in a container. Here, localhost points to the agent—not this computer. Enter an address the agent can reach, and make sure your model server is running.</p>
+                      <p id="provider-local-url-help" class="warning-callout">Use an address reachable from the assistant’s container. localhost refers to that container.</p>
                       <label class="field" for="provider-endpoint-key"><span>API key <span class="field-optional">(optional)</span></span><input id="provider-endpoint-key" type="password" autocomplete="off" aria-describedby="provider-endpoint-key-help" /></label>
                       <p id="provider-endpoint-key-help" class="help-text">Only needed if your server requires authentication. Existing keys are never shown.</p>
                       <details id="provider-endpoint-advanced" class="disclosure"><summary>Advanced</summary><label id="provider-endpoint-id-field" class="field" for="provider-endpoint-id"><span>Service ID</span><input id="provider-endpoint-id" autocomplete="off" spellcheck="false" aria-describedby="provider-endpoint-id-help" /></label><p id="provider-endpoint-id-help" class="help-text">Identifies this saved setup in OpenCode. It cannot be changed after creation.</p></details>
@@ -585,7 +593,6 @@
 
             <section id="provider-saved-accounts" class="editor-section provider-saved-setups" aria-labelledby="provider-saved-heading">
                 <h2 id="provider-saved-heading">Saved AI setups</h2>
-                <p class="help-text">Saved details are not proof a service works. Edit a setup to choose and test a model.</p>
                 <p id="provider-saved-empty" class="help-text">No saved AI setups.</p>
                 <ul id="provider-saved-list" class="provider-account-list" aria-label="Saved AI setups"></ul>
                 <button id="load-providers" class="text-button" type="button">Refresh saved setups</button>
@@ -651,7 +658,6 @@
                   <form id="opencode-network-form" class="form-stack" data-managed-form>
                     <div class="field-grid two-column">
                       <label class="field" for="assistant-bind"><span>Bind address</span><input id="assistant-bind" autocomplete="off" required /></label>
-                      <label class="field" for="assistant-edition"><span>Assistant edition</span><select id="assistant-edition"><option value="aio">All-in-one — OpenCode, Claude Code and Codex</option><option value="slim">Slim — OpenCode</option><option value="claude">Claude (manual image)</option><option value="codex">Codex (manual image)</option></select><small>Restart to apply. Accounts and settings are preserved. Claude/Codex images require a manual build.</small></label>
                       <label class="field" for="assistant-port"><span>Port</span><input id="assistant-port" type="number" min="1" max="65535" required /></label>
                     </div>
                     <p class="help-text">127.0.0.1 keeps access on this computer. Direct access bypasses Guardian; LAN or public access needs explicit network and TLS configuration.</p>
@@ -664,10 +670,11 @@
             <section id="claude-connection" class="editor-page connection-app" data-connection-app="claude" data-detail-page data-title="Claude" data-description="Chat on this computer or work remotely from any device." hidden>
               <h2 tabindex="-1"><span>Claude<small>Chat on this computer or work remotely from any device.</small></span></h2>
               <div class="app-connection-body">
-                <p id="claude-fields-unavailable" class="capability-note" hidden></p>
-                <fieldset id="claude-fields" class="capability-fields" data-instance-feature="agent.remote" aria-describedby="claude-fields-unavailable" aria-label="Claude connection settings">
+                <div id="claude-fields">
                 <section class="editor-section connection-method">
                   <h3><span>Desktop chat<small>Use the Claude Desktop app on this computer.</small></span></h3>
+                  <p id="claude-desktop-fields-unavailable" class="capability-note" hidden></p>
+                  <fieldset id="claude-desktop-fields" class="capability-fields" aria-describedby="claude-desktop-fields-unavailable" aria-label="Claude Desktop permissions">
                   <form id="claude-permissions-form" class="form-stack" data-managed-form>
                     <input id="claude-credential" type="hidden" />
                     <fieldset id="claude-permissions" class="permission-options"><legend>What can Claude Desktop do?</legend>
@@ -678,6 +685,7 @@
                     <p id="claude-policy-help" class="help-text" role="status"></p>
                     <button id="save-claude-permissions" class="primary" type="submit">Create connection</button>
                   </form>
+                  </fieldset>
                   <ol class="numbered-steps">
                     <li><div><strong>Enable access</strong><p id="claude-guardian-help">MCP access is disabled.</p><button class="secondary" type="button" data-enable-gateway>Enable access for Claude Desktop</button></div></li>
                     <li><div><strong>Install the desktop extension</strong><p id="claude-extension-help" class="help-text">Download the matching extension, then install it in Claude Desktop.</p><a id="claude-extension-download" class="endpoint-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Download desktop extension</a><button class="text-button" type="button" data-copy-field="claude-extension-help">Copy instructions</button></div></li>
@@ -690,12 +698,15 @@
                 </section>
                 <section class="editor-section connection-method">
                   <h3><span>Claude remote connection<small>Work with this instance from the Claude app on any device.</small></span><span class="card-label">Experimental</span></h3>
+                  <p id="claude-remote-fields-unavailable" class="capability-note" hidden></p>
+                  <fieldset id="claude-remote-fields" class="capability-fields" data-instance-feature="agent.remote" aria-describedby="claude-remote-fields-unavailable" aria-label="Claude remote connection">
                   <p class="help-text">Sign in with your Claude account and approve access to this instance. Then open the connection link in Claude.</p>
                   <p><span id="claude-remote-status" class="status-badge neutral">Startup not checked</span></p>
                   <div class="button-row compact"><button class="secondary" type="button" data-remote-enable="claude">Set up remote connection</button><button class="secondary" type="button" data-remote-connect="claude" disabled>Open in Claude</button><button class="text-button" type="button" data-remote-disable="claude" hidden>Disable startup</button></div>
                   <p class="help-text">Requires an eligible Claude subscription. Remote sessions can work with this instance’s files using Claude’s own permissions. The desktop chat permissions above do not apply. Disabling startup keeps your sign-in; manage paired devices in Claude.</p>
+                  </fieldset>
                 </section>
-                </fieldset>
+                </div>
               </div>
             </section>
 
@@ -895,13 +906,12 @@
             <section id="backup-recovery" class="panel" data-detail-page data-title="Backup and recovery" data-description="Protect conversations and sign-ins, restore an Assistant or export files." hidden>
               <h2 tabindex="-1"><span>Backup and recovery <small>Protect conversations and sign-ins, restore an Assistant or export files.</small></span></h2>
               <div data-navigation="Backup and recovery">
-              <p class="section-intro">Protect the same Assistant with automatic backups, or export an entire stopped instance or reviewed portable content. The same backup settings work with persistent and replaceable containers.</p>
               <section id="runtime-recovery" class="editor-page" data-detail-page data-title="Automatic Assistant backups" data-description="Choose a destination, schedule and recovery coverage." hidden>
                 <h2 tabindex="-1">Automatic Assistant backups</h2>
                 <p id="recovery-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="recovery-fields" class="capability-fields" aria-describedby="recovery-fields-unavailable" aria-label="Automatic Assistant backup settings">
-                <p class="section-intro">Use the same automatic backups on local, SSH and cloud hosts. SQLite snapshots and selected files finish on local disk, then copy to the backup destination. Startup restores the same agent’s conversations, sign-ins, approvals and SQLite state before writers run, including after ordinary image upgrades.</p>
-                <p class="help-text">Keep checkpoints private: they can contain account credentials and trust decisions. This is Assistant recovery, not a full-host or full-stack rollback. Guardian/portal state, independently mounted drives and deployment settings need separate protection.</p>
+                <p class="section-intro">Back up conversations, sign-ins and task state. Restore automatically before the assistant starts.</p>
+                <p class="help-text">Keep backups private: they contain credentials. Host settings, Guardian/Portal state and external drives need separate protection.</p>
                 <div id="runtime-recovery-status" class="inline-status neutral" role="status" aria-live="polite"><strong>Automatic Assistant backups are off.</strong><span>Existing local data and backups are unchanged.</span></div>
                 <form id="runtime-recovery-form" class="form-stack" data-managed-form>
                   <fieldset id="runtime-recovery-options" class="capability-fields form-stack" aria-label="Backup location, interval and coverage">
@@ -909,7 +919,7 @@
                   <div id="runtime-recovery-settings" class="form-stack" hidden>
                     <label class="field" for="runtime-recovery-storage"><span>Backup location</span><select id="runtime-recovery-storage"><option value="directory">Local or mounted directory (recommended)</option><option value="blob">Azure Blob storage (deprecated)</option></select></label>
                     <label id="runtime-recovery-directory-field" class="field" for="runtime-recovery-directory"><span>Private backup directory</span><span class="input-action"><input id="runtime-recovery-directory" autocomplete="off" placeholder="/path/to/private-checkpoints" /><button id="choose-recovery-directory" class="secondary" type="button">Choose folder</button></span></label>
-                    <p id="runtime-recovery-directory-help" class="help-text">Checkpoints are completed locally, then copied to this backup directory. Use a private directory on the instance host, outside its home, or an already mounted backup path in the container. A network directory must support atomic creation and rename; hard links are not needed. Live databases always stay on local storage.</p>
+                    <p id="runtime-recovery-directory-help" class="help-text">Use a private host directory outside the assistant’s home, or an existing container mount. Backups finish locally before copying here. Network storage must support atomic creation and rename.</p>
                         <div class="field-grid">
                           <label class="field" for="runtime-recovery-interval"><span>Backup interval (seconds)</span><input id="runtime-recovery-interval" type="number" min="1" max="86400" /></label>
                           <label class="field" for="runtime-recovery-max-unsaved"><span>Warn when backups are older than (seconds)</span><input id="runtime-recovery-max-unsaved" type="number" min="5" max="604800" /></label>
@@ -961,32 +971,40 @@
                 <details class="disclosure technical-disclosure"><summary>Private checkpoint details</summary><textarea id="runtime-recovery-details" class="technical-output log-output" readonly spellcheck="false" aria-label="Private checkpoint status and selected container paths">No checkpoint operation has run.</textarea></details>
                 </fieldset>
               </section>
-              <section id="checkpoint-packages" class="editor-page" data-detail-page data-title="Export / import Assistant backup" data-description="Package a private checkpoint or restore it into an empty home." hidden>
-                <h2 tabindex="-1">Export / import Assistant backup</h2>
+              <section id="checkpoint-packages" class="editor-page" data-detail-page data-title="Export Assistant backup" data-description="Package a private checkpoint for recovery elsewhere." hidden>
+                <h2 tabindex="-1">Export Assistant backup</h2>
                 <p id="checkpoint-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="checkpoint-fields" class="capability-fields" data-instance-feature="data.recovery.package" aria-describedby="checkpoint-fields-unavailable" aria-label="Assistant checkpoint export and import">
-                  <p class="help-text">Export packages the last accepted Assistant backup. If automatic backups are off, the same engine captures a backup once. The package contains private sign-ins, approvals and task intent; keep it private. Host settings, Guardian/Portal state and external drives need separate protection.</p>
+                  <p class="help-text">Package the latest accepted backup, or capture one if automatic backups are off. Includes private sign-ins and task state; keep the export private.</p>
                   <form id="checkpoint-export-form" class="form-stack">
                     <label class="field" for="checkpoint-export-directory"><span>Export directory on the instance host</span><span class="input-action"><input id="checkpoint-export-directory" autocomplete="off" required /><button id="choose-checkpoint-export" type="button" class="secondary">Choose folder</button></span></label>
                     <button id="export-checkpoint" class="secondary" type="submit">Export Assistant backup</button>
                   </form>
+                  <section id="checkpoint-export-summary" class="editor-section" aria-live="polite" hidden></section>
+                  <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="checkpoint-export-result" class="technical-output" readonly spellcheck="false" aria-label="Checkpoint export result">No export has run.</textarea></details>
+                </fieldset>
+              </section>
+              <section id="checkpoint-import-page" class="editor-page" data-detail-page data-title="Import Assistant backup" data-description="Restore a checkpoint package into an empty home." hidden>
+                <h2 tabindex="-1">Import Assistant backup</h2>
+                <p id="checkpoint-import-fields-unavailable" class="capability-note" hidden></p>
+                <fieldset id="checkpoint-import-fields" class="capability-fields" data-instance-feature="data.recovery.package" aria-describedby="checkpoint-import-fields-unavailable" aria-label="Assistant checkpoint import">
                   <form id="checkpoint-import-form" class="form-stack">
                     <label class="field" for="checkpoint-source"><span>Backup package directory on the instance host</span><span class="input-action"><input id="checkpoint-source" autocomplete="off" required /><button id="choose-checkpoint-source" type="button" class="secondary">Choose folder</button></span></label>
                     <label class="field" for="checkpoint-home"><span>New empty instance home</span><span class="input-action"><input id="checkpoint-home" autocomplete="off" required /><button id="choose-checkpoint-home" type="button" class="secondary">Choose folder</button></span></label>
                     <label class="field" for="checkpoint-backups"><span>New unused backup directory</span><span class="input-action"><input id="checkpoint-backups" autocomplete="off" required /><button id="choose-checkpoint-backups" type="button" class="secondary">Choose folder</button></span></label>
-                    <p class="help-text">Restore the same Assistant into an empty home with an independent backup destination. Stop its original writers first and keep them stopped. Review the preview before importing; containers stay stopped afterward. This does not create a different Assistant or silently copy live backup ownership.</p>
-                    <div class="button-row"><button id="preview-checkpoint" class="secondary" type="button">Preview Assistant backup</button><button id="import-checkpoint" type="submit" class="secondary" disabled>Import reviewed backup</button></div>
+                    <p class="help-text">Keep the original assistant and all other writers stopped. Import preserves its identity and private state; containers remain stopped afterward. Host settings, Guardian/Portal state and external drives are not included.</p>
+                    <section id="checkpoint-package-summary" class="editor-section" aria-live="polite" hidden></section>
+                    <div class="button-row"><button id="preview-checkpoint" class="secondary" type="button">Review backup</button><button id="import-checkpoint" type="submit" class="primary" disabled>Import reviewed backup</button></div>
                   </form>
-                  <textarea id="checkpoint-package-result" class="technical-output" readonly spellcheck="false" aria-label="Checkpoint backup preview and result">No checkpoint package operation has run.</textarea>
+                  <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="checkpoint-package-result" class="technical-output" readonly spellcheck="false" aria-label="Checkpoint backup preview and result">No checkpoint package operation has run.</textarea></details>
                 </fieldset>
               </section>
-              <section id="import-export" class="editor-page" data-detail-page data-title="Other export options" data-description="Move an entire stopped instance or selected portable content." hidden>
-                <h2 tabindex="-1" id="backup-heading">Other export options</h2>
+              <section id="import-export" class="editor-page" data-detail-page data-title="Portable / full-instance export" data-description="Move an entire stopped instance or selected portable content." hidden>
+                <h2 tabindex="-1" id="backup-heading">Portable / full-instance export</h2>
                 <p id="transfer-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="transfer-fields" class="capability-fields" data-instance-feature="data.backup" aria-describedby="transfer-fields-unavailable" aria-label="Instance export">
                 <p class="section-intro">Choose an entire stopped instance to keep conversations and sign-ins, or portable content to transfer reviewed files into a fresh agent.</p>
-                <p class="help-text">To import an entire instance, choose “Open another instance…” → “Import assistant…” and select an empty destination. To import portable content, create a fresh instance and choose “Import from an fhold export” during setup. Imported portable tasks stay inactive until reviewed.</p>
-                <p class="help-text">Automatic Assistant backups above preserve same-instance recovery. Their format is not an import/export file.</p>
+                <p class="help-text">Import an entire instance from Assistants → Import assistant. For portable content, create a new assistant and select “Import from an fhold export” during setup. Imported portable tasks stay inactive until reviewed.</p>
                 <section class="editor-section"><h3>What is included?</h3><p class="help-text">Entire instance includes system, config, knowledge, workspace, state and data: native conversations, sign-ins, credentials, permissions, plugins and active task settings. Only process coordination is omitted. Portable content includes reviewed knowledge, workspace, allowlisted settings and inactive task definitions. No native conversations or remote sign-ins in portable content. Neither option captures external drives, named volumes, external symlink targets or container images.</p></section>
                 <form id="backup-form" class="form-stack">
                   <label class="field" for="backup-scope"><span>Export scope</span><select id="backup-scope"><option value="portable">Portable content</option><option value="instance">Entire instance (must be stopped)</option></select></label>
@@ -1010,13 +1028,13 @@
             </div>
             </section>
             <section id="keepalive-settings" class="panel" data-detail-page data-title="Keep-alive" data-description="Choose when this assistant stays awake and understand the hosting-cost tradeoff." hidden>
-              <h2 tabindex="-1"><span>Keep-alive<small>Choose when to send heartbeats. Save a pending change, then apply it when ready.</small></span></h2>
+              <h2 tabindex="-1">Keep-alive</h2>
               <p id="keepalive-fields-unavailable" class="capability-note" hidden></p>
               <fieldset id="keepalive-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="keepalive-fields-unavailable">
                 <button id="load-keepalive-settings" class="secondary" type="button">Refresh saved settings</button>
                 <form id="keepalive-edit-form" class="form-stack" hidden>
                   <p id="keepalive-pending" role="status"></p>
-                    <p class="help-text">Keep an on-demand host awake while needed. This does not start stopped instances or change minimum replicas. Requires Assistant 0.4.1202-beta or newer.</p>
+                    <p class="help-text">Heartbeats keep an on-demand host awake and can increase hosting costs. They do not start a stopped assistant. Requires Assistant 0.4.1202-beta or newer.</p>
                     <label class="field" for="deployment-keepalive-mode"><span>Keep-alive mode</span><select id="deployment-keepalive-mode" aria-describedby="deployment-keepalive-current deployment-keepalive-help"><option value="">Keep current</option><option value="off">Off — never send (default)</option><option value="confirmed">Confirmed — only confirmed work</option><option value="aggressive">Aggressive — work or uncertain activity</option><option value="always">Always — including while idle</option></select><small id="deployment-keepalive-current"></small></label>
                     <p id="deployment-keepalive-help" class="help-text" role="status"></p>
                     <label class="field" for="deployment-keepalive-url"><span>Heartbeat URL</span><input id="deployment-keepalive-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-assistant.example/api/info" aria-describedby="deployment-keepalive-url-help" /><small id="deployment-keepalive-url-help">Required when enabled: this instance’s HTTP(S) endpoint, without credentials in the URL.</small></label>
@@ -1024,26 +1042,36 @@
                   <div class="button-row"><button class="primary" type="submit">Save keep-alive changes</button><button id="discard-keepalive" class="secondary" type="button">Discard pending keep-alive changes</button></div>
                 </form>
               </fieldset>
-              <p class="help-text">To inspect why heartbeats are being sent or withheld, run <code>fhold-keepalive status</code> in the Assistant terminal. It reads the existing scheduler receipt without sending a heartbeat or starting work. Check its mode, activity, reason, timestamp and degraded status; saved preferences alone do not prove the runtime is using them.</p>
+              <details class="disclosure technical-disclosure"><summary>Check runtime activity</summary><p class="help-text">Run <code>fhold-keepalive status</code> in the Assistant terminal to read its latest activity and heartbeat result. This does not send a heartbeat. Saved settings alone do not confirm runtime activity.</p></details>
             </section>
             <section id="deployment-settings" class="panel" data-detail-page data-title="Deployment" data-description="Change images, host availability, scheduling and worker startup." hidden>
-              <h2 tabindex="-1"><span>Deployment<small>Save changes, then apply them with explicit confirmation.</small></span></h2>
+              <h2 tabindex="-1">Deployment</h2>
+              <section class="editor-section">
+                <h3>Assistant edition</h3>
+                <p id="assistant-edition-fields-unavailable" class="capability-note" hidden></p>
+                <fieldset id="assistant-edition-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="assistant-edition-fields-unavailable">
+                  <form id="assistant-edition-form" class="form-stack" data-managed-form>
+                    <label class="field" for="assistant-edition"><span>Included tools</span><select id="assistant-edition"><option value="" disabled>Not reported</option><option value="aio">All-in-one — OpenCode, Claude Code and Codex</option><option value="slim">Slim — OpenCode</option><option value="claude">Claude (manual image)</option><option value="codex">Codex (manual image)</option></select><small>Restart to apply. Accounts and settings are preserved. Claude/Codex images require a manual build.</small></label>
+                    <button class="secondary" type="submit">Save edition</button>
+                  </form>
+                </fieldset>
+              </section>
               <p id="deployment-fields-unavailable" class="capability-note" hidden></p>
               <fieldset id="deployment-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="deployment-fields-unavailable">
-                <p class="help-text">Changing host availability does not silently change scheduling. Keep-alive has its own System card; all saved pending changes apply together.</p>
+                <p class="help-text">Saved changes apply together when you choose Apply changes.</p>
                 <button id="load-deployment-settings" class="secondary" type="button">Refresh saved settings</button>
                 <form id="deployment-edit-form" class="form-stack" hidden>
                   <p id="deployment-current" class="help-text"></p>
                   <label class="field" for="deployment-availability"><span>Availability</span><select id="deployment-availability" aria-describedby="deployment-availability-help"><option value="">Keep current</option><option value="always">Always running</option><option value="on-demand">On demand</option></select><small id="deployment-availability-help"></small></label>
                   <label class="field" for="deployment-container"><span>Image to update</span><select id="deployment-container"></select></label>
                   <label class="field" for="deployment-image"><span>New image (optional)</span><input id="deployment-image" autocomplete="off" spellcheck="false" placeholder="Keep current image" aria-describedby="deployment-image-help" /><small id="deployment-image-help"></small></label>
-                  <p class="help-text">The settings below apply to the Assistant, regardless of the image selected above.</p>
+                  <h3>Assistant settings</h3>
                   <label class="field" for="deployment-timezone"><span>Scheduler timezone (optional)</span><input id="deployment-timezone" placeholder="Keep current timezone" aria-describedby="deployment-timezone-help" /><small id="deployment-timezone-help"></small></label>
                   <label id="deployment-timezone-removal" class="check-row" hidden><input id="deployment-timezone-remove" type="checkbox" />Remove saved timezone override (pending). Uncheck to keep the saved timezone or enter a replacement.</label>
                   <label class="field" for="deployment-schedule"><span>Scheduling</span><select id="deployment-schedule"><option value="">Keep current</option><option value="1">Enabled</option><option value="0">Disabled</option><option id="deployment-schedule-removal" value="remove" hidden>Remove saved override (pending)</option></select><small id="deployment-schedule-current"></small></label>
                   <label class="field" for="deployment-claude"><span>Claude worker startup</span><select id="deployment-claude"><option value="">Keep current</option><option value="1">Enabled</option><option value="0">Disabled</option><option id="deployment-claude-removal" value="remove" hidden>Remove saved override (pending)</option></select><small id="deployment-claude-current"></small></label>
                   <label class="field" for="deployment-codex"><span>Codex worker startup</span><select id="deployment-codex"><option value="">Keep current</option><option value="1">Enabled</option><option value="0">Disabled</option><option id="deployment-codex-removal" value="remove" hidden>Remove saved override (pending)</option></select><small id="deployment-codex-current"></small></label>
-                  <p class="help-text">Worker startup is separate from native sign-in and consent. Outbound connections cannot wake an on-demand instance. No credentials are saved in this draft.</p>
+                  <p class="help-text">Workers require native sign-in and consent. Outbound connections cannot wake an on-demand instance.</p>
                   <div class="button-row"><button class="primary" type="submit">Save deployment changes</button><button id="discard-deployment" class="secondary" type="button">Discard all pending changes</button></div>
                 </form>
               </fieldset>
@@ -1088,7 +1116,7 @@
             </section>
             <section id="custody-panel" class="panel" data-detail-page data-title="Private task access · Experimental" data-description="Review specific tasks that may use separately stored credentials." hidden>
               <h2 tabindex="-1"><span>Private task access · Experimental<small>Review specific tasks that may use separately stored credentials.</small></span></h2>
-              <p>Store credentials separately from your assistant and approve specific tasks that may use them. Requires the credential custody Docker overlay. These settings may change or be removed.</p>
+              <p class="help-text">Requires the credential custody Docker overlay. Experimental; settings may change or be removed.</p>
               <p class="help-text">Credentials remain plaintext in a private volume, outside normal fhold backups. Trusted host administrators and approved scripts can access them. Approval allows repeated use, without a prompt each time.</p>
               <button id="custody-load" class="secondary" type="button">Load private task access</button>
               <p id="custody-status" role="status">Load private task access to inspect this instance.</p>
@@ -1097,7 +1125,7 @@
                   <h3>Add or replace a credential</h3>
                   <label class="field" for="custody-secret-name"><span>Credential name</span><input id="custody-secret-name" required pattern="[a-z][a-z0-9-]{0,47}" maxlength="48" placeholder="my-service"></label>
                   <label class="field" for="custody-secret-value"><span>Credential value</span><input id="custody-secret-value" type="password" autocomplete="new-password" required maxlength="16384" spellcheck="false" placeholder="Enter the credential privately"></label>
-                  <p class="help-text">The value is sent privately and cleared from this form when submitted. There is no reveal action. Replacing a name changes the credential used by tasks that reference it.</p>
+                  <p class="help-text">Values are cleared on submission and cannot be revealed here. Replacing a credential updates every task that uses its name.</p>
                   <button class="primary" type="submit">Save credential</button>
                 </form>
                 <form id="custody-task-form" class="form-stack" autocomplete="off">

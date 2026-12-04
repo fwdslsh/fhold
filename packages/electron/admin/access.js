@@ -2,6 +2,7 @@ import { offerRestart } from './restart.js';
 import { render } from './snapshot.js';
 import { policyLabels, state } from './state.js';
 import { all, byId, notice, operation, setFormClean, setText } from './ui.js';
+import { instanceCapability } from './instance-presentation.js';
 
 const portals = ['discord', 'slack'];
 const clients = ['claude', 'mcp'];
@@ -70,6 +71,18 @@ export function updateAppPermissions(app) {
 	const username = byId(`${app}-credential`).value;
 	const configuration = appConfig(state.currentSnapshot);
 	const saved = configuration.credentials?.[username]?.policy;
+	const fields = byId(`${app}-desktop-fields`);
+	if (fields) {
+		fields.dataset.instanceFeature = saved
+			? 'apps.credentials.updatePolicy'
+			: 'apps.credentials.create';
+		const capability = instanceCapability(fields.dataset.instanceFeature);
+		fields.disabled = !capability.supported;
+		fields.setAttribute('aria-disabled', String(!capability.supported));
+		const note = byId(`${fields.id}-unavailable`);
+		note.hidden = capability.supported;
+		note.textContent = capability.supported ? '' : capability.reason;
+	}
 	const policy = selectedPolicy(app) || saved || 'read';
 	const changed =
 		saved &&
@@ -79,7 +92,7 @@ export function updateAppPermissions(app) {
 		`${app}-policy-help`,
 		saved
 			? `${changed ? (portals.includes(app) ? `Unsaved permissions · save ${appLabels[app]} settings` : 'Save permissions before connecting') : `Saved: ${policyLabels[saved]}`}.`
-			: 'Choose permissions for a new connection. To change an existing connection, use Advanced access below.'
+			: 'Choose permissions for this connection. Manage existing connections in Apps → Advanced access.'
 	);
 	const details = byId(`${app}-connect-details`);
 	if (details) details.hidden = !saved || saved !== policy;
@@ -380,6 +393,21 @@ async function saveClient(app) {
 	if (state.operationInFlight || state.currentSnapshot?.apps?.config?.state !== 'known') return;
 	const baseline = structuredClone(appConfig(state.currentSnapshot));
 	let username = byId(`${app}-credential`).value;
+	if (username && !baseline.credentials[username]) {
+		notice(
+			'This saved connection is no longer available. Reopen the assistant before saving permissions.',
+			'error',
+			{ statusTarget: byId(`${app}-permissions-form`) }
+		);
+		return;
+	}
+	const capability = instanceCapability(
+		username ? 'apps.credentials.updatePolicy' : 'apps.credentials.create'
+	);
+	if (!capability.supported) {
+		notice(capability.reason, 'error', { statusTarget: byId(`${app}-permissions-form`) });
+		return;
+	}
 	const policy = selectedPolicy(app);
 	if (!['chat', 'read', 'full'].includes(policy)) return;
 	if (
@@ -419,12 +447,13 @@ async function saveClient(app) {
 				updateAppPermissions(app);
 				return saved;
 			},
-			'Permissions saved. Complete setup in your app.'
+			'Permissions saved. Complete setup in your app.',
+			{ statusTarget: byId(`${app}-permissions-form`) }
 		);
 	} finally {
 		for (const { input, disabled } of controls) input.disabled = disabled;
 	}
-	if (result) await offerRestart(result);
+	if (result) await offerRestart(result, byId(`${app}-permissions-form`));
 }
 
 export function bindAccessEvents() {

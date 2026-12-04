@@ -980,7 +980,7 @@ code {
 	background: var(--surface-muted);
 }
 
-.field input:invalid:not(:placeholder-shown) {
+.field :is(input, select, textarea):user-invalid {
 	border-color: var(--danger);
 }
 
@@ -1523,6 +1523,18 @@ input[type="checkbox"] {
 	color: var(--danger);
 }
 
+.action-status {
+	margin: var(--space-sm) 0 0;
+	padding: var(--space-sm) var(--space-md);
+	border-inline-start: 3px solid var(--border-soft);
+	color: var(--ink-soft);
+	overflow-wrap: anywhere;
+}
+.action-status.error { border-color: var(--danger); color: var(--danger); }
+.action-status.success { border-color: var(--success); color: var(--ink); }
+.button-row > .action-status { flex-basis: 100%; }
+.mobile-admin-settings { display: none; }
+
 #dismiss-notice {
 	width: 36px;
 	min-height: var(--control-height);
@@ -1563,8 +1575,10 @@ body[data-busy="true"] #main-content {
 
 	#mobile-navigation {
 		grid-column: 1 / -1;
-		grid-row: 2;
+		grid-row: 1;
 	}
+	.mobile-admin-settings { display: flex; }
+	.sidebar:has(#mobile-navigation:not([hidden])) > .admin-settings-link { display: none; }
 
 	.sidebar > .admin-settings-link {
 		grid-column: 2;
@@ -1586,7 +1600,7 @@ body[data-busy="true"] #main-content {
 	}
 
 	#primary-nav {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 
 	body[data-phase="setup_incomplete"] .sidebar {
@@ -1658,6 +1672,7 @@ body[data-busy="true"] #main-content {
 	.connection-values > div {
 		grid-template-columns: 1fr;
 	}
+	.detail-list > div { gap: var(--space-xs); }
 
 	.saved-access-list .mapping-row > button {
 		justify-self: start;
@@ -2911,6 +2926,12 @@ body[data-admin-settings="true"]
 #instance-page-header > div:first-child {
 	flex: 1 1 240px;
 	min-inline-size: 0;
+}
+
+/* A detail is the page, not another section below a repeated index heading. */
+.workspace:has(.view-panel:not([hidden]) > [data-detail-page]:not([hidden])) #instance-page-header,
+[data-detail-page]:has([data-navigation] > [data-detail-page]:not([hidden])) > :is(h2, .detail-back) {
+	display: none;
 }
 #knowledge-fields {
 	flex: none;

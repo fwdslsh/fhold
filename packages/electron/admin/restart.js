@@ -42,7 +42,7 @@ const lifecycleActions = {
 	}
 };
 
-export async function requestStackAction(operationKey) {
+export async function requestStackAction(operationKey, statusTarget = document.activeElement) {
 	const lifecycle = lifecycleActions[operationKey];
 	if (!lifecycle || state.operationInFlight || !instanceCapability(operationKey).supported) return;
 	setBusy(true);
@@ -50,7 +50,7 @@ export async function requestStackAction(operationKey) {
 	try {
 		confirmed = await state.api.confirmRestart(lifecycle.action);
 	} catch (error) {
-		notice(message(error), 'error', { persist: true });
+		notice(message(error), 'error', { persist: true, statusTarget });
 	} finally {
 		setBusy(false);
 	}
@@ -58,18 +58,22 @@ export async function requestStackAction(operationKey) {
 	const result = await operation(
 		lifecycle.labels[0],
 		() => state.api.action(lifecycle.action, true),
-		'Lifecycle result received.'
+		'Lifecycle result received.',
+		{ statusTarget }
 	);
 	if (result?.snapshot) {
 		render(result.snapshot);
-		deploymentOutcomeNotice(result.outcome);
+		deploymentOutcomeNotice(result.outcome, statusTarget);
 	}
 	if (!result) await refresh();
 	if (state.deploymentSettings) await loadDeploymentSettings({ quiet: true });
 	return result;
 }
 
-export async function offerRestart(snapshot = state.currentSnapshot) {
+export async function offerRestart(
+	snapshot = state.currentSnapshot,
+	statusTarget = document.activeElement
+) {
 	const pending = known(snapshot?.pendingChanges);
 	if (!pending?.pending || state.operationInFlight) return;
 	const deploymentApply = instanceCapability('host.deployment.apply', snapshot).supported;
@@ -81,7 +85,7 @@ export async function offerRestart(snapshot = state.currentSnapshot) {
 	try {
 		confirmed = await state.api.confirmRestart('apply');
 	} catch (error) {
-		notice(message(error), 'error', { persist: true });
+		notice(message(error), 'error', { persist: true, statusTarget });
 	} finally {
 		setBusy(false);
 	}
@@ -92,11 +96,12 @@ export async function offerRestart(snapshot = state.currentSnapshot) {
 			deploymentApply
 				? state.api.applyDeployment({ confirmed: true })
 				: state.api.action(action, true),
-		'Deployment result received.'
+		'Deployment result received.',
+		{ statusTarget }
 	);
 	if (result?.snapshot) {
 		render(result.snapshot);
-		deploymentOutcomeNotice(result.outcome);
+		deploymentOutcomeNotice(result.outcome, statusTarget);
 	}
 	if (!result) await refresh();
 	if (state.deploymentSettings) await loadDeploymentSettings({ quiet: true });

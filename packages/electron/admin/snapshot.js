@@ -41,6 +41,9 @@ export function render(snapshot, options = {}) {
 	const phase = lifecycle(snapshot);
 	state.currentSnapshot = snapshot;
 	state.currentConfig = snapshot.docker?.config || null;
+	byId('assistant-edition').value = state.currentConfig
+		? (state.currentConfig.assistant.edition ?? 'aio')
+		: '';
 	if (!sameInstance) {
 		resetCustody();
 		state.dirtyForms.clear();
@@ -106,7 +109,6 @@ export function render(snapshot, options = {}) {
 	byId('slack').checked = config.portals.slack.enabled;
 	byId('assistant-bind').value = config.assistant.bindAddress;
 	byId('assistant-port').value = String(config.assistant.port);
-	byId('assistant-edition').value = config.assistant.edition ?? 'aio';
 	byId('gateway-bind').value = config.gateway.bindAddress;
 	byId('gateway-port').value = String(config.gateway.port);
 	const discordAccess = config.portals.discord.access;

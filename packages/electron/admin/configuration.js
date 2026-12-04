@@ -13,7 +13,7 @@ import {
 import { offerRestart } from './restart.js';
 import { instanceCapability } from './instance-presentation.js';
 
-export function deploymentOutcomeNotice(outcome) {
+export function deploymentOutcomeNotice(outcome, statusTarget) {
 	if (!outcome) return;
 	const detail = [
 		outcome.message || outcome.step,
@@ -24,7 +24,7 @@ export function deploymentOutcomeNotice(outcome) {
 	notice(
 		`${outcome.state}: ${detail}`,
 		outcome.state === 'completed' ? 'success' : outcome.state === 'failed' ? 'error' : 'progress',
-		{ persist: outcome.state !== 'completed' }
+		{ persist: outcome.state !== 'completed', statusTarget }
 	);
 }
 
@@ -177,21 +177,40 @@ function renderKeepaliveHelp() {
 }
 
 export async function saveConfigAndOfferRestart(config, formId, progress, success) {
+	const submitted = JSON.stringify(formDraft(byId(formId)));
 	const saved = await operation(
 		progress,
 		async () => {
 			const saved = await state.api.saveConfig({ config, baseConfig: state.currentConfig });
-			setFormClean(formId);
+			if (JSON.stringify(formDraft(byId(formId))) === submitted) setFormClean(formId);
 			render(saved);
 			return saved;
 		},
-		success
+		success,
+		{ statusTarget: byId(formId) }
 	);
-	if (saved) await offerRestart(saved);
+	if (saved) await offerRestart(saved, byId(formId));
 	return saved;
 }
 
 export function bindConfigurationEvents() {
+	byId('assistant-edition-form').addEventListener('submit', async (event) => {
+		event.preventDefault();
+		if (
+			state.operationInFlight ||
+			!state.currentConfig ||
+			!instanceCapability('docker.saveConfig').supported
+		)
+			return;
+		const config = structuredClone(state.currentConfig);
+		config.assistant.edition = byId('assistant-edition').value;
+		await saveConfigAndOfferRestart(
+			config,
+			'assistant-edition-form',
+			'Saving Assistant edition',
+			'Edition saved. Apply changes when ready.'
+		);
+	});
 	byId('deployment-keepalive-mode').addEventListener('change', renderKeepaliveHelp);
 	byId('deployment-timezone-remove').addEventListener('change', renderDeploymentRemovals);
 	for (const id of ['deployment-settings', 'keepalive-settings'])
@@ -286,13 +305,14 @@ export function bindConfigurationEvents() {
 			const saved = await operation(
 				'Saving pending deployment changes',
 				() => state.api.operation('host.deployment.prepare', patch),
-				'Changes saved locally for this target. The running deployment has not changed.'
+				'Changes saved locally for this target. The running deployment has not changed.',
+				{ statusTarget: byId(formId) }
 			);
 			if (!saved) return;
 			if (JSON.stringify(formDraft(byId(formId))) === submitted) setFormClean(formId);
 			renderDeploymentSettings(saved);
 			await refresh();
-			await offerRestart();
+			await offerRestart(undefined, byId(formId));
 		});
 	byId('discard-keepalive').addEventListener('click', async () => {
 		if (state.operationInFlight || !instanceCapability('host.deployment.prepare').supported) return;
@@ -341,7 +361,10 @@ export function bindConfigurationEvents() {
 			const port = Number(byId(`${section}-port`).value);
 			const otherPort = state.currentConfig[app === 'opencode' ? 'gateway' : 'assistant'].port;
 			if (port === otherPort) {
-				notice('OpenCode and MCP must use different ports.', 'error', { persist: true });
+				notice('OpenCode and MCP must use different ports.', 'error', {
+					persist: true,
+					statusTarget: byId(`${app}-network-form`)
+				});
 				byId(`${section}-port`).focus();
 				return;
 			}
@@ -356,11 +379,6 @@ export function bindConfigurationEvents() {
 				return;
 			const config = structuredClone(state.currentConfig);
 			config[section] = { ...config[section], bindAddress, port };
-			if (
-				section === 'assistant' &&
-				byId('assistant-edition').value !== (config.assistant.edition ?? 'aio')
-			)
-				config.assistant.edition = byId('assistant-edition').value;
 			const title = app === 'opencode' ? 'OpenCode' : 'MCP';
 			await saveConfigAndOfferRestart(
 				config,
