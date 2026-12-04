@@ -1,6 +1,6 @@
 # AI-service and model verification
 
-This qualifies Agent settings: native sign-in, local/custom endpoints, explicit
+This qualifies AI model: native sign-in, local/custom endpoints, explicit
 model tests and choosing the agent's default. Controlled transport tests do not
 prove every vendor's entitlement or OAuth flow, or certify the whole application.
 
@@ -110,7 +110,7 @@ Use a disposable named home and unused ports. Never test sign-in replacement,
 invalid credentials or readiness failure against an operator's live account.
 Start the selected instance normally and open it in the preview AppImage.
 
-1. Open **Agent settings**. The main card must identify the actual configured
+1. Open **AI model**. The main card must identify the actual configured
    default service/model. Saved sign-ins belong in the collapsed saved setups
    list, not a list of supposedly working accounts. No model request should run
    merely by opening the page. No JSON or memory/scheduler section should appear.

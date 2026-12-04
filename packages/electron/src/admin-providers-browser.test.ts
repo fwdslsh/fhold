@@ -1216,8 +1216,8 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			mobile: false
 		});
 		await evaluate(`(async()=>{
-			const {state}=await import('./state.js');const {manageHostingConnections}=await import('./hosting.js');
-			const {bindAdminSettingsEvents}=await import('./settings.js');
+			const {state}=await import('./state.js');
+			const {bindAdminSettingsEvents,openAdminSettings}=await import('./settings.js');
 			window.appQa={snapshot:{settings:{updates:{channel:'stable',automatic:true}},update:{version:'0.3.261001-beta',supported:true,phase:'idle'}},installs:0};
 			state.api.appSettings=async()=>structuredClone(window.appQa.snapshot);
 			state.api.saveAppSettings=async settings=>{window.appQa.snapshot.settings=settings;return structuredClone(window.appQa.snapshot);};
@@ -1234,7 +1234,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			state.api.hostingCheckConnection=async()=>({ok:!qa.checkFails,instances:[],checks:[{name:'SSH',ok:true,detail:'Connected to krang.'},{name:'Management helper',ok:!qa.checkFails,detail:qa.checkFails?'Cache needs writable executable storage.':'Helper ready.'}]});
 			state.api.hostingFeatures=async()=>({installation:true,directory:true});
 			state.api.hostingInstances=async()=>{throw Error('SSH sign-in failed. Review native SSH configuration.');};
-			bindAdminSettingsEvents();await manageHostingConnections();
+			bindAdminSettingsEvents();await openAdminSettings('connections');
 		})()`);
 		expect(
 			await evaluate(
@@ -1260,7 +1260,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await evaluate("document.querySelector('#admin-settings-back').focus()");
 		await keypress('Tab', 'Tab', 9);
 		expect(await evaluate('document.activeElement.id')).toBe('hosting-new');
-		for (const label of ['Open instances Krang', 'Edit Krang', 'Check Krang', 'Remove Krang']) {
+		for (const label of ['Edit Krang', 'Check Krang', 'Remove Krang']) {
 			await keypress('Tab', 'Tab', 9);
 			expect(await evaluate('document.activeElement.getAttribute("aria-label")')).toBe(label);
 		}
@@ -1304,7 +1304,6 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(
 			await evaluate('window.connectionQa.connections.find(item=>item.id==="krang").roots')
 		).toEqual(['/opt/stacks']);
-		expect(await evaluate('window.providerQa.state.hostingConnectionId')).toBe('krang');
 		await capture('hosting-connections-desktop.png');
 		await click('button[aria-label="Remove Krang lab"]');
 		expect(await evaluate('window.connectionQa.removed')).toBe(0);
@@ -1340,31 +1339,12 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				"document.querySelector('#admin-settings').hidden && !document.querySelector('#app-shell').inert"
 			)
 		).toBe(true);
-		await evaluate(
-			"document.querySelector('#app-shell').hidden=true;document.querySelector('#instance-welcome').hidden=false;document.querySelector('#instance-options').hidden=true;document.querySelector('#open-hosting').hidden=false"
-		);
-		await click('#hosting-discover');
-		expect(await evaluate("document.querySelector('#hosting-status').textContent")).toContain(
-			'SSH sign-in failed'
-		);
-		expect(await evaluate("document.querySelector('#hosting-status').hidden")).toBe(false);
-		expect(await evaluate("document.querySelector('#hosting-instance-list').children.length")).toBe(
-			0
-		);
-		await capture('hosting-discovery-error.png');
-		await evaluate(`(async()=>{
-			const {state}=await import('./state.js');
-			state.api.hostingInstances=()=>new Promise((_resolve,reject)=>window.rejectOldDiscovery=reject);
-			document.querySelector('#hosting-discover').click();
-		})()`);
-		await evaluate(
-			`window.providerQa.state.hostingConnectionId='another-location';document.querySelector('#hosting-status').hidden=true;document.querySelector('#hosting-instance-list').replaceChildren();window.rejectOldDiscovery(Error('Old connection failure'));`
-		);
-		expect(await evaluate("document.querySelector('#hosting-status').hidden")).toBe(true);
-		expect(await evaluate("document.querySelector('#hosting-instance-list').children.length")).toBe(
-			0
-		);
-		// Walk the real chooser/creation/import controls. Only native IPC is a fixture;
+		expect(
+			await evaluate(
+				"document.querySelector('#open-hosting')===null && document.querySelector('#connect-host')===null"
+			)
+		).toBe(true);
+		// Walk the flat library and creation/import controls. Only native IPC is a fixture;
 		// no host, selected instance, container or user directory is changed.
 		await evaluate(`(async()=>{
 			const {state,createAdminState}=await import('./state.js');const {renderWelcome}=await import('./instances.js');
@@ -1394,7 +1374,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await capture('instances-first-use-desktop.png');
 		expect(
 			await evaluate(
-				"!document.querySelector('.library-rail').checkVisibility() && !document.querySelector('#instance-refresh')"
+				"!document.querySelector('.library-rail') && !document.querySelector('#instance-refresh')"
 			)
 		).toBe(true);
 		expect(
@@ -1447,7 +1427,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		).toBe('april');
 		expect(
 			await evaluate("document.querySelector('#instance-welcome').getAttribute('aria-busy')")
-		).toBe('false');
+		).not.toBe('true');
 		expect(await evaluate('window.providerQa.state.currentSnapshot.identity.name')).toBe(
 			'cloud-agent'
 		);
@@ -1467,22 +1447,8 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				"document.querySelector('#begin-new-instance').classList.contains('navigation-card')"
 			)
 		).toBe(true);
-		await click('#connect-host');
-		await click('[data-connection-id=local]');
-		expect(await evaluate('window.providerQa.state.hostingConnectionId')).toBe('local');
-		expect(
-			await evaluate(
-				"!document.querySelector('#choose-instance').hidden && document.querySelector('#hosting-open-folder').hidden"
-			)
-		).toBe(true);
-		await capture('instances-local-chooser-desktop.png');
 		await click('#choose-instance');
 		expect(await evaluate('window.instanceQa.opens.length')).toBe(0);
-		await click('#hosting-back');
-		expect(await evaluate('document.activeElement.id')).toBe('connect-host');
-		await evaluate(
-			`(async()=>{const {state}=await import('./state.js');const {renderWelcome}=await import('./instances.js');const welcome={...window.instanceQaWelcome,recentInstances:[{kind:'local',name:'april',homeDir:'/home/user/fhold/instances/april',available:true},{kind:'hosted',name:'lab-agent',connectionLabel:'Krang',ref:{kind:'ssh-docker',connectionId:'krang',remoteHome:'/opt/stacks/lab-agent'},available:true}]};state.recentInstances=welcome.recentInstances;renderWelcome(welcome);})()`
-		);
 		await capture('instances-recents-desktop.png');
 		await click('#recent-instances button');
 		expect(await evaluate('window.instanceQa.opens.at(-1).homeDir')).toBe(
@@ -1492,32 +1458,24 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			false
 		);
 		await capture('instances-open-error.png');
-		await click('#connect-host');
-		await click('[data-connection-id=local]');
-		expect(await evaluate("document.querySelector('#instance-preference-warning').hidden")).toBe(
-			true
-		);
-		await click('#hosting-locations-back');
-		await click('[data-connection-id=krang]');
-		expect(
-			await evaluate(
-				"!document.querySelector('#hosting-open-folder').hidden && document.querySelector('#choose-instance').hidden"
-			)
-		).toBe(true);
-		await capture('instances-ssh-chooser-desktop.png');
-		await click('#hosting-instance-list button');
+		await value('#instance-search', 'KRANG');
+		await click('#recent-instances button');
 		expect(await evaluate('window.instanceQa.opens.at(-1).ref')).toEqual({
 			kind: 'ssh-docker',
 			connectionId: 'krang',
 			remoteHome: '/opt/stacks/lab-agent'
 		});
 		await capture('instances-ssh-open-error.png');
-		await evaluate(
-			"import('./hosting.js').then(({showHostingChooser})=>showHostingChooser('krang'))"
+		await click('#begin-new-instance');
+		await value('#install-host', 'krang', 'change');
+		expect(await evaluate("document.querySelector('#install-home').value")).toBe(
+			'/opt/stacks/personal-agent'
 		);
-		expect(await evaluate("document.querySelector('#instance-preference-warning').hidden")).toBe(
-			true
-		);
+		expect(
+			await evaluate("document.querySelector('#install-section [data-setup-location]').textContent")
+		).toBe('On Krang lab');
+		expect(await evaluate('window.instanceQa.prepares.length')).toBe(0);
+		await capture('instances-new-ssh-desktop.png');
 		await command('Emulation.setDeviceMetricsOverride', {
 			width: 620,
 			height: 900,
@@ -1527,12 +1485,12 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(
 			await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth')
 		).toBe(true);
-		await capture('instances-ssh-chooser-narrow.png');
+		await capture('instances-new-ssh-narrow.png');
 		await evaluate("document.documentElement.style.fontSize='200%'");
 		expect(
 			await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth')
 		).toBe(true);
-		await capture('instances-ssh-chooser-200pct.png');
+		await capture('instances-new-ssh-200pct.png');
 		await evaluate("document.documentElement.style.fontSize=''");
 		await command('Emulation.setDeviceMetricsOverride', {
 			width: 1120,
@@ -1540,21 +1498,6 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			deviceScaleFactor: 1,
 			mobile: false
 		});
-		await click('#hosting-manage');
-		expect(await evaluate('window.providerQa.state.hostingConnectionId')).toBe('krang');
-		const discoveryCount = (await evaluate('window.instanceQa.discoveries.length')) as number;
-		await click('#admin-settings-back');
-		expect(await evaluate('window.instanceQa.discoveries.length')).toBeGreaterThan(discoveryCount);
-		expect(await evaluate("document.querySelector('#open-hosting').hidden")).toBe(false);
-		await click('#hosting-install');
-		expect(await evaluate("document.querySelector('#install-home').value")).toBe(
-			'/opt/stacks/personal-agent'
-		);
-		expect(
-			await evaluate("document.querySelector('#install-section [data-setup-location]').textContent")
-		).toBe('On Krang lab');
-		expect(await evaluate('window.instanceQa.prepares.length')).toBe(0);
-		await capture('instances-new-ssh-desktop.png');
 		await evaluate(
 			`(async()=>{const {state}=await import('./state.js');const {renderWelcome}=await import('./instances.js');state.installConnection=undefined;renderWelcome(window.instanceQaWelcome);})()`
 		);
@@ -1583,15 +1526,40 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		);
 		expect(await evaluate("document.querySelector('#apply-instance-restore').disabled")).toBe(true);
 		await evaluate(
-			`(async()=>{const {state}=await import('./state.js');const {showHostingChooser}=await import('./hosting.js');window.connectionQa.connections.push({id:'cloud',kind:'azure-container-apps',label:'Cloud test',subscriptionId:'synthetic',resourceGroup:'agents'});state.api.hostingFeatures=async()=>({installation:false,directory:false});state.api.hostingInstances=async()=>[];await showHostingChooser('cloud');})()`
+			`(async()=>{const {state}=await import('./state.js');const {loadSetupHosts}=await import('./hosting.js');window.connectionQa.connections.push({id:'cloud',kind:'azure-container-apps',label:'Cloud test',subscriptionId:'synthetic',resourceGroup:'agents'});state.api.hostingFeatures=async()=>({installation:false,directory:false});await loadSetupHosts('instance-import-host');})()`
 		);
+		await evaluate('window.confirm=()=>true');
+		await value('#instance-import-host', 'cloud', 'change');
+		expect(await evaluate("document.querySelector('#instance-import-host').value")).toBe('local');
 		expect(
-			await evaluate(
-				"['hosting-install','hosting-import','hosting-open-folder'].every(id=>{const control=document.getElementById(id);return !control.hidden&&control.disabled})"
-			)
-		).toBe(true);
-		expect(await evaluate("document.querySelector('#hosting-creation-help').hidden")).toBe(false);
-		await capture('instances-cloud-creation-unavailable.png');
+			await evaluate("document.querySelector('#instance-import-status').textContent")
+		).toContain('Import is not supported');
+		expect(await evaluate("document.querySelector('#instance-restore-home').value")).toBe(
+			'/home/user/fhold/instances/restored-agent'
+		);
+		await capture('instances-cloud-import-unavailable.png');
+		await evaluate(
+			"window.providerQa.state.api.hostingFeatures=async id=>({installation:true,directory:id!=='cloud'});window.confirm=()=>false"
+		);
+		await value('#instance-import-host', 'krang', 'change');
+		expect(await evaluate("document.querySelector('#instance-import-host').value")).toBe('local');
+		expect(await evaluate("document.querySelector('#instance-restore-source').value")).toBe(
+			'/home/user/fhold/backups/april-export'
+		);
+		await evaluate('window.confirm=()=>true');
+		await value('#instance-import-host', 'krang', 'change');
+		expect(await evaluate("document.querySelector('#instance-restore-source').value")).toBe('');
+		expect(await evaluate("document.querySelector('#instance-restore-home').value")).toBe('');
+		expect(await evaluate('window.providerQa.state.instanceRestorePreview')).toBeNull();
+		await value('#instance-restore-source', '/opt/backups/export');
+		await value('#instance-restore-home', '/opt/stacks/restored-agent');
+		await click('#preview-instance-restore');
+		expect(await evaluate('window.instanceQa.prepares.at(-1)')).toEqual({
+			kind: 'hosted',
+			ref: { kind: 'ssh-docker', connectionId: 'krang', remoteHome: '/opt/stacks/restored-agent' }
+		});
+		expect(await evaluate('window.instanceQa.imports')).toBe(0);
+		await capture('instances-import-ssh-review.png');
 		await command('Emulation.setDeviceMetricsOverride', {
 			width: 1060,
 			height: 900,
@@ -1599,17 +1567,16 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			mobile: false
 		});
 		await evaluate(`(async()=>{
-			const {state}=await import('./state.js'); const {showHostingChooser}=await import('./hosting.js');
+			const {state}=await import('./state.js'); const {renderWelcome}=await import('./instances.js');
 			window.cloudInstallQa={previews:[],installs:[],connections:[]};
 			state.api.hostingFeatures=async()=>({installation:true,directory:false});
 			state.api.provisioningOptions=async()=>({kind:'azure-container-apps',location:'centralus',timezone:'America/Chicago',image:'fwdslsh/fhold-assistant:0.4.1001',environments:[],storageAccounts:[]});
 			state.api.provisioningPreview=async input=>{window.cloudInstallQa.previews.push(input);return {ref:{kind:'azure-container-apps',connectionId:'cloud',resourceId:'/subscriptions/synthetic/resourceGroups/agents/providers/Microsoft.App/containerApps/personal-agent'},image:input.request.image,summary:'Install the selected assistant with private Blob recovery.',resources:[{name:'assistant-environment',type:'Container Apps environment',action:'create'},{name:'assistantstore',type:'Storage account',action:'create'}],warnings:['Shared project folders are protected independently. Azure usage may incur charges.']};};
 			state.api.provisioningInstall=async input=>{window.cloudInstallQa.installs.push(input);return {ref:{kind:'azure-container-apps',connectionId:'cloud',resourceId:'/resource/agent'},state:'unknown',reference:'synthetic-native-operation',step:'deployment',message:'Inspect the accepted native operation before continuing.'};};
-			await showHostingChooser('cloud');
+			renderWelcome(window.instanceQaWelcome);
 		})()`);
-		expect(await evaluate("document.querySelector('#hosting-install').disabled")).toBe(false);
-		expect(await evaluate("document.querySelector('#hosting-import').disabled")).toBe(true);
-		await click('#hosting-install');
+		await click('#begin-new-instance');
+		await value('#install-host', 'cloud', 'change');
 		expect(await evaluate("document.querySelector('#install-environment-name').value")).toMatch(
 			/-env$/
 		);

@@ -79,8 +79,9 @@ opening a card from another host. Refresh must ignore late results from the
 previous pass. Recents supplement discovery for folders outside configured roots.
 No launch or discovery may start, restart or reconcile a deployment.
 
-**Add or open by host** retains host-scoped setup, import and folder selection.
-Host connections remain in **Admin settings**, with Open/Edit/Check/Remove.
+There is no host browser. **New assistant** and **Import assistant** select their
+destination host within the form. Host connections remain in **Admin settings**,
+opened using the header gear, with Edit/Check/Remove.
 Returning from settings refreshes the library without automatically opening an
 instance. **New assistant** / **Import assistant** remain distinct actions.
 

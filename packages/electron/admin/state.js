@@ -6,7 +6,6 @@ export function createAdminState() {
 		currentSnapshot: null,
 		currentView: 'overview',
 		adminSettingsOpen: false,
-		hostingConnectionId: 'local',
 		appSettingsSnapshot: undefined,
 		instancesDirectory: '',
 		recentInstances: [],
@@ -82,7 +81,7 @@ export const viewMeta = {
 	},
 	provider: {
 		kicker: 'AI CONNECTION',
-		title: 'Agent settings',
+		title: 'AI model',
 		description: 'Default AI model and connected services.'
 	},
 	connections: {

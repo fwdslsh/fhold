@@ -71,7 +71,7 @@ import {
 	showFatalError
 } from '../admin/snapshot.js';
 import { createAdminState, state } from '../admin/state.js';
-import { targetKey, bindHostingEvents, showHostingChooser } from '../admin/hosting.js';
+import { targetKey, bindHostingEvents, loadSetupHosts, changeSetupHost } from '../admin/hosting.js';
 import { loadInstanceLibrary, renderInstanceLibrary } from '../admin/library.js';
 
 it('shows all connected hosts progressively, deduplicates recents and filters by host without lifecycle operations', async () => {
@@ -1264,7 +1264,7 @@ describe('Admin static security boundary', () => {
 			'may'
 		]);
 		expect(control('instance-empty').hidden).toBe(true);
-		expect(control('hosting-chooser-title').textContent).toBe('Assistants');
+		expect(control('instance-library-title').textContent).toBe('Assistants');
 		expect(control('install-section').hidden).toBe(true);
 		expect(control('skip-link').getAttribute('href')).toBe('#instance-welcome');
 	});
@@ -2371,7 +2371,6 @@ describe('Admin instance picker and automatic status', () => {
 		await choose('open-another');
 		expect(closed).toBe(false);
 		expect(reloads).toBe(0);
-		expect(control('open-hosting').hidden).toBe(true);
 		expect(control('instance-welcome').hidden).toBe(false);
 		expect(state.dirtyForms.has('preferences-form')).toBe(true);
 		state.dirtyForms.clear();
@@ -2382,21 +2381,26 @@ describe('Admin instance picker and automatic status', () => {
 		expect(closed).toBe(false);
 		expect(reloads).toBe(0);
 	});
-	it('keeps creation and folder actions visible but disabled when a connection cannot install', async () => {
+	it('rejects unsupported setup hosts without retargeting or clearing the existing draft', async () => {
+		state.installConnection = { id: 'local', kind: 'local-docker', label: 'This computer' };
+		state.installPreview = { digest: 'retained' };
 		state.api = {
 			hostingConnections: async () => [
 				{ id: 'local', label: 'This computer', kind: 'local-docker' },
 				{ id: 'cloud', label: 'Cloud', kind: 'azure-container-apps' }
 			],
-			hostingInstances: async () => [],
-			hostingFeatures: async () => ({ installation: false, directory: false })
+			hostingFeatures: async () => ({ installation: false, directory: false }),
+			provisioningOptions: async () => {
+				throw Error('Unsupported host must not prepare a local fallback');
+			}
 		};
-		await showHostingChooser('cloud');
-		for (const id of ['hosting-install', 'hosting-import', 'hosting-open-folder']) {
-			expect(control(id).hidden).toBe(false);
-			expect(control(id).disabled).toBe(true);
-		}
-		expect(control('hosting-creation-help').hidden).toBe(false);
+		await loadSetupHosts('install-host');
+		control('install-host').value = 'cloud';
+		expect(await changeSetupHost('install-host', false, false)).toBe(false);
+		expect(control('install-host').value).toBe('local');
+		expect(state.installConnection.id).toBe('local');
+		expect(state.installPreview).toEqual({ digest: 'retained' });
+		expect(control('notice-message').textContent).toContain('not supported');
 	});
 	it('waits for an automatic status read before switching and disables the picker while busy', async () => {
 		state.currentSnapshot = emptySnapshot();
@@ -2419,51 +2423,54 @@ describe('Admin instance picker and automatic status', () => {
 		expect(closed).toBe(true);
 		expect(control('instance-picker').disabled).toBe(false);
 	});
-	it('waits for pending status and provider discovery before browsing without losing the target or drafts', async () => {
-		const current = normalizedSnapshot({
-			ref: { kind: 'azure-container-apps', connectionId: 'cloud', resourceId: '/agent' },
-			lifecycle: 'deployed',
-			name: 'cloud-agent',
-			location: '/agent'
-		});
-		state.currentSnapshot = current;
-		state.dirtyForms.add('preferences-form');
-		control('app-shell').hidden = false;
-		control('instance-preference-warning').hidden = false;
-		let finish!: () => void;
-		state.snapshotPromise = new Promise<void>((resolve) => {
-			finish = resolve;
-		});
-		let finishProviders!: () => void;
-		state.providerLoadPromise = new Promise<void>((resolve) => {
-			finishProviders = resolve;
-		});
+	it('selects remote creation and import inside their workflows without discovering instances', async () => {
+		const calls = [];
 		state.api = {
 			hostingConnections: async () => [
-				{ kind: 'local-docker', id: 'local', label: 'This computer' }
+				{ id: 'local', label: 'This computer', kind: 'local-docker' },
+				{ id: 'lab', label: 'Lab', kind: 'ssh-docker' },
+				{ id: 'cloud', label: 'Cloud', kind: 'azure-container-apps' }
 			],
-			hostingInstances: async () => [],
-			hostingFeatures: async () => ({ installation: true, directory: true })
+			hostingFeatures: async (id) => ({ installation: true, directory: id !== 'cloud' }),
+			provisioningOptions: async (id) => {
+				calls.push(['options', id]);
+				return {
+					kind: id === 'cloud' ? 'azure-container-apps' : 'directory',
+					instancesDirectory: '/remote/instances'
+				};
+			},
+			hostingInfo: async (id) => {
+				calls.push(['info', id]);
+				return { instancesDirectory: '/remote/instances' };
+			},
+			hostingInstances: async () => {
+				throw Error('Setup must not browse instances');
+			}
 		};
-		bindHostingEvents();
-		const browsing = showHostingChooser('local');
-		expect(control('app-shell').hidden).toBe(false);
-		expect(control('open-hosting').hidden).toBe(true);
-		finish();
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(control('app-shell').hidden).toBe(false);
-		expect(control('open-hosting').hidden).toBe(true);
-		finishProviders();
-		await browsing;
-		expect(control('app-shell').hidden).toBe(true);
-		expect(control('open-hosting').hidden).toBe(false);
-		expect(control('instance-preference-warning').hidden).toBe(true);
-		expect(state.currentSnapshot).toBe(current);
-		expect(state.dirtyForms.has('preferences-form')).toBe(true);
-		await control('hosting-back').listeners.get('click')?.({});
-		expect(control('app-shell').hidden).toBe(false);
-		expect(control('instance-picker').focused).toBe(true);
-		expect(state.currentSnapshot).toBe(current);
+		await loadSetupHosts('install-host');
+		control('install-host').value = 'lab';
+		expect(await changeSetupHost('install-host', false, false)).toBe(true);
+		expect(state.installConnection.id).toBe('lab');
+		expect(state.instancesDirectory).toBe('/remote/instances');
+		expect(calls).toEqual([['options', 'lab']]);
+		await loadSetupHosts('instance-import-host');
+		control('instance-import-host').value = 'cloud';
+		expect(await changeSetupHost('instance-import-host', true, false)).toBe(false);
+		expect(control('instance-import-host').value).toBe('lab');
+		expect(state.installConnection.id).toBe('lab');
+		control('instance-import-host').value = 'local';
+		expect(await changeSetupHost('instance-import-host', true, true)).toBe(false);
+		expect(calls).toHaveLength(1);
+		window.confirm = () => true;
+		control('instance-import-host').value = 'local';
+		expect(await changeSetupHost('instance-import-host', true, true)).toBe(true);
+		expect(calls).toEqual([
+			['options', 'lab'],
+			['info', 'local']
+		]);
+		expect(state.installConnection.id).toBe('local');
+		expect(html).not.toContain('id="connect-host"');
+		expect(html).not.toContain('id="open-hosting"');
 	});
 	function runtimeSnapshot() {
 		return normalizedSnapshot({ config: defaultStackConfig() });
@@ -4217,4 +4224,33 @@ describe('Admin form ownership and capability regressions', () => {
 		expect(control('claude-desktop-fields').disabled).toBe(true);
 		expect(control('claude-desktop-fields-unavailable').hidden).toBe(false);
 	});
+});
+
+it('keeps setup edits and the previous host when preparation races newer input', async () => {
+	const home = control('install-home');
+	home.value = '/local/original';
+	control('install-form').elements = [home];
+	let finish;
+	state.api = {
+		hostingConnections: async () => [
+			{ id: 'local', label: 'This computer', kind: 'local-docker' },
+			{ id: 'lab', label: 'Lab', kind: 'ssh-docker' }
+		],
+		hostingFeatures: async () => ({ installation: true, directory: true }),
+		provisioningOptions: () =>
+			new Promise((resolve) => {
+				finish = resolve;
+			})
+	};
+	await loadSetupHosts('install-host');
+	control('install-host').value = 'lab';
+	const changing = changeSetupHost('install-host', false, false);
+	while (!finish) await Bun.sleep(0);
+	home.value = '/local/new-draft';
+	finish({ kind: 'directory', instancesDirectory: '/remote/instances' });
+	expect(await changing).toBe(false);
+	expect(state.installConnection).toBeNull();
+	expect(home.value).toBe('/local/new-draft');
+	expect(control('install-host').value).toBe('local');
+	expect(control('notice-message').textContent).toContain('Setup choices changed');
 });

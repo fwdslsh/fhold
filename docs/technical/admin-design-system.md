@@ -78,13 +78,13 @@ discarding drafts; only selecting another assistant asks to discard unsaved work
 This includes authored task scripts; credential values must never become persisted drafts.
 
 Use one visible page heading: an editor replaces the card index heading, with a
-Back action to return. On narrow screens, Admin settings belongs inside the
-navigation menu. Do not repeat the task description at each nesting level.
+Back action to return. Admin settings uses a labeled gear button in the header
+at every screen size. Do not repeat the task description at each nesting level.
 Prefer clear control names to paragraphs explaining how to use controls. Retain
 brief consequences for cost, credential access, destructive operations and
 irreversible choices. Keep optional technical detail out of the primary task flow.
 
-Every selected instance uses the same navigation: Overview, Agent settings,
+Every selected instance uses the same navigation: Overview, AI model,
 Knowledge, Apps and System. Knowledge retains its native embedded AKM browser,
 header and full-height layout. Card styles belong to management content, not
 the embedded browser or its shell. Hosting providers never replace the navigation or page layout.
@@ -101,14 +101,20 @@ Logs and installation details remain under System, not on a separate cloud page.
 - **Assistant library:** full-width searchable cards across all connected hosts,
   with host and location on each card. No home navigation rail or global refresh
   action. Failed discovery explains incomplete results and offers a scoped retry.
-  The selected assistant picker belongs in the workspace header. New/import are separate.
+  The selected assistant picker belongs in the workspace header. There is no
+  host browser. New/import select a destination host inside their own forms;
+  saved host connections are managed in Admin settings.
 - **Overview:** named assistant, observed status/location/path, one OpenCode
   action and one service card. Update/version information stays together.
   Task cards lead to models, apps and directly to Backup and recovery without
   executing an operation.
-- **Agent settings:** current model first; native service/model editing uses
+- **AI model:** OpenCode's conversational model and providers; native service/model editing uses
   the same fields, list choices and action hierarchy. Never imply saved sign-in
   proves readiness.
+- **Knowledge:** AKM owns its embedded settings, including its library and its
+  own model connections. These do not configure OpenCode's conversational
+  model. Do not duplicate AKM settings or imply that these separate native
+  configurations are synchronized.
 - **Apps:** one inventory ordered OpenCode, Claude, Codex, Discord, Slack, MCP.
   Each card opens a dedicated page with a Back to Apps action. Settings and
   permissions stay visible with the app instead of requiring nested expansion.

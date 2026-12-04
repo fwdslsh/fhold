@@ -190,8 +190,9 @@ Admin opens to one searchable card list of assistants across this computer and
 all saved host connections. Each card shows its host and location. Search by
 name, host or path; a slow or unavailable host does not hide other results.
 The header instance picker returns to this library without discarding drafts.
-Use **Add or open by host** for remote setup or a folder outside discovered
-locations. **New assistant** and **Import assistant** remain separate actions.
+**New assistant** and **Import assistant** each include a destination host
+selector. Use **Open an existing folder** for a local folder outside discovery
+roots. Manage saved connections through the header settings gear.
 
 In an assistant, open **System → Keep-alive** to select `off`
 (default), `confirmed`, `aggressive` or `always`. Enabled modes need a heartbeat

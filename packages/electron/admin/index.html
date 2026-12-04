@@ -99,25 +99,11 @@
       <section class="welcome-card instance-card" aria-label="Choose an instance">
         <header class="instance-intro">
           <p class="instance-wordmark">f<span aria-hidden="true">/</span>hold</p>
-          <div class="button-row library-header-actions"><span class="library-home-actions"><button id="library-back" class="text-button" type="button" hidden>← Back to assistant</button><button id="connect-host" class="text-button" type="button">Add or open by host</button></span><button class="text-button" type="button" data-admin-settings>Admin settings<span data-admin-update-badge class="admin-update-badge" hidden>Update ready</span></button></div>
+          <div class="library-header-actions"><button id="library-back" class="text-button" type="button" hidden>← Back to assistant</button><button class="admin-settings-button" type="button" data-admin-settings aria-label="Admin settings" title="Admin settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span data-admin-update-badge class="admin-update-badge" hidden><span class="sr-only">Update ready</span></span></button></div>
         </header>
         <div class="library-layout">
-          <aside class="library-rail" aria-label="Instance locations and actions">
-            <div class="library-host-navigation">
-              <button id="hosting-back" class="text-button" type="button">← All assistants</button>
-              <button id="hosting-locations-back" class="text-button" type="button" hidden>← All locations</button>
-              <button id="hosting-manage" class="text-button" type="button">Manage connections</button>
-            </div>
-            <div class="library-create">
-              <div class="hosting-create-actions">
-                <button id="hosting-install" class="primary" type="button" hidden><span aria-hidden="true">+</span> New assistant</button>
-                <button id="hosting-import" class="text-button" type="button" hidden>Import assistant…</button>
-                <p id="hosting-creation-help" class="help-text" hidden>Creation, import and folder browsing aren’t available through this connection. Use your deployment tools.</p>
-              </div>
-            </div>
-          </aside>
           <div class="library-content">
-            <header class="library-heading"><h1 id="hosting-chooser-title" tabindex="-1">Assistants</h1><p class="page-description">Your assistants across all connected hosts.</p></header>
+            <header class="library-heading"><h1 id="instance-library-title" tabindex="-1">Assistants</h1><p class="page-description">Your assistants across all connected hosts.</p></header>
             <p id="instance-preference-warning" class="inline-status error" role="status" hidden></p>
             <div id="instance-options" class="instance-options">
           <section id="existing-instance-section" class="instance-existing" aria-label="Existing instances">
@@ -134,22 +120,11 @@
                 <p id="instance-empty-help">Add a connection, open an existing folder, or set up a new assistant.</p>
               </div>
             </div>
-            <section id="open-hosting" class="hosting-chooser" hidden aria-labelledby="hosting-chooser-title">
-              <p id="hosting-status" class="help-text" role="status" aria-live="polite" hidden></p>
-              <nav id="hosting-locations" class="navigation-cards" aria-label="Assistant locations"></nav>
-              <div id="hosting-location-results" hidden>
-              <div class="library-list-heading"><span>Available assistants</span><button id="hosting-discover" class="text-button" type="button" hidden>Try again</button></div>
-              <div id="hosting-instance-list" aria-live="polite"></div>
-              <div class="library-folder-actions">
-                <button id="choose-instance" class="text-button hosting-folder-choice" type="button" hidden>Open an instance folder…</button>
-                <button id="hosting-open-folder" class="text-button hosting-folder-choice" type="button" hidden>Open an instance folder…</button>
-              </div>
-              </div>
-            </section>
             <nav id="instance-create-actions" class="navigation-cards instance-create-actions" aria-label="Add an assistant">
-              <button id="begin-new-instance" class="navigation-card" type="button"><strong>New assistant</strong><span>Install a new assistant on this computer.</span></button>
+              <button id="begin-new-instance" class="navigation-card" type="button"><strong>New assistant</strong><span>Choose where to install a new assistant.</span></button>
               <button id="begin-instance-import" class="navigation-card" type="button"><strong>Import assistant</strong><span>Move an existing assistant from an export.</span></button>
             </nav>
+            <div class="library-folder-actions"><button id="choose-instance" class="text-button" type="button">Open an existing folder…</button></div>
           </div>
         </div>
       </section>
@@ -196,6 +171,7 @@
           </div>
         </div>
         <form id="install-form">
+          <label class="field" for="install-host"><span>Install on</span><select id="install-host"><option value="local">This computer</option></select></label>
           <button id="install-cloud-retry" class="secondary" type="button" data-check-prerequisites hidden>Check hosting connection again</button>
           <label id="install-name-field" class="field" for="install-instance-name">
             <span>Assistant name</span>
@@ -309,6 +285,7 @@
         <div id="instance-import-choices">
           <p id="instance-import-format-help" class="help-text">Restore conversations, sign-ins and settings from an entire-instance export.</p>
           <form id="instance-restore-form" class="form-stack">
+            <label class="field" for="instance-import-host"><span>Restore on</span><select id="instance-import-host"><option value="local">This computer</option></select></label>
             <label class="field" for="instance-restore-format"><span>Backup format</span><select id="instance-restore-format"><option value="instance">Entire-instance export</option><option value="checkpoint">Assistant checkpoint package</option></select></label>
             <div class="field">
               <label id="instance-restore-source-label" for="instance-restore-source">Export folder</label>
@@ -361,6 +338,7 @@
           <span class="workspace-context">Selected assistant</span>
           <button id="instance-picker" class="assistant-picker" type="button" aria-label="Choose another assistant">Loading…</button>
         </div>
+        <button class="admin-settings-button" type="button" data-admin-settings aria-label="Admin settings" title="Admin settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span data-admin-update-badge class="admin-update-badge" hidden><span class="sr-only">Update ready</span></span></button>
       </header>
       <aside class="sidebar">
         <details id="mobile-navigation" class="ready-only" open hidden>
@@ -372,7 +350,7 @@
           </button>
           <button class="nav-item" type="button" data-view="provider" aria-controls="view-provider">
             <svg class="icon" aria-hidden="true"><use href="#icon-agent"/></svg>
-            <span>Agent settings</span>
+            <span>AI model</span>
           </button>
           <button class="nav-item" type="button" data-view="knowledge" aria-controls="view-knowledge">
             <svg class="icon" aria-hidden="true"><use href="#icon-apps"/></svg>
@@ -386,7 +364,6 @@
             <svg class="icon" aria-hidden="true"><use href="#icon-system"/></svg>
             <span>System</span>
           </button>
-          <button class="nav-item mobile-admin-settings" type="button" data-admin-settings><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span>Admin settings</span><span data-admin-update-badge class="admin-update-badge" hidden>Update ready</span></button>
         </nav>
         </details>
         <div id="sidebar-alerts" class="sidebar-alerts">
@@ -402,7 +379,6 @@
             </div>
           </section>
         </div>
-        <button class="nav-item admin-settings-link" type="button" data-admin-settings><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span><span class="workspace-context-inline">Admin </span>Settings</span><span data-admin-update-badge class="admin-update-badge" hidden>Update ready</span></button>
       </aside>
 
       <div class="workspace">
@@ -469,7 +445,7 @@
             <section class="overview-tasks" aria-labelledby="overview-tasks-title">
               <h2 id="overview-tasks-title">Manage this assistant</h2>
               <div class="task-grid">
-                <button class="task-card" type="button" data-view-target="provider"><strong>AI model</strong><span>Choose a service and test the model’s response.</span><span class="task-link">Agent settings <span aria-hidden="true">→</span></span></button>
+                <button class="task-card" type="button" data-view-target="provider"><strong>AI model</strong><span>Choose a service and test the model’s response.</span><span class="task-link">Configure model <span aria-hidden="true">→</span></span></button>
                 <button class="task-card" type="button" data-view-target="connections"><strong>Apps and connections</strong><span>Use OpenCode, connect an app or configure a bot.</span><span class="task-link">Browse apps <span aria-hidden="true">→</span></span></button>
                 <button class="task-card" type="button" data-view-target="system" data-section-target="backup-recovery"><strong>Backup and recovery</strong><span>Protect this assistant or review export options.</span><span class="task-link">Manage backups <span aria-hidden="true">→</span></span></button>
               </div>

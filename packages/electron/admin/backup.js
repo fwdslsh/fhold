@@ -2,7 +2,12 @@ import { loadProviders } from './providers.js';
 import { chooseManagedDirectory } from './directories.js';
 import { refresh } from './snapshot.js';
 import { state } from './state.js';
-import { checkInstallationReadiness, renderInstallationReadiness } from './instances.js';
+import {
+	checkInstallationReadiness,
+	renderInstallationReadiness,
+	confirmInstanceSwitch
+} from './instances.js';
+import { loadSetupHosts, changeSetupHost } from './hosting.js';
 import {
 	all,
 	byId,
@@ -134,7 +139,9 @@ function updateInstanceRestoreFormat() {
 	byId('instance-restore-backups').disabled = !checkpoint;
 	setText(
 		'instance-restore-source-label',
-		checkpoint ? 'Checkpoint package folder on the instance host' : 'Export folder on this computer'
+		checkpoint
+			? 'Checkpoint package folder on the selected host'
+			: 'Export folder on this computer'
 	);
 	setText(
 		'instance-restore-source-help',
@@ -256,12 +263,11 @@ export function renderInstanceRestorePlan(result) {
 }
 
 export function bindInstanceRestoreEvents() {
-	byId('begin-instance-import').addEventListener('click', (event) => {
-		if (state.operationInFlight) return;
-		if (!event.detail?.remote) {
-			state.installConnection = undefined;
-			state.installationReadiness = undefined;
-		}
+	byId('begin-instance-import').addEventListener('click', () => {
+		if (state.operationInFlight || !confirmInstanceSwitch()) return;
+		state.installConnection = undefined;
+		state.installOptions = null;
+		state.installationReadiness = undefined;
 		state.currentSnapshot = null;
 		state.currentConfig = null;
 		updateInstanceRestoreFormat();
@@ -274,6 +280,22 @@ export function bindInstanceRestoreEvents() {
 		notice('');
 		byId('instance-restore-source').focus();
 		if (!state.installationReadiness?.ok) void checkInstallationReadiness();
+		void loadSetupHosts('instance-import-host');
+	});
+	byId('instance-import-host').addEventListener('change', async () => {
+		const fields = ['instance-restore-source', 'instance-restore-home', 'instance-restore-backups'];
+		if (
+			!(await changeSetupHost(
+				'instance-import-host',
+				true,
+				fields.some((id) => !!byId(id).value)
+			))
+		)
+			return;
+		for (const id of fields) byId(id).value = '';
+		invalidateInstanceRestorePreview();
+		byId('instance-restore-home').placeholder = `${state.instancesDirectory}/restored-agent`;
+		void checkInstallationReadiness();
 	});
 	byId('instance-restore-back').addEventListener('click', () => {
 		if (state.operationInFlight) return;

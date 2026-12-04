@@ -1,13 +1,6 @@
 import { state } from './state.js';
-import { byId, message, setBusy, setOptions, setSkipTarget, setText } from './ui.js';
-import {
-	confirmInstanceSwitch,
-	openInstance,
-	renderInstancePicker,
-	showNewInstanceSetup
-} from './instances.js';
-import { chooseManagedDirectory } from './directories.js';
-import { openAdminSettings, closeAdminSettings } from './settings.js';
+import { byId, formDraft, message, notice, setBusy, setOptions, setText } from './ui.js';
+import { renderInstancePicker } from './instances.js';
 
 export function targetKey(target) {
 	return target.kind === 'hosted'
@@ -26,41 +19,19 @@ export function targetLocation(target) {
 
 let savedConnections = [];
 let editingId;
-let discoveryEpoch = 0;
 function selectedConnectionId() {
 	return state.currentSnapshot?.identity?.ref?.connectionId;
 }
 export async function loadHostingConnections() {
-	const selected = state.hostingConnectionId;
 	savedConnections = await state.api.hostingConnections();
-	state.hostingConnectionId = savedConnections.some((item) => item.id === selected) ? selected : 'local';
-	const locations = byId('hosting-locations');
-	locations.replaceChildren();
-	for (const connection of savedConnections) {
-		const button = document.createElement('button');
-		button.type = 'button';
-		button.className = 'navigation-card';
-		button.dataset.connectionId = connection.id;
-		const name = document.createElement('strong');
-		name.textContent = connection.label;
-		const description = document.createElement('span');
-		description.textContent = connection.kind === 'local-docker' ? 'Assistants on this computer' : connection.kind === 'ssh-docker' ? 'Assistants on an SSH host' : 'Assistants in Azure Container Apps';
-		button.append(name, description);
-		button.addEventListener('click', () => void showHostingChooser(connection.id));
-		locations.append(button);
-	}
 	renderConnectionList();
 }
 function hostingStatus(value, error = false) {
-	const status = byId(state.adminSettingsOpen ? 'hosting-manager-status' : 'hosting-status');
+	const status = byId('hosting-manager-status');
 	status.textContent = value;
 	status.hidden = !value;
 	status.className = `help-text${error ? ' danger-text' : ''}`;
 	status.setAttribute('role', error ? 'alert' : 'status');
-}
-function clearInstanceOpenError() {
-	setText('instance-preference-warning', '');
-	byId('instance-preference-warning').hidden = true;
 }
 async function connectionOperation(progress, action) {
 	if (state.operationInFlight) return undefined;
@@ -75,114 +46,86 @@ async function connectionOperation(progress, action) {
 		setBusy(false);
 	}
 }
-async function discover() {
-	clearInstanceOpenError();
-	const id = state.hostingConnectionId;
-	const epoch = ++discoveryEpoch;
-	byId('hosting-instance-list').replaceChildren();
-	byId('hosting-discover').hidden = true;
-	for (const id of ['hosting-install', 'hosting-import', 'hosting-open-folder']) {
-		byId(id).hidden = false;
-		byId(id).disabled = true;
-	}
-	byId('hosting-open-folder').hidden = id === 'local';
-	byId('hosting-creation-help').hidden = true;
-	byId('choose-instance').hidden = id !== 'local';
-	let features;
-	await connectionOperation('Finding instances', async () => {
-		let instances;
-		try {
-			instances = await state.api.hostingInstances(id);
-		} catch (error) {
-			if (epoch !== discoveryEpoch || id !== state.hostingConnectionId) return;
-			throw error;
-		}
-		if (epoch !== discoveryEpoch || id !== state.hostingConnectionId) return;
-		const list = byId('hosting-instance-list');
-		features = await state.api.hostingFeatures(id);
-		if (epoch !== discoveryEpoch || id !== state.hostingConnectionId) return;
-		list.replaceChildren();
-		hostingStatus(
-			instances.length
-				? ''
-				: features.emptyHint || 'No instances found. Check this connection in Admin settings.'
-		);
-		for (const instance of instances) {
-			const button = document.createElement('button');
-			button.className = 'instance-choice';
-			button.type = 'button';
-			const name = document.createElement('span');
-			name.className = 'instance-name';
-			name.textContent = instance.name;
-			const path = document.createElement('span');
-			path.className = 'instance-path';
-			path.textContent = instance.location;
-			button.append(name, path);
-			button.setAttribute('aria-label', `Open ${instance.name} at ${instance.location}`);
-			button.addEventListener(
-				'click',
-				() =>
-					void openInstance(
-						instance.ref.kind === 'local-docker'
-							? { kind: 'local', homeDir: instance.ref.homeDir }
-							: { kind: 'hosted', ref: instance.ref }
-					)
-			);
-			list.append(button);
-		}
-	});
-	if (epoch !== discoveryEpoch || id !== state.hostingConnectionId) return;
-	for (const button of ['hosting-install', 'hosting-import', 'hosting-open-folder']) {
-		const available = button === 'hosting-install' ? features?.installation : features?.directory;
-		byId(button).disabled = !available;
-		byId(button).title = available ? '' : 'Unavailable through this connection.';
-	}
-	byId('hosting-creation-help').hidden = !features || features.installation;
-	byId('hosting-discover').hidden = !byId('hosting-status').classList.contains('danger-text');
-}
-export async function showHostingChooser(id) {
-	if (state.operationInFlight) return;
-	// Finish tracked reads before discovery, which shares the selected session's
-	// busy guard. Their late renders must not reopen the app over the chooser.
-	await state.snapshotPromise;
-	await state.providerLoadPromise?.catch(() => {});
-	if (state.operationInFlight) return;
-	clearInstanceOpenError();
-	for (const surface of [
-		'app-shell',
-		'loading-state',
-		'error-state',
-		'install-section',
-		'instance-import-section'
-	])
-		byId(surface).hidden = true;
-	byId('instance-welcome').hidden = false;
-	byId('instance-options').hidden = true;
-	byId('open-hosting').hidden = false;
-	byId('hosting-creation-help').hidden = true;
-	byId('hosting-locations').hidden = !!id;
-	byId('hosting-location-results').hidden = !id;
-	byId('hosting-locations-back').hidden = !id;
-	for (const button of ['hosting-install', 'hosting-import']) byId(button).hidden = !id;
-	setText('hosting-back', state.currentSnapshot ? '← Back to assistant' : '← Recent assistants');
-	setText('hosting-chooser-title', id ? 'Assistants at this location' : 'Locations');
-	hostingStatus('');
-	setSkipTarget('instance-welcome');
-	byId('hosting-chooser-title').focus();
-	const navigation = ++discoveryEpoch;
+
+/** Host choice belongs to a creation/import form, never another instance browser. */
+export async function loadSetupHosts(selectId) {
+	const select = byId(selectId);
+	select.disabled = true;
 	try {
-		await loadHostingConnections();
-		if (navigation !== discoveryEpoch) return;
-		setText('hosting-chooser-title', id ? savedConnections.find((item) => item.id === id)?.label || 'Location unavailable' : 'Locations');
-		if (id) {
-			if (!savedConnections.some((item) => item.id === id)) throw new Error('This location is no longer saved. Choose another location.');
-			state.hostingConnectionId = id;
-			await discover();
-		}
+		const connections = await state.api.hostingConnections();
+		setOptions(
+			select,
+			connections.map((item) => ({ value: item.id, label: item.label })),
+			state.installConnection?.id || 'local'
+		);
 	} catch (error) {
-		if (navigation === discoveryEpoch) hostingStatus(message(error), true);
+		notice(message(error), 'error', { persist: true, statusTarget: select });
+	} finally {
+		select.disabled = false;
 	}
 }
+
+export async function changeSetupHost(selectId, importing, hasDraft) {
+	const select = byId(selectId);
+	const previous = state.installConnection?.id || 'local';
+	const selected = select.value;
+	if (state.operationInFlight || selected === previous) {
+		select.value = previous;
+		return false;
+	}
+	if (
+		hasDraft &&
+		!window.confirm(
+			'Change host? Host-specific folders and the current review will be cleared. Nothing will be installed or imported.'
+		)
+	) {
+		select.value = previous;
+		return false;
+	}
+	setBusy(true);
+	select.disabled = true;
+	const form = byId(importing ? 'instance-restore-form' : 'install-form');
+	const submitted = JSON.stringify(formDraft(form));
+	try {
+		// Finish the previous host's readiness read before replacing its context.
+		await state.setupCheckPromise;
+		const connections = await state.api.hostingConnections();
+		const connection = connections.find((item) => item.id === selected);
+		if (!connection)
+			throw Error('This host is no longer saved. Manage connections in Admin settings.');
+		const features = await state.api.hostingFeatures(selected);
+		if (!(importing ? features.directory : features.installation))
+			throw Error(
+				importing
+					? 'Import is not supported on this host.'
+					: 'New assistant setup is not supported on this host.'
+			);
+		const info = await (importing
+			? state.api.hostingInfo(selected)
+			: state.api.provisioningOptions(selected));
+		if (!info) throw Error('The selected host did not return setup information. Try again.');
+		if (JSON.stringify(formDraft(form)) !== submitted)
+			throw Error(
+				'Setup choices changed while checking the host. Your changes are kept; select the host again.'
+			);
+		state.installConnection = connection;
+		state.installOptions = importing ? null : info;
+		state.installPreview = null;
+		state.installContinuation = null;
+		state.instancesDirectory = info.instancesDirectory || '';
+		state.installationReadiness = undefined;
+		notice('', 'success', { statusTarget: select });
+		return true;
+	} catch (error) {
+		select.value = previous;
+		notice(message(error), 'error', { persist: true, statusTarget: select });
+		return false;
+	} finally {
+		select.disabled = false;
+		setBusy(false);
+	}
+}
+
 function providerFields() {
 	const kind = byId('hosting-provider').value;
 	const ssh = kind === 'ssh-docker';
@@ -284,20 +227,13 @@ function renderConnectionList() {
 		const buttons = document.createElement('div');
 		buttons.className = 'button-row compact';
 		for (const [label, action] of [
-			[
-				'Open instances',
-				async () => {
-					closeAdminSettings({ restore: false });
-					await showHostingChooser(connection.id);
-				}
-			],
 			['Edit', () => editConnection(connection)],
 			['Check', () => checkConnection(connection)],
 			['Remove', () => removeConnection(connection)]
 		]) {
 			const button = document.createElement('button');
 			button.type = 'button';
-			button.className = label === 'Open instances' ? 'secondary' : 'text-button';
+			button.className = 'text-button';
 			button.textContent = label;
 			button.setAttribute('aria-label', `${label} ${connection.label}`);
 			button.addEventListener('click', () => void action());
@@ -352,19 +288,12 @@ async function removeConnection(connection) {
 	}
 	closeEditor();
 	byId('hosting-check-details').replaceChildren();
-	byId('hosting-instance-list').replaceChildren();
 	await loadHostingConnections();
 	state.recentInstances = state.recentInstances.filter(
 		(item) => item.kind !== 'hosted' || item.ref.connectionId !== connection.id
 	);
 	if (state.currentSnapshot) renderInstancePicker(state.currentSnapshot);
 	hostingStatus('Connection removed. Instances remain running.');
-}
-export async function manageHostingConnections() {
-	if (state.operationInFlight) return;
-	closeEditor();
-	byId('hosting-check-details').replaceChildren();
-	await openAdminSettings('connections');
 }
 export function bindHostingEvents() {
 	byId('hosting-sign-in').addEventListener(
@@ -393,53 +322,6 @@ export function bindHostingEvents() {
 				hostingStatus('Choose a resource group.');
 			});
 	});
-	byId('hosting-open-folder').addEventListener('click', async () => {
-		if (state.operationInFlight) return;
-		const connection = savedConnections.find(
-			(item) => item.id === state.hostingConnectionId
-		);
-		const previous = state.installConnection;
-		state.installConnection = connection;
-		try {
-			const home = await chooseManagedDirectory('instance');
-			if (home)
-				await openInstance(
-					connection.id === 'local'
-						? { kind: 'local', homeDir: home }
-						: {
-								kind: 'hosted',
-								ref: { kind: 'ssh-docker', connectionId: connection.id, remoteHome: home }
-							}
-				);
-		} catch (error) {
-			hostingStatus(message(error), true);
-		} finally {
-			state.installConnection = previous;
-		}
-	});
-	byId('connect-host').addEventListener('click', () => void showHostingChooser());
-	byId('hosting-locations-back').addEventListener('click', () => void showHostingChooser());
-	byId('open-hosting').addEventListener('hosting-refresh', () => {
-		if (!byId('open-hosting').hidden) void showHostingChooser(byId('hosting-location-results').hidden ? undefined : state.hostingConnectionId);
-	});
-	byId('hosting-back').addEventListener('click', () => {
-		if (state.operationInFlight) return;
-		discoveryEpoch++;
-		byId('open-hosting').hidden = true;
-		setText('hosting-chooser-title', 'Assistants');
-		state.installConnection = undefined;
-		state.installationReadiness = undefined;
-		if (state.currentSnapshot) {
-			byId('instance-welcome').hidden = true;
-			byId('app-shell').hidden = false;
-			setSkipTarget('main-content');
-			byId('instance-picker').focus();
-		} else {
-			byId('instance-options').hidden = false;
-			byId('connect-host').focus();
-		}
-	});
-	byId('hosting-manage').addEventListener('click', () => void manageHostingConnections());
 	byId('hosting-new').addEventListener('click', () => editConnection());
 	byId('hosting-edit-cancel').addEventListener('click', closeEditor);
 	byId('hosting-label').addEventListener('input', () => {
@@ -458,37 +340,6 @@ export function bindHostingEvents() {
 			byId('hosting-advanced').open = true;
 		});
 	byId('hosting-provider').addEventListener('change', providerFields);
-	for (const [button, importing] of [
-		['hosting-install', false],
-		['hosting-import', true]
-	])
-		byId(button).addEventListener('click', async () => {
-			if (state.operationInFlight || !confirmInstanceSwitch()) return;
-			const connection = savedConnections.find(
-				(item) => item.id === state.hostingConnectionId
-			);
-			const info = await connectionOperation('Preparing setup', () =>
-				importing
-					? state.api.hostingInfo(connection.id)
-					: state.api.provisioningOptions(connection.id)
-			);
-			if (!info) return;
-			state.installConnection = connection;
-			state.installOptions = importing ? null : info;
-			state.installPreview = null;
-			state.installContinuation = null;
-			state.instancesDirectory = info.instancesDirectory || '';
-			state.installationReadiness = undefined;
-			byId('open-hosting').hidden = true;
-			byId('install-home').value = '';
-			delete byId('install-home').dataset.suggestedHome;
-			if (importing)
-				byId('begin-instance-import').dispatchEvent(
-					new CustomEvent('click', { detail: { remote: true } })
-				);
-			else showNewInstanceSetup();
-		});
-	byId('hosting-discover').addEventListener('click', () => void discover());
 	byId('hosting-add-form').addEventListener('submit', async (event) => {
 		event.preventDefault();
 		const previous = savedConnections.find((item) => item.id === editingId);
@@ -524,10 +375,8 @@ export function bindHostingEvents() {
 				return;
 			}
 			await loadHostingConnections();
-			state.hostingConnectionId = saved.id;
 			closeEditor();
-			byId('hosting-instance-list').replaceChildren();
-			hostingStatus('Connection saved. Check it to verify sign-in and discover instances.');
+			hostingStatus('Connection saved.');
 			return saved;
 		});
 		if (saved) await checkConnection(saved);

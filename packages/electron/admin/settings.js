@@ -138,7 +138,6 @@ export function closeAdminSettings(options = {}) {
 	if (options.restore !== false) {
 		returnFocus?.focus();
 		if (returnScroll) window.scrollTo?.(returnScroll);
-		byId('open-hosting').dispatchEvent(new Event('hosting-refresh'));
 		byId('instance-welcome').dispatchEvent(new Event('library-refresh'));
 	}
 }

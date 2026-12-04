@@ -159,8 +159,9 @@ Filter by name, host or location without first choosing a host. Discovery is
 read-only; an unavailable host does not block the other cards. Unavailable saved
 folders cannot be opened as new installations.
 The header assistant button returns to the library; **Back to assistant**
-preserves unsaved drafts. Use **Add or open by host** for an unlisted location, or
-choose setup/import for a new assistant.
+preserves unsaved drafts. Use **Open an existing folder** for a local folder
+outside discovery roots. **New assistant** and **Import assistant** each let you
+choose a destination host. Manage saved connections using the header settings gear.
 
 Choose **System → Keep-alive** to configure Off (the default),
 Confirmed, Aggressive or Always, the heartbeat URL and authentication. Save the
@@ -213,12 +214,12 @@ also remains in System → Installation details. Status checks run every 15 seco
 while the selected instance is visible and when Admin regains focus. They pause
 during operations and never overwrite drafts, sign-in steps, connection choices or
 the configuration baseline. Unavailable checks do not claim a stopped or healthy
-agent; provider readiness remains in Agent settings. Notifications and pending
+agent; provider readiness remains in AI model. Notifications and pending
 restart appear at the bottom of the sidebar, not above page content. Setup keeps
 its feedback visible in the wizard. Opening/switching instances
 and automatic status checks never restart containers or resize the window.
 
-Agent settings connects and verifies AI accounts. **Apps** is
+AI model connects and verifies AI accounts. **Apps** is
 organized by app: **OpenCode** first, then **Claude**, **Codex**, **Discord**, **Slack** and
 **MCP**. Open an app to see its instructions, status, actions and settings.
 Claude offers **Desktop chat** for this computer and an experimental **Claude
@@ -437,7 +438,7 @@ editing those files. Status inspection itself never writes tracking state.
 
 ## Provider and knowledge
 
-**Agent settings** shows the AI service and default model your agent uses. It
+**AI model** shows the AI service and default model your agent uses. It
 does not present every saved key as a connected service. Use **Test response**
 to check the current model; the result describes this check, not permanent health.
 
@@ -524,7 +525,7 @@ Every run retains durable AKM history and uses the operator-selected native
 engine/agent without a fhold tool ceiling. Fresh installations use native AKM plugin defaults;
 the scheduler uses the host OS timezone by default. Existing explicit choices
 remain unchanged. Advanced operators can configure these through the CLI/config,
-not Agent settings. Automatic context, learning and memory proposals use the native AKM plugins
+not AI model. Automatic context, learning and memory proposals use the native AKM plugins
 for all native/custom agents, subject to native settings and consent. Never paste credentials into conversations.
 
 AKM owns learning. Turn it off or on inside the Assistant with

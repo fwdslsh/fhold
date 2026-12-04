@@ -235,7 +235,7 @@ status/discovery never contact the agent or implicitly wake an idle replica.
 Provider capabilities are named operations; diagnostics and optional onboarding,
 console and file-management interfaces remain adapter-owned. Common CLI/Admin
 dispatch does not assume every remote target is SSH or has a local instance home.
-Admin always uses the same Overview, Agent settings, Apps and System screens,
+Admin always uses the same Overview, AI model, Apps and System screens,
 navigation and section order, regardless of hosting provider. Unsupported sections
 remain visible, natively disabled and explained; unknown configuration is never
 shown as absent or off. Cloud observations use the ordinary service inventory and
@@ -396,7 +396,7 @@ feedback rather than placing errors in its hidden sidebar. Restart activation
 still requires explicit confirmation; moving alerts never restarts containers
 or resizes the window.
 
-Agent settings starts with the resolved native default model, not a directory of
+AI model starts with the resolved native default model, not a directory of
 apparently connected accounts. Saved sign-ins and endpoint definitions are a
 secondary, reviewable inventory; they never prove a working connection. Add AI
 service guides native sign-in or an OpenAI-compatible endpoint, model selection,

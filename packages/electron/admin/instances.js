@@ -1,7 +1,7 @@
 import { refresh } from './snapshot.js';
 import { state } from './state.js';
 import { all, byId, message, notice, setBusy, setSkipTarget, setText } from './ui.js';
-import { targetLocation } from './hosting.js';
+import { targetLocation, loadSetupHosts, changeSetupHost } from './hosting.js';
 import { chooseManagedDirectory } from './directories.js';
 import { resetProviderState } from './providers.js';
 import { renderInstallPlacement } from './provisioning.js';
@@ -17,7 +17,10 @@ function instanceName(target) {
 
 export function renderInstancePicker(snapshot) {
 	const { ref, name } = snapshot.identity;
-	setText('instance-picker', ref.kind === 'local-docker' ? name : instanceName({ kind: 'hosted', ref, name }));
+	setText(
+		'instance-picker',
+		ref.kind === 'local-docker' ? name : instanceName({ kind: 'hosted', ref, name })
+	);
 	byId('instance-picker').title = `${snapshot.identity.name} · Choose another assistant`;
 	byId('instance-picker').disabled = state.operationInFlight;
 }
@@ -150,9 +153,8 @@ export function renderWelcome(welcome) {
 	byId('instance-welcome').hidden = false;
 	document.body.dataset.phase = 'welcome';
 	setSkipTarget('instance-welcome');
-	setText('hosting-chooser-title', 'Assistants');
+	setText('instance-library-title', 'Assistants');
 	byId('instance-options').hidden = false;
-	byId('open-hosting').hidden = true;
 	byId('recent-instances-section').hidden = false;
 	byId('library-back').hidden = !state.currentSnapshot;
 	void loadInstanceLibrary(welcome);
@@ -169,9 +171,10 @@ export async function showInstanceLibrary() {
 		const welcome = await state.api.welcome();
 		if (state.operationInFlight) return;
 		renderWelcome(welcome);
-		byId('hosting-chooser-title').focus();
+		byId('instance-library-title').focus();
+	} catch (error) {
+		showInstanceError(error);
 	}
-	catch (error) { showInstanceError(error); }
 }
 
 export async function openInstance(target) {
@@ -209,16 +212,30 @@ export async function showInstances() {
 
 export function bindInstanceEvents() {
 	byId('begin-new-instance').addEventListener('click', () => {
+		if (state.operationInFlight || !confirmInstanceSwitch()) return;
 		state.installConnection = undefined;
 		state.installOptions = null;
 		state.installPreview = null;
 		state.installContinuation = null;
 		state.installationReadiness = undefined;
 		showNewInstanceSetup();
+		void loadSetupHosts('install-host');
+	});
+	byId('install-host').addEventListener('change', async () => {
+		const home = byId('install-home');
+		const hasDraft =
+			state.installOptions?.kind === 'azure-container-apps' ||
+			!!state.installPreview ||
+			!!state.installContinuation ||
+			(!!home.value && home.value !== home.dataset.suggestedHome);
+		if (!(await changeSetupHost('install-host', false, hasDraft))) return;
+		home.value = '';
+		delete home.dataset.suggestedHome;
+		showNewInstanceSetup();
 	});
 	byId('instance-picker').addEventListener('click', () => showInstanceLibrary());
 	byId('instance-welcome').addEventListener('library-refresh', () => {
-		if (!byId('instance-welcome').hidden && byId('open-hosting').hidden) void showInstanceLibrary();
+		if (!byId('instance-welcome').hidden) void showInstanceLibrary();
 	});
 	byId('instance-search').addEventListener('input', renderInstanceLibrary);
 	byId('library-back').addEventListener('click', () => {

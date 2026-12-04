@@ -60,7 +60,7 @@ it('imports a checkpoint without an existing instance, reviews native coverage a
 		rejectImport = false,
 		confirmGate,
 		previewGate;
-	const bootstrap = `import { state } from './state.js'; import { bindUiEvents } from './ui.js'; import { bindInstanceRestoreEvents } from './backup.js'; import { bindRecoveryEvents } from './recovery.js'; state.api={prepareNewInstance:target=>window.bridge('prepare',target),operation:(name,input,context)=>window.bridge(name,input,context),confirmRestart:action=>window.bridge('confirm',action),snapshot:()=>window.bridge('snapshot'),hostingDirectory:input=>window.bridge('directory',input),chooseDirectory:input=>window.bridge('local-directory',input)};state.installationReadiness={ok:true};bindUiEvents();bindInstanceRestoreEvents();bindRecoveryEvents();document.querySelector('#loading-state').hidden=true;document.querySelector('#begin-instance-import').dispatchEvent(new CustomEvent('click',{detail:{remote:true}}));window.ready=true;`;
+	const bootstrap = `import { state } from './state.js'; import { bindUiEvents } from './ui.js'; import { bindInstanceRestoreEvents } from './backup.js'; import { bindRecoveryEvents } from './recovery.js'; state.api={prepareNewInstance:target=>window.bridge('prepare',target),operation:(name,input,context)=>window.bridge(name,input,context),confirmRestart:action=>window.bridge('confirm',action),snapshot:()=>window.bridge('snapshot'),hostingDirectory:input=>window.bridge('directory',input),chooseDirectory:input=>window.bridge('local-directory',input),hostingConnections:()=>window.bridge('connections'),hostingInstances:async()=>[],hostingFeatures:id=>window.bridge('features',id),hostingInfo:id=>window.bridge('info',id),installationReadiness:id=>window.bridge('readiness',id)};state.installationReadiness={ok:true};bindUiEvents();bindInstanceRestoreEvents();bindRecoveryEvents();document.querySelector('#loading-state').hidden=true;document.querySelector('#begin-instance-import').click();window.ready=true;`;
 	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
 		'src="admin.js"',
 		'src="fixture.js"'
@@ -87,9 +87,19 @@ it('imports a checkpoint without an existing instance, reviews native coverage a
 		});
 		const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 		page.on('pageerror', (error) => errors.push(error.message));
+		page.on('dialog', (dialog) => dialog.accept());
 		await page.exposeFunction('bridge', async (name, input, context) => {
 			calls.push({ name, input, context });
 			if (name === 'prepare') return;
+			if (name === 'connections')
+				return [
+					{ id: 'local', kind: 'local-docker', label: 'This computer' },
+					{ id: 'lab', kind: 'ssh-docker', label: 'Lab' }
+				];
+			if (name === 'features') return { installation: true, directory: true };
+			if (name === 'info')
+				return { instancesDirectory: input === 'local' ? '/synthetic' : '/remote' };
+			if (name === 'readiness') return { ok: true };
 			if (name === 'confirm') {
 				await confirmGate;
 				return approved;
@@ -113,7 +123,12 @@ it('imports a checkpoint without an existing instance, reviews native coverage a
 			throw Error(`Unexpected native operation: ${name}`);
 		});
 		await page.goto(`http://127.0.0.1:${server.port}`);
-		await page.waitForFunction(() => window.ready);
+		await page.waitForFunction(
+			() =>
+				window.ready &&
+				!document.querySelector('#preview-instance-restore').disabled &&
+				!document.querySelector('#instance-import-host').disabled
+		);
 		const idle = () => page.waitForFunction(() => document.body.dataset.busy !== 'true');
 		await page.locator('#instance-restore-format').selectOption('checkpoint');
 		await page.locator('#instance-restore-source').fill('/synthetic/package');
@@ -262,13 +277,25 @@ it('imports a checkpoint without an existing instance, reviews native coverage a
 		expect(await page.locator('#import-checkpoint').isEnabled()).toBe(false);
 		// SSH checkpoint directories stay on the selected host (full-instance imports still use local transfer).
 		await page.evaluate(async () => {
-			const { state } = await import('./state.js');
-			state.installConnection = { id: 'lab', kind: 'ssh-docker', label: 'Lab' };
-			state.installationReadiness = { ok: true };
-			document
-				.querySelector('#begin-instance-import')
-				.dispatchEvent(new CustomEvent('click', { detail: { remote: true } }));
+			const { renderWelcome } = await import('./instances.js');
+			renderWelcome({
+				instancesDirectory: '/synthetic',
+				defaultInstance: { kind: 'local', homeDir: '/synthetic/default', available: false },
+				recentInstances: []
+			});
 		});
+		await page.locator('#begin-instance-import').click();
+		await page.waitForFunction(() => !document.querySelector('#instance-import-host').disabled);
+		await page.locator('#instance-import-host').selectOption('lab');
+		await idle();
+		expect(await page.locator('#instance-import-host').inputValue()).toBe('lab');
+		expect(await page.locator('#instance-restore-source').inputValue()).toBe('');
+		expect(await page.locator('#instance-restore-home').inputValue()).toBe('');
+		await page.locator('#instance-restore-home').fill('/remote/restored');
+		await page.locator('#instance-restore-backups').fill('/remote/new-backups');
+		expect(await page.locator('#instance-restore-source-label').textContent()).toContain(
+			'selected host'
+		);
 		await page.locator('#choose-instance-restore-source').click();
 		await page.waitForFunction(
 			() => document.querySelector('#remote-directory-path').value === '/remote/packages'
@@ -281,7 +308,7 @@ it('imports a checkpoint without an existing instance, reviews native coverage a
 		await idle();
 		expect(calls.filter((call) => call.name === 'prepare').at(-1).input).toEqual({
 			kind: 'hosted',
-			ref: { kind: 'ssh-docker', connectionId: 'lab', remoteHome: '/synthetic/restored' }
+			ref: { kind: 'ssh-docker', connectionId: 'lab', remoteHome: '/remote/restored' }
 		});
 		await page.locator('#instance-restore-back').click();
 		let releasePreview;
@@ -297,6 +324,12 @@ it('imports a checkpoint without an existing instance, reviews native coverage a
 		expect(await page.locator('#instance-import-review').isVisible()).toBe(false);
 		expect(await page.locator('#apply-instance-restore').isEnabled()).toBe(false);
 		expect(await page.locator('#instance-restore-backups').isEnabled()).toBe(false);
+		expect(await page.locator('#instance-restore-source-label').textContent()).toBe(
+			'Export folder on this computer'
+		);
+		expect(await page.locator('#instance-restore-source-help').textContent()).toContain(
+			'on this computer'
+		);
 		await page.locator('#choose-instance-restore-source').click();
 		await idle();
 		expect(calls.filter((call) => call.name === 'local-directory').at(-1).input).toEqual({
