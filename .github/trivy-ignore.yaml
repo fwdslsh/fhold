@@ -1,6 +1,11 @@
 # Exact CVE aliases of owner-approved GHSA findings, reviewed December 3, 2026.
 # See docs/operations/pr140-dependency-audit.md. Raw reporting remains unfiltered.
 vulnerabilities:
+  - id: CVE-2026-137198
+    purls:
+      - "pkg:npm/cross-spawn@7.0.6"
+    expired_at: 2027-01-03
+    statement: "GHSA-m6qr-m48x-3xhh; separately owner-approved for PR 142. Windows cmd.exe argument injection; Linux unaffected per advisory. Remove when upstream exact pins adopt the fix."
   - id: CVE-2026-137199
     purls:
       - "pkg:npm/cross-spawn@7.0.6"

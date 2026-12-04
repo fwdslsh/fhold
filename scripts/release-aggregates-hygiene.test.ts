@@ -116,6 +116,7 @@ describe('release workflows', () => {
 		) as { vulnerabilities: Array<Record<string, unknown>> };
 		expect(Object.keys(exceptions)).toEqual(['vulnerabilities']);
 		expect(exceptions.vulnerabilities.map((entry) => entry.id)).toEqual([
+			'CVE-2026-137198',
 			'CVE-2026-137199',
 			'CVE-2026-140230',
 			'CVE-2026-140231',
@@ -153,7 +154,7 @@ describe('release workflows', () => {
 			}
 			expect(audit).toContain(`--ignore ${advisory}`);
 			expect(entry.purls).toEqual(
-				entry.id === 'CVE-2026-137199'
+				['CVE-2026-137198', 'CVE-2026-137199'].includes(String(entry.id))
 					? ['pkg:npm/cross-spawn@7.0.6']
 					: ['pkg:npm/tar@7.5.22', 'pkg:npm/tar@7.5.24']
 			);
@@ -442,7 +443,7 @@ describe('release completeness gate', () => {
 	test('the mandatory audit runs after source tests and remains an independent release gate', () => {
 		const audit = readJson('package.json').scripts?.audit;
 		expect(audit).toBe(
-			'bun audit --ignore GHSA-mrhx-c7xc-m3w5 --ignore GHSA-3g3m-2fjr-6pw4 --ignore GHSA-g3hv-75wg-m249 --ignore GHSA-ghv9-86vm-4v8m --ignore GHSA-qxr8-q827-836c --ignore GHSA-c859-jr93-m5j4 --ignore GHSA-25mm-r35j-6hgm --ignore GHSA-wpwg-r92p-fjjh --ignore GHSA-rgjp-p5j7-w36x --ignore GHSA-qv2w-fc3h-pm27 --ignore GHSA-p96f-8xj2-g85p --ignore GHSA-mpg7-vg3p-wc3m --ignore GHSA-mhqm-9wj8-w7r4 --ignore GHSA-jmj2-9c5q-vw73 --ignore GHSA-hqgx-p3r3-2cfg --ignore GHSA-gvrf-jx37-rjv5 --ignore GHSA-6wwr-g865-f46r --ignore GHSA-4pf9-5fpx-xmr6 --ignore GHSA-3wwj-8j6r-q339 --ignore GHSA-98v3-7xjr-fg83 --ignore GHSA-ffhw-4r4q-5cwv --ignore GHSA-7c32-79xj-j3jp --ignore GHSA-72fp-85cc-g945 --ignore GHSA-xm6h-2993-3ch9 --ignore GHSA-9hmx-4f52-v64x'
+			'bun audit --ignore GHSA-mrhx-c7xc-m3w5 --ignore GHSA-3g3m-2fjr-6pw4 --ignore GHSA-g3hv-75wg-m249 --ignore GHSA-ghv9-86vm-4v8m --ignore GHSA-m6qr-m48x-3xhh --ignore GHSA-qxr8-q827-836c --ignore GHSA-c859-jr93-m5j4 --ignore GHSA-25mm-r35j-6hgm --ignore GHSA-wpwg-r92p-fjjh --ignore GHSA-rgjp-p5j7-w36x --ignore GHSA-qv2w-fc3h-pm27 --ignore GHSA-p96f-8xj2-g85p --ignore GHSA-mpg7-vg3p-wc3m --ignore GHSA-mhqm-9wj8-w7r4 --ignore GHSA-jmj2-9c5q-vw73 --ignore GHSA-hqgx-p3r3-2cfg --ignore GHSA-gvrf-jx37-rjv5 --ignore GHSA-6wwr-g865-f46r --ignore GHSA-4pf9-5fpx-xmr6 --ignore GHSA-3wwj-8j6r-q339 --ignore GHSA-98v3-7xjr-fg83 --ignore GHSA-ffhw-4r4q-5cwv --ignore GHSA-7c32-79xj-j3jp --ignore GHSA-72fp-85cc-g945 --ignore GHSA-xm6h-2993-3ch9 --ignore GHSA-9hmx-4f52-v64x'
 		);
 		const gates = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'gates.yml'), 'utf8'));
 		const steps = gates.jobs.quality.steps;

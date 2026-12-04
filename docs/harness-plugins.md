@@ -87,13 +87,31 @@ handlers always come from the pinned read-only packages in the running image.
 
 ## HTTP keep-alive
 
-Set `FH_KEEPALIVE_URL` to enable keep-alive. Leave it unset to disable it.
-`FH_KEEPALIVE_MODE=activity` is the default: send while work is active or
-observation is uncertain. Set `FH_KEEPALIVE_MODE=always` to send every tick,
-including when idle. Always mode skips activity probes entirely; it intentionally
-keeps generating ingress traffic and can incur continuous hosting charges.
-It still requires the URL and uses the same explicit authentication settings.
-Neither mode can wake a container that has already stopped. For guaranteed
+`FH_KEEPALIVE_MODE` selects one of four policies. The default is **off**, even
+when `FH_KEEPALIVE_URL` is configured.
+
+| Mode | Confirmed busy | Confirmed idle | Unknown activity |
+| --- | --- | --- | --- |
+| `off` (default) | No heartbeat | No heartbeat | No heartbeat |
+| `confirmed` | Send | Stop | Stop; report degraded observation |
+| `aggressive` | Send | Stop | Send; report degraded observation |
+| `always` | Send | Send | Send without activity probes |
+
+All enabled modes also require `FH_KEEPALIVE_URL`. Leaving it unset disables
+heartbeats. Off mode does not read heartbeat credentials, run heartbeat ticks,
+or start the Codex activity poller. Confirmed mode favors allowing scale-in when
+observation fails; it can let the host interrupt real work that fhold cannot
+observe. Aggressive mode favors keeping uncertain work alive and may incur
+hosting charges until observation recovers or the owner intervenes. Always
+mode intentionally generates continuous ingress traffic and hosting charges.
+Both activity-based modes use the same native observations and report the same
+faults; confirmed does not relabel unknown activity as idle.
+
+When upgrading from the earlier beta, replace explicit `activity` settings with
+`aggressive` to retain that policy, or choose another mode. A URL alone no longer
+enables keep-alive. The old `activity` name is not accepted.
+
+No mode can wake a container that has already stopped. For guaranteed
 capacity, configure the hosting platform's minimum replicas as well.
 For managed Compose, put the following in `config/stack/custom.compose.yml`,
 using an ingress endpoint backed by this OpenCode instance:
@@ -104,7 +122,7 @@ services:
     environment:
       FH_KEEPALIVE_URL: https://agent.example.com/api/info
       FH_KEEPALIVE_AUTH: opencode
-      FH_KEEPALIVE_MODE: activity # change to always for continuous heartbeats
+      FH_KEEPALIVE_MODE: confirmed # aggressive keeps sending when observation is uncertain
 ```
 
 The deployment can interpolate the URL from its provisioned hostname. fhold
@@ -129,7 +147,7 @@ does not add credential grants or widen the managed mount boundary.
 
 The existing Supercronic scheduler runs a bounded command every 20 seconds.
 No model call or additional service is involved. With `FH_SCHEDULER_ENABLED=0`,
-user tasks stay disabled while configured keep-alive still runs in Supercronic.
+user tasks stay disabled while enabled keep-alive still runs in Supercronic.
 AKM's reconciliation preserves the product's cron entry.
 
 Native plugins report starts and completions for turns, tools and subagents.
@@ -156,7 +174,8 @@ listing and inspection may be reloaded by the native scoped inventory request.
 These are conservative snapshots, not an atomic guarantee against concurrent changes.
 
 A detected OpenCode event-subscription gap or missing/failed plugin is latched
-as `opencode-coverage-lost`, with degraded status and continuing heartbeats.
+as `opencode-coverage-lost`, with degraded status. Aggressive mode continues
+heartbeat attempts; confirmed mode suppresses them.
 OpenCode can unload a location while its shell continues and then return empty
 inventories; healthy registration cannot reconstruct those missed events.
 Restore the observer configuration and restart the container when its work can
@@ -164,8 +183,8 @@ safely stop. Only that fresh runtime clears the fault. Ordinary HTTP probe failu
 can recover on a later tick if event coverage remained intact. Never delete
 observation files to make an uncertain runtime appear idle.
 
-Any active work or unknown observation sends a heartbeat. All observed work
-must be idle before heartbeats stop. A running process by itself is never
+Confirmed active work sends a heartbeat in both activity-based modes. Unknown
+observation follows the selected policy above. A running process by itself is never
 classified as busy or idle. An enabled native worker with no observed fhold
 hooks is unknown. Codex's existing supervisor makes a bounded read-only check of
 that same running server's native Unix WebSocket every 20 seconds. It verifies
@@ -196,7 +215,7 @@ No new switch, auth file, credential inspection or idle marker is required.
 A failed/unrecognized status check is not proof of inactivity: normal native
 startup continues and missing coverage stays unknown. A stopped worker or a
 worker waiting to retry is not active by itself. Stale markers after crashes, other missed completion events, or
-unsupported background-task metadata conservatively keep the instance awake;
+unsupported background-task metadata can retain busy or unknown observations;
 they never expire to make scaling appear successful. Session-end events or a
 new container boot clear the corresponding observations.
 
@@ -205,8 +224,8 @@ Inspect the redacted current decision with `fhold-keepalive status`. The private
 request succeeded, plus the selected mode and a redacted decision reason.
 Status reads that receipt without running a second native probe. Missing, invalid,
 future-dated or older-than-60-second tick timestamps report degraded status.
-Unknown activity also reports degraded status even when HTTP requests succeed:
-heartbeats continue, so the instance may keep incurring hosting costs. Check the
+Unknown activity reports degraded status in both activity-based modes, whether
+aggressive sends heartbeats or confirmed suppresses them. Check the
 reason and native hook/worker health; do not assume successful HTTP means activity
 monitoring is healthy. Always mode reports `not-checked` activity intentionally.
 A failed request is retried on the next tick and is logged

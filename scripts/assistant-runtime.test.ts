@@ -12,6 +12,7 @@ import {
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { initialize } from '../plugins/fhold/scripts/activity.mjs';
 
 const temporary: string[] = [];
 const home = () => {
@@ -27,6 +28,8 @@ describe('Assistant readiness and optional-feature degradation', () => {
 	it('keeps a usable authenticated agent healthy when scheduling fails', async () => {
 		const root = home();
 		writeFileSync(join(root, 'fhold-keyring'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+		writeFileSync(join(root, 'fhold-keepalive'), `#!/bin/sh\nexec '${process.execPath}' '${new URL('../plugins/fhold/scripts/activity.mjs', import.meta.url).pathname}' "$@"\n`, { mode: 0o755 });
+		initialize({}, root);
 		const script = join(import.meta.dir, '../containers/assistant/healthcheck.sh');
 		const server = Bun.serve({
 			hostname: '127.0.0.1',
@@ -37,7 +40,7 @@ describe('Assistant readiness and optional-feature degradation', () => {
 					? new Response('{}')
 					: new Response('Unauthorized', { status: 401 })
 		});
-		const run = async () => {
+		const run = async (extra: Record<string, string> = {}) => {
 			const child = Bun.spawn(['bash', script], {
 				env: {
 					...process.env,
@@ -49,7 +52,8 @@ describe('Assistant readiness and optional-feature degradation', () => {
 					FH_CODEX_REMOTE: '0',
 					FH_CLAUDE_REMOTE: '0',
 					OPENCODE_PORT: String(server.port),
-					OPENCODE_SERVER_PASSWORD: 'fixture-only'
+					OPENCODE_SERVER_PASSWORD: 'fixture-only',
+					...extra
 				},
 				stdin: 'ignore',
 				stdout: 'pipe',
@@ -83,6 +87,23 @@ describe('Assistant readiness and optional-feature degradation', () => {
 			rmSync(join(root, 'degraded-activity'));
 			rmSync(join(root, 'degraded-akm-assets'));
 			rmSync(join(root, 'degraded-akm-index'));
+			// The resolved policy, not a configured URL, controls heartbeat health.
+			const env = { FH_SCHEDULER_ENABLED: '0', FH_KEEPALIVE_URL: 'https://example.invalid/' };
+			rmSync(join(root, 'scheduler.pid'));
+			for (const mode of [undefined, 'off']) {
+				initialize({ ...env, FH_KEEPALIVE_MODE: mode }, root);
+				expect(await run(env)).toEqual({ exitCode: 0, output: '' });
+			}
+			for (const mode of ['confirmed', 'aggressive']) {
+				initialize({ ...env, FH_KEEPALIVE_MODE: mode }, root);
+				writeFileSync(join(root, 'keepalive-status.json'), JSON.stringify({ activity: 'unknown', degraded: true, sent: mode === 'aggressive', checkedAt: new Date().toISOString() }));
+				const unknown = await run(env);
+				expect(unknown.exitCode).toBe(0);
+				expect(unknown.output).toContain('Keep-alive needs attention');
+				expect(unknown.output).toContain('Keep-alive is unavailable');
+			}
+			rmSync(join(root, 'keepalive.json'));
+			expect((await run(env)).output).toContain('Keep-alive needs attention');
 			writeFileSync(join(root, 'assistant.pid'), '999999999');
 			expect((await run()).exitCode).not.toBe(0);
 		} finally {

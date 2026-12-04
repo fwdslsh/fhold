@@ -5,6 +5,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { changeScope, validationPlan, releaseValidationPlan, runtimeImpact } from './ci-scope.mjs';
 
+test('root audit policy changes retain runtime bytes without waiving qualification', () => {
+	const before = { version: '0.4.1201-beta', scripts: { audit: 'bun audit' }, packageManager: 'bun@1.4.5' };
+	const after = { ...before, version: '0.4.1202-beta', scripts: { audit: 'bun audit --ignore GHSA-fixture' } };
+	const impact = (value: unknown) => runtimeImpact(['package.json'], () => JSON.stringify(before), () => JSON.stringify(value));
+	expect(impact(after)).toEqual([]);
+	expect(changeScope(['package.json'], () => JSON.stringify(before), () => JSON.stringify(after))).toBe('tools');
+	expect(releaseValidationPlan('assistant', ['.github/trivy-ignore.yaml']).scope).toBe('full');
+	for (const value of [
+		{ ...after, packageManager: 'bun@2.0.0' },
+		{ ...after, scripts: { ...after.scripts, postinstall: 'node new-installer.js' } },
+		{ ...after, scripts: { ...after.scripts, build: 'node new-build.js' } },
+		{ ...after, overrides: { 'cross-spawn': '7.1.0' } }
+	]) expect(impact(value)).toEqual(['assistant', 'guardian', 'portal', 'bridge']);
+});
+
 const all = ['assistant', 'assistant-slim', 'guardian', 'portal'];
 const logical = ['assistant', 'guardian', 'portal'];
 test('Compose service changes retain unrelated published components', () => {

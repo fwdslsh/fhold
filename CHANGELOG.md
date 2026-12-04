@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 0.4.1202-beta — Explicit keep-alive policies, off by default
+
+Keep-alive now defaults to `off`, including when a URL remains configured.
+Choose `confirmed` to send only for confirmed work, `aggressive` to also send when
+observation is uncertain, or `always` to send regardless of activity. Both
+activity-based modes retain degraded diagnostics when observation fails.
+Replace the earlier beta's explicit `FH_KEEPALIVE_MODE=activity` with
+`aggressive` to retain its behavior; a URL alone no longer enables heartbeats.
+
+Include the separately approved temporary GHSA-m6qr-m48x-3xhh / CVE-2026-137198
+exception for upstream-pinned cross-spawn 7.0.6, without changing upstream
+constraints. AKM CLI/Web 0.10.261138 and plugins 0.10.261201 remain the current
+stable releases checked during preparation. Other noncritical dependency updates
+are deferred to a dependency batch; OpenCode remains held at 2.2.6.
+Publish AIO/Slim Assistant, CLI and Admin; retain unchanged Guardian/Portal and
+extension versions.
+
 ## 0.4.1201-beta — Stable AKM, reliable heartbeats and clearer Admin navigation
 
 Add `FH_KEEPALIVE_MODE=always` for continuous HTTP heartbeats, preserving

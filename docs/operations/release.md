@@ -364,6 +364,10 @@ supported migration of fhold-owned archive handling to tar 8.1.1. Upstream
 constraints still retain vulnerable transitive packages. The complete approved
 list, affected owners, exposure and removal criteria are in
 [the PR 140 dependency audit](./pr140-dependency-audit.md).
+PR 142 separately adds the owner-approved GHSA-m6qr-m48x-3xhh /
+CVE-2026-137198 cross-spawn exception, documented in the same audit. It is
+limited to the exact finding and affected 7.0.6 image package, with the same
+January 3, 2027 image expiry.
 Keep raw reporting and mandatory audit checks enabled. Re-review before the next
 release and remove exceptions as supported parent chains become patched.
 

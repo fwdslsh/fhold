@@ -98,7 +98,8 @@ exit "\${FIXTURE_MIGRATE_EXIT:-0}"`
 		'fhold-task',
 		'printf "sync\\nsync-args %s\\n" "$*" >>"$EVENTS"; sleep "${FIXTURE_SYNC_SECONDS:-0}"; exit "${FIXTURE_SYNC_EXIT:-0}"'
 	);
-	stub('fhold-keepalive', 'exit "${FIXTURE_KEEPALIVE_EXIT:-0}"');
+	stub('fhold-keepalive', `if [ "\${FIXTURE_KEEPALIVE_EXIT:-0}" != 0 ]; then exit "$FIXTURE_KEEPALIVE_EXIT"; fi
+exec '${process.execPath}' '${new URL('../plugins/fhold/scripts/activity.mjs', import.meta.url).pathname}' "$@"`);
 	stub(
 		'curl',
 		`if [ "\${FIXTURE_DELAY_READY:-0}" = 1 ]; then test -e "$FIXTURE_ROOT/native-ready"; fi
@@ -473,9 +474,24 @@ describe('Assistant recovery lifecycle command fixtures', () => {
 			await finished(run.child);
 		}
 	});
+	for (const mode of [undefined, 'off', 'confirmed', 'aggressive', 'always'])
+		it(`keepalive mode ${mode ?? 'default'} controls scheduler startup despite a configured URL`, async () => {
+			const run = fixture({ FH_KEEPALIVE_MODE: mode, FH_KEEPALIVE_URL: 'http://synthetic.invalid/tick' });
+			try {
+				await until(() => run.events().includes('native'));
+				const enabled = mode !== undefined && mode !== 'off';
+				if (enabled) await until(() => existsSync(join(run.root, 'runtime/scheduler.pid')));
+				expect(existsSync(join(run.root, 'runtime/scheduler.pid'))).toBe(enabled);
+				const cron = join(run.root, 'crontabs/fhold');
+				expect(existsSync(cron) && readFileSync(cron, 'utf8').includes('fhold-keepalive tick')).toBe(enabled);
+				expect(existsSync(join(run.root, 'runtime/degraded-keepalive'))).toBe(false);
+				expect(run.child.exitCode).toBeNull();
+			} finally { run.child.kill('SIGTERM'); await finished(run.child); }
+		});
 	for (const recovery of ['', 'file:///fixture'])
 		it(`initializes native workspace once for unused keepalive with recovery ${Boolean(recovery)}`, async () => {
 			const run = fixture({
+				FH_KEEPALIVE_MODE: 'aggressive',
 				FH_KEEPALIVE_URL: 'http://synthetic.invalid/tick',
 				FH_RECOVERY_URL: recovery,
 				FIXTURE_DELAY_READY: '1'
@@ -500,6 +516,7 @@ describe('Assistant recovery lifecycle command fixtures', () => {
 		});
 	it('failed workspace activation stays conservative without blocking essential recovery', async () => {
 		const run = fixture({
+			FH_KEEPALIVE_MODE: 'aggressive',
 			FH_KEEPALIVE_URL: 'http://synthetic.invalid/tick',
 			FH_RECOVERY_URL: 'file:///fixture',
 			FIXTURE_WORKSPACE_EXIT: '22'
