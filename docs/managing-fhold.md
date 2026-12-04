@@ -158,7 +158,7 @@ local, SSH and Azure connections. Each card identifies its host and location.
 Filter by name, host or location without first choosing a host. Discovery is
 read-only; an unavailable host does not block the other cards. Unavailable saved
 folders cannot be opened as new installations.
-The sidebar assistant button returns to the library; **Back to assistant**
+The header assistant button returns to the library; **Back to assistant**
 preserves unsaved drafts. Use **Add or open by host** for an unlisted location, or
 choose setup/import for a new assistant.
 

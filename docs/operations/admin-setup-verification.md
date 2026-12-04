@@ -71,7 +71,7 @@ replace observed tags with saved intent, and cancelling Update performs no mutat
 ## Selecting, opening and creating instances
 
 Every native app launch opens a searchable card library across all saved hosts.
-The sidebar picker returns to it while preserving the selected instance and
+The header picker returns to it while preserving the selected instance and
 unsaved forms; Back returns without switching. Verify progressive results from
 local Docker, SSH and Azure, duplicate names on different hosts, search by name,
 host and path, and per-host errors. A slow or failed discovery must not block
@@ -132,7 +132,7 @@ collapsed Advanced for folder/ports, Install below Advanced, and a single
 Cancel action on the first step. After installation, Finish later leaves the
 agent running. Successful prerequisite checks
 are hidden; failures show guidance, official Docker/Compose links and retry.
-The sidebar assistant button opens location cards without discarding drafts. Apps
+The header assistant button opens location cards without discarding drafts. Apps
 and System cards open dedicated pages; Back restores the originating card's focus.
 Verify a typed draft survives Back, reopening and snapshot refresh. Views use the
 available width and left-aligned headers. Welcome offers an **Import assistant** card. Import has
@@ -223,7 +223,7 @@ inside the wizard. Native restart confirmation and postponement remain unchanged
 For this preview, manually check first-launch choices, one-click previous-instance
 opening, name-based folder suggestions, custom-folder preservation, navigation,
 default-collapsed Advanced, background check/retry states and installation.
-Check that the picker fills the sidebar without a brand mark, location and assistant
+Check that the picker appears in the header above navigation, location and assistant
 cards navigate correctly, and requirement guides open normally before selecting a home.
 After installing in a disposable home, Finish later must not stop the agent;
 reopening must resume account setup. Review full import with a disposable export:

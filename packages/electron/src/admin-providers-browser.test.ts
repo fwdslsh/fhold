@@ -416,12 +416,17 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(await evaluate("document.querySelector('.sidebar .brand-mark')")).toBeNull();
 		expect(
 			await evaluate(
-				"Math.abs(document.querySelector('#instance-picker').getBoundingClientRect().width-document.querySelector('.sidebar-instance').getBoundingClientRect().width)<1"
+				"!!document.querySelector('.app-header #instance-picker') && !document.querySelector('.sidebar #instance-picker') && Math.abs(document.querySelector('#instance-picker').getBoundingClientRect().width-document.querySelector('.assistant-switcher').getBoundingClientRect().width)<1"
 			)
 		).toBe(true);
 		await evaluate(
 			`(async()=>{const {renderServices}=await import('./runtime.js');renderServices({...window.overviewQa,docker:{...window.overviewQa.docker,updateImageTag:undefined},operations:{...window.overviewQa.operations,'host.deployment.update':{support:'unsupported',reason:'This host does not report image updates.'}},services:{state:'known',observedAt:'2026-10-22T00:00:00.000Z',value:[{name:'assistant',state:'running',health:'healthy'}]}});})()`
 		);
+		await evaluate("document.body.tabIndex=-1;document.body.focus();window.scrollTo(0,0)");
+		await keypress('Tab', 'Tab', 9);
+		expect(await evaluate("document.activeElement.id==='skip-link' && getComputedStyle(document.activeElement).clipPath==='none'")).toBe(true);
+		await keypress('Tab', 'Tab', 9);
+		expect(await evaluate("document.activeElement.id==='instance-picker' && getComputedStyle(document.querySelector('#skip-link')).clipPath==='inset(50%)'")).toBe(true);
 		expect(await evaluate("document.querySelector('#runtime-version-help').textContent")).toContain(
 			'This host does not report image updates.'
 		);

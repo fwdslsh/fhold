@@ -2212,7 +2212,7 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('instance-welcome').hidden).toBe(true);
 		expect(state.currentSnapshot).toBe(snapshot);
 	});
-	it('shows only a named recent-instance picker in the sidebar, with no footer or path', () => {
+	it('puts the named instance picker in the header and keeps the sidebar for navigation', () => {
 		const snapshot = emptySnapshot();
 		state.recentInstances = [
 			{ kind: 'local', homeDir: snapshot.identity.ref.homeDir, name: 'old-name' },
@@ -2223,7 +2223,9 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('instance-picker').textContent).toBe('personal-agent');
 		const sidebarStart = html.indexOf('<aside class="sidebar">');
 		const sidebar = html.slice(sidebarStart, html.indexOf('</aside>', sidebarStart));
-		expect(sidebar).toContain('aria-label="Choose another assistant"');
+		expect(sidebar).not.toContain('id="instance-picker"');
+		const headerStart = html.indexOf('<header class="app-header"');
+		expect(html.slice(headerStart, html.indexOf('</header>', headerStart))).toContain('aria-label="Choose another assistant"');
 		for (const removed of [
 			'sidebar-footer',
 			'stack-status',

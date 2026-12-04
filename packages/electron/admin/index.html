@@ -349,12 +349,13 @@
     </main>
 
     <div id="app-shell" class="app-shell" hidden>
-      <aside class="sidebar">
-        <div class="sidebar-instance">
+      <header class="app-header" aria-label="Assistant selection">
+        <div class="assistant-switcher">
           <span class="workspace-context">Selected assistant</span>
-          <button id="instance-picker" class="sidebar-instance-picker" type="button" aria-label="Choose another assistant">Loading…</button>
+          <button id="instance-picker" class="assistant-picker" type="button" aria-label="Choose another assistant">Loading…</button>
         </div>
-
+      </header>
+      <aside class="sidebar">
         <details id="mobile-navigation" class="ready-only" open hidden>
           <summary id="mobile-navigation-label">Navigation</summary>
         <nav id="primary-nav" class="ready-only" aria-label="fhold settings" hidden>

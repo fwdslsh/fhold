@@ -198,15 +198,17 @@ async function welcomeKeyboardNavigation(window: BrowserWindow): Promise<void> {
 	await press('Tab');
 	assert(
 		await window.webContents.executeJavaScript(
-			"document.activeElement.matches('[data-admin-settings]')"
+			"document.activeElement.id === 'connect-host'"
 		),
-		'Welcome settings was not keyboard reachable.'
+		'Location browsing was not keyboard reachable.'
 	);
 	await press('Tab');
 	assert(
-		await window.webContents.executeJavaScript("document.activeElement.id === 'connect-host'"),
-		'Location browsing did not follow Settings in the library keyboard order.'
+		await window.webContents.executeJavaScript("document.activeElement.matches('[data-admin-settings]')"),
+		'Settings did not follow location browsing in keyboard order.'
 	);
+	await press('Tab');
+	assert(await window.webContents.executeJavaScript("document.activeElement.id === 'instance-search'"), 'Search was not keyboard reachable.');
 	await press('Tab');
 	assert(
 		await window.webContents.executeJavaScript(
