@@ -91,19 +91,16 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 			await page
 				.locator('#backup-recovery > [data-navigation] > [data-navigation-index] button strong')
 				.allTextContents()
-		).toEqual(['Back up', 'Restore', 'Move or export']);
-		await open('backup-actions');
+		).toEqual([
+			'Automatic backups',
+			'Save a backup package',
+			'Restore this assistant',
+			'Restore into a new home',
+			'Move or export'
+		]);
 		expect(
-			await page
-				.locator('#backup-actions > [data-navigation] > [data-navigation-index] button strong')
-				.allTextContents()
-		).toEqual(['Automatic backups', 'Save a backup package']);
-		await open('restore-actions');
-		expect(
-			await page
-				.locator('#restore-actions > [data-navigation] > [data-navigation-index] button strong')
-				.allTextContents()
-		).toEqual(['Restore this assistant', 'Restore into a new home']);
+			await page.locator('#backup-recovery .navigation-group-title').allTextContents()
+		).toEqual(['Back up', 'Restore', 'Transfer']);
 		expect(
 			await page.locator('#backup-recovery [data-detail-target="checkpoint-packages"]').count()
 		).toBe(1);
@@ -230,7 +227,7 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		expect(await page.locator('body').textContent()).not.toContain('synthetic-canary');
 		await page.locator('#custody-use-credential').click();
 		expect(await page.locator('#custody-task-credential').inputValue()).toBe('service');
-		await page.locator('#custody-task-cancel').click();
+		await page.locator('#custody-task-discard').click();
 		await page.locator('#custody-task-list button[aria-label="Review probe"]').click();
 		await page.locator('#custody-revise').click();
 		expect(await page.locator('#custody-panel [data-action-status]').count()).toBe(0);
@@ -257,8 +254,6 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		}
 		for (const id of [
 			'backup-recovery',
-			'backup-actions',
-			'restore-actions',
 			'recovery-initialize',
 			'runtime-recovery',
 			'recovery-coverage',

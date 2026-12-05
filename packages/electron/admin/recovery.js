@@ -361,10 +361,6 @@ export function bindRecoveryEvents() {
 			});
 	for (const suffix of Object.keys(durations))
 		byId(id(`${suffix}-unit`)).addEventListener('change', updateRecoveryFields);
-	for (const button of all('[data-recovery-return]'))
-		button.addEventListener('click', () =>
-			button.closest('[data-detail-page]')?.querySelector('.detail-back')?.click()
-		);
 	byId(id('form')).addEventListener(
 		'invalid',
 		(event) => {

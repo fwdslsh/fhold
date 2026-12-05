@@ -24,6 +24,9 @@ export function rememberNavigation() {
 		instance: instanceKey(),
 		view: state.currentView,
 		detail,
+		...(detail === 'custody-review-panel' && document.getElementById(detail).dataset.reviewTask
+			? { custodyReview: document.getElementById(detail).dataset.reviewTask }
+			: {}),
 		...(library ? { library: true } : {}),
 		...(state.adminSettingsOpen ? { settings: true } : {}),
 		...(setup ? { setup } : {}),
@@ -47,6 +50,7 @@ function pages(scope) {
 function display(scope, selected) {
 	for (const page of pages(scope)) page.hidden = page !== selected;
 	scope.querySelector(':scope > [data-navigation-index]').hidden = !!selected;
+	scope.dispatchEvent(new CustomEvent('detail-change', { detail: { id: selected?.id || null } }));
 }
 
 export function openDetail(id, { focus = true, resetChildren = true } = {}) {
@@ -59,7 +63,7 @@ export function openDetail(id, { focus = true, resetChildren = true } = {}) {
 		for (const nested of page.querySelectorAll('[data-navigation]')) display(nested, null);
 	}
 	display(scope, page);
-	page.dispatchEvent(new CustomEvent('detail-open'));
+	page.dispatchEvent(new CustomEvent('detail-open', { detail: { resetChildren } }));
 	renderLocation();
 	if (focus) rememberNavigation();
 	if (focus) {
@@ -88,6 +92,7 @@ export function bindDetailNavigation(showView) {
 		index.dataset.navigationIndex = '';
 		index.className = 'navigation-cards';
 		index.setAttribute('aria-label', scope.dataset.navigation);
+		let previousGroup;
 		for (const page of pages(scope)) {
 			// A detail replaces its index header and owns the visible page heading.
 			page.querySelector('h2').setAttribute('aria-level', '1');
@@ -101,7 +106,17 @@ export function bindDetailNavigation(showView) {
 			description.textContent = page.dataset.description;
 			button.append(title, description);
 			button.addEventListener('click', () => openDetail(page.id));
-			if (!page.hasAttribute('data-navigation-hidden')) index.append(button);
+			if (!page.hasAttribute('data-navigation-hidden')) {
+				const group = page.dataset.navigationGroup;
+				if (group && group !== previousGroup) {
+					const heading = document.createElement('h3');
+					heading.className = 'navigation-group-title';
+					heading.textContent = group;
+					index.append(heading);
+				}
+				previousGroup = group;
+				index.append(button);
+			}
 			const back = document.createElement('button');
 			back.type = 'button';
 			back.className = 'text-button detail-back';
@@ -181,7 +196,17 @@ export function bindDetailNavigation(showView) {
 				if (!opened || JSON.stringify(event.state) !== JSON.stringify(history.state)) return;
 			}
 			if (!route.library && !route.setup) showView(route.view);
-			if (!route.library && !route.setup && route.detail) openDetail(route.detail);
+			if (!route.library && !route.setup && route.detail) {
+				if (route.detail === 'custody-review-panel') {
+					const { restoreCustodyReview } = await import('./custody.js');
+					if (JSON.stringify(event.state) !== JSON.stringify(history.state)) return;
+					if ((await restoreCustodyReview(route.custodyReview)) === false) {
+						restoringHistory = false;
+						rememberNavigation();
+						return;
+					}
+				} else openDetail(route.detail);
+			}
 			if (!route.library && !route.setup && route.view === 'provider')
 				document.dispatchEvent(
 					new CustomEvent('provider-route', { detail: route.providerEditor || null })

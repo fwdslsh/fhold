@@ -19,7 +19,7 @@ establish real host, authentication, recovery or model readiness.
 | Import assistant | `instance-restore-form` | Entire-instance and checkpoint formats; local versus remote source; empty destination; review and stopped-writer conditions. |
 | Folder picker | `remote-directory-dialog` | Path, parent, list, selection and cancel; no unrelated creation tutorial. |
 | Startup recovery | `recovery-form` | Failure, network correction and retry; never imply model readiness. |
-| Overview | Services, update, task links | Observed state; unsupported actions omitted; pending changes and inline completion feedback. |
+| Overview | Model, apps, saved backup schedule and attention state | Existing observations only; unknown stays unknown; service controls are under System. |
 | Model overview | Default model, Connections | Known empty versus unavailable; current-model test cost; one actionable error. |
 | Service selection | `provider-form` service stage | All presets and searchable catalog; selecting a service never changes the default model. |
 | API key | `provider-form` details stage | One credential field; saved sign-in continuation; private values cleared on submission. |
@@ -27,15 +27,15 @@ establish real host, authentication, recovery or model readiness.
 | Endpoint Add/Edit | `provider-form` details stage | No repeated identity; optional key semantics; loopback warning only when relevant; fixed Edit cannot switch service. |
 | Model choice | `provider-form` model stage | Select/refresh/custom ID; Test and Use distinct; saved-but-unconfirmed result; focus return. |
 | Knowledge | Native embedded AKM UI | Preserve existing full-height embedding and access boundaries; no duplicate settings. |
-| OpenCode | `opencode-network-form` | Address/access first; credentials and network settings grouped; explicit connection and save. |
+| OpenCode | Credentials and `opencode-network-form` detail | Address/access first; network maintenance is a separate task with its own native capability and save. |
 | Claude | `claude-permissions-form`, remote setup | Native account versus protected MCP access clearly distinct; unavailable capability replaces form. |
 | Codex | Remote setup and recall approval | Experimental native worker; actual hook review and consent; no implication of tool approval. |
-| Discord | `discord-token-form`, `discord-connections-form`, `discord-permissions-form` | Status summary then separate credential, access, default permission and per-person tasks; token never displayed. |
-| Slack | `slack-token-form`, `slack-connections-form`, `slack-permissions-form` | Same composition as Discord, with its own native credentials and setup requirements. |
+| Discord | `discord-token-form`, `discord-connections-form`, per-person permissions | One configuration save for admission and shared permissions; separate token and person tasks; token never displayed. |
+| Slack | `slack-token-form`, `slack-connections-form`, per-person permissions | Same composition as Discord, with its own native credentials and setup requirements. |
 | MCP | `mcp-connections-form`, `mcp-permissions-form`, `mcp-network-form` | URL/key/access together; diagnostics distinct from browser links; host-relative network wording. |
 | Access permissions | `permissions-form` | Named target; permission consequences; duplicate-person recovery; cancel and save in footer. |
 | Remote sign-in | `remote-form` | Stage-specific guidance; private output; explicit trust, sandbox and recall consent; cancel retains native state. |
-| Automatic backups | `runtime-recovery-form`, `runtime-recovery-credential-form` | Destination/schedule first; optional coverage separate; deprecated Blob clearly marked; private credentials remain transient. |
+| Automatic backups | `runtime-recovery-form`, `runtime-recovery-credential-form` | Destination/schedule first; coverage/options child pages save the same form; Back preserves drafts; deprecated Blob clearly marked; private credentials remain transient. |
 | Offline recovery | Initialize, verify, restore | Separate task from backup configuration; stopped writers, new namespace and existing-data guards retained. |
 | Checkpoint export/import | `checkpoint-export-form`, `checkpoint-import-form` | Coverage and destination review; digest confirmation; no automatic startup. |
 | Entire/portable export | `backup-form` | Scope precedes coverage; scope-specific constraints and sensitive-content choices. |

@@ -93,24 +93,31 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			const layout = await page.evaluate(() => {
 				const field = document.querySelector('#direct-password')!;
 				const utility = document.querySelector('#load-direct-password')!;
-				const network = document.querySelector('#assistant-bind')!;
 				const copy = document.querySelector('[data-copy-field="direct-username"]')!;
 				const copyPassword = document.querySelector('#copy-direct-password')!;
 				return {
 					gap: utility.getBoundingClientRect().top - field.getBoundingClientRect().bottom,
-					indent: network.getBoundingClientRect().left - field.getBoundingClientRect().left,
+					fieldLeft: field.getBoundingClientRect().left,
 					copyStyle: [copy, copyPassword].map((button) => {
 						const style = getComputedStyle(button);
 						return [style.fontSize, style.color, style.borderColor, style.backgroundColor];
 					}),
-					formTopMargin: getComputedStyle(document.querySelector('#opencode-network-form > .field-grid')!).marginTop
+					formTopMargin: getComputedStyle(
+						document.querySelector('#opencode-network-form > .field-grid')!
+					).marginTop
 				};
 			});
 			expect(layout.gap).toBeGreaterThanOrEqual(8);
 			expect(layout.gap).toBeLessThanOrEqual(16);
-			expect(Math.abs(layout.indent)).toBeLessThan(1);
 			expect(layout.copyStyle[0]).toEqual(layout.copyStyle[1]);
 			expect(layout.formTopMargin).toBe('0px');
+			expect(await page.locator('#opencode-network-form').isVisible()).toBe(false);
+			await page.locator('[data-detail-target="opencode-network-page"]').click();
+			expect(await page.locator('#opencode-network-form').isVisible()).toBe(true);
+			const networkLeft = await page
+				.locator('#assistant-bind')
+				.evaluate((el) => el.getBoundingClientRect().left);
+			expect(Math.abs(networkLeft - layout.fieldLeft)).toBeLessThan(1);
 		}
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await open('discord-connection');
@@ -125,6 +132,22 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		await page.locator('[data-detail-target="discord-tokens"]').click();
 		expect(await page.locator('#discord-token-editor').isVisible()).toBe(false);
 		expect(await page.locator('#discord-configuration').isVisible()).toBe(true);
+		const accessFields = await page
+			.locator('#discord-access-fields input:not([type="checkbox"])')
+			.evaluateAll((fields) =>
+				fields.map((field) => {
+					const { top, height } = field.getBoundingClientRect();
+					return { top, height };
+				})
+			);
+		expect(accessFields).toHaveLength(4);
+		for (const [left, right] of [
+			[0, 1],
+			[2, 3]
+		]) {
+			expect(Math.abs(accessFields[left].top - accessFields[right].top)).toBeLessThan(1);
+			expect(Math.abs(accessFields[left].height - accessFields[right].height)).toBeLessThan(1);
+		}
 		await screenshot('discord-settings-desktop');
 		await page.locator('#discord-policy-full').check();
 		await page

@@ -607,9 +607,9 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await evaluate("document.activeElement === document.querySelector('#backup-recovery > h2')")
 		).toBe(true);
 		expect(await evaluate('window.providerQa.calls.length')).toBe(callsBeforeShortcut);
-		expect(await evaluate("document.querySelector('#view-system > [data-detail-page]:not([hidden])').id")).toBe(
-			'backup-recovery'
-		);
+		expect(
+			await evaluate("document.querySelector('#view-system > [data-detail-page]:not([hidden])').id")
+		).toBe('backup-recovery');
 		await capture('system-backup-entry.png');
 		await evaluate("document.querySelector('#page-location button').focus()");
 		await keypress('Enter', 'Enter', 13);
@@ -1529,7 +1529,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await evaluate("document.querySelector('#admin-settings-back').focus()");
 		await keypress('Tab', 'Tab', 9);
 		expect(await evaluate('document.activeElement.id')).toBe('hosting-new');
-		for (const label of ['Edit Krang', 'Check Krang', 'Remove Krang']) {
+		for (const label of ['Edit Krang', 'Check Krang']) {
 			await keypress('Tab', 'Tab', 9);
 			expect(await evaluate('document.activeElement.getAttribute("aria-label")')).toBe(label);
 		}
@@ -1630,8 +1630,10 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await evaluate('window.connectionQa.connections.find(item=>item.id==="krang").roots')
 		).toEqual(['/opt/stacks']);
 		await capture('hosting-connections-desktop.png');
-		await click('button[aria-label="Remove Krang lab"]');
+		await click('button[aria-label="Edit Krang lab"]');
+		await click('#hosting-remove');
 		expect(await evaluate('window.connectionQa.removed')).toBe(0);
+		await click('#hosting-edit-cancel');
 		await click('#hosting-new');
 		await value('#hosting-label', 'Second host');
 		await value('#hosting-host', 'second');
@@ -1640,7 +1642,8 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await evaluate('window.connectionQa.connections.find(item=>item.id==="second-host").host')
 		).toBe('second');
 		await evaluate('window.connectionQa.approve=true');
-		await click('button[aria-label="Remove Second host"]');
+		await click('button[aria-label="Edit Second host"]');
+		await click('#hosting-remove');
 		expect(await evaluate('window.connectionQa.removed')).toBe(1);
 		await evaluate(
 			`window.connectionQa.setupCalls=[]; window.providerQa.state.api.hostingSetup=async input=>{window.connectionQa.setupCalls.push(input);return input.action==='sign-in'?undefined:input.field==='subscriptionId'?[{value:'synthetic-subscription',label:'Test subscription'}]:[{value:'test-rg',label:'Test group'}];}`

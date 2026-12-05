@@ -61,6 +61,9 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		page.on('pageerror', (error) => errors.push(error.message));
 		await page.goto(`http://127.0.0.1:${server.port}`);
 		await page.waitForFunction('window.qa?.ready');
+		expect(
+			await page.locator('#backup-recovery .navigation-group-title').allTextContents()
+		).toEqual(['Back up', 'Restore', 'Transfer']);
 		let approve = true;
 		page.on('dialog', (dialog) => (approve ? dialog.accept() : dialog.dismiss()));
 		// Overview uses observed setup, never live probes or lifecycle reconciliation.

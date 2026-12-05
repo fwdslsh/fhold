@@ -60,7 +60,7 @@ repeat “Assistants” beside the home icon or use that same icon for Overview.
 | Supporting text and metadata | 14px / 400; never substitute for a field label or action |
 | Mobile navigation labels | 12px paired with icons, inside targets at least 44px high |
 | Spacing | 4, 8, 12, 16, 24, 32, 48, 64px relationship scale |
-| Corners | 4px controls, 8px modal/editor surfaces; no decorative capsules |
+| Corners | 4px controls, 8px assistant cards and dialogs; no decorative capsules |
 | Color | Neutral graphite surfaces; green for the main action and positive state |
 | Icons | 16px / 1.5px outline, optional and subordinate to a text label |
 
@@ -77,7 +77,7 @@ instructions and editable prose do not.
 | Field | Persistent visible label, full-width control within its form, helper only where a choice needs context, common height with its adjacent button. A placeholder is not a label. Show invalid styling after interaction or submission, never because an untouched required field is empty. |
 | Checkbox/radio | 16px native mark and a generous clickable label. Never turn ordinary options into oversized colored switches or policy cards. |
 | Navigation | Same icon/text alignment and neutral selected surface; `aria-current` identifies the active page. The agent picker has no brand mark or path. |
-| Detail navigation | Cards open a task. One outlined “Back to [parent]” control returns to its parent; primary tabs open their index. Never present navigation as unadorned status text. Form drafts survive navigation and snapshot refreshes. History contains public location identifiers, never form values or secrets. |
+| Detail navigation | Compact rows open tasks; optional section headings group related destinations without adding another navigation level. One outlined “Back to [parent]” control returns to its parent; primary tabs open their index. Never present navigation as unadorned status text. Form drafts survive navigation and snapshot refreshes. History contains public location identifiers, never form values or secrets. |
 | Disclosure | Reserve for optional technical output or advanced parameters. Do not use expanding cards or nested accordions as primary navigation. |
 | Status | Concise text, optionally a small decorative dot. Running is not authenticated or paired. Color alone never carries meaning. |
 | Feedback | Show outcomes within the initiating task, including after navigation. Preserve drafts on failure and acknowledged writes when a later read fails. Never show a global Apply panel. Complete a save through its existing native interruption confirmation; explain all pending scope there. Postponed startup settings remain visible in their editor and as service state in System. |
@@ -96,9 +96,16 @@ context; active work must never appear completed optimistically.
 Use the available workspace width with consistent page gutters and left-aligned
 headers. Keep reading measures on explanatory text, not a centered width cap on
 the whole screen. The assistant library uses cards for assistants across locations,
-with compact New, Import and Open folder actions. The header assistant button opens that browsing flow without
+with compact New, Import and Open folder actions above the list. The header assistant button opens that browsing flow without
 discarding drafts; only selecting another assistant asks to discard unsaved work.
 This includes authored task scripts; credential values must never become persisted drafts.
+
+Keep task editors on the page surface. Do not enclose every page, field group and
+navigation destination in another bordered panel. Use spacing and section rules
+to establish hierarchy; reserve distinct surfaces for assistant cards, dialogs and
+meaningful status. Apps, System and Settings share these components and gutters.
+Empty action footers disappear along with their controls. Short related fields
+may share a desktop row, stacking in their reading order on phones.
 
 Use one visible page heading: an editor replaces the card index heading, with a
 parent destination to return. Admin settings uses a labeled gear button in the header
@@ -159,7 +166,7 @@ Logs and installation details remain under System, not on a separate cloud page.
   pins. Docker's cohort label is not an exact update target. Detailed lifecycle
   work must remain reachable without crowding the assistant's Overview.
 - **AI model:** a Default model card with Change model and Test response, followed
-  by Connections with Add and Edit. The editor replaces both cards; destructive
+  by Connections with Add and Edit. The editor replaces both sections; destructive
   connection actions belong inside Edit. One centralized loading/access/error state
   replaces the entire form when settings cannot be read. Unknown inventory is never
   presented as an empty configuration. Preserve drafts across transient failures;
@@ -185,11 +192,12 @@ Logs and installation details remain under System, not on a separate cloud page.
   not grant admission. Keep rotation with saved connections in Apps.
   Per-person exceptions remain a separate task. Use the existing navigate-and-return pattern;
   do not replace stacked forms with nested expanding sections.
-- **System:** Backup and recovery comes first, followed by Keep-alive, deployment,
+- **System:** Services and Backup and recovery come first, followed by Keep-alive, deployment,
   installation, logs and experimental private task access.
-  Backup actions start with three goals: Back up, Restore, and Move or export.
+  Backup actions are grouped under Back up, Restore and Transfer on one screen.
+  The group names are headings, not extra pages to navigate through.
   Preparing a new destination is contextual to automatic backup setup, not a restore option.
-  Each card explains its purpose before opening. Common automatic backup settings do
+  Each task row briefly explains its purpose before opening. Common automatic backup settings do
   not ask users to classify a container as ephemeral. Manual export actions
   remain inside the hub with accurate coverage and
   stopped-writer/sensitive-data consequences. Instructions must name
@@ -201,7 +209,9 @@ Logs and installation details remain under System, not on a separate cloud page.
   each save owns only its fields. Display known saved/pending values in controls,
   not a “Keep current” selection with the real value in another paragraph.
   Automatic backup coverage and expert parameters use focused child pages
-  within the existing native save boundary. Friendly duration units must retain
+  within the existing native save boundary. Save commits that shared form from
+  any child page; Back preserves the draft. Do not label unsaved navigation Done.
+  Friendly duration units must retain
   exact native seconds. Never rebase a dirty draft's conflict-check baseline
   merely because a background read observed newer settings.
   Shared draft preparation replaces only an editor's explicit owned fields.
@@ -210,7 +220,7 @@ Logs and installation details remain under System, not on a separate cloud page.
   Backup health is inspected on entry. Each offline operation keeps its Stop, action and Start
   together and requires explicit native confirmation. Inspect checkpoint sources
   before asking for destinations; offer opening the restored assistant without starting it.
-- **Admin Settings:** separate cards for host connections, application-menu
+- **Admin Settings:** open sections for host connections, application-menu
   installation and desktop updates, with bounded editors and preference rows.
   Channel and automatic-update preferences save on change, with one adjacent
   result. Failed saves restore confirmed values. Do not require a Save button
@@ -220,6 +230,7 @@ Logs and installation details remain under System, not on a separate cloud page.
   write fallback preferences as though they were read from the user.
   Editing a host replaces its list and unrelated settings; Cancel returns focus
   to the originating action. Do not insert another bordered editor inside a list.
+  Remove belongs in the connection editor, away from routine list actions.
   The page explains its Admin-wide scope; assistant settings stay in the workspace.
 - **Setup/import:** stable top anchor, compact task identity, one step at a
   time, a visible exit and shared field/action components. Do not restore the

@@ -16,7 +16,9 @@ upstream-owned.
 | Feedback leaked into unrelated pages | Outcomes stay with the originating form, detail page or dialog, including after navigation. A failed confirmation is not overwritten with a success message. |
 | Browser Back did not retrace tasks | History records public view/detail/provider-stage identifiers only. Back/Forward restores task locations; no credentials or form values enter history or URLs. |
 | Tabs inconsistently restored or reset nested pages | Every primary tab opens its index. Drafts remain mounted; a suspended connection flow offers Resume. Explicit cancellation discards uncommitted input. |
-| Overview repeated primary navigation | Removed the repeated Model/Apps card catalog; kept service health/actions and the direct Backup and recovery shortcut. |
+| Overview repeated primary navigation | Shows native model, app state and saved backup schedule. Lifecycle actions and versions live in System → Services; unknown observations remain unknown. |
+| Almost every element used the same bordered card | Assistant cards remain objects to browse. Task menus use compact rows; editors and Settings use open sections with shared gutters, typography and separators. |
+| Shared styles broke action grouping | Services retains one wrapping action row; saved-connection actions stay together. Clean deployment forms omit empty footers as well as their hidden buttons. |
 | Mobile checks accepted crowded, semantically conflicting screens | Removed the forced global-Apply-over-model fixture. Regressions exercise actual pending state, delayed reads, partial writes, navigation and completion. Shared headings/actions reflow consistently. |
 
 ## Library, Settings and setup
@@ -31,6 +33,7 @@ upstream-owned.
 | Import mixed different transfer tasks | Choose the import task first, then expose its actual source/destination steps. |
 | Adding a host required abandoning setup | Contextual Add host opens the existing editor and returns to the initiating task. |
 | Host save followed by failed refresh looked unsaved | Preserve the accepted identity and distinguish follow-up connectivity failure. Restore keyboard focus only if the user has not moved elsewhere. |
+| Destructive removal competed with routine host-list actions | Edit and Check remain in the list; Remove lives inside the selected connection editor and keeps native confirmation. |
 
 ## Model and Apps
 
@@ -42,6 +45,7 @@ upstream-owned.
 | Custom endpoint saving required a potentially paid test | Save connection and Test response have separate effects. Testing is optional and cannot silently save. |
 | Cancel implied undoing completed authentication | Acknowledged credential/OAuth/endpoint writes use Done; model selection remains a distinct uncommitted choice. |
 | Bot setup required repeated page hopping | One Configure task contains explicit private token storage, access and default permissions. Configuration saves once through the existing native boundary; per-person exceptions remain separate. |
+| OpenCode sign-in was dominated by a network save | Address and credentials stay on the connection page. Network access is a separate native detail task with its own configuration capability. |
 | Unsupported task cards led into dead ends | Entry descriptions use actual capabilities, including existing-access alternatives, while preserving useful read-only information. |
 | Credential/person creation acknowledgement disappeared when refresh failed | Retain the public identity before refreshing. Observation retry does not create a duplicate credential. |
 
@@ -52,12 +56,14 @@ upstream-owned.
 | Unsaved Cancel and saved-pending discard were conflated | Restore local draft baselines separately from discarding saved pending intent. Neither silently replaces newer edits. |
 | Backup initialization required stop/navigate/initialize/navigate/start | Stop, initialize/restore and Start are together, with the existing native confirmations and offline safety checks. |
 | Settings displaced observed protection status | Inspect status on entry and retain target/configuration-bound observations with their time; configuration alone is never proof of protection. |
-| Backup child pages lost the save boundary | Coverage and expert edits preserve one native save boundary and explicit return/cancellation behavior. |
+| Backup child pages said Done without saving | Coverage and expert pages submit the existing whole backup form with Save backup settings. Back preserves the draft; no extra write boundary is introduced. |
+| Backup goals added empty navigation levels | Back up, Restore and Transfer are section headings over their actual task rows on one screen. |
 | Checkpoint inspection demanded destinations first | Inspect source first; destinations are reviewed and rechecked before mutation. Offer Open restored assistant without starting it. |
 | Export warnings were buried in technical output | Actionable warnings appear in the result. |
 | Logs required manual initial loading and retained unexplained old output | Read automatically, omit unsupported filters, refresh on selection changes, and label retained output with its prior scope/time on failure. Discard cross-instance output. |
 | Rotation hid affected apps and lost successful-write acknowledgement | Show known usages and preserve replacement-key access after a failed status read; do not encourage another rotation. |
 | Private credential/task/approval paths were disconnected | Carry public credential identity into drafting; structured review preserves digest-bound approval. Revisions create new immutable tasks and leave prior grants explicit. |
+| Private-task screens had competing parent controls | Credential, draft and review pages reuse nested detail navigation. One parent return preserves nonsecret drafts and clears credential values. |
 | Knowledge used global failures and disappeared during unrelated work | Local loading/failure/reconnect state; no render retry loop. The native guest still hides for inactive views, Settings, modal dialogs and non-ready instances. |
 
 ## Verification boundaries
@@ -87,9 +93,9 @@ The subsequent screen-by-screen review found that the earlier interactions were
 functional but still exposed too many internal choices. This follow-up:
 
 - Replaces plain ancestor text with one visible, outlined Back to parent control;
-  makes Assistants a distinct header action. Editable task forms use Cancel,
+  uses an icon-only Home action in the header. Editable task forms use Cancel,
   completed credential writes use Done, and read-only task review uses Back.
-- Groups backups by Back up, Restore, and Move or export. Preparing a destination
+- Groups backup task rows under Back up, Restore and Transfer. Preparing a destination
   is contextual to backup setup and is no longer offered as a restore operation.
   Each offline operation retains its Stop–operation–Start sequence and native
   confirmations. Status reports the observed successful backup time.

@@ -1,4 +1,5 @@
 import { instanceCapability } from './instance-presentation.js';
+import { openDetail, renderLocation } from './navigation.js';
 import { state } from './state.js';
 import { byId, formDraft, operation, setFormClean } from './ui.js';
 
@@ -10,8 +11,8 @@ function clearTask() {
 	for (const suffix of ['name', 'credential', 'script']) byId(`custody-task-${suffix}`).value = '';
 	setFormClean('custody-task-form');
 }
-function showPage(page, { focus = true } = {}) {
-	byId('custody-risk').hidden = page === 'task' || page === 'review';
+function renderPage(page, { focus = true } = {}) {
+	byId('custody-risk').hidden = page !== 'list';
 	for (const status of byId('custody-panel').querySelectorAll('[data-action-status]'))
 		status.remove();
 	byId('custody-task-revision').hidden = !revisionFrom;
@@ -21,25 +22,32 @@ function showPage(page, { focus = true } = {}) {
 	if (page !== 'secret') byId('custody-secret-value').value = '';
 	for (const node of byId('custody-forms').querySelectorAll('[data-custody-page]'))
 		node.hidden = node.dataset.custodyPage !== page;
-	byId('custody-heading').textContent = {
-		list: 'Private task access · Experimental',
-		secret: 'Add or replace a credential',
-		task: 'New task draft',
-		review: review?.name ? `Review ${review.name}` : 'Review task access'
-	}[page];
-	byId('custody-back').hidden = page !== 'review';
-	const parentBack = byId('custody-panel').querySelector(':scope > .detail-back');
-	if (parentBack) parentBack.hidden = page !== 'list';
+	byId('custody-review-heading').textContent = review?.name
+		? `Review ${review.name}`
+		: 'Review task access';
 	byId('custody-load-actions').hidden = page !== 'list';
 	byId('custody-status').hidden = page !== 'list';
 	if (focus) {
 		const target =
-			page === 'list' && returnControl?.isConnected ? returnControl : byId('custody-heading');
+			page === 'list' && returnControl?.isConnected
+				? returnControl
+				: byId(page === 'list' ? 'custody-heading' : `custody-${page}-heading`);
 		target.focus();
 	}
+	renderLocation();
+}
+function showPage(page) {
+	openDetail(
+		page === 'list'
+			? 'custody-panel'
+			: page === 'review'
+				? 'custody-review-panel'
+				: `custody-${page}-form`
+	);
 }
 export function resetCustody() {
 	review = undefined;
+	delete byId('custody-review-panel').dataset.reviewTask;
 	savedCredential = undefined;
 	revisionFrom = undefined;
 	byId('custody-use-credential').hidden = true;
@@ -56,18 +64,19 @@ export function resetCustody() {
 		byId(id).value = '';
 	byId('custody-task-list').replaceChildren();
 	byId('custody-review').textContent = '';
-	for (const field of ['name', 'command', 'definition'])
-		byId(`custody-review-${field}`).textContent = '';
+	for (const field of ['command', 'definition']) byId(`custody-review-${field}`).textContent = '';
 	byId('custody-reviewed').checked = false;
 	byId('custody-approve').disabled = true;
 	byId('custody-status').textContent = 'Load private task access to inspect this instance.';
 	byId('custody-forms').hidden = true;
 	byId('custody-review-panel').hidden = true;
 	returnControl = undefined;
-	showPage('list', { focus: false });
+	renderPage('list', { focus: false });
 }
 function renderReview(value) {
 	review = value;
+	if (value?.name) byId('custody-review-panel').dataset.reviewTask = value.name;
+	else delete byId('custody-review-panel').dataset.reviewTask;
 	byId('custody-reviewed').checked = false;
 	byId('custody-approve').disabled = true;
 	byId('custody-review-panel').hidden = !value;
@@ -75,7 +84,6 @@ function renderReview(value) {
 		showPage('list');
 		return;
 	}
-	byId('custody-review-name').textContent = value.name;
 	byId('custody-review-command').textContent = value.command;
 	byId('custody-review').textContent = value.script;
 	byId('custody-review-definition').textContent = value.task;
@@ -111,6 +119,38 @@ async function invoke(input, confirmed = false, options = {}) {
 	if (result?.review) renderReview(result.review);
 	return result;
 }
+// History stores only the public task name. Reopen through the native review boundary;
+// never let the last displayed task become the approval target of another entry.
+export async function restoreCustodyReview(name) {
+	if (!name || typeof name !== 'string') {
+		renderReview(undefined);
+		return;
+	}
+	if (review?.name === name) {
+		renderReview(review);
+		return;
+	}
+	const target = state.currentSnapshot;
+	const route = JSON.stringify(globalThis.history?.state);
+	const result = await operation(
+		'Reading private task access',
+		async () => {
+			renderReview(undefined);
+			return state.api.operation('agent.custody', { action: 'review', name }, { confirmed: false });
+		},
+		'Task ready for review.',
+		{ statusTarget: byId('custody-task-inventory') }
+	);
+	if (
+		target !== state.currentSnapshot ||
+		state.currentView !== 'system' ||
+		byId('custody-panel').hidden ||
+		route !== JSON.stringify(globalThis.history?.state)
+	)
+		return false;
+	if (result?.review?.name === name) renderReview(result.review);
+}
+
 async function load({ quiet = false } = {}) {
 	const capability = instanceCapability('agent.custody');
 	if (!capability.supported) {
@@ -170,24 +210,22 @@ async function load({ quiet = false } = {}) {
 	}
 }
 export function bindCustodyEvents() {
-	for (const kind of ['task', 'secret']) {
-		const form = byId(`custody-${kind}-form`);
-		const cancel = document.createElement('button');
-		cancel.type = 'button';
-		cancel.id = `custody-${kind}-cancel`;
-		cancel.className = 'secondary';
-		cancel.textContent = 'Cancel';
-		cancel.addEventListener('click', () => {
-			if (state.operationInFlight) return;
-			if (kind === 'task') clearTask();
-			else {
-				byId('custody-secret-name').value = '';
-				byId('custody-secret-value').value = '';
-			}
-			showPage('list');
-		});
-		form.querySelector('.form-actions').prepend(cancel);
-	}
+	byId('custody-forms').addEventListener('detail-change', (event) => {
+		const selected = event.detail?.id;
+		const page = selected ? byId(selected).dataset.custodyPage : 'list';
+		renderPage(page, { focus: false });
+	});
+	const discard = document.createElement('button');
+	discard.type = 'button';
+	discard.id = 'custody-task-discard';
+	discard.className = 'secondary';
+	discard.textContent = 'Discard draft';
+	discard.addEventListener('click', () => {
+		if (state.operationInFlight) return;
+		clearTask();
+		showPage('list');
+	});
+	byId('custody-task-form').querySelector('.form-actions').prepend(discard);
 	byId('custody-use-credential').addEventListener('click', () => {
 		if (!savedCredential || state.operationInFlight) return;
 		if (
@@ -214,13 +252,13 @@ export function bindCustodyEvents() {
 		// The native review exposes the exact task text, not a parsed credential API.
 		// Ask for the public credential name rather than interpreting its YAML here.
 		showPage('task');
-		byId('custody-heading').textContent = `New revision of ${review.name}`;
+		byId('custody-task-heading').textContent = `New revision of ${review.name}`;
 		byId('custody-task-name').focus();
 	});
-	byId('custody-panel').addEventListener('detail-open', () => {
+	byId('custody-panel').addEventListener('detail-open', (event) => {
+		if (event.detail?.resetChildren === false) return;
 		if (!state.operationInFlight) void load({ quiet: true });
 	});
-	byId('custody-back').addEventListener('click', () => showPage('list'));
 	for (const [id, page] of [
 		['custody-add-task', 'task'],
 		['custody-add-credential', 'secret']
@@ -234,7 +272,6 @@ export function bindCustodyEvents() {
 			if (page === 'secret') {
 				byId('custody-use-credential').hidden = true;
 				savedCredential = undefined;
-				byId('custody-secret-cancel').textContent = 'Cancel';
 			}
 			showPage(page);
 		});
@@ -255,7 +292,6 @@ export function bindCustodyEvents() {
 		try {
 			if (await invoke(input, true, { statusTarget: event.currentTarget })) {
 				savedCredential = input.name;
-				byId('custody-secret-cancel').textContent = 'Done';
 				byId('custody-use-credential').hidden = false;
 			}
 		} finally {

@@ -221,6 +221,7 @@ function editConnection(connection) {
 	delete byId('hosting-id').dataset.manual;
 	byId('hosting-add-form').hidden = false;
 	byId('hosting-new').hidden = true;
+	byId('hosting-remove').hidden = !connection;
 	setText('hosting-editor-title', connection ? 'Edit connection' : 'Add connection');
 	for (const [field, value] of Object.entries({
 		id: connection?.id,
@@ -274,12 +275,11 @@ function renderConnectionList() {
 		buttons.className = 'button-row compact';
 		for (const [label, action] of [
 			['Edit', () => editConnection(connection)],
-			['Check', () => checkConnection(connection)],
-			['Remove', () => removeConnection(connection)]
+			['Check', () => checkConnection(connection)]
 		]) {
 			const button = document.createElement('button');
 			button.type = 'button';
-			button.className = label === 'Remove' ? 'secondary danger' : 'secondary';
+			button.className = 'secondary';
 			button.textContent = label;
 			button.setAttribute('aria-label', `${label} ${connection.label}`);
 			if (label === 'Edit') button.dataset.editConnection = connection.id;
@@ -396,6 +396,10 @@ export function bindHostingEvents() {
 	});
 	byId('hosting-new').addEventListener('click', () => editConnection());
 	byId('hosting-edit-cancel').addEventListener('click', closeEditor);
+	byId('hosting-remove').addEventListener('click', () => {
+		const connection = savedConnections.find((item) => item.id === editingId);
+		if (connection) void removeConnection(connection);
+	});
 	byId('hosting-label').addEventListener('input', () => {
 		if (!editingId && !byId('hosting-id').dataset.manual)
 			byId('hosting-id').value = byId('hosting-label')
@@ -457,9 +461,14 @@ export function bindHostingEvents() {
 			const previousFocus = document.activeElement;
 			try {
 				await loadHostingConnections();
-				if (state.adminSettingsOpen && (document.activeElement === previousFocus || (document.activeElement === document.body && !previousFocus?.isConnected))) {
+				if (
+					state.adminSettingsOpen &&
+					(document.activeElement === previousFocus ||
+						(document.activeElement === document.body && !previousFocus?.isConnected))
+				) {
 					[...byId('hosting-manager-list').querySelectorAll('[data-edit-connection]')]
-						.find(button => button.dataset.editConnection === saved.id)?.focus();
+						.find((button) => button.dataset.editConnection === saved.id)
+						?.focus();
 				}
 			} catch (error) {
 				hostingStatus(

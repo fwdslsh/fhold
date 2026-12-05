@@ -2013,7 +2013,7 @@ describe('Admin static security boundary', () => {
 				)
 			);
 		expect(html).toContain('<h2 tabindex="-1">Claude Desktop</h2>');
-		expect(html).toContain('id="claude-fields" data-navigation="Claude"');
+		expect(html).toMatch(/id="claude-fields"[^>]*data-navigation="Claude"/);
 		expect(html).toContain('data-title="Remote connection · Experimental"');
 		for (const tool of ['claude', 'codex']) {
 			const button = new Control();

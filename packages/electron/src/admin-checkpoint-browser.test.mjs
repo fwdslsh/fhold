@@ -427,11 +427,11 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 		expect(await page.locator('#save-recovery-settings').isVisible()).toBe(false);
 		await page.locator('#runtime-recovery-paths').fill('/work/additional');
 		await page.locator('#runtime-recovery-sqlite').fill('/work/additional/state.sqlite');
-		await page.locator('#recovery-coverage [data-recovery-return]').click();
+		await page.locator('#page-location button').click();
 		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe('/synthetic/draft');
 		await page.locator('[data-detail-target="recovery-expert"]').click();
 		await page.locator('#runtime-recovery-timeout').fill('3');
-		await page.locator('#recovery-expert [data-recovery-return]').click();
+		await page.locator('#page-location button').click();
 		await page.locator('#runtime-recovery-interval-unit').selectOption('60');
 		await page.locator('#runtime-recovery-interval').fill('1.5');
 		await page.setViewportSize({ width: 320, height: 900 });
@@ -452,10 +452,10 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 				path: join(process.env.FH_ADMIN_UX_OUTPUT, 'recovery-coverage-320.png'),
 				fullPage: true
 			});
-		await page.locator('#recovery-coverage [data-recovery-return]').click();
 		await page.evaluate(() => (window.recoveryQa.waitSave = true));
-		await page.locator('#save-recovery-settings').click();
+		await page.locator('#recovery-coverage button[type="submit"]').click();
 		await page.waitForFunction(() => !!window.recoveryQa.releaseSave);
+		await page.locator('#page-location button').click();
 		await page.locator('#runtime-recovery-directory').fill('/synthetic/newer-edit');
 		await page.evaluate(() => window.recoveryQa.releaseSave());
 		await idle();
