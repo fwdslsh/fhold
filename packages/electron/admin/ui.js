@@ -9,7 +9,7 @@ import {
 	instancePresentation,
 	selectedLogOptions
 } from './instance-presentation.js';
-import { bindDetailNavigation, openDetail, resetDetails } from './navigation.js';
+import { bindDetailNavigation, openDetail, resetDetails, renderLocation } from './navigation.js';
 
 export const byId = (id) => document.getElementById(id);
 
@@ -225,7 +225,7 @@ export function showView(name, options = {}) {
 	const ready = lifecycle === 'ready' || lifecycle === 'deployed';
 	if (!ready && name !== 'provider') return;
 	const enteringKnowledge = name === 'knowledge' && state.currentView !== name;
-	if (state.currentView !== name || options.focus === true) resetDetails(byId(`view-${name}`));
+	if (options.reset === true) resetDetails(byId(`view-${name}`));
 	if (state.currentView !== name && !byId('notice').className.includes('error')) notice('');
 	state.currentView = name;
 	document.body.dataset.activeView = name;
@@ -243,8 +243,6 @@ export function showView(name, options = {}) {
 		setText('overview-name', instance.name);
 		setText('overview-location', instance.location);
 	}
-	setText('mobile-navigation-label', `Navigation · ${meta.title}`);
-	if (window.matchMedia?.('(max-width: 700px)').matches) byId('mobile-navigation').open = false;
 	setText('view-kicker', lifecycle === 'setup-incomplete' ? 'SETUP IN PROGRESS' : meta.kicker);
 	setText('view-title', lifecycle === 'setup-incomplete' ? 'Connect your AI' : meta.title);
 	setText(
@@ -254,7 +252,15 @@ export function showView(name, options = {}) {
 			: meta.description
 	);
 	byId('view-description').hidden = !byId('view-description').textContent;
-	if (options.focus === true) byId(overview ? 'overview-name' : 'view-title').focus();
+	renderLocation();
+	if (options.focus === true) {
+		const view = byId(`view-${name}`);
+		const heading = [...view.querySelectorAll('h2[tabindex="-1"]')].find((node) =>
+			node.checkVisibility?.()
+		);
+		(heading || byId(overview ? 'overview-name' : 'view-title')).focus();
+		byId('app-shell').scrollIntoView({ block: 'start' });
+	}
 	// Navigation opens native access once. Snapshot renders must not reload the
 	// browser or repeatedly retry a failed launch.
 	if (enteringKnowledge && instanceCapability('data.knowledgeUi').supported)
@@ -269,14 +275,6 @@ export function showConnectionApp(name) {
 
 export function bindUiEvents() {
 	bindDetailNavigation();
-	const narrow = window.matchMedia?.('(max-width: 700px)');
-	if (narrow) {
-		const update = () => {
-			byId('mobile-navigation').open = !narrow.matches;
-		};
-		update();
-		narrow.addEventListener('change', update);
-	}
 	byId('dismiss-notice').addEventListener('click', () => notice(''));
 
 	byId('retry-snapshot').addEventListener('click', () => {
@@ -299,7 +297,12 @@ export function bindUiEvents() {
 	}
 
 	for (const button of all('[data-view]')) {
-		button.addEventListener('click', () => showView(button.dataset.view, { focus: true }));
+		button.addEventListener('click', () =>
+			showView(button.dataset.view, {
+				focus: true,
+				reset: state.currentView === button.dataset.view
+			})
+		);
 	}
 
 	for (const button of all('[data-view-target]')) {

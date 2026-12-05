@@ -357,14 +357,13 @@
     <div id="app-shell" class="app-shell" hidden>
       <header class="app-header">
         <div class="assistant-switcher">
-          <span class="workspace-context">Selected assistant</span>
-          <button id="instance-picker" class="assistant-picker" type="button" aria-label="Choose another assistant">Loading…</button>
+          <button id="instance-picker" class="text-button" type="button">← Assistants</button>
+          <strong id="active-assistant-name">Loading…</strong>
         </div>
         <button class="admin-settings-button" type="button" data-admin-settings aria-label="Admin settings" title="Admin settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span data-admin-update-badge class="admin-update-badge" hidden><span class="sr-only">Update ready</span></span></button>
       </header>
       <aside class="sidebar">
-        <details id="mobile-navigation" class="ready-only" open hidden>
-          <summary id="mobile-navigation-label">Navigation</summary>
+        <div id="mobile-navigation" class="ready-only" hidden>
         <nav id="primary-nav" class="ready-only" aria-label="fhold settings" hidden>
           <button class="nav-item" type="button" data-view="overview" aria-controls="view-overview">
             <svg class="icon" aria-hidden="true"><use href="#icon-overview"/></svg>
@@ -387,7 +386,7 @@
             <span>System</span>
           </button>
         </nav>
-        </details>
+        </div>
         <div id="sidebar-alerts" class="sidebar-alerts">
           <section id="notification-area" aria-label="Notifications">
             <aside id="pending-restart" class="pending-restart" role="status" aria-live="polite" hidden>
@@ -404,6 +403,7 @@
       </aside>
 
       <div class="workspace">
+        <nav id="page-location" class="page-location" aria-label="Current location" hidden></nav>
         <div class="setup-only wizard-navigation wizard-exit" hidden>
           <button class="text-button" type="button" data-instance-switch title="Leave setup; your installed agent keeps running.">Finish later</button>
         </div>
@@ -517,12 +517,14 @@
               </section>
 
               <section id="provider-editor" class="panel provider-editor" aria-labelledby="provider-editor-title" hidden>
+                <button id="cancel-provider-editor" class="text-button provider-exit" type="button">← AI model</button>
                 <div class="section-heading editor-heading">
                   <div><h2 id="provider-editor-title" tabindex="-1">Add connection</h2><p id="provider-editor-message" class="help-text" role="status" aria-live="polite" hidden></p></div>
-                  <button id="cancel-provider-editor" class="secondary" type="button">Cancel</button>
+
                 </div>
                 <form id="provider-form" class="form-stack">
                   <button id="provider-service-back" class="text-button" type="button" hidden>← Choose another service</button>
+                  <label id="provider-model-connection-field" class="field" for="provider-model-connection" hidden><span>Connection</span><select id="provider-model-connection"></select></label>
                   <div id="provider-connection-choice" class="provider-connection-choice" hidden>
                     <div><span class="provider-field-caption">Connection</span><strong id="provider-connection-name"></strong></div>
                     <button id="provider-editor-back" class="secondary" type="button" hidden>Change</button>

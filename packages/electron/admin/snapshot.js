@@ -1,3 +1,4 @@
+import { resetDetails } from './navigation.js';
 import { renderCredentials, renderMappings } from './access.js';
 import { resetCustody } from './custody.js';
 import { renderConnectionKeys } from './keys.js';
@@ -51,6 +52,7 @@ export function render(snapshot, options = {}) {
 		? (state.currentConfig.assistant.edition ?? 'aio')
 		: '';
 	if (!sameInstance) {
+		for (const view of document.querySelectorAll('[data-view-panel]')) resetDetails(view);
 		resetCustody();
 		state.dirtyForms.clear();
 		resetProviderState();

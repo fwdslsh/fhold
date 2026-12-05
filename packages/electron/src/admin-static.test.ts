@@ -2339,13 +2339,13 @@ describe('Admin instance picker and automatic status', () => {
 			{ kind: 'local', homeDir: '/missing/june' }
 		];
 		render(snapshot);
-		expect(control('instance-picker').textContent).toBe('personal-agent');
+		expect(control('active-assistant-name').textContent).toBe('personal-agent');
 		const sidebarStart = html.indexOf('<aside class="sidebar">');
 		const sidebar = html.slice(sidebarStart, html.indexOf('</aside>', sidebarStart));
 		expect(sidebar).not.toContain('id="instance-picker"');
 		const headerStart = html.indexOf('<header class="app-header"');
 		expect(html.slice(headerStart, html.indexOf('</header>', headerStart))).toContain(
-			'aria-label="Choose another assistant"'
+			'← Assistants'
 		);
 		for (const removed of [
 			'sidebar-footer',

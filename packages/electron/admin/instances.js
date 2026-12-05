@@ -18,10 +18,10 @@ function instanceName(target) {
 export function renderInstancePicker(snapshot) {
 	const { ref, name } = snapshot.identity;
 	setText(
-		'instance-picker',
+		'active-assistant-name',
 		ref.kind === 'local-docker' ? name : instanceName({ kind: 'hosted', ref, name })
 	);
-	byId('instance-picker').title = `${snapshot.identity.name} · Choose another assistant`;
+	byId('instance-picker').title = 'Back to all assistants';
 	byId('instance-picker').disabled = state.operationInFlight;
 }
 

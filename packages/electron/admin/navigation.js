@@ -1,3 +1,5 @@
+import { state, viewMeta } from './state.js';
+
 // Local view navigation: keep the existing form nodes (and unsaved drafts)
 // mounted while moving between a card index and its editors.
 function pages(scope) {
@@ -9,14 +11,18 @@ function display(scope, selected) {
 	scope.querySelector(':scope > [data-navigation-index]').hidden = !!selected;
 }
 
-export function openDetail(id, { focus = true } = {}) {
+export function openDetail(id, { focus = true, resetChildren = true } = {}) {
 	const page = document.getElementById(id);
 	if (!page?.hasAttribute('data-detail-page')) return;
 	const scope = page.parentElement;
 	const parent = scope.closest('[data-detail-page]');
-	if (parent) openDetail(parent.id, { focus: false });
+	if (parent) openDetail(parent.id, { focus: false, resetChildren: false });
+	if (resetChildren) {
+		for (const nested of page.querySelectorAll('[data-navigation]')) display(nested, null);
+	}
 	display(scope, page);
 	page.dispatchEvent(new CustomEvent('detail-open'));
+	renderLocation();
 	if (focus) {
 		page.querySelector('h2').focus();
 		page.scrollIntoView({ block: 'start' });
@@ -56,6 +62,7 @@ export function bindDetailNavigation() {
 			back.textContent = `← Back to ${scope.dataset.navigation}`;
 			back.addEventListener('click', () => {
 				display(scope, null);
+				renderLocation();
 				button.focus();
 			});
 			page.prepend(back);
@@ -66,4 +73,48 @@ export function bindDetailNavigation() {
 		if (summary) summary.after(index);
 		else scope.prepend(index);
 	}
+}
+
+// A small breadcrumb uses the existing screen actions; it never changes an
+// instance, saves a form, or encodes credentials/drafts into a URL.
+export function renderLocation() {
+	const location = document.getElementById('page-location');
+	if (!location) return;
+	location.replaceChildren();
+	const view = document.getElementById(`view-${state.currentView}`);
+	const selected = [...(view?.querySelectorAll('[data-detail-page]') || [])].filter(
+		(page) => !page.closest('[hidden]')
+	);
+	const editor = state.currentView === 'provider' && state.providerEditor;
+	location.hidden = !selected.length && !editor;
+	if (location.hidden) return;
+	const items = [];
+	items.push({
+		title: viewMeta[state.currentView].title,
+		action: () => {
+			if (editor) document.getElementById('cancel-provider-editor').click();
+			else document.querySelector(`[data-view="${state.currentView}"]`).click();
+		}
+	});
+	if (editor) items.push({ title: document.getElementById('provider-editor-title').textContent });
+	else
+		for (const page of selected)
+			items.push({ title: page.dataset.title, action: () => openDetail(page.id) });
+	items.forEach((item, index) => {
+		if (index) {
+			const separator = document.createElement('span');
+			separator.textContent = '/';
+			separator.setAttribute('aria-hidden', 'true');
+			location.append(separator);
+		}
+		const current = index === items.length - 1;
+		const element = document.createElement(current ? 'span' : 'button');
+		element.textContent = item.title;
+		if (current) element.setAttribute('aria-current', 'page');
+		else {
+			element.type = 'button';
+			element.addEventListener('click', item.action);
+		}
+		location.append(element);
+	});
 }

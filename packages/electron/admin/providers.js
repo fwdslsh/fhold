@@ -1,3 +1,4 @@
+import { renderLocation } from './navigation.js';
 import { promptVisible } from './model.js';
 import { instanceCapability } from './instance-presentation.js';
 import { refresh } from './snapshot.js';
@@ -716,7 +717,21 @@ function showEditorStage(stage, focus = true) {
 						? 'Add endpoint'
 						: `Connect ${name}`
 	);
-	hide('provider-connection-choice', stage !== 'model');
+	hide('provider-connection-choice', stage !== 'model' || editor.kind === 'change');
+	hide('provider-model-connection-field', stage !== 'model' || editor.kind !== 'change');
+	if (stage === 'model' && editor.kind === 'change') {
+		setOptions(
+			byId('provider-model-connection'),
+			state.providerSummaries
+				.filter(
+					(provider) =>
+						provider.id === editor.provider ||
+						(!provider.disabled && (provider.authenticated || provider.configured))
+				)
+				.map((provider) => ({ value: provider.id, label: provider.name })),
+			editor.provider
+		);
+	}
 	hide('provider-service-back', stage !== 'details' || editor.kind === 'edit');
 	text(
 		'provider-connection-name',
@@ -738,7 +753,11 @@ function showEditorStage(stage, focus = true) {
 	if (stage === 'details') renderProviderMethod();
 	if (stage === 'model') renderModels();
 	renderEditorActions();
-	if (focus) byId(stage === 'model' ? 'provider-model' : 'provider-editor-title')?.focus();
+	renderLocation();
+	if (focus) {
+		byId('provider-editor-title')?.focus();
+		byId('provider-editor')?.scrollIntoView({ block: 'start' });
+	}
 }
 
 function renderEndpointAddressHelp() {
@@ -818,6 +837,7 @@ export function closeProviderEditor({ focus = true, preserveTest = false } = {})
 	hide('provider-saved-accounts', false);
 	text('provider-editor-message', '');
 	renderCurrentModel();
+	renderLocation();
 	if (focus) {
 		const target = returnTarget?.provider
 			? all('[data-provider-id]').find(
@@ -874,7 +894,12 @@ export function openProviderEditor(kind = 'add', id = '') {
 		renderProviderOptions();
 		byId('provider').value = id;
 		renderProviderMethods();
-		if (kind === 'change' && provider?.models?.length) {
+		if (
+			kind === 'change' &&
+			provider &&
+			!provider.disabled &&
+			(provider.authenticated || provider.configured || provider.models?.length)
+		) {
 			showEditorStage('model');
 			if (state.providerCurrentModel?.provider === id)
 				byId('provider-model').value = state.providerCurrentModel.model;
@@ -1167,6 +1192,10 @@ export function bindProvidersEvents() {
 	on('change-provider-model', 'click', () =>
 		openProviderEditor('change', state.providerCurrentModel?.provider || '')
 	);
+	on('provider-model-connection', 'change', () => {
+		const selected = field('provider-model-connection');
+		if (!state.operationInFlight && selected) openProviderEditor('change', selected);
+	});
 	on('cancel-provider-editor', 'click', () => {
 		if (!state.operationInFlight) closeProviderEditor();
 	});

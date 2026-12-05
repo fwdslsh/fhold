@@ -422,7 +422,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(await evaluate("document.querySelector('.sidebar .brand-mark')")).toBeNull();
 		expect(
 			await evaluate(
-				"!!document.querySelector('.app-header #instance-picker') && !document.querySelector('.sidebar #instance-picker') && Math.abs(document.querySelector('#instance-picker').getBoundingClientRect().width-document.querySelector('.assistant-switcher').getBoundingClientRect().width)<1"
+				"!!document.querySelector('.app-header #instance-picker') && !document.querySelector('.sidebar #instance-picker') && document.querySelector('#active-assistant-name').checkVisibility() && document.querySelector('#instance-picker').textContent.includes('Assistants')"
 			)
 		).toBe(true);
 		await evaluate(
@@ -606,8 +606,8 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await evaluate(`import('./ui.js').then(({showView})=>showView(${JSON.stringify(view)}))`);
 			if (view === 'knowledge') {
 				expect(
-					await evaluate("getComputedStyle(document.querySelector('.workspace-context')).display")
-				).toBe('none');
+					await evaluate("document.querySelector('#active-assistant-name').checkVisibility()")
+				).toBe(true);
 				expect(await evaluate("document.querySelector('#view-title').textContent")).toBe(
 					'Knowledge'
 				);
@@ -1010,6 +1010,63 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await keypress('Enter', 'Enter', 13);
 		await idle();
 		expect(await evaluate('window.providerQa.state.currentView')).toBe('overview');
+		// Mobile wayfinding: primary tabs stay reachable, revisiting a tab keeps
+		// the user's place, and choosing an existing connection stays in the model task.
+		for (const width of [320, 390]) {
+			await command('Emulation.setDeviceMetricsOverride', {
+				width,
+				height: 844,
+				deviceScaleFactor: 1,
+				mobile: false
+			});
+			await pointerClick('[data-view="provider"]');
+			await pointerClick('#change-provider-model');
+			expect(
+				await evaluate("document.querySelector('#provider-model-connection').checkVisibility()")
+			).toBe(true);
+			const modelDraft = await evaluate("document.querySelector('#provider-model').value");
+			await pointerClick('[data-view="connections"]');
+			await evaluate("window.openAdminDetail('discord-permissions-page')");
+			expect(await evaluate("document.querySelector('#page-location').textContent")).toContain(
+				'Discord'
+			);
+			await pointerClick('[data-view="provider"]');
+			expect(await evaluate("document.querySelector('#provider-model').value")).toBe(modelDraft);
+			expect(await evaluate("document.querySelector('#provider-editor').checkVisibility()")).toBe(
+				true
+			);
+			await pointerClick('[data-view="connections"]');
+			expect(
+				await evaluate("document.querySelector('#discord-permissions-page').checkVisibility()")
+			).toBe(true);
+			await evaluate(
+				"[...document.querySelectorAll('#page-location button')].find(b=>b.textContent==='Discord').click()"
+			);
+			expect(
+				await evaluate(
+					"document.querySelector('[data-detail-target=discord-permissions-page]').checkVisibility()"
+				)
+			).toBe(true);
+			await evaluate('window.scrollTo(0,document.body.scrollHeight)');
+			expect(
+				await evaluate(
+					"[...document.querySelectorAll('#primary-nav button')].every(b=>{const r=b.getBoundingClientRect();return r.height>=44&&r.top>=0&&r.bottom<=innerHeight&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})"
+				)
+			).toBe(true);
+			expect(await evaluate('document.documentElement.scrollWidth<=innerWidth')).toBe(true);
+			await pointerClick('[data-view="provider"]');
+			await capture(`mobile-model-navigation-${width}.png`);
+			await pointerClick('#page-location button');
+			expect(
+				await evaluate("document.querySelector('#provider-current-model').checkVisibility()")
+			).toBe(true);
+		}
+		await command('Emulation.setDeviceMetricsOverride', {
+			width: 1120,
+			height: 780,
+			deviceScaleFactor: 1,
+			mobile: false
+		});
 		await evaluate(
 			`(async()=>{const {showView}=await import('./ui.js');showView('provider');window.providerQa.setup=false;window.providerQa.settings.currentModel=undefined;await window.providerQa.providers.loadProviders(false,true);})()`
 		);
@@ -1168,7 +1225,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			)
 		).toBe(true);
 		expect(await evaluate("document.querySelector('#update-stack').disabled")).toBe(true);
-		expect(await evaluate("document.querySelector('#instance-picker').textContent")).toBe(
+		expect(await evaluate("document.querySelector('#active-assistant-name').textContent")).toBe(
 			'cloud-agent · cloud'
 		);
 		await evaluate(`(async()=>{
@@ -1312,7 +1369,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				"!document.querySelector('#pending-restart').hidden && document.querySelector('#pending-restart-title').textContent==='Changes pending'"
 			)
 		).toBe(true);
-		expect(await evaluate("document.querySelector('#instance-picker').textContent")).toBe(
+		expect(await evaluate("document.querySelector('#active-assistant-name').textContent")).toBe(
 			'cloud-agent · lab'
 		);
 		await evaluate(
