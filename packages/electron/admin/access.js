@@ -71,13 +71,14 @@ export function updateAppPermissions(app) {
 	const username = byId(`${app}-credential`).value;
 	const configuration = appConfig(state.currentSnapshot);
 	const saved = configuration.credentials?.[username]?.policy;
-	const fields = byId(`${app}-desktop-fields`);
+	const fields = byId(app === 'mcp' ? 'mcp-fields' : `${app}-desktop-fields`);
 	if (fields) {
 		fields.dataset.instanceFeature = saved
 			? 'apps.credentials.updatePolicy'
 			: 'apps.credentials.create';
 		const capability = instanceCapability(fields.dataset.instanceFeature);
 		fields.disabled = !capability.supported;
+		fields.hidden = !capability.supported;
 		fields.setAttribute('aria-disabled', String(!capability.supported));
 		const note = byId(`${fields.id}-unavailable`);
 		note.hidden = capability.supported;
@@ -91,11 +92,18 @@ export function updateAppPermissions(app) {
 	setText(
 		`${app}-policy-help`,
 		saved
-			? `${changed ? (portals.includes(app) ? `Unsaved permissions · save ${appLabels[app]} settings` : 'Save permissions before connecting') : `Saved: ${policyLabels[saved]}`}.`
+			? `${changed ? 'Save permissions before connecting' : `Saved: ${policyLabels[saved]}`}.`
 			: 'Choose permissions for this connection. Manage existing connections in Apps → Advanced access.'
 	);
 	const details = byId(`${app}-connect-details`);
 	if (details) details.hidden = !saved || saved !== policy;
+	if (app === 'mcp') {
+		const summary = byId('mcp-access-summary');
+		summary.hidden = !!saved && saved === policy;
+		summary.textContent = saved
+			? 'Permissions have unsaved changes. Save or restore them in Connection permissions before copying access.'
+			: 'Create a connection in Connection permissions to get an address and private access key.';
+	}
 	if (clients.includes(app))
 		setText(`save-${app}-permissions`, saved ? 'Save permissions' : 'Create connection');
 }
@@ -162,9 +170,7 @@ export function renderCredentials(snapshot) {
 	}
 	for (const app of [...portals, ...clients]) {
 		const field = byId(`${app}-credential`);
-		const dirty =
-			state.dirtyForms.has(`${app}-connections-form`) ||
-			state.dirtyForms.has(`${app}-permissions-form`);
+		const dirty = state.dirtyForms.has(`${app}-permissions-form`);
 		const selected =
 			portals.includes(app) && !dirty ? config.portalMappings?.[app]?.default : field.value;
 		field.value = selected && Object.hasOwn(config.credentials, selected) ? selected : '';

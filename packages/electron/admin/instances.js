@@ -143,6 +143,7 @@ export async function prepareInstallTarget() {
 }
 
 export function renderWelcome(welcome) {
+	state.importContentAfterInstall = false;
 	state.instancesDirectory = welcome.instancesDirectory || '';
 	suggestInstanceHome();
 	byId('loading-state').hidden = true;
@@ -211,16 +212,18 @@ export async function showInstances() {
 }
 
 export function bindInstanceEvents() {
-	byId('begin-new-instance').addEventListener('click', () => {
-		if (state.operationInFlight || !confirmInstanceSwitch()) return;
-		state.installConnection = undefined;
-		state.installOptions = null;
-		state.installPreview = null;
-		state.installContinuation = null;
-		state.installationReadiness = undefined;
-		showNewInstanceSetup();
-		void loadSetupHosts('install-host');
-	});
+	for (const id of ['begin-new-instance', 'begin-portable-import'])
+		byId(id).addEventListener('click', () => {
+			if (state.operationInFlight || !confirmInstanceSwitch()) return;
+			state.importContentAfterInstall = id === 'begin-portable-import';
+			state.installConnection = undefined;
+			state.installOptions = null;
+			state.installPreview = null;
+			state.installContinuation = null;
+			state.installationReadiness = undefined;
+			showNewInstanceSetup();
+			void loadSetupHosts('install-host');
+		});
 	byId('install-host').addEventListener('change', async () => {
 		const home = byId('install-home');
 		const hasDraft =

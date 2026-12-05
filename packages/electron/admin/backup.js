@@ -1,6 +1,7 @@
 import { loadProviders } from './providers.js';
 import { chooseManagedDirectory } from './directories.js';
-import { refresh } from './snapshot.js';
+import { refresh, render } from './snapshot.js';
+import { instanceCapability } from './instance-presentation.js';
 import { state } from './state.js';
 import {
 	checkInstallationReadiness,
@@ -17,8 +18,77 @@ import {
 	setBadge,
 	setBusy,
 	setSkipTarget,
-	setText
+	setText,
+	showView
 } from './ui.js';
+
+let portableTarget;
+const selectedTarget = (snapshot = state.currentSnapshot) =>
+	JSON.stringify(snapshot?.identity?.ref);
+const freshSetup = (snapshot) =>
+	snapshot?.lifecycle?.state === 'known' && snapshot.lifecycle.value === 'setup-incomplete';
+
+export function syncPortableRestore(snapshot = state.currentSnapshot) {
+	const target = selectedTarget(snapshot);
+	if (portableTarget !== target || !freshSetup(snapshot)) {
+		portableTarget = target;
+		byId('portable-restore-page').hidden = true;
+		invalidateRestorePreview();
+		for (const name of ['auth', 'env', 'maps']) byId(`restore-${name}`).checked = false;
+		byId('restore-source').value = '';
+		byId('restore-preservation').replaceChildren();
+		byId('restore-summary').hidden = true;
+		byId('data-result').value = '';
+	}
+	byId('begin-portable-restore').disabled =
+		!freshSetup(snapshot) || !instanceCapability('data.restoreData', snapshot).supported;
+}
+
+export async function openPortableRestore({ snapshot } = {}) {
+	if (state.operationInFlight) return false;
+	try {
+		if (!snapshot) {
+			const current = state.currentSnapshot;
+			const target = selectedTarget();
+			const view = state.currentView;
+			const welcomeHidden = byId('instance-welcome').hidden;
+			const settingsHidden = byId('admin-settings').hidden;
+			snapshot = await state.api.snapshot();
+			if (
+				state.operationInFlight ||
+				current !== state.currentSnapshot ||
+				view !== state.currentView ||
+				welcomeHidden !== byId('instance-welcome').hidden ||
+				settingsHidden !== byId('admin-settings').hidden ||
+				target !== selectedTarget() ||
+				target !== selectedTarget(snapshot)
+			)
+				return false;
+			render(snapshot);
+		}
+		if (snapshot !== state.currentSnapshot || !freshSetup(snapshot))
+			throw new Error(
+				'Create or select a fresh assistant before finishing setup to import selected content.'
+			);
+		const capability = instanceCapability('data.restoreData', snapshot);
+		if (!capability.supported) throw new Error(capability.reason);
+		syncPortableRestore(snapshot);
+		byId('instance-welcome').hidden = true;
+		byId('instance-import-section').hidden = true;
+		byId('app-shell').hidden = false;
+		showView('provider');
+		byId('portable-restore-page').hidden = false;
+		setSkipTarget('portable-restore-page');
+		byId('portable-restore-title').focus();
+		return true;
+	} catch (error) {
+		notice(message(error), 'error', {
+			persist: true,
+			statusTarget: byId('begin-portable-restore')
+		});
+		return false;
+	}
+}
 
 export function restoreInput(apply) {
 	return {
@@ -34,19 +104,26 @@ export function restoreInput(apply) {
 }
 
 export function restoreSignature() {
-	return JSON.stringify(restoreInput(false));
+	return JSON.stringify({ target: selectedTarget(), ...restoreInput(false) });
 }
 
-export function invalidateRestorePreview() {
+export function invalidateRestorePreview({ keepReview = false } = {}) {
 	state.restorePreviewSignature = null;
 	state.restorePreviewDigest = null;
 	byId('apply-restore').disabled = true;
 	byId('restore-acknowledge').checked = false;
+	if (!keepReview) {
+		byId('restore-choices').hidden = false;
+		byId('restore-review').hidden = true;
+	}
 }
 
 export function renderRestorePlan(result, applied) {
 	byId('data-result').value = JSON.stringify(result, null, 2);
 	const summary = byId('restore-summary');
+	summary.hidden = false;
+	byId('restore-choices').hidden = true;
+	byId('restore-review').hidden = false;
 	summary.replaceChildren();
 	const title = document.createElement('strong');
 	const detail = document.createElement('span');
@@ -117,7 +194,7 @@ export function updateBackupScope() {
 		: 'Knowledge, workspace, selected settings and inactive task definitions. Conversations and remote sign-ins are not included.';
 	byId('backup-sensitive-options').hidden = full;
 	byId('backup-full-help').hidden = !full;
-	byId('export-backup').textContent = full ? 'Export entire instance' : 'Export portable content';
+	byId('export-backup').textContent = full ? 'Export entire instance' : 'Export selected content';
 }
 
 export function invalidateInstanceRestorePreview() {
@@ -467,6 +544,16 @@ export function bindInstanceRestoreEvents() {
 export function bindBackupEvents() {
 	updateBackupScope();
 	bindInstanceRestoreEvents();
+	byId('begin-portable-restore').addEventListener('click', () => void openPortableRestore());
+	byId('portable-restore-back').addEventListener('click', () => {
+		byId('portable-restore-page').hidden = true;
+		setSkipTarget('main-content');
+		byId('begin-portable-restore').focus();
+	});
+	byId('portable-restore-review-back').addEventListener('click', () => {
+		invalidateRestorePreview();
+		byId('restore-source').focus();
+	});
 	byId('backup-scope').addEventListener('change', updateBackupScope);
 	byId('choose-backup-destination').addEventListener(
 		'click',
@@ -541,6 +628,14 @@ export function bindBackupEvents() {
 			'Import preview is ready for review.'
 		);
 		if (!result) return;
+		if (signature !== restoreSignature()) {
+			invalidateRestorePreview();
+			notice('Import choices changed. Review them again.', 'error', {
+				persist: true,
+				statusTarget: byId('restore-form')
+			});
+			return;
+		}
 		renderRestorePlan(result, false);
 		state.restorePreviewSignature = signature;
 		state.restorePreviewDigest = result.conflicts > 0 ? null : result.digest;
@@ -549,6 +644,8 @@ export function bindBackupEvents() {
 	});
 
 	byId('apply-restore').addEventListener('click', async () => {
+		const signature = restoreSignature();
+		const input = restoreInput(true);
 		if (state.restorePreviewSignature !== restoreSignature() || !state.restorePreviewDigest) {
 			notice('Preview these restore choices again before applying them.', 'error', {
 				persist: true
@@ -562,16 +659,24 @@ export function bindBackupEvents() {
 			)
 		)
 			return;
+		if (state.restorePreviewSignature !== signature || signature !== restoreSignature()) {
+			invalidateRestorePreview();
+			notice('Import choices changed. Review them again.', 'error', {
+				persist: true,
+				statusTarget: byId('restore-form')
+			});
+			return;
+		}
 		const result = await operation(
 			'Applying import',
-			() => state.api.operation('data.restoreData', restoreInput(true)),
+			() => state.api.operation('data.restoreData', input),
 			'Import applied. Your imported data is ready for review.'
 		);
-		if (result) {
+		if (result && signature === restoreSignature()) {
 			renderRestorePlan(result, true);
 			state.providersLoaded = false;
 			await loadProviders(false);
-			invalidateRestorePreview();
+			invalidateRestorePreview({ keepReview: true });
 		}
 	});
 }

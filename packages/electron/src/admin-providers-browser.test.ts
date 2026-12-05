@@ -547,15 +547,16 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				"document.querySelectorAll('#view-connections details input, #view-connections details select, #view-connections details form').length"
 			)
 		).toBe(0);
+		await pointerClick('[data-detail-target="discord-access-page"]');
 		await value('#discord-users', '123456789');
-		await pointerClick('#discord-connection > .detail-back');
+		await pointerClick('#discord-access-page > .detail-back');
 		expect(await evaluate('document.activeElement.dataset.detailTarget')).toBe(
-			'discord-connection'
+			'discord-access-page'
 		);
 		await keypress('Enter', 'Enter', 13);
 		expect(await evaluate("document.querySelector('#discord-users').value")).toBe('123456789');
 		await evaluate("import('./snapshot.js').then(({render})=>render(window.overviewQa))");
-		expect(await evaluate("document.querySelector('#discord-connection').hidden")).toBe(false);
+		expect(await evaluate("document.querySelector('#discord-access-page').hidden")).toBe(false);
 		expect(await evaluate("document.querySelector('#discord-users').value")).toBe('123456789');
 		await evaluate('window.providerQa.state.dirtyForms.clear()');
 		expect(
@@ -1243,6 +1244,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(await evaluate("document.activeElement.id==='add-provider-service'")).toBe(false);
 		await pointerClick('[data-view="connections"]');
 		await pointerClick('[data-detail-target=discord-connection]');
+		await pointerClick('[data-detail-target=discord-tokens]');
 		expect(
 			await evaluate(
 				"!document.querySelector('#discord-fields').checkVisibility() && document.querySelector('#discord-fields-unavailable').checkVisibility()"
@@ -1488,6 +1490,40 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await evaluate('window.connectionQa.approve=true');
 		await click('button[aria-label="Remove Second host"]');
 		expect(await evaluate('window.connectionQa.removed')).toBe(1);
+		await evaluate(
+			`window.connectionQa.setupCalls=[]; window.providerQa.state.api.hostingSetup=async input=>{window.connectionQa.setupCalls.push(input);return input.action==='sign-in'?undefined:input.field==='subscriptionId'?[{value:'synthetic-subscription',label:'Test subscription'}]:[{value:'test-rg',label:'Test group'}];}`
+		);
+		await click('#hosting-new');
+		await value('#hosting-label', 'Azure test');
+		await value('#hosting-provider', 'azure-container-apps', 'change');
+		expect(
+			await evaluate("window.connectionQa.setupCalls.some(call=>call.field==='subscriptionId')")
+		).toBe(true);
+		expect(
+			await evaluate(
+				`document.querySelector('#hosting-subscription option[value="synthetic-subscription"]')!==null`
+			)
+		).toBe(true);
+		await value('#hosting-subscription', 'synthetic-subscription', 'change');
+		await value('#hosting-group', 'test-rg', 'change');
+		await click('#hosting-sign-in');
+		expect(
+			await evaluate(
+				`window.connectionQa.setupCalls.slice(-3).map(call=>call.action==='sign-in'?call.action:call.field)`
+			)
+		).toEqual(['sign-in', 'subscriptionId', 'resourceGroup']);
+		expect(await evaluate("document.querySelector('#hosting-group').value")).toBe('test-rg');
+		await command('Emulation.setDeviceMetricsOverride', {
+			width: 320,
+			height: 900,
+			deviceScaleFactor: 1,
+			mobile: false
+		});
+		expect(
+			await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth')
+		).toBe(true);
+		await capture('hosting-azure-320.png');
+		await click('#hosting-edit-cancel');
 		await command('Emulation.setDeviceMetricsOverride', {
 			width: 620,
 			height: 900,
@@ -1760,11 +1796,22 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			window.cloudInstallQa={previews:[],installs:[],connections:[]};
 			state.api.hostingFeatures=async()=>({installation:true,directory:false});
 			state.api.provisioningOptions=async()=>({kind:'azure-container-apps',location:'centralus',timezone:'America/Chicago',image:'fwdslsh/fhold-assistant:0.4.1001',environments:[],storageAccounts:[]});
-			state.api.provisioningPreview=async input=>{window.cloudInstallQa.previews.push(input);return {ref:{kind:'azure-container-apps',connectionId:'cloud',resourceId:'/subscriptions/synthetic/resourceGroups/agents/providers/Microsoft.App/containerApps/personal-agent'},image:input.request.image,summary:'Install the selected assistant with private Blob recovery.',resources:[{name:'assistant-environment',type:'Container Apps environment',action:'create'},{name:'assistantstore',type:'Storage account',action:'create'}],warnings:['Shared project folders are protected independently. Azure usage may incur charges.']};};
+			state.api.provisioningPreview=async input=>{window.cloudInstallQa.previews.push(input);return {ref:{kind:'azure-container-apps',connectionId:'cloud',resourceId:'/subscriptions/synthetic/resourceGroups/agents/providers/Microsoft.App/containerApps/personal-agent'},image:input.request.image,summary:'Install the selected assistant with private recovery storage.',resources:[{name:'assistant-environment',type:'Container Apps environment',action:'create'},{name:'assistantstore',type:'Storage account',action:'create'}],warnings:['Shared project folders are protected independently. Azure usage may incur charges.']};};
 			state.api.provisioningInstall=async input=>{window.cloudInstallQa.installs.push(input);return {ref:{kind:'azure-container-apps',connectionId:'cloud',resourceId:'/resource/agent'},state:'unknown',reference:'synthetic-native-operation',step:'deployment',message:'Inspect the accepted native operation before continuing.'};};
 			renderWelcome(window.instanceQaWelcome);
 		})()`);
+		await click('#begin-instance-import');
+		await click('#begin-portable-import');
+		expect(await evaluate('window.providerQa.state.importContentAfterInstall')).toBe(true);
+		await value('#install-host', 'cloud', 'change');
+		expect(await evaluate("document.querySelector('#install-host').value")).toBe('local');
+		expect(await evaluate('window.cloudInstallQa.previews.length')).toBe(0);
+		expect(await evaluate('window.cloudInstallQa.installs.length')).toBe(0);
+		await evaluate(
+			`(async()=>{const {renderWelcome}=await import('./instances.js');renderWelcome(window.instanceQaWelcome);})()`
+		);
 		await click('#begin-new-instance');
+		expect(await evaluate('window.providerQa.state.importContentAfterInstall')).toBe(false);
 		await value('#install-host', 'cloud', 'change');
 		expect(await evaluate("document.querySelector('#install-environment-name').value")).toMatch(
 			/-env$/
@@ -1773,17 +1820,60 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			/^[a-z0-9]{3,24}$/
 		);
 		await evaluate("document.querySelector('#install-advanced').open=false");
+		await value('#install-region', '');
+		await value('#install-timezone', '');
+		await click('#install');
+		expect(await evaluate('document.activeElement.id')).toBe('install-region');
+		expect(await evaluate('window.cloudInstallQa.previews.length')).toBe(0);
+		await value('#install-region', 'centralus');
+		await click('#install-options-back');
+		await click('#install');
+		expect(await evaluate('document.activeElement.id')).toBe('install-timezone');
+		await value('#install-timezone', 'America/Chicago');
+		await click('#install-options-back');
 		await click('#install');
 		expect(await evaluate('window.cloudInstallQa.previews.length')).toBe(1);
 		expect(await evaluate('window.cloudInstallQa.installs.length')).toBe(0);
 		await capture('instances-cloud-default-review-desktop.png');
+		await click('[data-install-option="resources"]');
 		await value('#install-environment-name', 'assistant-environment');
-		await evaluate("document.querySelector('#install-advanced').open=true");
+		await click('#install-options-back');
+		await click('[data-install-option="backups"]');
 		await value('#install-storage-name', 'assistantstore');
-		await value('#install-mounts', 'project-files /work/project');
+		await click('#install-options-back');
+		await click('[data-install-option="mounts"]');
+		await click('#install-add-mount');
+		await value('[data-mount-storage]', 'project-files');
+		await value('[data-mount-path]', '/work/project');
+		await command('Emulation.setDeviceMetricsOverride', {
+			width: 320,
+			height: 900,
+			deviceScaleFactor: 1,
+			mobile: false
+		});
+		expect(
+			await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth')
+		).toBe(true);
+		await capture('instances-cloud-mounts-320.png');
+		await click('#install-options-back');
 		await capture('instances-cloud-install-desktop.png');
 		await click('#install');
 		expect(await evaluate('window.cloudInstallQa.previews.length')).toBe(2);
+		expect(await evaluate('window.cloudInstallQa.previews.at(-1).request.mounts')).toEqual([
+			{ storageName: 'project-files', mountPath: '/work/project' }
+		]);
+		await click('#install-cloud-confirm');
+		await click('[data-install-option="mounts"]');
+		expect(await evaluate("document.querySelector('#install-cloud-confirm').checked")).toBe(false);
+		await click('#install-add-mount');
+		await value('[data-install-mount]:last-child [data-mount-storage]', 'discarded-storage');
+		await value('[data-install-mount]:last-child [data-mount-path]', '/work/discarded');
+		await click('[data-install-mount]:last-child button');
+		await click('#install-options-back');
+		await click('#install');
+		expect(await evaluate('window.cloudInstallQa.previews.at(-1).request.mounts')).toEqual([
+			{ storageName: 'project-files', mountPath: '/work/project' }
+		]);
 		expect(await evaluate('window.cloudInstallQa.installs.length')).toBe(0);
 		expect(await evaluate("document.querySelector('#install-review').hidden")).toBe(false);
 		await capture('instances-cloud-review-desktop.png');
@@ -1913,22 +2003,30 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				render(window.cloudAccessQa);window.openAdminDetail('deployment-settings');
 			})()`);
 			await click('#load-deployment-settings');
+			await click('[data-detail-target="deployment-scheduling"]');
 			expect(await evaluate("document.querySelector('#deployment-fields').disabled")).toBe(false);
 			expect(await evaluate("document.querySelector('#deployment-schedule').disabled")).toBe(true);
 			expect(await evaluate("document.querySelector('#deployment-availability').disabled")).toBe(
 				true
 			);
 			await value('#deployment-timezone', 'Asia/Tokyo');
-			await value('#deployment-claude', '0');
-			await click('#deployment-edit-form button[type="submit"]');
+			await click('#scheduling-edit-form button[type="submit"]');
 			expect(parseDeploymentPatch(await evaluate('window.cloudDraftQa.prepared[0]'))).toEqual({
-				environment: { FH_TIMEZONE: 'Asia/Tokyo', FH_CLAUDE_REMOTE: '0' },
+				environment: { FH_TIMEZONE: 'Asia/Tokyo' },
 				reset: {
-					fields: ['image'],
-					environment: ['FH_TIMEZONE', 'FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE']
+					fields: [],
+					environment: ['FH_TIMEZONE']
 				}
 			});
 			expect(await evaluate('window.cloudDraftQa.confirmations')).toEqual(['apply']);
+			await click('#deployment-scheduling > .detail-back');
+			await click('[data-detail-target="deployment-workers"]');
+			await value('#deployment-claude', '0');
+			await click('#workers-edit-form button[type="submit"]');
+			expect(parseDeploymentPatch(await evaluate('window.cloudDraftQa.prepared[1]'))).toEqual({
+				environment: { FH_CLAUDE_REMOTE: '0' },
+				reset: { fields: [], environment: ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE'] }
+			});
 			expect(await evaluate('window.cloudDraftQa.applied')).toBe(0);
 			expect(await evaluate("document.querySelector('#apply-pending-restart').textContent")).toBe(
 				'Apply changes'
@@ -1993,8 +2091,8 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(
 			await evaluate("document.querySelector('#runtime-recovery-status').textContent")
 		).toContain('Checkpoint accepted.');
-		await evaluate("document.querySelector('#runtime-recovery-advanced').open=true");
 		await value('#runtime-recovery-directory', '/recovery/100% complete/日本語');
+		await value('#runtime-recovery-interval-unit', '1');
 		await value('#runtime-recovery-interval', '90');
 		await click('#save-recovery-settings');
 		expect(await evaluate('window.backupQa.calls.filter(call=>call.action==="save").length')).toBe(
@@ -2005,7 +2103,6 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		).toBe('file:///recovery/100%25%20complete/%E6%97%A5%E6%9C%AC%E8%AA%9E');
 		expect(await evaluate('window.backupQa.confirmations')).toEqual([]);
 		expect(await evaluate("document.querySelector('#pending-restart').hidden")).toBe(false);
-		await evaluate("document.querySelector('#runtime-recovery-advanced').open=false");
 		await capture('backup-recovery-cloud-desktop.png');
 		await command('Emulation.setDeviceMetricsOverride', {
 			width: 320,

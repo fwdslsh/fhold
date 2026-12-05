@@ -30,8 +30,8 @@ establish real host, authentication, recovery or model readiness.
 | OpenCode | `opencode-network-form` | Address/access first; credentials and network settings grouped; explicit connection and save. |
 | Claude | `claude-permissions-form`, remote setup | Native account versus protected MCP access clearly distinct; unavailable capability replaces form. |
 | Codex | Remote setup and recall approval | Experimental native worker; actual hook review and consent; no implication of tool approval. |
-| Discord | `discord-token-form`, `discord-connections-form` | Credential, pairing and people tasks separated; requirements optional; token never displayed. |
-| Slack | `slack-token-form`, `slack-connections-form` | Same composition as Discord, with its own native credentials and setup requirements. |
+| Discord | `discord-token-form`, `discord-connections-form`, `discord-permissions-form` | Status summary then separate credential, access, default permission and per-person tasks; token never displayed. |
+| Slack | `slack-token-form`, `slack-connections-form`, `slack-permissions-form` | Same composition as Discord, with its own native credentials and setup requirements. |
 | MCP | `mcp-connections-form`, `mcp-permissions-form`, `mcp-network-form` | URL/key/access together; diagnostics distinct from browser links; host-relative network wording. |
 | Access permissions | `permissions-form` | Named target; permission consequences; duplicate-person recovery; cancel and save in footer. |
 | Remote sign-in | `remote-form` | Stage-specific guidance; private output; explicit trust, sandbox and recall consent; cancel retains native state. |
@@ -41,7 +41,7 @@ establish real host, authentication, recovery or model readiness.
 | Entire/portable export | `backup-form` | Scope precedes coverage; scope-specific constraints and sensitive-content choices. |
 | Portable restore | `restore-form` | Preview before apply; missing native history and conflicts visible; opt-ins reset approval. |
 | Keep-alive | `keepalive-edit-form` | Four modes; uncertainty/cost consequences; auth and pending edits preserved. |
-| Deployment | `assistant-edition-form`, `deployment-edit-form` | Edition independent of network; host availability, resources and environment grouped; save distinct from apply. |
+| Deployment | `assistant-edition-form`, `deployment-edit-form`, `scheduling-edit-form`, `workers-edit-form` | Separate tools, images/availability, scheduling and worker tasks; actual saved selections; each save owns only its fields; save distinct from apply. |
 | Installation and logs | Details and log controls | Read-only data; relevant filters; no placeholder parameters presented as real values. |
 | Key rotation | `key-rotation-form` | Named credential; affected connections explained; explicit destructive operation. |
 | Private tasks | `custody-secret-form`, `custody-task-form`, review | Inventory first; one editor at a time; drafts preserved, secret values cleared; native grant review retained. |
@@ -70,7 +70,7 @@ evidence of a broken product implementation or a qualified live operation.
 
 ## Structural form audit — December 4, 2026
 
-Scope: all 29 HTML forms, their enclosing screens and dialogs, and the renderer
+Initial scope: all 29 HTML forms, their enclosing screens and dialogs, and the renderer
 handlers that determine visible stages and save behavior. AKM's embedded web
 application is upstream-owned and is not included in this source audit. Field
 counts include hidden alternative stages; they are not counts of simultaneous
@@ -82,9 +82,15 @@ several bordered sections, independent forms, save buttons, explanatory messages
 and pending-state instructions. Reducing padding or shortening the explanations
 does not resolve the underlying structure.
 
-### Remaining findings
+### Findings and resolution
 
-| Priority | Location | Concrete pattern still present | Direction for correction |
+The findings below describe the audited starting point. The follow-up implements
+all eight; the current interface has 33 forms because independent save boundaries
+are now explicit, but shows fewer forms at once. More internal form elements are
+not more user steps: navigation exposes one relevant task rather than every
+configuration operation simultaneously.
+
+| Priority | Location | Audited pattern | Direction for correction |
 | --- | --- | --- | --- |
 | High | Apps → MCP (`mcp-connections-form`, `mcp-permissions-form`, `mcp-network-form`) | Enable/save, permission/create, connection values and network/save share one screen. Three separate mutations compete with the simple goal of connecting an app. | Start with connection status and usable connection details. Give creation/permissions and network configuration focused editors using existing navigation. Preserve separate backend operations and their partial-failure handling; do not present them as an atomic save. |
 | High | Apps → Discord and Slack (token and connections forms) | Credential replacement, enablement, multiple comma-separated allow/block lists, default permissions and per-person overrides remain on one page. Two columns on desktop become a long stack on mobile. | Show connection status and saved access summaries first. Open credential replacement, allowed people/channels and permission edits deliberately. Keep native allowlist semantics; changing OR/AND rules is not a presentation simplification. |
@@ -95,14 +101,42 @@ does not resolve the underlying structure.
 | Medium | New assistant, especially Azure (`install-form`) | The advanced area mixes image selection, resources, storage, recovery, mounts and scheduling. Mounts require a space-delimited mini-language plus instructions. | Keep ordinary creation to placement/name and the necessary cost review. Group expert overrides by purpose; replace hand-authored mount syntax with named storage/path fields using the existing API contract. Preserve deliberate cost and resource confirmation. |
 | Low | Host connection editor (`hosting-add-form`) | Azure sign-in and Load subscriptions remain neighboring setup actions although successful sign-in already loads subscriptions. Technical connection IDs share the editor with human names. | Show refresh/retry only when useful, and keep derived connection IDs secondary. Preserve an explicit native sign-in action and existing-account discovery. |
 
-### Shared causes
+Implemented resolution:
+
+- MCP and bot pages lead with saved status/access summaries. Credentials,
+  allowed people/channels, permissions and network settings open focused editors.
+  Independent saves preserve other drafts and native capability boundaries.
+- Deployment has separate tools, images/availability, scheduling and remote
+  worker editors. Known values appear in controls; unreported and custom native
+  values remain distinct. Each editor resets/rebuilds only its owned patch fields.
+- Keep-alive shows its actual mode, one consequence and only relevant connection
+  fields. Off hides connection fields without erasing saved values. Pending state
+  and discard appear only when applicable.
+- Backup scheduling uses exact seconds/minutes/hours/days. Coverage/exclusions
+  and expert parameters have focused navigate-and-return pages within the same
+  native save boundary. Dirty drafts retain the baseline digest they were edited
+  against, so refreshed state cannot silently bypass native conflict detection.
+- Transfer entry points explain the user's goal and actual coverage. Library
+  Import also offers selected-content transfer through creation of a fresh
+  destination; unsupported hosts are rejected before provisioning. Portable
+  import has a focused editor with the native preview and confirmation intact.
+- Azure creation separates resources, backups, shared folders and runtime options.
+  Mounts use named storage/path rows. Returning preserves inputs; changes invalidate
+  old resource review and cost consent.
+- Azure subscriptions load automatically when appropriate, including after
+  explicit native sign-in. A contextual refresh replaces the competing setup action.
+- Shared editor sections use spacing and a divider, not another padded card.
+  Summary-first navigation preserves DOM/focus order and hides the summary while
+  editing a child task. The existing navigation and native APIs are reused.
+
+### Original shared causes
 
 - `index.html` often groups related implementation features on one page without
   distinguishing inspection, everyday changes and exceptional administration.
-- `admin.css` gives every `.editor-section` a border, surface, padding and outer
+- `admin.css` gave every `.editor-section` a border, surface, padding and outer
   margin. Bot forms also get their own bordered surface. This makes ordinary
   grouping look like a series of independent configuration cards.
-- `configuration.js` renders the pending patch representation directly:
+- `configuration.js` rendered the pending patch representation directly:
   “Keep current” controls plus separate saved values. Safe partial updates are
   necessary; making users interpret the patch representation is not.
 - Existing guidance that settings and permissions should remain visible beside

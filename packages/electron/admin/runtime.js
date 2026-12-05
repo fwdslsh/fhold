@@ -20,10 +20,12 @@ import {
 import { instanceCapability, instancePresentation } from './instance-presentation.js';
 import { bindProvisioningEvents, submitCloudInstall } from './provisioning.js';
 import { deploymentOutcomeNotice } from './configuration.js';
+import { openPortableRestore, syncPortableRestore } from './backup.js';
 
 export function renderPhase(lifecycle) {
 	const setup = lifecycle === 'setup-incomplete' || state.awaitingSetupFinish;
 	const ready = lifecycle === 'ready' || lifecycle === 'deployed';
+	syncPortableRestore(state.currentSnapshot);
 	byId('instance-welcome').hidden = true;
 	byId('loading-state').hidden = true;
 	byId('error-state').hidden = true;
@@ -332,6 +334,13 @@ export function bindRuntimeEvents() {
 		const result = await operation(
 			'Setting up fhold',
 			async () => {
+				if (
+					state.importContentAfterInstall &&
+					!(await state.api.hostingFeatures(state.installConnection?.id || 'local')).directory
+				)
+					throw Error(
+						'This host does not support portable-content import. Choose a host with instance-folder support.'
+					);
 				await prepareInstallTarget();
 				const snapshot = await state.api.snapshot();
 				state.currentSnapshot = snapshot;
@@ -356,7 +365,12 @@ export function bindRuntimeEvents() {
 			},
 			'fhold is installed. Next, connect your AI provider.'
 		);
-		if (result) byId('view-title').focus();
+		if (result) {
+			if (state.importContentAfterInstall) {
+				state.importContentAfterInstall = false;
+				await openPortableRestore();
+			} else byId('view-title').focus();
+		}
 	});
 
 	byId('recovery-form').addEventListener('submit', async (event) => {

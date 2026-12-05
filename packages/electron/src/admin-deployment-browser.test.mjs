@@ -123,9 +123,9 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		await page.waitForFunction(
 			() => window.ready && !document.querySelector('#keepalive-edit-form').hidden
 		);
-		expect(await page.locator('#deployment-keepalive-auth-current').textContent()).toContain(
-			'OpenCode credentials'
-		);
+		expect(await page.locator('#deployment-keepalive-mode').inputValue()).toBe('off');
+		expect(await page.locator('#deployment-keepalive-auth').inputValue()).toBe('opencode');
+		expect(await page.locator('#keepalive-connection-fields').isVisible()).toBe(false);
 		// A response must preserve even edits made after the refresh began.
 		let releaseInspection;
 		inspectionGate = new Promise((resolve) => {
@@ -162,14 +162,12 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		});
 		expect(config.assistant.keepalive.mode).toBe('off');
 		expect(calls.some((call) => call.name === 'apply')).toBe(false);
-		await page.locator('#deployment-keepalive-mode').selectOption('');
 		await page.locator('#deployment-keepalive-url').fill('https://original.example/api/info');
+		await page.locator('#deployment-keepalive-mode').selectOption('off');
 		await page.locator('#keepalive-edit-form [type=submit]').click();
 		await idle();
 		expect(record.draft).toEqual({ environment: { FH_TIMEZONE: 'UTC' } });
-		expect(await page.locator('#keepalive-pending').textContent()).toContain(
-			'No pending keep-alive'
-		);
+		expect(await page.locator('#keepalive-pending').isVisible()).toBe(false);
 		// Explicit discard cancels safely and only removes this editor's pending values.
 		await page.locator('#deployment-keepalive-mode').selectOption('confirmed');
 		await page.locator('#keepalive-edit-form [type=submit]').click();
@@ -204,8 +202,8 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 			document.querySelector('#deployment-keepalive-current').textContent.includes('confirmed')
 		);
 		expect(record.draft).toBeUndefined();
-		expect(await page.locator('#deployment-keepalive-mode').inputValue()).toBe('');
-		expect(await page.locator('#keepalive-pending').textContent()).toContain('No pending');
+		expect(await page.locator('#deployment-keepalive-mode').inputValue()).toBe('confirmed');
+		expect(await page.locator('#keepalive-pending').isVisible()).toBe(false);
 		await page.screenshot({ path: join(output, 'keepalive-desktop.png'), fullPage: true });
 		await page.setViewportSize({ width: 390, height: 844 });
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(

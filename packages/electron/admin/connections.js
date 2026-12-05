@@ -2,7 +2,8 @@ import { applyAppPermissions, copyAccessKey, updateAppPermissions } from './acce
 import { saveConfigAndOfferRestart } from './configuration.js';
 import { offerRestart } from './restart.js';
 import { csv, isHealthy, isRunning, known } from './model.js';
-import { state } from './state.js';
+import { openDetail } from './navigation.js';
+import { policyLabels, state } from './state.js';
 import {
 	all,
 	byId,
@@ -24,7 +25,7 @@ export function renderPortalSecrets(snapshot) {
 		const ready = portalTokensReady(snapshot, portal);
 		setBadge(
 			byId(`${portal}-token-status`),
-			ready ? 'Saved' : 'Not configured',
+			ready ? 'Saved' : known(snapshot.apps?.config) ? 'Not configured' : 'Not reported',
 			ready ? 'success' : 'neutral'
 		);
 	}
@@ -63,10 +64,43 @@ export function renderConnectionStatus(snapshot) {
 	);
 	setBadge(
 		byId('mcp-connection-status'),
-		config?.gateway.enabled ? 'Enabled' : 'Disabled',
+		config ? (config.gateway.enabled ? 'Enabled' : 'Disabled') : 'Not reported',
 		'neutral'
 	);
 	for (const portal of ['discord', 'slack']) {
+		const settings = config?.portals?.[portal];
+		const appConfig = known(snapshot.apps?.config);
+		const credential = appConfig?.portalMappings?.[portal]?.default;
+		const policy = appConfig?.credentials?.[credential]?.policy;
+		setText(
+			`${portal}-enabled-summary`,
+			settings ? (settings.enabled ? 'Enabled' : 'Disabled') : 'Not reported'
+		);
+		const access = settings?.access;
+		const allowed =
+			access && ['guilds', 'roles', 'channels', 'users'].some((key) => access[key]?.length);
+		const counts =
+			access &&
+			Object.entries({
+				guilds: 'servers',
+				roles: 'roles',
+				channels: 'channels',
+				users: 'users',
+				blockedUsers: 'blocked users'
+			})
+				.filter(([key]) => access[key]?.length)
+				.map(
+					([key, label]) =>
+						`${access[key].length} ${access[key].length === 1 ? label.slice(0, -1) : label}`
+				);
+		setText(
+			`${portal}-access-summary`,
+			!access ? 'Not reported' : !allowed ? 'Nobody allowed' : counts.join(' · ')
+		);
+		setText(
+			`${portal}-permissions-summary`,
+			policyLabels[policy] || (appConfig ? 'Not configured' : 'Not reported')
+		);
 		const enabled = config?.portals?.[portal]?.enabled === true;
 		const appStatus = known(snapshot.apps?.status)?.[portal];
 		const service = services.find((entry) => entry.name === portal);
@@ -151,7 +185,7 @@ export function updatePortalTokenFields() {
 
 export function showPortalTokenForm(portal, field = `${portal}-bot-token`) {
 	showConnectionApp(portal);
-	byId(`${portal}-tokens`).scrollIntoView({ block: 'nearest' });
+	openDetail(`${portal}-tokens`);
 	updatePortalTokenFields();
 	byId(`${portal}-token-form`).scrollIntoView({ block: 'nearest' });
 	queueMicrotask(() => byId(field).focus());
@@ -262,9 +296,7 @@ export function renderNetworkDetails(snapshot) {
 		button.disabled = !healthUrl || state.operationInFlight;
 	setText(
 		'guardian-api-status',
-		links?.mcp?.url
-			? ''
-			: 'Enable MCP access above to use these endpoints.'
+		links?.mcp?.url ? '' : 'Enable MCP access in Availability to use these endpoints.'
 	);
 	byId('guardian-api-status').hidden = !byId('guardian-api-status').textContent;
 }
@@ -390,7 +422,7 @@ export function bindConnectionsEvents() {
 			notice(
 				'Disable Discord and Slack before turning off MCP access; their bots need this service.',
 				'error',
-				{ persist: true }
+				{ persist: true, statusTarget: byId('mcp-connections-form') }
 			);
 			return;
 		}
@@ -405,6 +437,19 @@ export function bindConnectionsEvents() {
 	});
 
 	for (const portal of ['discord', 'slack']) {
+		byId(`${portal}-permissions-form`).addEventListener('submit', async (event) => {
+			event.preventDefault();
+			if (state.operationInFlight || !state.currentConfig) return;
+			const config = structuredClone(state.currentConfig);
+			if (!applyAppPermissions(config, portal)) return;
+			const title = portal === 'discord' ? 'Discord' : 'Slack';
+			await saveConfigAndOfferRestart(
+				config,
+				`${portal}-permissions-form`,
+				`Saving ${title} permissions`,
+				`${title} permissions saved.`
+			);
+		});
 		byId(`${portal}-connections-form`).addEventListener('submit', async (event) => {
 			event.preventDefault();
 			if (state.operationInFlight || !state.currentConfig || !state.currentSnapshot) return;
@@ -429,11 +474,12 @@ export function bindConnectionsEvents() {
 			const title = portal === 'discord' ? 'Discord' : 'Slack';
 			if (enabled && allowed.length === 0) {
 				showConnectionApp(portal);
+				openDetail(`${portal}-access-page`);
 				byId(`${portal}-access-disclosure`).scrollIntoView({ block: 'nearest' });
 				notice(
 					`Add at least one allowed ${portal === 'discord' ? 'server, role or user' : 'channel or user'} before enabling ${title}.`,
 					'error',
-					{ persist: true }
+					{ persist: true, statusTarget: byId(`${portal}-connections-form`) }
 				);
 				byId(`${portal}-users`).focus();
 				return;
@@ -448,12 +494,11 @@ export function bindConnectionsEvents() {
 				notice(
 					`Save ${title === 'Slack' ? 'both Slack tokens' : 'a Discord bot token'} before enabling ${title}.`,
 					'error',
-					{ persist: true }
+					{ persist: true, statusTarget: byId(`${portal}-token-form`) }
 				);
 				return;
 			}
 			const config = structuredClone(state.currentConfig);
-			if (!applyAppPermissions(config, portal)) return;
 			config.portals[portal] = {
 				...config.portals[portal],
 				enabled,
@@ -463,8 +508,8 @@ export function bindConnectionsEvents() {
 			await saveConfigAndOfferRestart(
 				config,
 				`${portal}-connections-form`,
-				`Saving ${title} settings`,
-				`${title} settings saved.`
+				`Saving ${title} access`,
+				`${title} access saved.`
 			);
 		});
 	}
@@ -495,7 +540,10 @@ export function bindConnectionsEvents() {
 				configuration?.state !== 'known' ||
 				configuration.value.credentials[username]?.policy !== policy
 			) {
-				notice('Save permissions before connecting this app.', 'error');
+				if (client === 'mcp') openDetail('mcp-permissions-page');
+				notice('Save permissions before connecting this app.', 'error', {
+					statusTarget: byId(`${client}-permissions-form`)
+				});
 				byId(`save-${client}-permissions`).focus();
 				return;
 			}
@@ -529,13 +577,14 @@ export function bindConnectionsEvents() {
 				notice(
 					`Enter ${portal === 'slack' ? 'both Slack tokens' : 'the Discord bot token'} the first time.`,
 					'error',
-					{ persist: true }
+					{ persist: true, statusTarget: byId(`${portal}-token-form`) }
 				);
 				return;
 			}
 			if (!botToken && !appToken) {
 				notice(`Enter a ${title} token to replace, or leave the saved tokens unchanged.`, 'error', {
-					persist: true
+					persist: true,
+					statusTarget: byId(`${portal}-token-form`)
 				});
 				return;
 			}
@@ -543,13 +592,23 @@ export function bindConnectionsEvents() {
 				`Saving ${title} tokens`,
 				async () => {
 					await state.api.operation('apps.portal.saveToken', { portal, botToken, appToken });
-					const saved = await state.api.snapshot();
-					byId(`${portal}-bot-token`).value = '';
-					if (portal === 'slack') byId('slack-app-token').value = '';
-					setFormClean(`${portal}-token-form`);
-					return saved;
+					// An accepted private write must not retain its plaintext while a
+					// subsequent status read runs, or erase edits made during the write.
+					const botUnchanged = byId(`${portal}-bot-token`).value === botToken;
+					const appUnchanged = portal !== 'slack' || byId('slack-app-token').value === appToken;
+					if (botUnchanged) byId(`${portal}-bot-token`).value = '';
+					if (portal === 'slack' && appUnchanged) byId('slack-app-token').value = '';
+					if (botUnchanged && appUnchanged) setFormClean(`${portal}-token-form`);
+					try {
+						return await state.api.snapshot();
+					} catch {
+						throw new Error(
+							`${title} tokens were saved privately, but their status could not be refreshed. Reopen the assistant to refresh its status.`
+						);
+					}
 				},
-				`${title} tokens saved privately.`
+				`${title} tokens saved privately.`,
+				{ statusTarget: byId(`${portal}-token-form`) }
 			);
 			if (result) await offerRestart(result);
 		});

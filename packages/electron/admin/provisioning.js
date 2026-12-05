@@ -3,6 +3,7 @@ import { state } from './state.js';
 import { byId, all, notice, operation, setOptions, setText } from './ui.js';
 import { refresh } from './snapshot.js';
 import { targetKey } from './hosting.js';
+import { openPortableRestore } from './backup.js';
 
 function canRetryFailedStep(result) {
 	return (
@@ -45,6 +46,8 @@ export function renderInstallPlacement() {
 		byId(id).hidden = !cloud;
 		for (const input of byId(id).querySelectorAll('input,select,textarea')) input.disabled = !cloud;
 	}
+	byId('install-advanced').hidden = cloud;
+	showInstallOption();
 	byId('install-directory-placement').hidden = cloud;
 	for (const input of byId('install-directory-placement').querySelectorAll('input,button'))
 		input.disabled = cloud;
@@ -74,9 +77,11 @@ export function renderInstallPlacement() {
 	byId('install-recovery').value = 'directory';
 	byId('install-environment-name').value = '';
 	byId('install-environment-name').required = true;
+	byId('install-environment-name').closest('label')?.removeAttribute('hidden');
 	byId('install-storage-name').value = '';
 	byId('install-storage-name').required = true;
-	byId('install-mounts').value = '';
+	byId('install-storage-name').closest('label')?.removeAttribute('hidden');
+	byId('install-mounts').replaceChildren();
 	byId('install-cloud-confirm').checked = false;
 	suggestCloudPlacement();
 	const continuations = options.continuations || [];
@@ -94,18 +99,13 @@ export function renderInstallPlacement() {
 export function cloudInstallRequest() {
 	const environment = byId('install-environment').value;
 	const storage = byId('install-storage').value;
-	const mounts = byId('install-mounts')
-		.value.split('\n')
-		.map((line) => line.trim())
-		.filter(Boolean)
-		.map((line) => {
-			const match = /^(\S+)\s+(\/.*)$/.exec(line);
-			if (!match)
-				throw new Error(
-					'Enter each shared folder as an environment storage name followed by its absolute mount path.'
-				);
-			return { storageName: match[1], mountPath: match[2].trim() };
-		});
+	const mounts = [...byId('install-mounts').querySelectorAll('[data-install-mount]')].map((row) => {
+		const storageName = row.querySelector('[data-mount-storage]').value.trim();
+		const mountPath = row.querySelector('[data-mount-path]').value.trim();
+		if (!storageName || /\s/.test(storageName) || !mountPath.startsWith('/'))
+			throw new Error('Each shared folder needs a storage name and an absolute mount path.');
+		return { storageName, mountPath };
+	});
 	return {
 		kind: 'azure-container-apps',
 		name: byId('install-instance-name').value.trim(),
@@ -147,6 +147,11 @@ async function installationResult(result) {
 		await state.api.openInstance({ kind: 'hosted', ref: result.ref });
 		state.awaitingSetupFinish = true;
 		await refresh();
+		if (state.importContentAfterInstall) {
+			state.importContentAfterInstall = false;
+			await openPortableRestore();
+			return;
+		}
 		notice(
 			'Deployment completed. Connect your native agent and verify its AI service next.',
 			'success',
@@ -186,6 +191,7 @@ export async function submitCloudInstall() {
 		notice(error.message, 'error', { persist: true });
 		return;
 	}
+	showInstallOption();
 	const connectionId = state.installConnection.id;
 	const optionsAtStart = state.installOptions;
 	const stillSelected = () =>
@@ -242,6 +248,70 @@ export async function submitCloudInstall() {
 	}
 }
 
+function showInstallOption(name, focus = false) {
+	for (const panel of all('[data-install-panel]'))
+		panel.hidden = panel.dataset.installPanel !== name;
+	byId('install-cloud-options').hidden = !!name;
+	byId('install-options-back').hidden = !name;
+	for (const id of [
+		'install-host-field',
+		'install-name-field',
+		'install-instance-name-help',
+		'install-cloud-placement',
+		'install-actions'
+	]) {
+		const element = byId(id);
+		element.hidden =
+			!!name ||
+			(id === 'install-cloud-placement' && state.installOptions?.kind !== 'azure-container-apps');
+	}
+	if (focus && name) document.querySelector(`[data-install-panel="${name}"] h2`).focus();
+}
+function invalidatePreview() {
+	if (state.installOptions?.kind !== 'azure-container-apps') return;
+	state.installPreview = null;
+	byId('install-cloud-confirm').checked = false;
+	byId('install-review').hidden = true;
+	setText('install', 'Review installation');
+}
+function addMount() {
+	const row = document.createElement('div');
+	row.className = 'install-mount-row form-stack';
+	row.dataset.installMount = crypto.randomUUID();
+	for (const [key, text, placeholder] of [
+		['mountStorage', 'Environment storage name', 'project-files'],
+		['mountPath', 'Mount path', '/work/project']
+	]) {
+		const label = document.createElement('label');
+		label.className = 'field';
+		const span = document.createElement('span');
+		span.textContent = text;
+		const input = document.createElement('input');
+		input.id = `install-${row.dataset.installMount}-${key}`;
+		input.dataset[key] = '';
+		input.required = true;
+		input.autocomplete = 'off';
+		input.spellcheck = false;
+		input.placeholder = placeholder;
+		input.pattern = key === 'mountPath' ? '/.*' : '\\S+';
+		label.append(span, input);
+		row.append(label);
+	}
+	const remove = document.createElement('button');
+	remove.type = 'button';
+	remove.className = 'text-button';
+	remove.textContent = 'Remove folder';
+	remove.addEventListener('click', () => {
+		row.remove();
+		invalidatePreview();
+		byId('install-add-mount').focus();
+	});
+	row.append(remove);
+	byId('install-mounts').append(row);
+	invalidatePreview();
+	row.querySelector('input').focus();
+}
+
 export function bindProvisioningEvents() {
 	byId('install-resume-reference').addEventListener('change', renderSavedRetry);
 	byId('install-instance-name').addEventListener('input', suggestCloudPlacement);
@@ -252,21 +322,36 @@ export function bindProvisioningEvents() {
 		byId(select).addEventListener('change', () => {
 			byId(field).disabled = !!byId(select).value;
 			byId(field).required = !byId(select).value;
+			byId(field).closest('label').hidden = !!byId(select).value;
 		});
 	}
-	for (const input of all('#install-form input, #install-form select, #install-form textarea')) {
-		input.addEventListener('input', () => {
-			if (
-				state.installOptions?.kind !== 'azure-container-apps' ||
-				input.id === 'install-cloud-confirm'
-			)
-				return;
-			state.installPreview = null;
-			byId('install-cloud-confirm').checked = false;
-			byId('install-review').hidden = true;
-			setText('install', 'Review installation');
+	for (const button of all('[data-install-option]'))
+		button.addEventListener('click', () => {
+			invalidatePreview();
+			notice('', 'success', { statusTarget: byId('install') });
+			showInstallOption(button.dataset.installOption, true);
 		});
-	}
+	byId('install-options-back').addEventListener('click', () => {
+		const name = all('[data-install-panel]').find((panel) => !panel.hidden)?.dataset.installPanel;
+		showInstallOption();
+		document.querySelector(`[data-install-option="${name}"]`)?.focus();
+	});
+	byId('install-add-mount').addEventListener('click', addMount);
+	byId('install-form').addEventListener('input', (event) => {
+		if (event.target.id !== 'install-cloud-confirm') invalidatePreview();
+	});
+	byId('install-form').addEventListener(
+		'invalid',
+		(event) => {
+			const firstInvalid = byId('install-form').querySelector(
+				'input:invalid, select:invalid, textarea:invalid'
+			);
+			if (event.target !== firstInvalid) return;
+			const panel = event.target.closest('[data-install-panel]');
+			if (panel) showInstallOption(panel.dataset.installPanel);
+		},
+		true
+	);
 	for (const [id, saved, retry] of [
 		['install-continue', false, false],
 		['install-resume-saved', true, false],

@@ -140,7 +140,15 @@ Logs and installation details remain under System, not on a separate cloud page.
   stopped-writer/sensitive-data consequences. Instructions must name
   actual current controls, not retired Welcome/import toggles.
   Keep-alive is a focused sibling editor with its own save/discard actions;
-  mode, authentication, cost consequences and pending state stay together.
+  show the known selected mode and its consequence, reveal connection fields
+  only when relevant, and preserve inactive saved values. Deployment groups
+  tools, images/availability, scheduling and workers into separate editors;
+  each save owns only its fields. Display known saved/pending values in controls,
+  not a “Keep current” selection with the real value in another paragraph.
+  Automatic backup coverage and expert parameters use focused child pages
+  within the existing native save boundary. Friendly duration units must retain
+  exact native seconds. Never rebase a dirty draft's conflict-check baseline
+  merely because a background read observed newer settings.
   Shared draft preparation replaces only an editor's explicit owned fields.
   Refresh and Back preserve unsaved input, including edits made during a read;
   apply rereads saved settings without replacing the operation outcome.

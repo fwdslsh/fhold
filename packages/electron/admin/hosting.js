@@ -37,6 +37,11 @@ function hostingStatus(value, error = false) {
 async function connectionOperation(progress, action) {
 	if (state.operationInFlight) return undefined;
 	setBusy(true);
+	const choices = ['hosting-provider', 'hosting-subscription', 'hosting-group'].map((id) => ({
+		element: byId(id),
+		disabled: byId(id).disabled
+	}));
+	for (const { element } of choices) element.disabled = true;
 	hostingStatus(`${progress}…`);
 	try {
 		return await action();
@@ -44,6 +49,7 @@ async function connectionOperation(progress, action) {
 		hostingStatus(message(error), true);
 		return undefined;
 	} finally {
+		for (const { element, disabled } of choices) element.disabled = disabled;
 		setBusy(false);
 	}
 }
@@ -95,6 +101,10 @@ export async function changeSetupHost(selectId, importing, hasDraft) {
 		if (!connection)
 			throw Error('This host is no longer saved. Manage connections in Admin settings.');
 		const features = await state.api.hostingFeatures(selected);
+		if (!importing && state.importContentAfterInstall && !features.directory)
+			throw Error(
+				'Portable content requires a host that supports instance folders. Choose this computer or a Docker host.'
+			);
 		if (!(importing ? features.directory : features.installation))
 			throw Error(
 				importing
@@ -156,7 +166,7 @@ async function loadAzureChoices(field) {
 		field,
 		values: { subscriptionId: byId('hosting-subscription').value }
 	});
-	if (!choices) return;
+	if (!choices) throw new Error('Azure did not return connection choices. Refresh to try again.');
 	const preserved =
 		saved && !choices.some((item) => item.value === saved)
 			? [{ value: saved, label: `${saved} · saved` }]
@@ -166,13 +176,30 @@ async function loadAzureChoices(field) {
 		[
 			{
 				value: '',
-				label: field === 'subscriptionId' ? 'Choose a subscription' : 'Choose a resource group'
+				label: choices.length
+					? field === 'subscriptionId'
+						? 'Choose a subscription'
+						: 'Choose a resource group'
+					: field === 'subscriptionId'
+						? 'No subscriptions found — sign in or refresh'
+						: 'No resource groups found'
 			},
 			...choices,
 			...preserved
 		],
 		saved
 	);
+}
+async function discoverAzure() {
+	await connectionOperation('Loading Azure subscriptions', async () => {
+		try {
+			await loadAzureChoices('subscriptionId');
+			if (byId('hosting-subscription').value) await loadAzureChoices('resourceGroup');
+			hostingStatus('');
+		} finally {
+			byId('hosting-load-scopes').hidden = false;
+		}
+	});
 }
 function editConnection(connection) {
 	if (state.operationInFlight) return;
@@ -202,6 +229,8 @@ function editConnection(connection) {
 	byId('hosting-provider').disabled = !!connection;
 	byId('hosting-advanced').open = false;
 	providerFields();
+	byId('hosting-load-scopes').hidden = true;
+	if (connection?.kind === 'azure-container-apps') void discoverAzure();
 	byId('hosting-label').focus();
 }
 function closeEditor() {
@@ -312,18 +341,12 @@ export function bindHostingEvents() {
 			void connectionOperation('Waiting for Azure sign-in in your browser', async () => {
 				await state.api.hostingSetup({ provider: 'azure-container-apps', action: 'sign-in' });
 				await loadAzureChoices('subscriptionId');
-				hostingStatus('Signed in. Choose a subscription and resource group.');
-			})
-	);
-	byId('hosting-load-scopes').addEventListener(
-		'click',
-		() =>
-			void connectionOperation('Loading subscriptions', async () => {
-				await loadAzureChoices('subscriptionId');
 				if (byId('hosting-subscription').value) await loadAzureChoices('resourceGroup');
-				hostingStatus('Choose a subscription and resource group.');
+				byId('hosting-load-scopes').hidden = false;
+				hostingStatus('');
 			})
 	);
+	byId('hosting-load-scopes').addEventListener('click', () => void discoverAzure());
 	byId('hosting-subscription').addEventListener('change', () => {
 		savedChoice('hosting-group', '', 'Choose a resource group');
 		if (byId('hosting-subscription').value)
@@ -349,7 +372,10 @@ export function bindHostingEvents() {
 		byId(id).addEventListener('invalid', () => {
 			byId('hosting-advanced').open = true;
 		});
-	byId('hosting-provider').addEventListener('change', providerFields);
+	byId('hosting-provider').addEventListener('change', () => {
+		providerFields();
+		if (byId('hosting-provider').value === 'azure-container-apps') void discoverAzure();
+	});
 	byId('hosting-add-form').addEventListener('submit', async (event) => {
 		event.preventDefault();
 		const previous = savedConnections.find((item) => item.id === editingId);

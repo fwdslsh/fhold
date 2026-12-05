@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
 // Real renderer, synthetic native responses. No checkpoint contents, credentials or hosts are accessed.
-it('imports a checkpoint without an existing instance, reviews native coverage and preserves confirmation/digest boundaries', async () => {
+it('reviews checkpoint and portable imports and preserves backup drafts, exact schedules and native confirmation boundaries', async () => {
 	const admin = join(import.meta.dir, '../admin');
 	const known = (value) => ({ state: 'known', value });
 	const snapshot = {
@@ -335,6 +335,284 @@ it('imports a checkpoint without an existing instance, reviews native coverage a
 		expect(calls.filter((call) => call.name === 'local-directory').at(-1).input).toEqual({
 			purpose: 'restore'
 		});
+		// Native recovery settings remain one draft while focused subeditors navigate away and back.
+		await page.evaluate(async () => {
+			const { state } = await import('./state.js');
+			const { render } = await import('./snapshot.js');
+			const { showView } = await import('./ui.js');
+			const { openDetail } = await import('./navigation.js');
+			window.recoveryQa = { calls: [], snapshot: await state.api.snapshot() };
+			const qa = window.recoveryQa,
+				snapshot = qa.snapshot;
+			for (const name of ['save', 'inspect', 'status'])
+				snapshot.operations['data.recovery.' + name] = {
+					support: 'supported',
+					availability: { state: 'ready' }
+				};
+			snapshot.data.recovery = {
+				state: 'known',
+				value: {
+					digest: 'original',
+					settings: {
+						enabled: true,
+						destination: 'file:///synthetic/backups',
+						instanceId: 'review',
+						intervalSeconds: 61,
+						maxUnsavedSeconds: 300,
+						operationTimeoutSeconds: 120,
+						authentication: 'connection-string',
+						clientId: ''
+					},
+					selection: {
+						version: 1,
+						paths: [],
+						sqlite: [],
+						excludePaths: [],
+						externalMounts: [],
+						recoverMounts: [],
+						autoExcludeNetworkMounts: false
+					}
+				}
+			};
+			state.api.snapshot = async () => structuredClone(qa.snapshot);
+			state.api.operation = async (name, input) => {
+				qa.calls.push({ name, input });
+				if (name === 'data.recovery.inspect') {
+					if (qa.failInspect) throw Error('Synthetic coverage read failed');
+					if (qa.waitInspect) await new Promise((resolve) => (qa.releaseInspect = resolve));
+					return 'Inspected';
+				}
+				if (name === 'data.recovery.save') {
+					if (qa.waitSave) await new Promise((resolve) => (qa.releaseSave = resolve));
+					qa.snapshot.data.recovery.value = {
+						...qa.snapshot.data.recovery.value,
+						...input,
+						digest: 'saved'
+					};
+					return {};
+				}
+				if (name === 'agent.providers') return { inventoryUnavailable: true, providers: [] };
+				if (name === 'data.restoreData')
+					return {
+						digest: 'portable-reviewed',
+						copyCount: 2,
+						conflicts: 0,
+						warnings: [],
+						preservation: [
+							{ category: 'Conversations', disposition: 'review-required', note: 'Not restored' }
+						],
+						reviewRequired: true
+					};
+				throw Error('Unexpected operation ' + name);
+			};
+			render(snapshot);
+			showView('system');
+			openDetail('runtime-recovery');
+		});
+		expect(await page.locator('#runtime-recovery-interval').inputValue()).toBe('61');
+		expect(await page.locator('#runtime-recovery-interval-unit').inputValue()).toBe('1');
+		await page.locator('#runtime-recovery-directory').fill('/synthetic/draft');
+		await page.locator('[data-detail-target="recovery-coverage"]').click();
+		expect(await page.locator('#runtime-recovery-directory').isVisible()).toBe(false);
+		expect(await page.locator('#save-recovery-settings').isVisible()).toBe(false);
+		await page.locator('#runtime-recovery-paths').fill('/work/additional');
+		await page.locator('#runtime-recovery-sqlite').fill('/work/additional/state.sqlite');
+		await page.locator('#recovery-coverage [data-recovery-return]').click();
+		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe('/synthetic/draft');
+		await page.locator('[data-detail-target="recovery-expert"]').click();
+		await page.locator('#runtime-recovery-timeout').fill('3');
+		await page.locator('#recovery-expert [data-recovery-return]').click();
+		await page.locator('#runtime-recovery-interval-unit').selectOption('60');
+		await page.locator('#runtime-recovery-interval').fill('1.5');
+		await page.setViewportSize({ width: 320, height: 900 });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+			true
+		);
+		if (process.env.FH_ADMIN_UX_OUTPUT)
+			await page.screenshot({
+				path: join(process.env.FH_ADMIN_UX_OUTPUT, 'recovery-primary-320.png'),
+				fullPage: true
+			});
+		await page.locator('[data-detail-target="recovery-coverage"]').click();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+			true
+		);
+		if (process.env.FH_ADMIN_UX_OUTPUT)
+			await page.screenshot({
+				path: join(process.env.FH_ADMIN_UX_OUTPUT, 'recovery-coverage-320.png'),
+				fullPage: true
+			});
+		await page.locator('#recovery-coverage [data-recovery-return]').click();
+		await page.evaluate(() => (window.recoveryQa.waitSave = true));
+		await page.locator('#save-recovery-settings').click();
+		await page.waitForFunction(() => !!window.recoveryQa.releaseSave);
+		await page.locator('#runtime-recovery-directory').fill('/synthetic/newer-edit');
+		await page.evaluate(() => window.recoveryQa.releaseSave());
+		await idle();
+		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe(
+			'/synthetic/newer-edit'
+		);
+		expect(await page.locator('#runtime-recovery-baseline').inputValue()).toBe('original');
+		const saved = await page.evaluate(
+			() => window.recoveryQa.calls.find((call) => call.name === 'data.recovery.save').input
+		);
+		expect(saved).toMatchObject({
+			baselineDigest: 'original',
+			settings: {
+				destination: 'file:///synthetic/draft',
+				intervalSeconds: 90,
+				operationTimeoutSeconds: 180
+			},
+			selection: { paths: ['/work/additional'], sqlite: ['/work/additional/state.sqlite'] }
+		});
+		// Explicit refresh resolves baseline conflicts only after consent and a successful read.
+		page.removeAllListeners('dialog');
+		page.on('dialog', (dialog) => dialog.dismiss());
+		await page.locator('#inspect-recovery').click();
+		expect(
+			await page.evaluate(() =>
+				window.recoveryQa.calls.some((call) => call.name === 'data.recovery.inspect')
+			)
+		).toBe(false);
+		page.removeAllListeners('dialog');
+		page.on('dialog', (dialog) => dialog.accept());
+		await page.evaluate(() => (window.recoveryQa.failInspect = true));
+		await page.locator('#inspect-recovery').click();
+		await idle();
+		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe(
+			'/synthetic/newer-edit'
+		);
+		expect(await page.locator('#runtime-recovery-baseline').inputValue()).toBe('original');
+		await page.evaluate(() => {
+			window.recoveryQa.failInspect = false;
+			window.recoveryQa.waitInspect = true;
+		});
+		await page.locator('#inspect-recovery').click();
+		await page.waitForFunction(() => !!window.recoveryQa.releaseInspect);
+		await page.locator('#runtime-recovery-directory').fill('/synthetic/typed-during-read');
+		await page.evaluate(() => window.recoveryQa.releaseInspect());
+		await idle();
+		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe(
+			'/synthetic/typed-during-read'
+		);
+		expect(await page.locator('#runtime-recovery-baseline').inputValue()).toBe('original');
+		await page.evaluate(() => (window.recoveryQa.waitInspect = false));
+		await page.locator('#inspect-recovery').click();
+		await idle();
+		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe('/synthetic/draft');
+		expect(await page.locator('#runtime-recovery-baseline').inputValue()).toBe('saved');
+		// Portable content is a focused fresh-setup flow, with native coverage and explicit sensitive choices.
+		await page.evaluate(async () => {
+			const { render } = await import('./snapshot.js');
+			const { bindBackupEvents, openPortableRestore } = await import('./backup.js');
+			bindBackupEvents();
+			const snapshot = structuredClone(window.recoveryQa.snapshot);
+			snapshot.identity.ref.homeDir = '/synthetic/fresh';
+			snapshot.lifecycle = { state: 'known', value: 'setup-incomplete' };
+			snapshot.operations['data.restoreData'] = {
+				support: 'supported',
+				availability: { state: 'ready' }
+			};
+			window.recoveryQa.snapshot = snapshot;
+			render(snapshot);
+			await openPortableRestore({ snapshot });
+		});
+		expect(await page.locator('#portable-restore-page').isVisible()).toBe(true);
+		expect(await page.locator('#provider-connection').isVisible()).toBe(false);
+		expect(await page.locator('#setup-recovery').isVisible()).toBe(false);
+		expect(await page.locator('#restore-choices').textContent()).toContain('on this computer');
+		await page.locator('#restore-source').fill('/synthetic/content');
+		await page.locator('#preview-restore').click();
+		await idle();
+		expect(await page.locator('#restore-choices').isVisible()).toBe(false);
+		expect(await page.locator('#restore-review').isVisible()).toBe(true);
+		expect(await page.locator('#apply-restore').isEnabled()).toBe(false);
+		await page.locator('#restore-acknowledge').check();
+		expect(await page.locator('#apply-restore').isEnabled()).toBe(true);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+			true
+		);
+		if (process.env.FH_ADMIN_UX_OUTPUT)
+			await page.screenshot({
+				path: join(process.env.FH_ADMIN_UX_OUTPUT, 'portable-review-320.png'),
+				fullPage: true
+			});
+		await page.locator('#portable-restore-review-back').click();
+		expect(await page.locator('#restore-acknowledge').isChecked()).toBe(false);
+		await page.locator('#restore-choices details summary').click();
+		await page.locator('#restore-auth').check();
+		await page.locator('#preview-restore').click();
+		await idle();
+		await page.locator('#restore-acknowledge').check();
+		page.removeAllListeners('dialog');
+		page.on('dialog', (dialog) => dialog.dismiss());
+		await page.locator('#apply-restore').click();
+		await idle();
+		expect(
+			await page.evaluate(() =>
+				window.recoveryQa.calls.some((call) => call.name === 'data.restoreData' && call.input.apply)
+			)
+		).toBe(false);
+		page.removeAllListeners('dialog');
+		page.on('dialog', (dialog) => dialog.accept());
+		await page.locator('#apply-restore').click();
+		await idle();
+		expect(
+			await page.evaluate(
+				() =>
+					window.recoveryQa.calls.filter((call) => call.name === 'data.restoreData').at(-1).input
+			)
+		).toMatchObject({
+			apply: true,
+			previewDigest: 'portable-reviewed',
+			includeProviderAuth: true,
+			acknowledgeUnrestored: true
+		});
+		expect(await page.locator('#apply-restore').isEnabled()).toBe(false);
+		// A delayed explicit-open read cannot steal navigation or resurrect a superseded target.
+		await page.evaluate(async () => {
+			const { state } = await import('./state.js');
+			const { openPortableRestore } = await import('./backup.js');
+			state.api.snapshot = () => new Promise((resolve) => (window.resolvePortable = resolve));
+			window.pendingPortable = openPortableRestore();
+			document.querySelector('#instance-welcome').hidden = false;
+			window.resolvePortable(structuredClone(state.currentSnapshot));
+			window.portableResult = await window.pendingPortable;
+		});
+		expect(await page.evaluate(() => window.portableResult)).toBe(false);
+		expect(await page.locator('#instance-welcome').isVisible()).toBe(true);
+		await page.evaluate(async () => {
+			const { state } = await import('./state.js');
+			const { render } = await import('./snapshot.js');
+			const snapshot = structuredClone(state.currentSnapshot);
+			snapshot.identity.ref.homeDir = '/synthetic/other';
+			render(snapshot);
+		});
+		expect(await page.locator('#restore-auth').isChecked()).toBe(false);
+		expect(await page.locator('#restore-source').inputValue()).toBe('');
+		expect(await page.locator('#portable-restore-page').isVisible()).toBe(false);
+		await page.evaluate(async () => {
+			const { state } = await import('./state.js');
+			const { render } = await import('./snapshot.js');
+			const { openPortableRestore } = await import('./backup.js');
+			const previous = state.currentSnapshot;
+			const pending = openPortableRestore();
+			render(structuredClone(previous));
+			window.resolvePortable(previous);
+			window.supersededPortable = await pending;
+		});
+		expect(await page.evaluate(() => window.supersededPortable)).toBe(false);
+		await page.evaluate(async () => {
+			const { state } = await import('./state.js');
+			const { render } = await import('./snapshot.js');
+			const { openPortableRestore } = await import('./backup.js');
+			const snapshot = structuredClone(state.currentSnapshot);
+			snapshot.lifecycle.value = 'ready';
+			render(snapshot);
+			window.portableReadyResult = await openPortableRestore({ snapshot });
+		});
+		expect(await page.evaluate(() => window.portableReadyResult)).toBe(false);
+		expect(await page.locator('#portable-restore-page').isVisible()).toBe(false);
 		expect(errors).toEqual([]);
 	} finally {
 		await browser?.close();

@@ -651,8 +651,17 @@ describe('Admin static security boundary', () => {
 		await submitCloudInstall();
 		expect(installs).toBe(0);
 		expect(control('install-cloud-confirm').focused).toBe(true);
-		control('install-mounts').value =
-			'project-files /work/project\nreference-files /work/reference';
+		for (const [storageName, mountPath] of [
+			['project-files', '/work/project'],
+			['reference-files', '/work/reference']
+		]) {
+			const row = new Control();
+			row.querySelector = (selector) =>
+				Object.assign(new Control(), {
+					value: selector === '[data-mount-storage]' ? storageName : mountPath
+				});
+			control('install-mounts').append(row);
+		}
 		expect(cloudInstallRequest().mounts).toEqual([
 			{ storageName: 'project-files', mountPath: '/work/project' },
 			{ storageName: 'reference-files', mountPath: '/work/reference' }
@@ -1096,6 +1105,8 @@ describe('Admin static security boundary', () => {
 		};
 		bindHostingEvents();
 		control('hosting-sign-in').listeners.get('click')?.({});
+		expect(control('hosting-subscription').disabled).toBe(true);
+		expect(control('hosting-group').disabled).toBe(true);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(calls).toEqual([
 			{ provider: 'azure-container-apps', action: 'sign-in' },
@@ -1104,11 +1115,25 @@ describe('Admin static security boundary', () => {
 				action: 'choices',
 				field: 'subscriptionId',
 				values: { subscriptionId: 'subscription' }
+			},
+			{
+				provider: 'azure-container-apps',
+				action: 'choices',
+				field: 'resourceGroup',
+				values: { subscriptionId: 'subscription' }
 			}
 		]);
+		expect(control('hosting-subscription').disabled).toBe(false);
 		expect(control('hosting-subscription').value).toBe('subscription');
 		expect(control('hosting-group').value).toBe('group');
 		expect(state.currentSnapshot).toBe(originalSnapshot);
+		expect(control('hosting-load-scopes').hidden).toBe(false);
+		calls.length = 0;
+		control('hosting-provider').value = 'azure-container-apps';
+		control('hosting-provider').listeners.get('change')?.({});
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(calls).toHaveLength(2);
+		expect(calls.every((call) => (call as { action: string }).action === 'choices')).toBe(true);
 	});
 	it('uses the native folder picker for an explicitly selected local Docker connection', async () => {
 		state.installConnection = { id: 'local', kind: 'local-docker', label: 'This computer' };
@@ -1193,19 +1218,21 @@ describe('Admin static security boundary', () => {
 		expect(control('instance-import-choices').hidden).toBe(false);
 	});
 	it('explains portable content versus same-instance runtime recovery and keeps storage credentials out of saved settings', () => {
-		expect(html).toContain('Export Assistant backup');
-		expect(html).toContain('Import Assistant backup');
-		expect(html).toContain('Portable / full-instance export');
+		expect(html).toContain('Create a recovery copy');
+		expect(html).toContain('Restore into a new home');
+		expect(html).toContain('Transfer selected content or an instance');
 		expect(html).toContain('Backup and recovery');
-		expect(html).toContain('Automatic Assistant backups');
+		expect(html).toContain('Automatic backups');
 		expect(html).not.toContain('Ephemeral container support');
-		expect(html).toContain('Includes conversations, credentials and task state. Keep backups private');
+		expect(html).toContain(
+			'Includes private conversations, credentials and tasks. Keep the destination private.'
+		);
 		expect(html).toContain('Conversations and remote sign-ins are not included.');
 		expect(html).toContain('startup also restores automatically before writers run');
 		expect(html).not.toContain('native tool versions must match');
 		expect(html).toContain('Guardian/Portal and external drives');
 		expect(html).toContain('Initialize new destination');
-		expect(html).toContain('For portable content, choose New');
+		expect(html).toContain('Transfer selected content');
 		expect(html).toContain('preserves surviving local data');
 		expect(html).toContain('id="runtime-recovery-connection-string" type="password"');
 	});
@@ -1228,14 +1255,14 @@ describe('Admin static security boundary', () => {
 			backupHub.indexOf('id="import-export"')
 		);
 		expect(backupHub.indexOf('id="runtime-recovery-interval"')).toBeLessThan(
-			backupHub.indexOf('id="runtime-recovery-advanced"')
+			backupHub.indexOf('id="recovery-coverage"')
 		);
 		expect((html.match(/data-view-panel="system"/g) || []).length).toBe(1);
 		expect(html).toContain('data-view="system" aria-controls="view-system"');
 		expect(html).not.toContain('id="view-diagnostics"');
 		expect(html).not.toContain('id="backup-overview-heading"');
-		expect(html).toContain('Import from an fhold export');
-		expect(html).toContain('Export portable content');
+		expect(html).toContain('Import selected content');
+		expect(html).toContain('Selected content');
 	});
 	it('never programmatically resizes production windows; size changes exist only in the E2E harness', () => {
 		const sourceDirectory = join(import.meta.dir);
@@ -2423,6 +2450,25 @@ describe('Admin instance picker and automatic status', () => {
 		expect(state.installPreview).toEqual({ digest: 'retained' });
 		expect(control('notice-message').textContent).toContain('not supported');
 	});
+	it('rejects portable-content creation on a non-directory host before requesting provisioning options', async () => {
+		state.importContentAfterInstall = true;
+		state.installConnection = { id: 'local', kind: 'local-docker', label: 'This computer' };
+		let options = 0;
+		state.api = {
+			hostingConnections: async () => [
+				{ id: 'cloud', kind: 'azure-container-apps', label: 'Cloud' }
+			],
+			hostingFeatures: async () => ({ installation: true, directory: false }),
+			provisioningOptions: async () => {
+				options++;
+			}
+		};
+		control('install-host').value = 'cloud';
+		expect(await changeSetupHost('install-host', false, false)).toBe(false);
+		expect(options).toBe(0);
+		expect(state.installConnection.id).toBe('local');
+		expect(control('notice-message').textContent).toContain('instance folders');
+	});
 	it('waits for an automatic status read before switching and disables the picker while busy', async () => {
 		state.currentSnapshot = emptySnapshot();
 		let finish!: () => void;
@@ -3321,6 +3367,35 @@ describe('Admin runtime recovery controls', () => {
 			'/private/100% complete/日本語'
 		);
 	});
+	it('round-trips exact backup schedules and rejects fractional seconds or out-of-range durations', () => {
+		const snapshot = fixture();
+		for (const seconds of [1, 60, 61, 90, 3600, 86400]) {
+			snapshot.data.recovery.value.settings.intervalSeconds = seconds;
+			renderRecovery(snapshot);
+			expect(recoveryInput().settings.intervalSeconds).toBe(seconds);
+		}
+		control('runtime-recovery-interval-unit').value = '60';
+		control('runtime-recovery-interval').value = '1.5';
+		expect(recoveryInput().settings.intervalSeconds).toBe(90);
+		control('runtime-recovery-interval').value = '0.001';
+		expect(() => recoveryInput()).toThrow('whole number of seconds');
+		control('runtime-recovery-interval').value = '1441';
+		expect(() => recoveryInput()).toThrow('between 1 and 86400');
+	});
+	it('preserves the inspected baseline with dirty recovery settings when a newer snapshot arrives', () => {
+		const snapshot = fixture();
+		const directory = control('runtime-recovery-directory');
+		const baseline = control('runtime-recovery-baseline');
+		for (const field of [directory, baseline]) field.form = control('runtime-recovery-form');
+		control('runtime-recovery-form').elements = [directory, baseline];
+		directory.value = '/private/edited';
+		state.dirtyForms.add('runtime-recovery-form');
+		const newer = structuredClone(snapshot);
+		newer.data.recovery.value.digest = 'newer-native-digest';
+		render(newer);
+		expect(directory.value).toBe('/private/edited');
+		expect(recoveryInput().baselineDigest).toBe('reviewed-digest');
+	});
 	it('does not carry a private credential, backup details or form draft into another instance', () => {
 		const original = fixture(false);
 		const directory = control('runtime-recovery-directory');
@@ -3510,7 +3585,7 @@ describe('Admin renderer behavior', () => {
 		await loadDeploymentSettings();
 		bindConfigurationEvents();
 		control('deployment-timezone').value = 'UTC';
-		await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+		await control('scheduling-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 		expect(draft).toEqual({
 			container: 'guardian',
 			cpu: 0.5,
@@ -3594,7 +3669,9 @@ describe('Admin renderer behavior', () => {
 		await control('deployment-timezone-remove').listeners.get('change')?.({});
 		expect(control('deployment-timezone').disabled).toBe(false);
 		control('deployment-claude').value = '';
-		await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+		await control('scheduling-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+		control('deployment-claude').value = '0';
+		await control('workers-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 		expect(draft).toEqual({
 			availability: 'on-demand',
 			environment: { FH_SCHEDULER_ENABLED: null, FH_CODEX_REMOTE: null }
@@ -3724,7 +3801,7 @@ describe('Admin renderer behavior', () => {
 			};
 			await loadDeploymentSettings();
 			expect(control('deployment-edit-form').hidden).toBe(false);
-			expect(control('deployment-current').textContent).toContain('America/Chicago');
+			expect(control('deployment-timezone').value).toBe('America/Chicago');
 			expect(control('deployment-availability').disabled).toBe(kind !== 'azure-container-apps');
 			expect(control('deployment-schedule').disabled).toBe(kind !== 'azure-container-apps');
 			control('deployment-timezone').value = 'Asia/Tokyo';
@@ -3753,22 +3830,27 @@ describe('Admin renderer behavior', () => {
 			calls.length = 0;
 			control('deployment-timezone').value = 'Asia/Tokyo';
 			control('deployment-claude').value = '0';
-			await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+			await control('scheduling-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 			expect(calls).toEqual([
 				{
 					reset: {
-						fields: ['image', ...(kind === 'azure-container-apps' ? ['availability'] : [])],
+						fields: [],
 						environment: [
 							'FH_TIMEZONE',
-							...(kind === 'azure-container-apps' ? ['FH_SCHEDULER_ENABLED'] : []),
-							'FH_CLAUDE_REMOTE',
-							'FH_CODEX_REMOTE'
+							...(kind === 'azure-container-apps' ? ['FH_SCHEDULER_ENABLED'] : [])
 						]
 					},
-					environment: { FH_TIMEZONE: 'Asia/Tokyo', FH_CLAUDE_REMOTE: '0' }
+					environment: { FH_TIMEZONE: 'Asia/Tokyo' }
 				},
 				'apply'
 			]);
+			calls.length = 0;
+			control('deployment-claude').value = '0';
+			await control('workers-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+			expect(calls[0]).toEqual({
+				reset: { fields: [], environment: ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE'] },
+				environment: { FH_CLAUDE_REMOTE: '0' }
+			});
 			expect(control('apply-pending-restart').textContent).toBe('Apply changes');
 		});
 	}
@@ -3817,12 +3899,7 @@ describe('Admin renderer behavior', () => {
 					availability: 'on-demand',
 					reset: {
 						fields: ['image', 'availability'],
-						environment: [
-							'FH_TIMEZONE',
-							'FH_SCHEDULER_ENABLED',
-							'FH_CLAUDE_REMOTE',
-							'FH_CODEX_REMOTE'
-						]
+						environment: []
 					}
 				}
 			],

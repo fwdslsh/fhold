@@ -921,6 +921,36 @@ code {
 .form-stack .form-stack {
 	margin-top: 0;
 }
+.install-options-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-sm);
+}
+.install-options-grid > button {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--space-md);
+	padding: var(--space-md);
+	text-align: start;
+	border: 1px solid var(--border-soft);
+}
+.install-options-grid > button > span:first-child {
+	display: grid;
+	gap: var(--space-xs);
+}
+.install-mount-row {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+	align-items: end;
+	padding-block: var(--space-md);
+	border-bottom: 1px solid var(--border-soft);
+}
+@media (max-width: 600px) {
+	.install-options-grid,
+	.install-mount-row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
 .form-actions {
 	display: flex;
 	flex-wrap: wrap;
@@ -1812,6 +1842,8 @@ body[data-busy="true"] #main-content {
 }
 .preservation-row > summary {
 	display: flex;
+	flex-wrap: wrap;
+	margin-inline: 0;
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
@@ -1822,7 +1854,10 @@ body[data-busy="true"] #main-content {
 }
 .preservation-row .status-badge {
 	margin-left: auto;
-	flex-shrink: 0;
+	min-width: 0;
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 .preservation-row p {
 	padding: 0 0 12px;
@@ -3014,6 +3049,19 @@ body[data-admin-settings="true"]
 .navigation-card strong {
 	font-size: var(--text-section);
 }
+[data-detail-page] [data-navigation-index] > .navigation-card {
+	min-height: 0;
+	padding: var(--space-md);
+	gap: var(--space-sm);
+}
+:is([data-app-summary].detail-list, [data-app-summary] .detail-list) > div {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: var(--space-md);
+	padding-block: var(--space-sm);
+}
+:is([data-app-summary].detail-list, [data-app-summary] .detail-list) dd {
+	text-align: end;
+}
 .navigation-card > span {
 	grid-column: 1;
 	font-weight: var(--weight-normal);
@@ -3059,10 +3107,16 @@ body[data-admin-settings="true"]
 .editor-section {
 	min-width: 0;
 	margin-block: var(--space-lg);
-	padding: var(--space-lg);
-	border: 1px solid var(--border-soft);
-	border-radius: var(--panel-radius);
-	background: var(--surface);
+	padding-block: var(--space-md);
+	border-top: 1px solid var(--border-soft);
+}
+[data-navigation]:has(> [data-detail-page]:not([hidden]))
+	> :is([data-app-summary], [data-task-summary]) {
+	display: none;
+}
+#recovery-fields:has(#runtime-recovery-form > [data-detail-page]:not([hidden]))
+	> [data-task-summary] {
+	display: none;
 }
 .editor-section > h3 {
 	margin: 0 0 var(--space-md);
@@ -3073,31 +3127,27 @@ body[data-admin-settings="true"]
 	font-weight: var(--weight-normal);
 	color: var(--ink-soft);
 }
-:is(#discord-fields, #slack-fields) {
+.import-content-choice {
+	margin-top: var(--space-lg);
+	padding-top: var(--space-md);
+	border-top: 1px solid var(--border-soft);
+}
+#view-provider:has(#portable-restore-page:not([hidden]))
+	> :is(#provider-connection, #portable-restore-entry),
+.workspace:has(#portable-restore-page:not([hidden]))
+	:is(#instance-page-header, .setup-only, #setup-recovery) {
+	display: none;
+}
+.field-label-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-sm);
+}
+.duration-input {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--space-lg);
-	align-items: start;
-}
-:is(#discord-fields, #slack-fields) > .editor-section {
-	margin: 0;
-}
-:is(#discord-fields, #slack-fields) > form {
-	margin: 0;
-	padding: var(--space-lg);
-	border: 1px solid var(--border-soft);
-	border-radius: var(--panel-radius);
-	background: var(--surface);
-}
-:is(#discord-fields, #slack-fields) > form .editor-section {
-	margin: 0;
-	padding-inline: 0;
-	border: 0;
-}
-@media (max-width: 1100px) {
-	:is(#discord-fields, #slack-fields) {
-		grid-template-columns: minmax(0, 1fr);
-	}
+	grid-template-columns: minmax(0, 1fr) minmax(6rem, 0.6fr);
+	gap: var(--space-sm);
 }
 .assistant-picker {
 	display: flex;
@@ -3196,7 +3246,7 @@ body[data-admin-settings="true"]
 /* A detail is the page, not another section below a repeated index heading. */
 .workspace:has(.view-panel:not([hidden]) > [data-detail-page]:not([hidden])) #instance-page-header,
 [data-detail-page]:has([data-navigation] > [data-detail-page]:not([hidden]))
-	> :is(h2, .detail-back) {
+	> :is(h2, .detail-back, .section-heading) {
 	display: none;
 }
 #knowledge-fields {

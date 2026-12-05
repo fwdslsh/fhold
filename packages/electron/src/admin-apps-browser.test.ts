@@ -1,0 +1,271 @@
+import { expect, it } from 'bun:test';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium } from 'playwright-core';
+import { defaultStackConfig } from '@fhold/lib';
+
+// Real renderer, disposable native DTOs, and no Docker/host/model connections.
+it('separates app connection tasks while preserving independent drafts and native writes', async () => {
+	const admin = join(import.meta.dir, '../admin');
+	const config = defaultStackConfig();
+	config.gateway.enabled = true;
+	config.portals.discord.enabled = true;
+	config.portals.discord.access.users = ['12345'];
+	config.portals.slack.access.users = ['U12345'];
+	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
+		'src="admin.js"',
+		'src="apps-qa.js"'
+	);
+	const script = `
+import {state} from './state.js';
+import {render} from './snapshot.js';
+import {bindUiEvents,showView} from './ui.js';
+import {bindConnectionsEvents} from './connections.js';
+import {bindAccessEvents} from './access.js';
+import {bindConfigurationEvents} from './configuration.js';
+import {openDetail} from './navigation.js';
+const known=value=>({state:'known',value:structuredClone(value),observedAt:'2026-12-04T00:00:00Z'});
+const ready={support:'supported',availability:{state:'ready'}};
+const config=${JSON.stringify(config)};
+const operations=Object.fromEntries(['docker.saveConfig','apps.portal.saveToken','apps.portal.mapUser','apps.credentials.create','apps.credentials.updatePolicy','apps.credentials.revealKey','host.restart'].map(name=>[name,ready]));
+const secrets={discord:{discord_bot_token:true},slack:{slack_bot_token:true,slack_app_token:true}};
+const qa=window.qa={ready:false,config,saves:[],calls:[],confirmations:[],state,open:openDetail,operations,secrets,failed:false};
+const snapshot=()=>({identity:{ref:{kind:'local-docker',homeDir:'/synthetic-apps'},name:'Sample assistant',location:'/synthetic-apps'},lifecycle:known('ready'),deployment:known({warnings:[]}),services:known([{name:'assistant',state:'running',health:'healthy',running:true}]),operations,pendingChanges:known({pending:false}),agent:{access:{state:'not-inspected',reason:'Synthetic test'}},apps:{config:known({credentials:config.credentials,portalMappings:Object.fromEntries(['discord','slack'].map(portal=>[portal,{default:config.portals[portal].credential,users:{}}])),portalSecrets:secrets}),connections:known({mcp:{url:'http://127.0.0.1:8787/mcp'}}),status:known({})},docker:{homeDir:'/synthetic-apps',configPath:'/synthetic-apps/state/stack.json',config:structuredClone(config)}});
+qa.refresh=()=>render(snapshot());
+state.api={saveConfig:async input=>{qa.saves.push(structuredClone(input));if(qa.failed)throw Error('Synthetic settings failure');Object.assign(config,structuredClone(input.config));return snapshot();},snapshot:async()=>{if(qa.failSnapshot)throw Error("Synthetic read failure");return snapshot();},confirmRestart:async action=>{qa.confirmations.push(action);return false;},copyText:async value=>{qa.copied=value;},operation:async(name,input)=>{qa.calls.push({name,input});if(qa.failed)throw Error('Synthetic operation failure');if(name==='apps.portal.saveToken'){await qa.tokenGate;secrets[input.portal][input.portal+'_bot_token']=true;if(input.appToken)secrets.slack.slack_app_token=true;return {saved:true};}if(name==='apps.credentials.create'){config.credentials[input.username]={policy:input.policy};return {username:input.username};}if(name==='apps.credentials.updatePolicy'){config.credentials[input.username].policy=input.policy;return {updated:true};}if(name==='apps.credentials.revealKey')return {key:'synthetic-key'};throw Error('Unexpected operation: '+name);}};
+bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvents();render(snapshot());showView('connections');openDetail('discord-connection');qa.ready=true;
+`;
+	const server = Bun.serve({
+		hostname: '127.0.0.1',
+		port: 0,
+		fetch(request) {
+			const path = new URL(request.url).pathname;
+			if (path === '/') return new Response(html, { headers: { 'content-type': 'text/html' } });
+			if (path === '/apps-qa.js')
+				return new Response(script, { headers: { 'content-type': 'text/javascript' } });
+			if (!/^\/[a-z0-9.-]+\.(js|css|svg|ttf)$/.test(path)) return new Response('', { status: 404 });
+			return new Response(Bun.file(join(admin, path.slice(1))));
+		}
+	});
+	const browser = await chromium.launch({
+		executablePath: process.env.FH_ADMIN_PROVIDER_CHROME || '/usr/bin/google-chrome',
+		headless: true,
+		args: ['--no-sandbox']
+	});
+	try {
+		const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+		const errors: string[] = [];
+		let consent = false;
+		page.on('pageerror', (error) => {
+			errors.push(error.message);
+			console.error(error.stack);
+		});
+		page.on('dialog', (dialog) => (consent ? dialog.accept() : dialog.dismiss()));
+		await page.goto(`http://127.0.0.1:${server.port}`);
+		await page.waitForFunction(() => (window as any).qa?.ready);
+		const open = async (id: string) => {
+			await page.evaluate((id) => (window as any).qa.open(id), id);
+		};
+		const save = async (form: string) => {
+			await page.locator(`#${form} button[type=submit]`).click();
+			await page.waitForFunction(() => !(window as any).qa.state.operationInFlight);
+		};
+		const screenshot = async (name: string) => {
+			if (!process.env.FH_ADMIN_APPS_EVIDENCE) return;
+			mkdirSync(process.env.FH_ADMIN_APPS_EVIDENCE, { recursive: true });
+			await page.screenshot({
+				path: join(process.env.FH_ADMIN_APPS_EVIDENCE, name + '.png'),
+				fullPage: true
+			});
+		};
+		const summary = page.locator('#discord-connection [data-app-summary]');
+		expect(await summary.isVisible()).toBe(true);
+		expect(await page.locator('#discord-enabled-summary').innerText()).toBe('Enabled');
+		expect(await page.locator('#discord-token-status').innerText()).toBe('Saved');
+		expect(await page.locator('#discord-connection form:visible').count()).toBe(0);
+		expect(
+			await summary.evaluate((el) => el.nextElementSibling?.hasAttribute('data-navigation-index'))
+		).toBe(true);
+		await screenshot('discord-overview-desktop');
+		await page.locator('[data-detail-target="discord-permissions-page"]').click();
+		await page.locator('#discord-policy-full').check();
+		await page.locator('#discord-permissions-page > .detail-back').click();
+		expect(
+			await page
+				.locator('[data-detail-target="discord-permissions-page"]')
+				.evaluate((el) => el === document.activeElement)
+		).toBe(true);
+		await page.locator('[data-detail-target="discord-access-page"]').click();
+		expect(await summary.isHidden()).toBe(true);
+		await page.locator('#discord-users').fill('12345,67890');
+		await page.locator('#discord-blocked-users').fill('55555');
+		await save('discord-connections-form');
+		expect(
+			await page.evaluate(
+				'window.qa.config.credentials[window.qa.config.portals.discord.credential].policy'
+			)
+		).toBe(config.credentials[config.portals.discord.credential].policy);
+		expect(await page.evaluate('window.qa.config.portals.discord.access')).toEqual({
+			guilds: [],
+			roles: [],
+			users: ['12345', '67890'],
+			blockedUsers: ['55555']
+		});
+		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-permissions-form")')).toBe(
+			true
+		);
+		await page.locator('#discord-users').fill('unsaved-user');
+		await open('discord-permissions-page');
+		expect(await page.locator('#discord-policy-full').isChecked()).toBe(true);
+		const saveCount = await page.evaluate('window.qa.saves.length');
+		await save('discord-permissions-form');
+		expect(await page.evaluate('window.qa.saves.length')).toBe(saveCount);
+		consent = true;
+		await save('discord-permissions-form');
+		expect(
+			await page.evaluate(
+				'window.qa.config.credentials[window.qa.config.portals.discord.credential].policy'
+			)
+		).toBe('full');
+		expect(await page.evaluate('window.qa.config.portals.discord.access.users')).toEqual([
+			'12345',
+			'67890'
+		]);
+		expect(await page.locator('#discord-users').inputValue()).toBe('unsaved-user');
+		await page.evaluate(
+			'window.qa.config.credentials[window.qa.config.portals.discord.credential].policy="chat";window.qa.refresh()'
+		);
+		expect(await page.locator('#discord-policy-chat').isChecked()).toBe(true);
+		expect(await page.locator('#discord-users').inputValue()).toBe('unsaved-user');
+		await open('discord-access-page');
+		await page.locator('#discord-users').fill('');
+		await save('discord-connections-form');
+		expect(await page.locator('#discord-access-page').isVisible()).toBe(true);
+		expect(
+			await page.locator('#discord-users').evaluate((el) => el === document.activeElement)
+		).toBe(true);
+		await page.locator('#discord-users').fill('12345');
+		await page.evaluate('window.qa.secrets.discord.discord_bot_token=false;window.qa.refresh()');
+		await save('discord-connections-form');
+		expect(await page.locator('#discord-tokens').isVisible()).toBe(true);
+		expect(
+			await page.locator('#discord-bot-token').evaluate((el) => el === document.activeElement)
+		).toBe(true);
+		await page.locator('#discord-bot-token').fill('synthetic-private-token');
+		const beforeToken = await page.evaluate('window.qa.saves.length');
+		await page.evaluate('window.qa.failed=true');
+		await save('discord-token-form');
+		expect(await page.locator('#discord-bot-token').inputValue()).toBe('synthetic-private-token');
+		expect(await page.locator('#discord-token-form [data-action-status]').innerText()).toContain(
+			'Synthetic operation failure'
+		);
+		expect(await page.evaluate('window.qa.secrets.discord.discord_bot_token')).toBe(false);
+		await page.evaluate('window.qa.failed=false');
+		await save('discord-token-form');
+		expect(await page.evaluate('window.qa.saves.length')).toBe(beforeToken);
+		expect(await page.locator('#discord-bot-token').inputValue()).toBe('');
+		expect(await page.locator('#discord-token-status').innerText()).toBe('Saved');
+		expect(await page.evaluate('window.qa.calls.at(-1).name')).toBe('apps.portal.saveToken');
+		await page.locator('#discord-bot-token').fill('synthetic-submitted-token');
+		await page.evaluate(
+			'window.qa.tokenGate=new Promise(resolve=>window.qa.finishToken=resolve);undefined'
+		);
+		await page.locator('#discord-token-form button[type=submit]').click();
+		await page.locator('#discord-bot-token').fill('synthetic-newer-token');
+		await page.evaluate('window.qa.finishToken()');
+		await page.waitForFunction(() => !(window as any).qa.state.operationInFlight);
+		expect(await page.locator('#discord-bot-token').inputValue()).toBe('synthetic-newer-token');
+		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-token-form")')).toBe(true);
+		await page.evaluate('window.qa.failSnapshot=true');
+		await save('discord-token-form');
+		expect(await page.locator('#discord-bot-token').inputValue()).toBe('');
+		expect(await page.locator('#discord-token-form [data-action-status]').innerText()).toContain(
+			'tokens were saved privately, but their status could not be refreshed'
+		);
+		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-token-form")')).toBe(false);
+		await page.evaluate('window.qa.failSnapshot=false');
+		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-connections-form")')).toBe(
+			true
+		);
+		await open('discord-user-access');
+		await page.locator('[data-add-person-permissions="discord"]').click();
+		expect(await page.locator('#permissions-dialog').isVisible()).toBe(true);
+		expect(await page.locator('#person-id').isVisible()).toBe(true);
+		await page.locator('#cancel-permissions').click();
+		for (const width of [390, 320]) {
+			await page.setViewportSize({ width, height: 844 });
+			await open('slack-connection');
+			expect(await page.locator('#slack-connection form:visible').count()).toBe(0);
+			await screenshot('slack-overview-' + width);
+			await page.locator('[data-detail-target="slack-access-page"]').click();
+			await page.locator('#slack-users').fill('U12345,U67890');
+			await save('slack-connections-form');
+			expect(await page.evaluate('window.qa.config.portals.slack.access.users')).toEqual([
+				'U12345',
+				'U67890'
+			]);
+			expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+			await screenshot('slack-access-' + width);
+			await page.locator('#slack-access-page > .detail-back').click();
+		}
+		await open('mcp-connection');
+		expect(await page.locator('#mcp-connection form:visible').count()).toBe(0);
+		await page.locator('[data-detail-target="mcp-permissions-page"]').click();
+		await save('mcp-permissions-form');
+		expect(await page.evaluate('window.qa.calls.at(-1).name')).toBe('apps.credentials.create');
+		await page.locator('#mcp-permissions-page > .detail-back').click();
+		expect(await page.locator('#mcp-connect-details').isVisible()).toBe(true);
+		expect(await page.locator('#mcp-access-summary').isHidden()).toBe(true);
+		await screenshot('mcp-overview-320');
+		await page.locator('[data-copy-client-key="mcp"]').click();
+		await page.waitForFunction(() => (window as any).qa.copied === 'synthetic-key');
+		await open('mcp-availability-page');
+		await page.locator('#gateway').uncheck();
+		const beforeDisable = await page.evaluate('window.qa.saves.length');
+		await save('mcp-connections-form');
+		expect(await page.evaluate('window.qa.saves.length')).toBe(beforeDisable);
+		await open('mcp-network-page');
+		await page.locator('#gateway-port').fill(String(config.assistant.port));
+		await save('mcp-network-form');
+		expect(await page.evaluate('window.qa.saves.length')).toBe(beforeDisable);
+		await page.locator('#gateway-port').fill('9876');
+		await save('mcp-network-form');
+		expect(await page.evaluate('window.qa.config.gateway.port')).toBe(9876);
+		expect(await page.evaluate('window.qa.config.gateway.enabled')).toBe(true);
+		expect(await page.locator('#gateway').isChecked()).toBe(false); // independent unsaved availability draft
+		await page.evaluate(
+			'window.qa.operations["apps.portal.saveToken"]={support:"unsupported",availability:{state:"unavailable",reason:"Tokens unavailable"}};window.qa.operations["apps.credentials.create"]={support:"unsupported",availability:{state:"unavailable",reason:"Creation unavailable"}};window.qa.refresh()'
+		);
+		await open('discord-tokens');
+		expect(await page.locator('#discord-token-form').isHidden()).toBe(true);
+		expect(await page.locator('#discord-fields-unavailable').isVisible()).toBe(true);
+		await open('discord-access-page');
+		expect(await page.locator('#discord-connections-form').isVisible()).toBe(true);
+		await open('mcp-permissions-page');
+		expect(await page.locator('#mcp-permissions-form').isVisible()).toBe(true); // update is independently supported
+		expect(await page.locator('#mcp-fields').isDisabled()).toBe(false);
+		await page.locator('#mcp-policy-chat').check();
+		await save('mcp-permissions-form');
+		expect(await page.evaluate('window.qa.calls.at(-1).name')).toBe(
+			'apps.credentials.updatePolicy'
+		);
+		await page.evaluate('window.qa.failed=true');
+		await open('slack-access-page');
+		await page.locator('#slack-users').fill('U99999');
+		await save('slack-connections-form');
+		expect(await page.locator('#slack-users').inputValue()).toBe('U99999');
+		expect(await page.evaluate('window.qa.state.dirtyForms.has("slack-connections-form")')).toBe(
+			true
+		);
+		expect(
+			await page.locator('#slack-connections-form [data-action-status]').innerText()
+		).toContain('Synthetic settings failure');
+		expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
+		await screenshot('slack-save-error-320');
+		expect(await page.evaluate('window.qa.confirmations')).toEqual([]);
+		expect(errors).toEqual([]);
+	} finally {
+		await browser.close();
+		server.stop(true);
+	}
+}, 90_000);

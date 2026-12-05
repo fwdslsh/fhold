@@ -29,19 +29,34 @@ export function deploymentOutcomeNotice(outcome, statusTarget) {
 }
 
 const keepaliveKeys = ['FH_KEEPALIVE_MODE', 'FH_KEEPALIVE_URL', 'FH_KEEPALIVE_AUTH'];
-const deploymentKeys = [
-	'FH_TIMEZONE',
-	'FH_SCHEDULER_ENABLED',
-	'FH_CLAUDE_REMOTE',
-	'FH_CODEX_REMOTE'
-];
+const editorKeys = {
+	'keepalive-edit-form': keepaliveKeys,
+	'deployment-edit-form': [],
+	'scheduling-edit-form': ['FH_TIMEZONE', 'FH_SCHEDULER_ENABLED'],
+	'workers-edit-form': ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE']
+};
+
+// Show native values without interpreting an unreported/custom value as a default.
+function selectSetting(id, value) {
+	const field = byId(id);
+	if (field.options)
+		field.replaceChildren(...[...field.options].filter((option) => !option.dataset.custom));
+	if (value && field.options && ![...field.options].some((option) => option.value === value)) {
+		const option = document.createElement('option');
+		option.value = value;
+		option.textContent = `${value} (custom)`;
+		option.dataset.custom = 'true';
+		field.append(option);
+	}
+	field.value = value ?? '';
+}
 
 export async function loadDeploymentSettings({ quiet = false } = {}) {
 	if (!instanceCapability('host.deployment.inspect').supported) return;
 	const settings = await operation(
 		'Reading deployment settings',
 		() => state.api.operation('host.deployment.inspect'),
-		'Current deployment settings loaded.',
+		'',
 		{ quiet }
 	);
 	if (!settings) {
@@ -64,13 +79,21 @@ function renderDeploymentSettings(settings) {
 	const pending = settings.pending?.environment || {};
 	// Native null removes a saved override; it must not look like "Keep current"
 	// or fall back to the old URL and silently undo the pending removal.
-	byId('deployment-keepalive-mode').value =
-		pending.FH_KEEPALIVE_MODE === null ? 'off' : (pending.FH_KEEPALIVE_MODE ?? '');
+	selectSetting(
+		'deployment-keepalive-mode',
+		pending.FH_KEEPALIVE_MODE === null
+			? 'off'
+			: (pending.FH_KEEPALIVE_MODE ?? settings.environment.FH_KEEPALIVE_MODE)
+	);
 	byId('deployment-keepalive-url').value = Object.hasOwn(pending, 'FH_KEEPALIVE_URL')
 		? (pending.FH_KEEPALIVE_URL ?? '')
 		: (settings.environment.FH_KEEPALIVE_URL ?? '');
-	byId('deployment-keepalive-auth').value =
-		pending.FH_KEEPALIVE_AUTH === null ? 'none' : (pending.FH_KEEPALIVE_AUTH ?? '');
+	selectSetting(
+		'deployment-keepalive-auth',
+		pending.FH_KEEPALIVE_AUTH === null
+			? 'none'
+			: (pending.FH_KEEPALIVE_AUTH ?? settings.environment.FH_KEEPALIVE_AUTH)
+	);
 	for (const key of ['MODE', 'URL', 'AUTH']) {
 		const field = byId(`deployment-keepalive-${key.toLowerCase()}`);
 		field.disabled = Boolean(settings.unavailable?.[`FH_KEEPALIVE_${key}`]);
@@ -80,16 +103,20 @@ function renderDeploymentSettings(settings) {
 		(settings.environment.FH_KEEPALIVE_MODE
 			? `Saved mode: ${settings.environment.FH_KEEPALIVE_MODE}.`
 			: 'No mode reported. The current image defaults to Off; custom deployment overrides may apply.');
+	byId('deployment-keepalive-current').hidden =
+		Boolean(settings.environment.FH_KEEPALIVE_MODE) && !settings.unavailable?.FH_KEEPALIVE_MODE;
 	const authNames = { opencode: 'OpenCode credentials', none: 'No built-in authentication' };
 	byId('deployment-keepalive-auth-current').textContent =
 		settings.unavailable?.FH_KEEPALIVE_AUTH ||
 		`Saved: ${authNames[settings.environment.FH_KEEPALIVE_AUTH] || 'Not reported'}.`;
+	byId('deployment-keepalive-auth-current').hidden = !settings.unavailable?.FH_KEEPALIVE_AUTH;
 	const keepalivePending = keepaliveKeys.some((key) =>
 		Object.hasOwn(settings.pending?.environment || {}, key)
 	);
 	byId('keepalive-pending').textContent = keepalivePending
-		? 'Keep-alive changes saved, not applied. Apply changes activates all pending deployment changes.'
-		: 'No pending keep-alive changes. Saved preferences are shown below.';
+		? 'Saved, not applied. Apply changes activates all pending deployment changes.'
+		: '';
+	byId('keepalive-pending').hidden = !keepalivePending;
 	byId('keepalive-pending').className = keepalivePending ? 'inline-status warning' : 'help-text';
 	setOptions(
 		byId('deployment-container'),
@@ -99,39 +126,53 @@ function renderDeploymentSettings(settings) {
 		})),
 		settings.pending?.container
 	);
-	byId('deployment-availability').value = settings.pending?.availability || '';
+	selectSetting('deployment-availability', settings.pending?.availability ?? settings.availability);
 	const availabilityReason =
 		settings.unavailable?.availability ||
 		(!settings.availability ? 'Availability controls are not available for this instance.' : '');
 	byId('deployment-availability').disabled = Boolean(availabilityReason);
+	byId('deployment-availability-field').hidden = Boolean(availabilityReason);
 	byId('deployment-availability-help').textContent = availabilityReason;
-	byId('deployment-image').value = settings.pending?.image || '';
+	byId('deployment-image').value =
+		settings.pending?.image ||
+		settings.containers.find((item) => item.name === byId('deployment-container').value)?.image ||
+		'';
 	byId('deployment-image-help').textContent =
 		settings.imageHelp || 'Use a full image reference. Unrelated containers are unchanged.';
-	byId('deployment-timezone').value = settings.pending?.environment?.FH_TIMEZONE || '';
+	byId('deployment-timezone').value = Object.hasOwn(pending, 'FH_TIMEZONE')
+		? (pending.FH_TIMEZONE ?? '')
+		: (settings.environment.FH_TIMEZONE ?? '');
 	byId('deployment-timezone-remove').checked = pending.FH_TIMEZONE === null;
 	byId('deployment-timezone-help').textContent = settings.unavailable?.FH_TIMEZONE || '';
+	byId('deployment-timezone-help').hidden = !settings.unavailable?.FH_TIMEZONE;
 	for (const [field, name] of [
 		['schedule', 'FH_SCHEDULER_ENABLED'],
 		['claude', 'FH_CLAUDE_REMOTE'],
 		['codex', 'FH_CODEX_REMOTE']
 	]) {
-		byId(`deployment-${field}`).value = pending[name] === null ? 'remove' : (pending[name] ?? '');
+		selectSetting(
+			`deployment-${field}`,
+			pending[name] === null ? 'remove' : (pending[name] ?? settings.environment[name])
+		);
 		byId(`deployment-${field}`).disabled = Boolean(settings.unavailable?.[name]);
 		byId(`deployment-${field}-current`).textContent =
 			settings.unavailable?.[name] ||
 			(settings.environment[name] === undefined
 				? 'Current value not reported'
 				: `Saved: ${settings.environment[name] === '1' ? 'enabled' : 'disabled'}`);
+		byId(`deployment-${field}-current`).hidden = !settings.unavailable?.[name];
 	}
-	byId('deployment-current').textContent =
-		`${settings.availability ? `Saved availability: ${settings.availability === 'always' ? 'Always running' : 'On demand'}. ` : ''}${settings.environment.FH_TIMEZONE ? `Timezone: ${settings.environment.FH_TIMEZONE}. ` : ''}Only the fields you choose below will change.`;
+	byId('deployment-current').textContent = settings.pending
+		? 'Saved changes are pending. Apply changes when ready.'
+		: '';
+	byId('deployment-current').hidden = !settings.pending;
 	byId('discard-deployment').disabled =
 		!settings.pending || !instanceCapability('host.deployment.discard').supported;
-	byId('deployment-edit-form').hidden = false;
-	byId('keepalive-edit-form').hidden = false;
+	byId('discard-deployment').hidden = byId('discard-deployment').disabled;
+	for (const id of Object.keys(editorKeys)) byId(id).hidden = false;
 	byId('discard-keepalive').disabled =
 		!keepalivePending || !instanceCapability('host.deployment.prepare').supported;
+	byId('discard-keepalive').hidden = byId('discard-keepalive').disabled;
 	restoreDirtyForms(drafts);
 	renderDeploymentRemovals();
 	renderKeepaliveHelp();
@@ -159,8 +200,7 @@ function renderDeploymentRemovals() {
 function renderKeepaliveHelp() {
 	const mode =
 		byId('deployment-keepalive-mode').value ||
-		state.deploymentSettings?.environment.FH_KEEPALIVE_MODE ||
-		'off';
+		state.deploymentSettings?.environment.FH_KEEPALIVE_MODE;
 	const descriptions = {
 		off: 'Never sends heartbeats. This is the default. Work may stop if your host scales an instance to zero.',
 		confirmed:
@@ -172,8 +212,9 @@ function renderKeepaliveHelp() {
 	};
 	byId('deployment-keepalive-help').textContent =
 		descriptions[mode] || 'Choose a supported mode to replace this unrecognized setting.';
+	byId('keepalive-connection-fields').hidden = !mode || mode === 'off';
 	byId('deployment-keepalive-url').required =
-		mode !== 'off' && !byId('deployment-keepalive-url').disabled;
+		Boolean(mode) && mode !== 'off' && !byId('deployment-keepalive-url').disabled;
 }
 
 export async function saveConfigAndOfferRestart(config, formId, progress, success) {
@@ -213,13 +254,22 @@ export function bindConfigurationEvents() {
 	});
 	byId('deployment-keepalive-mode').addEventListener('change', renderKeepaliveHelp);
 	byId('deployment-timezone-remove').addEventListener('change', renderDeploymentRemovals);
+	byId('deployment-container').addEventListener('change', () => {
+		const settings = state.deploymentSettings;
+		if (!settings) return;
+		byId('deployment-image').value =
+			settings.pending?.image && settings.pending?.container === byId('deployment-container').value
+				? settings.pending.image
+				: settings.containers.find((item) => item.name === byId('deployment-container').value)
+						?.image || '';
+	});
 	for (const id of ['deployment-settings', 'keepalive-settings'])
 		byId(id).addEventListener('detail-open', () => {
 			if (!state.operationInFlight) void loadDeploymentSettings();
 		});
 	byId('load-deployment-settings').addEventListener('click', () => void loadDeploymentSettings());
 	byId('load-keepalive-settings').addEventListener('click', () => void loadDeploymentSettings());
-	for (const formId of ['deployment-edit-form', 'keepalive-edit-form'])
+	for (const formId of Object.keys(editorKeys))
 		byId(formId).addEventListener('submit', async (event) => {
 			event.preventDefault();
 			if (
@@ -230,24 +280,34 @@ export function bindConfigurationEvents() {
 				return;
 			const submitted = JSON.stringify(formDraft(byId(formId)));
 			const keepalive = formId === 'keepalive-edit-form';
-			const ownedEnvironment = (keepalive ? keepaliveKeys : deploymentKeys).filter(
+			const deployment = formId === 'deployment-edit-form';
+			const scheduling = formId === 'scheduling-edit-form';
+			const ownedEnvironment = editorKeys[formId].filter(
 				(key) => !state.deploymentSettings.unavailable?.[key]
 			);
 			const patch = {
 				reset: {
-					fields: keepalive
-						? []
-						: ['image', ...(!byId('deployment-availability').disabled ? ['availability'] : [])],
+					fields: deployment
+						? ['image', ...(!byId('deployment-availability').disabled ? ['availability'] : [])]
+						: [],
 					environment: ownedEnvironment
 				}
 			};
 			if (
-				!keepalive &&
+				deployment &&
 				!byId('deployment-availability').disabled &&
-				byId('deployment-availability').value
+				byId('deployment-availability').value &&
+				byId('deployment-availability').value !== state.deploymentSettings.availability
 			)
 				patch.availability = byId('deployment-availability').value;
-			if (!keepalive && byId('deployment-image').value.trim()) {
+			if (
+				deployment &&
+				byId('deployment-image').value.trim() &&
+				byId('deployment-image').value.trim() !==
+					state.deploymentSettings.containers.find(
+						(item) => item.name === byId('deployment-container').value
+					)?.image
+			) {
 				patch.image = byId('deployment-image').value.trim();
 				patch.container = byId('deployment-container').value;
 			}
@@ -256,11 +316,13 @@ export function bindConfigurationEvents() {
 				const field = byId(`deployment-keepalive-${key.toLowerCase()}`);
 				if (!field.disabled && field.value) {
 					const name = `FH_KEEPALIVE_${key}`;
-					environment[name] =
+					if (
 						state.deploymentSettings.pending?.environment?.[name] === null &&
 						field.value === (key === 'MODE' ? 'off' : 'none')
-							? null
-							: field.value;
+					)
+						environment[name] = null;
+					else if (field.value !== state.deploymentSettings.environment[name])
+						environment[name] = field.value;
 				}
 			}
 			const heartbeatUrl = byId('deployment-keepalive-url');
@@ -277,25 +339,30 @@ export function bindConfigurationEvents() {
 						? null
 						: heartbeatUrl.value.trim();
 			if (
-				!keepalive &&
+				scheduling &&
 				!byId('deployment-timezone').disabled &&
-				byId('deployment-timezone').value.trim()
+				byId('deployment-timezone').value.trim() &&
+				byId('deployment-timezone').value.trim() !==
+					state.deploymentSettings.environment.FH_TIMEZONE
 			)
 				environment.FH_TIMEZONE = byId('deployment-timezone').value.trim();
 			if (
-				!keepalive &&
+				scheduling &&
 				!state.deploymentSettings.unavailable?.FH_TIMEZONE &&
 				byId('deployment-timezone-remove').checked
 			)
 				environment.FH_TIMEZONE = null;
-			for (const [field, name] of keepalive
-				? []
-				: [
-						['schedule', 'FH_SCHEDULER_ENABLED'],
-						['claude', 'FH_CLAUDE_REMOTE'],
-						['codex', 'FH_CODEX_REMOTE']
-					]) {
-				if (!byId(`deployment-${field}`).disabled && byId(`deployment-${field}`).value !== '')
+			for (const [field, name] of [
+				['schedule', 'FH_SCHEDULER_ENABLED'],
+				['claude', 'FH_CLAUDE_REMOTE'],
+				['codex', 'FH_CODEX_REMOTE']
+			]) {
+				if (
+					ownedEnvironment.includes(name) &&
+					!byId(`deployment-${field}`).disabled &&
+					byId(`deployment-${field}`).value !== '' &&
+					byId(`deployment-${field}`).value !== state.deploymentSettings.environment[name]
+				)
 					environment[name] =
 						byId(`deployment-${field}`).value === 'remove'
 							? null

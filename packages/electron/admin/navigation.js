@@ -24,7 +24,9 @@ export function openDetail(id, { focus = true } = {}) {
 }
 
 export function resetDetails(view) {
-	for (const scope of document.querySelectorAll(`#${view.id}[data-navigation], #${view.id} [data-navigation]`))
+	for (const scope of document.querySelectorAll(
+		`#${view.id}[data-navigation], #${view.id} [data-navigation]`
+	))
 		display(scope, null);
 }
 
@@ -58,6 +60,10 @@ export function bindDetailNavigation() {
 			});
 			page.prepend(back);
 		}
-		scope.prepend(index);
+		const summary = scope.querySelector(
+			':scope > [data-app-summary], :scope > [data-task-summary]'
+		);
+		if (summary) summary.after(index);
+		else scope.prepend(index);
 	}
 }
