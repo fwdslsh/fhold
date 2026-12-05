@@ -168,3 +168,30 @@ consequences. Keep them explicit and stage-specific. A paid model test must not
 become an automatic side effect of model selection. Saving deployment intent
 must not silently restart containers. Do not solve visual friction by weakening
 these boundaries or creating a new workflow/configuration framework.
+
+## Typography and action review — December 4, 2026
+
+The shared scale previously assigned ordinary content near-identical 12, 13 and
+14px sizes, and controls could inherit their container's size. Cancel used a
+low-emphasis text action. The shared tokens now distinguish 16px body/labels/actions,
+14px supporting text, and 20/24/28px headings. Compact subgroup headings remain
+16px semibold; icon-paired mobile tab labels retain their dedicated 12px role.
+All ordinary controls have a minimum 44px height. Cancel and Done use the same
+outlined secondary treatment throughout the application.
+
+The review uses the primary typography, button and WCAG references linked in
+[Admin interface standards](../technical/admin-design-system.md). These role sizes
+are product choices, not claims that WCAG mandates a particular font size.
+No component framework, font dependency or parallel stylesheet was introduced.
+
+The actual renderer walkthrough checks computed field/button/header type and
+Cancel visibility at 320px and 390px, the narrow permissions dialog, and readable
+pending-restart notices. Existing text-resize, keyboard and layout checks remain.
+The preview walkthrough renders 28 Apps/System forms at both phone widths,
+plus library, model, host settings, setup and dialog states. Visual review caught
+crowded library actions and a cramped two-column pending notice that document
+scroll-width checks alone did not detect. The action row now sizes columns to
+labels, and the notice places its action below the text on phones.
+
+These checks use synthetic native responses. They qualify interface behavior
+and presentation, not live provider authentication or a deployed instance.

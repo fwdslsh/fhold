@@ -263,8 +263,6 @@ describe('Admin visual contract', () => {
 	it('uses one token source for typography, control size and theme rather than per-screen values', () => {
 		expect(html.indexOf('href="design-tokens.css"')).toBeLessThan(html.indexOf('href="admin.css"'));
 		expect(css).not.toMatch(/font-(?:size|weight):\s*[\d.]/);
-		expect(tokens).toContain('--control-height: 40px');
-		expect(tokens).toContain('@media (pointer: coarse)');
 		expect(tokens).toContain('--control-height: 44px');
 		expect(css).toContain('var(--control-height)');
 		expect(css).toContain('(prefers-reduced-motion: reduce)');

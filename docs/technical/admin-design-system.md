@@ -17,8 +17,15 @@ rules to the entire screen and to empty, busy, disabled, error and success state
   control sizing. fhold does not install Carbon or copy its enterprise patterns.
 - The scale, density, colors and layout below are fhold design conventions,
   not WCAG requirements. The AA target-size minimum is 24px with defined
-  exceptions, not 44px. fhold uses 40px ordinary desktop controls and 44px for
-  coarse pointers. Native checkbox/radio marks stay small inside labeled targets.
+  exceptions, not 44px. fhold uses at least 44px controls at every pointer size. Native checkbox/radio marks stay small inside labeled targets.
+
+- [GOV.UK typography](https://design-system.service.gov.uk/styles/type-scale/)
+  informs a small scale assigned by content role, expressed in relative units.
+  Its exact sizes are not copied: fhold uses the role sizes below.
+- [GOV.UK button guidance](https://design-system.service.gov.uk/components/button/)
+  informs one main action and clearly identifiable secondary actions.
+  Cancel is an outlined secondary button with normal text contrast and a visible
+  boundary; do not reduce its size or opacity to make the primary action stand out.
 
 ## One visual source
 
@@ -32,10 +39,11 @@ locally; there is no remote font dependency.
 | Role | Treatment |
 | --- | --- |
 | Page identity | 28px / 600, one visible primary heading |
-| Section | 16px / 600; dialog or model emphasis may use 20px |
-| Body and actions | 14px / 400 or 500, 1.5 line height |
-| Field label and helper | 13px, label 500, helper 400 |
-| Metadata | 12px; never use it for the main instruction |
+| Task/editor heading | 24px / 600 |
+| Section | 20px / 600; compact field-group headings use 16px / 600 |
+| Body, field labels and actions | 16px / 400 or 500, 1.5 line height |
+| Supporting text and metadata | 14px / 400; never substitute for a field label or action |
+| Mobile navigation labels | 12px paired with icons, inside targets at least 44px high |
 | Spacing | 4, 8, 12, 16, 24, 32, 48, 64px relationship scale |
 | Corners | 4px controls, 8px modal/editor surfaces; no decorative capsules |
 | Color | Neutral graphite surfaces; green for the main action and positive state |
@@ -50,7 +58,7 @@ instructions and editable prose do not.
 
 | Component | Rule |
 | --- | --- |
-| Button | Primary for the main action; outlined secondary or padded ghost for supporting actions. Related actions share size and 8px spacing. Never render adjacent action words with no hit-area padding. |
+| Button | Primary for the main action; outlined secondary or padded ghost for supporting actions. Related actions share 16px type, at least 44px height and 8px spacing. Cancel and Done use the outlined secondary treatment. Never render adjacent action words with no hit-area padding. |
 | Field | Persistent visible label, full-width control within its form, helper only where a choice needs context, common height with its adjacent button. A placeholder is not a label. Show invalid styling after interaction or submission, never because an untouched required field is empty. |
 | Checkbox/radio | 16px native mark and a generous clickable label. Never turn ordinary options into oversized colored switches or policy cards. |
 | Navigation | Same icon/text alignment and neutral selected surface; `aria-current` identifies the active page. The agent picker has no brand mark or path. |
@@ -117,7 +125,7 @@ Logs and installation details remain under System, not on a separate cloud page.
   The selected assistant picker belongs in the workspace header. There is no
   host browser. New/import select a destination host inside their own forms;
   saved host connections are managed in Admin settings.
-  New, Import and Open folder share one three-column row, including on narrow
+  New, Import and Open folder share one row with columns sized to their labels, including on narrow
   screens; accessible names retain their full purpose. Paths are
   bounded to two visual lines, with full values preserved for search and access.
 - **Overview:** named assistant, observed status/location/path, one OpenCode

@@ -656,6 +656,25 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			`window.openAdminDetail('advanced-access');document.querySelector('#permissions-dialog').showModal()`
 		);
 		await capture('permissions-dialog-desktop.png');
+		await command('Emulation.setDeviceMetricsOverride', {
+			width: 320,
+			height: 844,
+			deviceScaleFactor: 1,
+			mobile: false
+		});
+		expect(
+			await evaluate(
+				`(() => { const dialog=document.querySelector('#permissions-dialog');const cancel=document.querySelector('#cancel-permissions');return dialog.scrollWidth <= dialog.clientWidth && cancel.getBoundingClientRect().height >= 44 && getComputedStyle(cancel).fontSize === '16px';})()`
+			)
+		).toBe(true);
+		await capture('permissions-dialog-320.png');
+		await command('Emulation.setDeviceMetricsOverride', {
+			width: 1120,
+			height: 780,
+			deviceScaleFactor: 1,
+			mobile: false
+		});
+
 		expect(await evaluate("document.querySelector('#permissions-dialog').open")).toBe(true);
 		for (let index = 0; index < 2; index++) {
 			await keypress('Tab', 'Tab', 9);
@@ -1024,6 +1043,27 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			expect(
 				await evaluate("document.querySelector('#provider-model-connection').checkVisibility()")
 			).toBe(true);
+			// Shared roles must remain readable rather than inheriting smaller header/card text.
+			expect(
+				await evaluate(
+					`["#cancel-provider-editor", "#provider-model", "#instance-picker", "label[for=provider-model]"].every(selector => getComputedStyle(document.querySelector(selector)).fontSize === "16px")`
+				)
+			).toBe(true);
+			expect(
+				await evaluate(
+					`(() => { const button=document.querySelector('#cancel-provider-editor'); const style=getComputedStyle(button); return button.getBoundingClientRect().height >= 44 && style.borderTopStyle === 'solid' && style.borderTopColor === 'rgb(123, 135, 126)' && style.color === 'rgb(240, 242, 237)'; })()`
+				)
+			).toBe(true);
+			await evaluate(
+				`document.querySelector('#pending-restart').hidden=false;document.querySelector('#pending-restart-detail').textContent='Saved changes apply after restarting this assistant.'`
+			);
+			expect(
+				await evaluate(
+					`(() => { const panel=document.querySelector('#pending-restart'); const text=panel.querySelector('div').getBoundingClientRect(); const action=panel.querySelector('button').getBoundingClientRect(); return text.width >= panel.clientWidth - 24 && action.top >= text.bottom; })()`
+				)
+			).toBe(true);
+			await capture(`mobile-pending-${width}.png`);
+			await evaluate("document.querySelector('#pending-restart').hidden=true");
 			const modelDraft = await evaluate("document.querySelector('#provider-model').value");
 			await pointerClick('[data-view="connections"]');
 			await evaluate("window.openAdminDetail('discord-permissions-page')");

@@ -106,7 +106,7 @@ summary {
 .instance-path {
 	color: var(--ink-soft);
 	font-family: ui-monospace, monospace;
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 	overflow-wrap: anywhere;
 }
 
@@ -136,6 +136,7 @@ button {
 	padding: 8px 16px;
 	background: var(--surface);
 	color: var(--ink);
+	font-size: var(--text-body);
 	font-weight: var(--weight-medium);
 	line-height: var(--leading-body);
 	cursor: pointer;
@@ -191,7 +192,7 @@ button.primary.large {
 }
 
 button.secondary {
-	border-color: var(--border-soft);
+	border-color: var(--border);
 	background: transparent;
 	color: var(--ink);
 }
@@ -222,7 +223,7 @@ button.text-button {
 	padding: 8px 12px;
 	border-radius: var(--control-radius);
 	background: transparent;
-	color: var(--ink-soft);
+	color: var(--ink);
 	font-size: var(--text-body);
 	font-weight: var(--weight-medium);
 	text-align: left;
@@ -359,7 +360,7 @@ button.text-button.danger {
 	max-width: 62ch;
 	margin: 10px 0 0;
 	color: var(--ink-soft);
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 	line-height: 1.55;
 }
 
@@ -427,7 +428,7 @@ button.text-button.danger {
 }
 
 .sidebar-alerts .pending-restart p {
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 	line-height: 1.5;
 }
 
@@ -628,7 +629,7 @@ body[data-active-view="knowledge"] :is(.workspace-context, .workspace-context-in
 	align-items: center;
 	gap: 8px 16px;
 	color: var(--ink-soft);
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 }
 
 .overview-context .status-badge {
@@ -848,7 +849,7 @@ code {
 
 .service-image {
 	color: var(--ink-soft);
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 	line-height: 1.5;
 }
 
@@ -986,7 +987,7 @@ code {
 }
 .form-stack > .help-text {
 	margin: 0;
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 }
 .field > .help-text {
 	font-weight: var(--weight-normal);
@@ -1247,7 +1248,7 @@ input[type="checkbox"] {
 .setup-help {
 	margin-top: 18px;
 	padding: 0 12px;
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 	line-height: 1.5;
 }
 
@@ -1341,7 +1342,7 @@ input[type="checkbox"] {
 .numbered-steps p {
 	margin: 4px 0 10px;
 	color: var(--ink-soft);
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 	line-height: 1.5;
 }
 
@@ -1401,7 +1402,7 @@ input[type="checkbox"] {
 }
 .permission-option small {
 	color: var(--ink-soft);
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 	line-height: 1.5;
 }
 .saved-access-list {
@@ -2133,7 +2134,7 @@ dialog h2 {
 	grid-template-columns: minmax(0, 1fr);
 }
 #provider-form .provider-model-footer .help-text {
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 }
 #provider-use-help {
 	text-align: right;
@@ -2182,8 +2183,8 @@ dialog h2 {
 .provider-shortcut small,
 .provider-account-state {
 	color: var(--ink-soft);
-	font-size: var(--text-label);
-	font-weight: var(--weight-medium);
+	font-size: var(--text-caption);
+	font-weight: var(--weight-normal);
 	line-height: 1.5;
 }
 .provider-picker {
@@ -2426,7 +2427,7 @@ dialog h2 {
 }
 .instance-create-actions {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: auto auto minmax(max-content, 1fr);
 	gap: var(--space-sm);
 	max-width: 480px;
 }
@@ -2748,7 +2749,7 @@ body[data-admin-settings="true"]
 }
 .admin-settings-shell .preference-row .help-text {
 	margin-top: 6px;
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 	line-height: 1.55;
 }
 .admin-settings-shell .update-actions {
@@ -2873,7 +2874,7 @@ body[data-admin-settings="true"]
 	margin: 0;
 }
 .hosting-manager-header .help-text {
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 	margin-top: 8px;
 }
 .hosting-connection-row {
@@ -2926,9 +2927,10 @@ body[data-admin-settings="true"]
 }
 .connection-diagnostics {
 	color: var(--ink-soft);
-	font-size: var(--text-label);
+	font-size: var(--text-caption);
 }
 .connection-diagnostics summary {
+	font-size: var(--text-body);
 	min-height: var(--control-height);
 	display: flex;
 	align-items: center;
@@ -3315,6 +3317,9 @@ body[data-active-view="knowledge"] #main-content {
 #provider-editor .editor-heading {
 	align-items: center;
 }
+#provider-editor-title {
+	font-size: var(--text-model);
+}
 .nav-icon {
 	display: inline-flex;
 	align-items: center;
@@ -3337,7 +3342,7 @@ body[data-active-view="knowledge"] #main-content {
 	}
 	#instance-picker {
 		padding-inline: 0;
-		font-size: var(--text-caption);
+		font-size: var(--text-body);
 	}
 	#active-assistant-name {
 		font-size: var(--text-body);
@@ -3349,6 +3354,12 @@ body[data-active-view="knowledge"] #main-content {
 	}
 	.sidebar-alerts:not([hidden]) {
 		margin-inline: 16px;
+	}
+	.sidebar-alerts .pending-restart {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.sidebar-alerts .pending-restart button {
+		justify-self: start;
 	}
 	#primary-nav:not([hidden]) {
 		position: fixed;
@@ -3369,7 +3380,7 @@ body[data-active-view="knowledge"] #main-content {
 		min-height: 60px;
 		padding: 0 2px;
 		text-align: center;
-		font-size: var(--text-caption);
+		font-size: var(--text-nav);
 		line-height: 1.25;
 		border-radius: var(--control-radius);
 	}

@@ -23,7 +23,7 @@
       <symbol id="icon-external" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></symbol>
     </svg>
     <main id="admin-settings" class="admin-settings-shell" tabindex="-1" hidden aria-labelledby="admin-settings-title">
-      <button id="admin-settings-back" class="text-button" type="button">Done</button>
+      <button id="admin-settings-back" class="secondary" type="button">Done</button>
       <header class="page-header"><h1 id="admin-settings-title" tabindex="-1">Admin settings</h1><p class="page-description">Host connections and desktop app preferences.</p></header>
       <div class="admin-settings-sections">
     <section id="hosting-manager" class="settings-section" aria-labelledby="hosting-manager-title">
@@ -89,7 +89,7 @@
 		  <div class="hosting-picker-row"><button id="remote-directory-up" type="button" class="secondary" aria-label="Parent folder">↑</button><input id="remote-directory-path" aria-label="Folder path" spellcheck="false"/><button id="remote-directory-go" type="button" class="secondary">Go</button></div>
 		  <p id="remote-directory-status" class="help-text" role="status" aria-live="polite"></p>
 		  <div id="remote-directory-list" class="directory-list"></div>
-		  <div class="button-row"><button id="remote-directory-cancel" class="text-button" type="button">Cancel</button><button id="remote-directory-select" class="primary" type="button">Use this folder</button></div>
+		  <div class="button-row"><button id="remote-directory-cancel" class="secondary" type="button">Cancel</button><button id="remote-directory-select" class="primary" type="button">Use this folder</button></div>
 		</dialog>
 
 	    <div id="loading-state" class="centered-state" aria-live="polite">
@@ -520,7 +520,7 @@
 
               <section id="provider-editor" class="panel provider-editor" aria-labelledby="provider-editor-title" hidden>
                 <div class="section-heading editor-heading">
-                  <button id="cancel-provider-editor" class="text-button provider-cancel" type="button">Cancel</button>
+                  <button id="cancel-provider-editor" class="secondary provider-cancel" type="button">Cancel</button>
                   <div><h2 id="provider-editor-title" tabindex="-1">Add connection</h2><p id="provider-editor-message" class="help-text" role="status" aria-live="polite" hidden></p></div>
                 </div>
                 <form id="provider-form" class="form-stack">
@@ -1314,7 +1314,7 @@
         <p id="permissions-error" class="help-text danger-text" role="alert" hidden>
         </p>
         <div class="form-actions">
-          <button id="cancel-permissions" class="text-button" type="button">Cancel</button>
+          <button id="cancel-permissions" class="secondary" type="button">Cancel</button>
           <button id="save-permissions" class="primary" type="submit">Save permissions</button>
         </div>
       </form>
@@ -1340,7 +1340,7 @@
         <details id="remote-output-details" class="disclosure"><summary>Private sign-in and connection details</summary><textarea id="remote-output" class="technical-output log-output" readonly spellcheck="false" aria-label="Private native sign-in and consent output"></textarea><p class="help-text">Keep these codes and links private. If the browser does not open, use the link here.</p></details>
         <label id="remote-answer-field" class="field" for="remote-answer" hidden><span id="remote-answer-label">Sign-in code</span><input id="remote-answer" type="password" autocomplete="off" maxlength="2048" /></label>
         </div>
-        <div class="form-actions"><button id="remote-cancel" class="secondary" type="button">Cancel</button><button id="remote-send" class="secondary" type="button" disabled hidden>Send answer</button><button id="remote-begin" class="primary" type="submit">Continue</button></div>
+        <div class="form-actions"><button id="remote-cancel" class="secondary" type="button">Cancel</button><button id="remote-send" class="primary" type="button" disabled hidden>Send answer</button><button id="remote-begin" class="primary" type="submit">Continue</button></div>
       </form>
     </dialog>
 
