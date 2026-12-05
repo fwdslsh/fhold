@@ -645,6 +645,109 @@ body[data-active-view="knowledge"] :is(.workspace-context, .workspace-context-in
 	gap: 16px;
 	flex-wrap: wrap;
 }
+/* Overview summarizes the assistant; service maintenance lives in System. */
+#view-overview {
+	gap: 0;
+}
+.overview-workspace {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	border-block: 1px solid var(--border-soft);
+	margin-top: var(--space-lg);
+}
+.overview-model,
+.overview-apps {
+	padding: var(--space-lg) 0;
+	min-width: 0;
+}
+.overview-model {
+	display: flex;
+	align-items: flex-start;
+	flex-direction: column;
+	gap: var(--space-sm);
+	padding-right: var(--space-lg);
+}
+.overview-model > button {
+	margin-top: var(--space-sm);
+}
+.overview-model h2,
+.overview-backups h2 {
+	font-size: var(--text-section);
+	margin: 0;
+}
+.overview-apps {
+	padding-left: var(--space-lg);
+	border-left: 1px solid var(--border-soft);
+}
+.overview-apps .section-heading {
+	margin: 0 0 var(--space-md);
+}
+.overview-apps h2 {
+	font-size: var(--text-section);
+}
+.overview-app-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	gap: var(--space-control);
+	align-items: center;
+	width: 100%;
+	text-align: left;
+	border: 0;
+	border-radius: 0;
+	border-top: 1px solid var(--border-soft);
+	background: transparent;
+	padding: var(--space-md) 0;
+}
+.overview-app-row span {
+	color: var(--ink-soft);
+	font-size: var(--text-caption);
+}
+.overview-app-row:hover {
+	background: var(--surface);
+}
+.overview-backups {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-md);
+	padding-block: var(--space-lg);
+	border-bottom: 1px solid var(--border-soft);
+}
+.overview-backups > div {
+	display: grid;
+	gap: var(--space-xs);
+}
+.overview-attention {
+	padding: var(--space-md);
+	border-left: 3px solid var(--warning);
+	background: var(--warning-soft);
+	margin-top: var(--space-lg);
+}
+.overview-attention h2 {
+	font-size: var(--text-section);
+	margin: 0;
+}
+.overview-attention ul {
+	padding-left: var(--space-lg);
+}
+.overview-services-link {
+	margin-top: var(--space-md);
+	justify-self: start;
+}
+@media (max-width: 700px) {
+	.overview-workspace {
+		grid-template-columns: 1fr;
+	}
+	.overview-model {
+		padding-right: 0;
+	}
+	.overview-apps {
+		padding-left: 0;
+		border-left: 0;
+		border-top: 1px solid var(--border-soft);
+	}
+}
+
 .capability-fields {
 	min-inline-size: 0;
 	margin: 0;

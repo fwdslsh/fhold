@@ -180,3 +180,17 @@ node-gyp requests tar `^7.5.4`. This UI change does not override those dependenc
 contracts or add exceptions. Dependency resolution remains a merge/release
 blocker, separate from the completed renderer corrections. Evidence:
 [source-quality run](https://github.com/fwdslsh/fhold/actions/runs/47470607892).
+
+### Overview purpose correction
+
+Overview now summarizes the selected assistant's native model, app state and saved
+backup schedule. It reuses existing observations and makes no new host, agent or
+model calls. Unknown observations stay unknown; configured backups are not labeled
+as successful recovery coverage. Concrete service warnings and pending changes
+appear before the normal summary.
+
+Service versions and lifecycle controls now live at System → Services. Native
+start/restart/stop/update confirmations and pending-change handling are retained.
+Model and app rows lead to the existing task editors. The independent mobile and
+desktop review covered the composition and these task transitions, rather than
+using passing overflow checks as evidence of usefulness.

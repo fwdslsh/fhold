@@ -1,3 +1,4 @@
+import { renderOverview } from './overview.js';
 import { friendlyServiceName, isHealthy, isRunning, serviceImageDetails } from './model.js';
 import { refresh, render } from './snapshot.js';
 import { state } from './state.js';
@@ -146,6 +147,7 @@ export function renderRuntimeControls(snapshot) {
 }
 
 export function renderServices(snapshot) {
+	renderOverview(snapshot);
 	const view = instancePresentation(snapshot);
 	const reportedServices = view.services;
 	renderConnectionStatus(snapshot);

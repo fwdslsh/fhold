@@ -442,7 +442,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		const managementStructure = await evaluate(`({
 			navigation:[...document.querySelectorAll('[data-view]')].map(button=>button.dataset.view),
 			apps:[...document.querySelectorAll('[data-connection-app]')].map(app=>app.dataset.connectionApp),
-			system:[...document.querySelector('#view-system').children].map(section=>section.id)
+			system:[...document.querySelectorAll('#view-system > [data-detail-page]')].map(section=>section.id)
 		})`);
 		expect(await evaluate('document.fonts.check(\'14px "Instrument Sans"\')')).toBe(true);
 		expect(
@@ -607,7 +607,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await evaluate("document.activeElement === document.querySelector('#backup-recovery > h2')")
 		).toBe(true);
 		expect(await evaluate('window.providerQa.calls.length')).toBe(callsBeforeShortcut);
-		expect(await evaluate("document.querySelector('#view-system > [data-detail-page]').id")).toBe(
+		expect(await evaluate("document.querySelector('#view-system > [data-detail-page]:not([hidden])').id")).toBe(
 			'backup-recovery'
 		);
 		await capture('system-backup-entry.png');
@@ -1328,15 +1328,21 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			state.api.action=async()=>{window.hostingQa.actions++;return {snapshot:{...state.currentSnapshot,deployment:{...state.currentSnapshot.deployment,value:{...state.currentSnapshot.deployment.value,warnings:['Azure accepted start. Agent readiness remains unverified.']}}},outcome:{state:'submitted',step:'start',message:'Azure accepted start. Agent readiness remains unverified.'}};};
 			bindHostingEvents();
 		})()`);
+		await pointerClick('[data-view=system]');
+		await pointerClick('[data-detail-target=runtime-services]');
 		await click('#start-stack');
 		expect(await evaluate("document.querySelector('#notice-message').textContent")).toBe(
 			'Native confirmation unavailable'
 		);
 		expect(await evaluate('document.body.dataset.busy')).toBe('false');
 		await evaluate('window.hostingQa.dialogFails=false');
+		await pointerClick('[data-view=system]');
+		await pointerClick('[data-detail-target=runtime-services]');
 		await click('#start-stack');
 		expect(await evaluate('window.hostingQa.actions')).toBe(0);
 		await evaluate('window.hostingQa.approved=true');
+		await pointerClick('[data-view=system]');
+		await pointerClick('[data-detail-target=runtime-services]');
 		await click('#start-stack');
 		expect(await evaluate('window.hostingQa.actions')).toBe(1);
 		expect(await evaluate("document.querySelector('#notice-message').textContent")).toBe(
@@ -1356,7 +1362,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await evaluate(`({
 			navigation:[...document.querySelectorAll('[data-view]')].map(button=>button.dataset.view),
 			apps:[...document.querySelectorAll('[data-connection-app]')].map(app=>app.dataset.connectionApp),
-			system:[...document.querySelector('#view-system').children].map(section=>section.id)
+			system:[...document.querySelectorAll('#view-system > [data-detail-page]')].map(section=>section.id)
 		})`)
 		).toEqual(managementStructure);
 		for (const view of ['provider', 'knowledge', 'connections', 'system']) {
@@ -1401,6 +1407,8 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		).toBe(true);
 		await capture('aca-discord-unavailable.png');
 		await pointerClick('[data-view="overview"]');
+		await pointerClick('[data-view=system]');
+		await pointerClick('[data-detail-target=runtime-services]');
 		await click('#restart-stack');
 		expect(await evaluate('window.hostingQa.actions')).toBe(1);
 		await command('Emulation.setDeviceMetricsOverride', {
@@ -1460,11 +1468,13 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(await evaluate("document.querySelector('#active-assistant-name').textContent")).toBe(
 			'cloud-agent · lab'
 		);
+		await pointerClick('[data-view=system]');
+		await pointerClick('[data-detail-target=runtime-services]');
 		await click('#restart-stack');
 		expect(await evaluate('window.hostingQa.actions')).toBe(2);
 		expect(
 			await evaluate(
-				"!document.querySelector('#view-overview').hidden && !document.querySelector('#runtime-pending-note').hidden"
+				"!document.querySelector('#runtime-services').hidden && !document.querySelector('#runtime-pending-note').hidden"
 			)
 		).toBe(true);
 		// App settings is a page, independent of the selected remote/local instance.
@@ -2326,6 +2336,8 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			state.api.update=async()=>{window.updateFeedbackQa.calls++;return {snapshot:after,outcome:{state:'completed',step:'update',message:'Services updated.'}};};
 			render(before,{preserveDirty:false});
 		})()`);
+		await pointerClick('[data-view=system]');
+		await pointerClick('[data-detail-target=runtime-services]');
 		await click('#update-stack');
 		expect(await evaluate('window.updateFeedbackQa.calls')).toBe(1);
 		expect(

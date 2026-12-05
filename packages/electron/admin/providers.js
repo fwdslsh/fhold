@@ -1,3 +1,4 @@
+import { renderOverview } from './overview.js';
 import { rememberNavigation, renderLocation } from './navigation.js';
 import { promptVisible } from './model.js';
 import { instanceCapability } from './instance-presentation.js';
@@ -61,6 +62,7 @@ function accountEvidence(provider) {
 }
 
 export function renderProviderAvailability() {
+	renderOverview();
 	const connected = state.currentSnapshot?.agent?.access?.state === 'known';
 	const capability = instanceCapability('agent.providers');
 	const accessible = connected && capability.supported;
@@ -343,6 +345,7 @@ export function renderOAuthPrompts(method) {
 }
 
 function renderCurrentModel() {
+	renderOverview();
 	const current = state.providerCurrentModel;
 	const provider = providerById(current?.provider);
 	const name =
@@ -1247,6 +1250,9 @@ export function bindProvidersEvents() {
 	on('load-providers', 'click', () => void loadProviders(true, true));
 	on('provider-retry-load', 'click', () => void loadProviders(true, true));
 	on('add-provider-service', 'click', () => openProviderEditor('add'));
+	on('overview-model-action', 'click', () =>
+		openProviderEditor('change', state.providerCurrentModel?.provider || '')
+	);
 	on('change-provider-model', 'click', () =>
 		openProviderEditor('change', state.providerCurrentModel?.provider || '')
 	);

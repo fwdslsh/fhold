@@ -20,6 +20,7 @@
       <symbol id="icon-apps" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7m-3.5-3.5v7"/></symbol>
       <symbol id="icon-system" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/><path d="M7 7h.01M7 17h.01M16 7h2m-2 10h2"/></symbol>
       <symbol id="icon-settings" viewBox="0 0 24 24"><path d="m9 3-.5 3-2 1.2-2.8-1-3 5.2 2.4 2-.1 2.3-2.3 2 3 5.2 3-1 2 1.1.5 3h6l.5-3 2-1.2 2.8 1 3-5.2-2.4-2 .1-2.3 2.3-2-3-5.2-3 1L15.5 6 15 3Z" transform="translate(2 0) scale(.83)"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="icon-arrow-right" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
       <symbol id="icon-external" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></symbol>
     </svg>
     <main id="admin-settings" class="admin-settings-shell" tabindex="-1" hidden aria-labelledby="admin-settings-title">
@@ -451,23 +452,32 @@
             </header>
             <p id="instance-client-guidance" class="help-text" hidden></p>
 
-            <section class="runtime-panel" aria-labelledby="runtime-heading" data-action-feedback>
-              <div class="section-heading">
-                <div><h2 id="runtime-heading">Services</h2></div>
-              </div>
-              <fieldset class="capability-fields runtime-actions" aria-label="Manage services">
-                <button id="start-stack" data-action="host.start" class="secondary" type="button" aria-describedby="runtime-action-help" hidden>Start</button>
-                <button id="restart-stack" data-action="host.restart" class="secondary" type="button" aria-describedby="runtime-action-help" hidden>Restart</button>
-                <button id="stop-stack" data-action="host.stop" class="secondary danger" type="button" aria-describedby="runtime-action-help" hidden>Stop</button>
-                <button id="update-stack" class="secondary" type="button" aria-describedby="runtime-version-help runtime-action-help" hidden>Update <span id="update-image-tag"></span></button>
-              </fieldset>
-              <p id="runtime-action-help" class="help-text" hidden></p>
-              <p id="runtime-pending-note" class="help-text" role="status" hidden></p>
-              <p id="runtime-status-detail" class="help-text" role="status" aria-live="polite" hidden></p>
-              <div class="service-columns" aria-hidden="true"><span>Service</span><span>Image</span><span>Status</span></div>
-              <div id="services" class="services" aria-live="polite"></div>
-              <p id="runtime-version-help" class="help-text" hidden></p>
+            <section id="overview-attention" class="overview-attention" aria-labelledby="overview-attention-heading" hidden>
+              <h2 id="overview-attention-heading">Needs attention</h2>
+              <ul id="overview-attention-items"></ul>
+              <button class="secondary" type="button" data-view-target="system" data-section-target="runtime-services">View services</button>
             </section>
+            <section class="overview-workspace" aria-label="Assistant setup">
+              <div class="overview-model">
+                <h2>Default model</h2>
+                <strong id="overview-model-name" class="provider-default-model">Loading…</strong>
+                <span id="overview-model-provider" class="help-text"></span>
+                <p id="overview-model-issue" class="help-text" hidden></p>
+                <button id="overview-model-action" class="secondary" type="button" data-view-target="provider">Model settings</button>
+              </div>
+              <div class="overview-apps">
+                <div class="section-heading"><h2>Apps</h2><button class="secondary" type="button" data-view-target="connections">Manage</button></div>
+                <p id="overview-apps-empty" class="help-text">No apps enabled.</p>
+                <div id="overview-app-list">
+                  <button class="overview-app-row" id="overview-app-discord" data-view-target="connections" data-section-target="discord-connection" type="button" hidden><strong>Discord</strong><span></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
+                  <button class="overview-app-row" id="overview-app-slack" data-view-target="connections" data-section-target="slack-connection" type="button" hidden><strong>Slack</strong><span></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
+                  <button class="overview-app-row" id="overview-app-mcp" data-view-target="connections" data-section-target="mcp-connection" type="button" hidden><strong>MCP</strong><span></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
+                </div>
+              </div>
+            </section>
+            <div class="overview-backups"><div><h2>Backup schedule</h2><strong id="overview-backup-state">Not reported</strong></div><button class="secondary" type="button" data-view-target="system" data-section-target="backup-recovery">Manage backups</button></div>
+
+            <button id="overview-services-link" class="text-button overview-services-link" type="button" data-view-target="system" data-section-target="runtime-services">Service details <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
 
           </section>
 
@@ -999,6 +1009,23 @@
           </section>
 
           <section id="view-system" class="view-panel ready-only" data-view-panel="system" hidden aria-labelledby="view-title" data-navigation="System">
+            <section id="runtime-services" class="panel runtime-panel" data-detail-page data-title="Services" data-description="Start, stop and update the stack; inspect service health and versions." aria-labelledby="runtime-heading" data-action-feedback hidden>
+              <div class="section-heading">
+                <div><h2 id="runtime-heading">Services</h2></div>
+              </div>
+              <fieldset class="capability-fields runtime-actions" aria-label="Manage services">
+                <button id="start-stack" data-action="host.start" class="secondary" type="button" aria-describedby="runtime-action-help" hidden>Start</button>
+                <button id="restart-stack" data-action="host.restart" class="secondary" type="button" aria-describedby="runtime-action-help" hidden>Restart</button>
+                <button id="stop-stack" data-action="host.stop" class="secondary danger" type="button" aria-describedby="runtime-action-help" hidden>Stop</button>
+                <button id="update-stack" class="secondary" type="button" aria-describedby="runtime-version-help runtime-action-help" hidden>Update <span id="update-image-tag"></span></button>
+              </fieldset>
+              <p id="runtime-action-help" class="help-text" hidden></p>
+              <p id="runtime-pending-note" class="help-text" role="status" hidden></p>
+              <p id="runtime-status-detail" class="help-text" role="status" aria-live="polite" hidden></p>
+              <div class="service-columns" aria-hidden="true"><span>Service</span><span>Image</span><span>Status</span></div>
+              <div id="services" class="services" aria-live="polite"></div>
+              <p id="runtime-version-help" class="help-text" hidden></p>
+            </section>
             <section id="backup-recovery" class="panel" data-action-feedback data-detail-page data-title="Backup and recovery" data-description="Protect conversations and sign-ins, restore an Assistant or export files." hidden>
               <h2 tabindex="-1">Backup and recovery</h2>
               <div data-navigation="Backup and recovery">

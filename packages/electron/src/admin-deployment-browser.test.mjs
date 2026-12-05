@@ -194,10 +194,8 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		await idle();
 		confirmed = true;
 		failed = true;
-		await page.evaluate(async () => {
-			const { showView } = await import('./ui.js');
-			showView('overview');
-		});
+		await page.locator('[data-view=system]').click();
+		await page.locator('[data-detail-target=runtime-services]').click();
 		await page.locator('#start-stack').click();
 		await idle();
 		expect(record.draft.environment.FH_KEEPALIVE_MODE).toBe('confirmed');

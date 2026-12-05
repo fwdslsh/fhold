@@ -80,7 +80,7 @@ instructions and editable prose do not.
 | Detail navigation | Cards open a task. One outlined “Back to [parent]” control returns to its parent; primary tabs open their index. Never present navigation as unadorned status text. Form drafts survive navigation and snapshot refreshes. History contains public location identifiers, never form values or secrets. |
 | Disclosure | Reserve for optional technical output or advanced parameters. Do not use expanding cards or nested accordions as primary navigation. |
 | Status | Concise text, optionally a small decorative dot. Running is not authenticated or paired. Color alone never carries meaning. |
-| Feedback | Show outcomes within the initiating task, including after navigation. Preserve drafts on failure and acknowledged writes when a later read fails. Never show a global Apply panel. Complete a save through its existing native interruption confirmation; explain all pending scope there. Postponed startup settings remain visible in their editor and as service state on Overview. |
+| Feedback | Show outcomes within the initiating task, including after navigation. Preserve drafts on failure and acknowledged writes when a later read fails. Never show a global Apply panel. Complete a save through its existing native interruption confirmation; explain all pending scope there. Postponed startup settings remain visible in their editor and as service state in System. |
 | Dialog | Named native dialog, bounded width/height, ordinary form components and separated footer. Cancel precedes the final primary action. Escape and native focus containment remain available. |
 | Data row | Align service / observed image / status on desktop; wrap metadata under identity at narrow sizes. Never substitute desired state for observed state. |
 | Provider choice | Compact name/description list control, not a repeated promotional tile. Choosing a service must not change the active model. |
@@ -146,15 +146,18 @@ Logs and installation details remain under System, not on a separate cloud page.
   New, Import and Open folder share one row with columns sized to their labels, including on narrow
   screens; accessible names retain their full purpose. Paths are
   bounded to two visual lines, with full values preserved for search and access.
-- **Overview:** the header identifies the assistant once. Show observed health,
-  a chat action and service versions. Group Start/Restart, Stop and Update in
-  one service action row. Docker Update uses the native managed-file/image
-  updater and preserves custom pins; do not present its cohort label as an
-  exact target or hide it based on image equality. Show target versions only
-  when the host provides actual per-service candidates. Omit
-  inapplicable actions rather than a disabled Start for a running assistant.
-  Paths belong in installation details. Backups belong under System; do not
-  repeat other sections as isolated shortcuts or another card catalog.
+- **Overview:** answer what the assistant uses and whether anything needs attention.
+  Show its observed running state and chat action, native default model, enabled
+  apps with observed process status, and saved backup schedule. Unknown observations
+  stay unknown. A running container is not proof of model readiness; an enabled
+  backup schedule is not proof of a successful backup. Reuse existing observations;
+  do not add background probes, paid tests, or lifecycle operations.
+  Errors and unapplied service settings link to their owning task. Do not repeat
+  the assistant name, paths, image table, or a catalog of navigation cards.
+- **System → Services:** owns start, restart, stop and update, observed service
+  versions and service warnings. Preserve native confirmations and custom image
+  pins. Docker's cohort label is not an exact update target. Detailed lifecycle
+  work must remain reachable without crowding the assistant's Overview.
 - **AI model:** a Default model card with Change model and Test response, followed
   by Connections with Add and Edit. The editor replaces both cards; destructive
   connection actions belong inside Edit. One centralized loading/access/error state
