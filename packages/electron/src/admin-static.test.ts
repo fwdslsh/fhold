@@ -1050,7 +1050,6 @@ describe('Admin static security boundary', () => {
 		expect(control('log-revision').value).toBe('two');
 		expect(control('log-container').value).toBe('assistant');
 		expect(control('deployment-revisions').textContent).toContain('unknown replica(s)');
-		expect(control('overview-location').textContent).toBe('Cloud provider');
 		expect(control('provider-access-title').textContent).toBe('AI settings unavailable');
 		expect(control('instance-client-guidance').textContent).toBe(
 			'Explicit open may wake the agent'
@@ -2677,7 +2676,7 @@ describe('Admin instance picker and automatic status', () => {
 		...snapshot,
 		pendingChanges: known({ pending })
 	});
-	it('groups the selected assistant identity on Overview and restores the normal heading on other pages', () => {
+	it('keeps Overview identity in the shared header and restores the normal heading on other pages', () => {
 		const snapshot = runtimeSnapshot();
 		snapshot.docker!.config.deployment.projectName = 'april';
 		state.currentSnapshot = {
@@ -2687,7 +2686,6 @@ describe('Admin instance picker and automatic status', () => {
 		showView('overview', { focus: true });
 		expect(control('instance-page-header').hidden).toBe(true);
 		expect(control('overview-name').textContent).toBe('Overview');
-		expect(control('overview-location').textContent).toBe('Krang');
 		expect(control('overview-name').focused).toBe(true);
 		showView('connections', { focus: true });
 		expect(control('instance-page-header').hidden).toBe(false);

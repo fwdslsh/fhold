@@ -267,3 +267,27 @@ initial run and the four affected suites rerun after corrections. A separate
 Apps/System forms. Quick Stop cancellation, confirmed Stop/Start, Logs return,
 and model Cancel were exercised at each size. This preview uses sample data;
 it does not qualify live providers, backups or lifecycle operations.
+
+## Action grouping and placement correction
+
+The previous compact-control pass overused icons and mixed unrelated operations.
+Overview now separates model/chat, app navigation, backup schedule and service
+maintenance. It no longer repeats the Overview title, assistant name or host.
+Service actions use text; the global settings gear has no competing section gears.
+
+This correction also covers the other editors: model testing is separate from
+committing a model; model and host editors put Cancel with the commit action at
+the end of the form; removal/revocation is separate from Save/Approve; remote
+startup maintenance is separate from connecting; image updates follow versions,
+outside Start/Restart/Stop. Host Check is labeled rather than using a reload icon.
+Shared form styles keep actions in normal flow. Sticky/floating form actions are
+explicitly prohibited in the design standards.
+
+Verification: 247 renderer/domain tests passed. All ten browser suites passed
+across the initial run and affected reruns, including updated keyboard order and
+navigation return paths. A further 72-screen traversal at 1365, 390 and 320 pixels
+reported no horizontal overflow, JavaScript errors or sticky/fixed form actions.
+Representative desktop/mobile renders were inspected for action hierarchy and
+grouping. Type checking, lint and the Admin bundle passed. The Scratch preview is
+sample-only; visual coverage does not qualify real provider authentication or
+live service/backup operations.

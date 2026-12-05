@@ -111,49 +111,6 @@
 	font-weight: var(--weight-emphasis);
 }
 
-.overview-intro {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	flex-wrap: wrap;
-	gap: var(--space-md);
-	padding: var(--space-lg) 0 0;
-}
-
-.overview-identity {
-	display: grid;
-	flex: 1 1 auto;
-	gap: 8px;
-	min-width: 0;
-}
-
-.overview-identity h1 {
-	margin: 0;
-	font-size: var(--text-title);
-	line-height: 1.2;
-	font-weight: var(--weight-emphasis);
-	letter-spacing: -0.04em;
-}
-
-.overview-context {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px 16px;
-	color: var(--ink-soft);
-	font-size: var(--text-caption);
-}
-
-.overview-context .status-badge {
-	padding-left: 0;
-}
-
-.overview-actions {
-	display: flex;
-	align-items: center;
-	gap: var(--space-xs);
-	flex-wrap: wrap;
-}
 /* Overview summarizes the assistant; service maintenance lives in System. */
 #view-overview {
 	gap: 0;
@@ -162,7 +119,7 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 	column-gap: var(--space-section);
-	margin-top: var(--space-xl);
+	margin-top: var(--space-md);
 }
 .overview-model,
 .overview-apps {
@@ -179,8 +136,7 @@
 .overview-model > .section-heading {
 	width: 100%;
 }
-.overview-model h2,
-.overview-backups h2 {
+.overview-model h2 {
 	font-size: var(--text-section);
 	margin: 0;
 }
@@ -215,16 +171,31 @@
 .overview-backups {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
 	gap: var(--space-md);
-	padding-block: var(--space-lg);
-	border-bottom: 1px solid var(--border-soft);
+	width: 100%;
+	margin-block: var(--space-md);
 }
-.overview-backups > div {
+.overview-backups #overview-backup-state {
+	font-size: var(--text-caption);
+	font-weight: var(--weight-normal);
+	color: var(--ink-soft);
+	margin-left: auto;
+}
+.overview-runtime {
+	display: grid;
+	gap: var(--space-sm);
+	padding-block: var(--space-md);
+	border-top: 1px solid var(--border-soft);
+}
+.runtime-utilities {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-lg);
 	flex-wrap: wrap;
-	gap: var(--space-md);
+}
+.overview-model .primary-link {
+	margin-top: var(--space-md);
 }
 .overview-attention {
 	padding: var(--space-md);
@@ -239,10 +210,6 @@
 .overview-attention ul {
 	padding-left: var(--space-lg);
 }
-.overview-services-link {
-	margin-top: var(--space-md);
-	justify-self: start;
-}
 @media (max-width: 700px) {
 	.overview-workspace {
 		grid-template-columns: 1fr;
@@ -253,7 +220,6 @@
 	.overview-apps {
 		padding-left: 0;
 		border-left: 0;
-		border-top: 1px solid var(--border-soft);
 	}
 }
 
@@ -295,10 +261,6 @@ form[data-dirty="false"] [data-draft-action] {
 
 .view-panel[data-view-panel="system"] + .view-panel {
 	margin-top: 24px;
-}
-
-.overview-actions .primary-link {
-	margin-top: 0;
 }
 
 code {
@@ -361,7 +323,7 @@ code {
 	border: 0;
 }
 
-.runtime-actions #update-stack span {
+#update-stack span {
 	font-size: var(--text-caption);
 }
 
@@ -1183,26 +1145,21 @@ dialog h2 {
 	font-size: var(--text-label);
 	min-height: 44px;
 }
-.provider-model-footer {
+.provider-test-actions {
 	display: grid;
 	gap: var(--space-sm);
-	padding-top: var(--space-lg);
-	border-top: 1px solid var(--border-soft);
 }
-.provider-submit-row {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: flex-end;
-	gap: var(--space-sm);
+.provider-test-actions > button {
+	justify-self: start;
 }
-.provider-submit-row button {
-	width: auto;
+.provider-task-actions > :is(#cancel-provider-editor, #cancel-provider-oauth) {
+	margin-right: auto;
 }
-#provider-form .provider-model-footer .help-text {
+#provider-form .provider-test-actions .help-text {
 	font-size: var(--text-caption);
 }
-#provider-use-help {
-	text-align: right;
+.provider-task-actions:has(#cancel-provider-oauth:not([hidden])) #cancel-provider-editor {
+	display: none;
 }
 .provider-shortcuts {
 	min-width: 0;
@@ -2313,15 +2270,8 @@ body[data-active-view="knowledge"] #main-content {
 	padding-top: 0;
 }
 
-.provider-cancel {
-	order: 2;
-	margin-left: auto;
-}
 #provider-editor .editor-heading {
 	align-items: center;
-}
-#provider-editor .editor-heading:has(#cancel-provider-oauth:not([hidden])) #cancel-provider-editor {
-	display: none;
 }
 #provider-editor-title {
 	font-size: var(--text-model);

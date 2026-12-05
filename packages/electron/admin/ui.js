@@ -284,10 +284,7 @@ export function showView(name, options = {}) {
 	const overview = name === 'overview' && ready;
 	byId('instance-page-header').hidden = overview;
 	if (overview) {
-		const instance = instancePresentation(state.currentSnapshot);
 		setText('overview-name', 'Overview');
-		setText('overview-location', instance.location);
-		byId('overview-location').hidden = instance.location === instance.path;
 	}
 	setText('view-kicker', lifecycle === 'setup-incomplete' ? 'SETUP IN PROGRESS' : meta.kicker);
 	setText('view-title', lifecycle === 'setup-incomplete' ? 'Connect your AI' : meta.title);

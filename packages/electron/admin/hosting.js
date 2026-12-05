@@ -6,8 +6,7 @@ import {
 	notice,
 	setBusy,
 	setOptions,
-	setText,
-	setIconButton
+	setText
 } from './ui.js';
 import { renderInstancePicker } from './instances.js';
 
@@ -288,7 +287,9 @@ function renderConnectionList() {
 		]) {
 			const button = document.createElement('button');
 			button.type = 'button';
-			setIconButton(button, label === 'Edit' ? 'edit' : 'refresh', `${label} ${connection.label}`);
+			button.className = 'secondary';
+			button.textContent = label;
+			button.setAttribute('aria-label', `${label} ${connection.label}`);
 			if (label === 'Edit') button.dataset.editConnection = connection.id;
 			button.addEventListener('click', () => void action());
 			buttons.append(button);

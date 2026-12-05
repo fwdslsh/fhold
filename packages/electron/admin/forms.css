@@ -103,6 +103,15 @@
 .form-actions > button {
 	max-width: 100%;
 }
+.destructive-actions,
+.connection-maintenance {
+	padding-top: var(--space-lg);
+	border-top: 1px solid var(--border-soft);
+}
+.destructive-actions:not(:has(> :not([hidden]))),
+.connection-maintenance:not(:has(> :not([hidden]))) {
+	display: none;
+}
 .form-actions:not(:has(> :not([hidden]))),
 .wizard-actions:not(:has(> :not([hidden]))),
 form[data-dirty="false"] .form-actions:not(:has(> :not([data-draft-action], [hidden]))) {

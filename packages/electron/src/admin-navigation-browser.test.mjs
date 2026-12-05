@@ -163,7 +163,7 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		for (const width of [1280, 390]) {
 			await page.setViewportSize({ width, height: 844 });
 			await page.locator('[data-view="overview"]').click();
-			await page.locator('.overview-backups button').click();
+			await page.getByRole('button', { name: /^Backups / }).click();
 			await page.getByRole('button', { name: 'Back to Overview', exact: true }).click();
 			await page.waitForFunction(() => !document.querySelector('#view-overview').hidden);
 			await page.locator('[data-view="system"]').click();
@@ -173,7 +173,7 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 			await page.goBack();
 			await page.waitForFunction(() => !document.querySelector('#view-overview').hidden);
 		}
-		await page.locator('.overview-services-link').click();
+		await page.locator('#overview-services-link').click();
 		expect(await page.locator('#runtime-services').isVisible()).toBe(true);
 		await page.getByRole('button', { name: 'Back to Overview', exact: true }).click();
 		await page.waitForFunction(() => !document.querySelector('#view-overview').hidden);

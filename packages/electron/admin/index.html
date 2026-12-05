@@ -26,9 +26,6 @@
       <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5M6 6a8 8 0 0 1 14 6M18 18A8 8 0 0 1 4 12"/></symbol>
       <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 7V4h6l3 3h9v13H3Z"/></symbol>
       <symbol id="icon-edit" viewBox="0 0 24 24"><path d="m16 3 5 5-12 12-6 1 1-6Z M13 6l5 5"/></symbol>
-      <symbol id="icon-play" viewBox="0 0 24 24"><path d="m7 4 14 8-14 8Z"/></symbol>
-      <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
-      <symbol id="icon-logs" viewBox="0 0 24 24"><path d="M5 3h14v18H5Z M8 7h8M8 11h8M8 15h5"/></symbol>
     </svg>
     <main id="admin-settings" class="admin-settings-shell" tabindex="-1" hidden aria-labelledby="admin-settings-title">
       <header class="page-header section-heading"><h1 id="admin-settings-title" tabindex="-1">Admin settings</h1><button id="admin-settings-back" class="secondary" type="button">Done</button></header>
@@ -40,7 +37,7 @@
       <button id="hosting-retry-list" class="secondary" type="button" hidden>Retry connections</button>
       <div id="hosting-check-details" class="form-stack" aria-live="polite"></div>
       <form id="hosting-add-form" class="form-stack hosting-editor" hidden>
-        <div class="editor-heading"><h2 id="hosting-editor-title" tabindex="-1">Add connection</h2><button id="hosting-edit-cancel" class="secondary" type="button">Cancel</button></div>
+        <div class="editor-heading"><h2 id="hosting-editor-title" tabindex="-1">Add connection</h2></div>
         <label class="field" for="hosting-label"><span>Connection name</span><input id="hosting-label" required placeholder="Home server" autocomplete="off" /></label>
         <label class="field" for="hosting-provider"><span>Connection type</span><select id="hosting-provider"><option value="ssh-docker">Docker over SSH</option><option value="azure-container-apps">Azure Container Apps (experimental)</option></select></label>
         <div id="hosting-ssh-fields" class="form-stack">
@@ -61,7 +58,8 @@
             <p class="help-text">Managed Docker instances are found automatically. Add roots to find stopped homes without containers, including folders that contain a <code>home/</code> directory.</p>
           </div>
         </div></details>
-        <div class="form-actions"><button id="hosting-remove" class="secondary danger" type="button" hidden>Remove connection</button><button id="hosting-save" class="primary" type="submit">Save connection</button></div>
+        <div class="form-actions"><button id="hosting-edit-cancel" class="secondary" type="button">Cancel</button><button id="hosting-save" class="primary" type="submit">Save connection</button></div>
+        <div class="destructive-actions"><button id="hosting-remove" class="secondary danger" type="button" hidden>Remove connection</button></div>
       </form>
     </section>
         <section id="admin-desktop-section" class="settings-section" aria-labelledby="admin-desktop-title" hidden>
@@ -448,19 +446,7 @@
         <div id="setup-alerts"></div>
         <main id="main-content" tabindex="-1">
           <section id="view-overview" class="view-panel ready-only" data-view-panel="overview" hidden aria-labelledby="overview-name">
-            <header class="overview-intro">
-              <div class="overview-identity">
-                <h1 id="overview-name" tabindex="-1">Overview</h1>
-                <div class="overview-context"><span id="assistant-summary" class="status-badge neutral">Checking…</span><span id="overview-location"></span></div>
-              </div>
-              <div class="overview-actions">
-                <a id="overview-opencode-link" class="primary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Open chat <svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
-                <button id="overview-start" type="button" class="icon-button" data-action="host.start" aria-label="Start assistant" title="Start assistant" hidden><svg class="icon" aria-hidden="true"><use href="#icon-play"/></svg></button>
-                <button id="overview-restart" type="button" class="icon-button" data-action="host.restart" aria-label="Restart assistant" title="Restart assistant" hidden><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button>
-                <button id="overview-stop" type="button" class="icon-button danger" data-action="host.stop" aria-label="Stop assistant" title="Stop assistant" hidden><svg class="icon" aria-hidden="true"><use href="#icon-stop"/></svg></button>
-                <button type="button" class="icon-button" data-view-target="system" data-section-target="recent-logs" aria-label="View logs" title="View logs"><svg class="icon" aria-hidden="true"><use href="#icon-logs"/></svg></button>
-              </div>
-            </header>
+            <h1 id="overview-name" class="visually-hidden" tabindex="-1">Overview</h1>
             <p id="instance-client-guidance" class="help-text" hidden></p>
 
             <section id="overview-attention" class="overview-attention" aria-labelledby="overview-attention-heading" hidden>
@@ -470,13 +456,14 @@
             </section>
             <section class="overview-workspace" aria-label="Assistant setup">
               <div class="overview-model">
-                <div class="section-heading"><h2>Model</h2><button id="overview-model-action" class="icon-button" type="button" aria-label="Change model" title="Change model"><svg class="icon" aria-hidden="true"><use href="#icon-edit"/></svg></button></div>
+                <div class="section-heading"><h2>Model</h2><button id="overview-model-action" class="secondary" type="button">Change</button></div>
                 <strong id="overview-model-name" class="provider-default-model">Loading…</strong>
                 <span id="overview-model-provider" class="help-text"></span>
                 <p id="overview-model-issue" class="help-text" hidden></p>
+                <a id="overview-opencode-link" class="primary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Open chat <svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
               </div>
               <div class="overview-apps">
-                <div class="section-heading"><h2>Apps</h2><button class="icon-button" type="button" data-view-target="connections" aria-label="Manage apps" title="Manage apps"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg></button></div>
+                <div class="section-heading"><h2><button class="section-link" type="button" data-view-target="connections">Apps <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button></h2></div>
                 <p id="overview-apps-empty" class="help-text">No apps enabled.</p>
                 <div id="overview-app-list">
                   <button class="overview-app-row" id="overview-app-discord" data-view-target="connections" data-section-target="discord-connection" type="button" hidden><strong>Discord</strong><span></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
@@ -485,9 +472,18 @@
                 </div>
               </div>
             </section>
-            <div class="overview-backups"><div><h2>Backups</h2><strong id="overview-backup-state">Not reported</strong></div><button class="icon-button" type="button" data-view-target="system" data-section-target="backup-recovery" aria-label="Manage backups" title="Manage backups"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg></button></div>
-
-            <button id="overview-services-link" class="text-button overview-services-link" type="button" data-view-target="system" data-section-target="runtime-services">Service details <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
+            <button class="overview-backups section-link" type="button" data-view-target="system" data-section-target="backup-recovery"><span>Backups</span><span id="overview-backup-state">Not reported</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
+            <section class="overview-runtime" aria-label="Assistant services">
+              <div class="section-heading"><button id="overview-services-link" class="section-link" type="button" data-view-target="system" data-section-target="runtime-services">Services <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button><span id="assistant-summary" class="status-badge neutral">Checking…</span></div>
+              <div class="runtime-utilities">
+                <fieldset class="runtime-actions" aria-label="Assistant lifecycle">
+                  <button id="overview-start" type="button" class="secondary" data-action="host.start" aria-label="Start assistant" hidden>Start</button>
+                  <button id="overview-restart" type="button" class="secondary" data-action="host.restart" aria-label="Restart assistant" hidden>Restart</button>
+                  <button id="overview-stop" type="button" class="secondary danger" data-action="host.stop" aria-label="Stop assistant" hidden>Stop</button>
+                </fieldset>
+                <button type="button" class="secondary" data-view-target="system" data-section-target="recent-logs" aria-label="View logs">Logs</button>
+              </div>
+            </section>
 
           </section>
 
@@ -535,8 +531,6 @@
 
               <section id="provider-editor" class="panel provider-editor" aria-labelledby="provider-editor-title" hidden>
                 <div class="editor-heading">
-                  <button id="cancel-provider-editor" class="secondary provider-cancel" type="button">Cancel</button>
-                  <button id="cancel-provider-oauth" class="secondary provider-cancel" type="button" hidden>Cancel sign-in</button>
                   <div><h2 id="provider-editor-title" tabindex="-1">Add connection</h2><p id="provider-editor-message" class="help-text" role="status" aria-live="polite" hidden></p></div>
                 </div>
                 <form id="provider-form" class="form-stack">
@@ -590,12 +584,6 @@
                       <p id="provider-endpoint-key-help" class="help-text">Stored in your assistant. Existing keys are never shown.</p>
                       <details id="provider-endpoint-advanced" class="disclosure"><summary>Connection ID</summary><label id="provider-endpoint-id-field" class="field" for="provider-endpoint-id"><span>OpenCode connection ID</span><input id="provider-endpoint-id" autocomplete="off" spellcheck="false" aria-describedby="provider-endpoint-id-help" /></label><p id="provider-endpoint-id-help" class="help-text">Cannot be changed after creation.</p></details>
                     </div>
-                    <div id="provider-details-actions" class="form-actions provider-details-actions">
-                      <button id="save-provider-details" class="primary" type="button" hidden>Save connection</button>
-                      <button id="provider-details-next" class="secondary" type="button" hidden>Use saved connection</button>
-                      <button id="provider-key-submit" class="primary" type="submit" hidden>Save key &amp; choose model</button>
-                      <button id="start-provider-oauth" class="primary" type="button" hidden>Sign in</button>
-                    </div>
                   </section>
 
                   <section id="provider-model-step" class="form-stack" aria-labelledby="provider-model-heading" hidden>
@@ -608,12 +596,23 @@
                     </div>
                     <div id="provider-status" class="inline-status neutral" role="status" aria-live="polite" hidden><strong>No response test yet.</strong><span>Testing does not change your agent’s current model.</span></div>
                     <span id="provider-badge" class="visually-hidden status-badge neutral">Not tested</span>
-                    <div class="provider-model-footer">
+                    <div class="provider-test-actions">
+                      <button id="test-provider" class="secondary" type="button" aria-describedby="provider-test-cost">Test response</button>
                       <p id="provider-test-cost" class="help-text">Testing may incur usage charges.</p>
-                      <div class="provider-submit-row"><button id="save-provider-endpoint" class="primary" type="button" hidden>Save connection</button><button id="test-provider" class="secondary" type="button" aria-describedby="provider-test-cost">Test response</button><div class="provider-use-actions"><button id="use-provider-model" class="primary" type="button" aria-describedby="provider-use-help" hidden>Use model</button></div></div>
-                      <p id="provider-use-help" class="help-text" hidden></p>
                     </div>
                   </section>
+                  <div class="form-actions provider-task-actions">
+                    <button id="cancel-provider-editor" class="secondary" type="button">Cancel</button>
+                    <button id="cancel-provider-oauth" class="secondary" type="button" hidden>Cancel sign-in</button>
+                    <div id="provider-details-footer" hidden><div id="provider-details-actions" class="button-row provider-details-actions">
+                      <button id="save-provider-details" class="primary" type="button" hidden>Save connection</button>
+                      <button id="provider-details-next" class="secondary" type="button" hidden>Use saved connection</button>
+                      <button id="provider-key-submit" class="primary" type="submit" hidden>Save key &amp; choose model</button>
+                      <button id="start-provider-oauth" class="primary" type="button" hidden>Sign in</button>
+                    </div></div>
+                    <div id="provider-model-commit" class="button-row" hidden><button id="save-provider-endpoint" class="primary" type="button" hidden>Save connection</button><div class="provider-use-actions"><button id="use-provider-model" class="primary" type="button" aria-describedby="provider-use-help" hidden>Use model</button></div></div>
+                  </div>
+                  <p id="provider-use-help" class="help-text" hidden></p>
                 </form>
                 <div id="provider-editor-actions" class="button-row compact provider-editor-actions" hidden></div>
               </section>
@@ -734,7 +733,8 @@
                   <p id="claude-remote-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="claude-remote-fields" class="capability-fields" data-instance-feature="agent.remote" aria-describedby="claude-remote-fields-unavailable" aria-label="Claude remote connection">
                   <p><span id="claude-remote-status" class="status-badge neutral">Startup not checked</span></p>
-                  <div class="button-row compact"><button class="secondary" type="button" data-remote-enable="claude">Set up remote connection</button><button class="secondary" type="button" data-remote-connect="claude" disabled>Open in Claude</button><button class="text-button" type="button" data-remote-disable="claude" hidden>Disable startup</button></div>
+                  <div class="button-row compact"><button class="secondary" type="button" data-remote-enable="claude">Set up remote connection</button><button class="secondary" type="button" data-remote-connect="claude" disabled>Open in Claude</button></div>
+                  <div class="connection-maintenance"><button class="secondary" type="button" data-remote-disable="claude" hidden>Disable startup</button></div>
                   <p class="help-text">Requires an eligible Claude subscription. Remote sessions use Claude’s own permissions, independently of Claude Desktop permissions. Disabling startup keeps your sign-in and paired devices.</p>
                   </fieldset>
                 </section>
@@ -748,7 +748,8 @@
                 <p id="codex-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="codex-fields" class="capability-fields" data-instance-feature="agent.remote" aria-describedby="codex-fields-unavailable" aria-label="Codex connection settings">
                 <p><span id="codex-remote-status" class="status-badge neutral">Startup not checked</span></p>
-                <div class="button-row compact"><button class="secondary" type="button" data-remote-enable="codex">Set up Codex</button><button class="secondary" type="button" data-remote-connect="codex" disabled>Get pairing code</button><button class="text-button" type="button" data-remote-disable="codex" hidden>Disable startup</button></div>
+                <div class="button-row compact"><button class="secondary" type="button" data-remote-enable="codex">Set up Codex</button><button class="secondary" type="button" data-remote-connect="codex" disabled>Get pairing code</button></div>
+                <div class="connection-maintenance"><button class="secondary" type="button" data-remote-disable="codex" hidden>Disable startup</button></div>
                 <section class="editor-section">
                   <h3>Knowledge recall</h3>
                   <p>Automatic recall: <span id="codex-recall-status" class="status-badge neutral">Not checked</span></p>
@@ -1020,7 +1021,6 @@
                 <button id="start-stack" data-action="host.start" class="secondary" type="button" aria-describedby="runtime-action-help" hidden>Start</button>
                 <button id="restart-stack" data-action="host.restart" class="secondary" type="button" aria-describedby="runtime-action-help" hidden>Restart</button>
                 <button id="stop-stack" data-action="host.stop" class="secondary danger" type="button" aria-describedby="runtime-action-help" hidden>Stop</button>
-                <button id="update-stack" class="secondary" type="button" aria-describedby="runtime-version-help runtime-action-help" hidden>Update <span id="update-image-tag"></span></button>
               </fieldset>
               <p id="runtime-action-help" class="help-text" hidden></p>
               <p id="runtime-pending-note" class="help-text" role="status" hidden></p>
@@ -1028,6 +1028,7 @@
               <div class="service-columns" aria-hidden="true"><span>Service</span><span>Image</span><span>Status</span></div>
               <div id="services" class="services" aria-live="polite"></div>
               <p id="runtime-version-help" class="help-text" hidden></p>
+              <div class="form-actions"><button id="update-stack" class="secondary" type="button" aria-describedby="runtime-version-help runtime-action-help" hidden>Update <span id="update-image-tag"></span></button></div>
             </section>
             <section id="backup-recovery" class="panel" data-action-feedback data-detail-page data-title="Backup and recovery" data-description="Schedules, recovery copies and restores." hidden data-navigation-group="Protect" data-summary-id="system-backup-summary">
               <h2 tabindex="-1">Backup and recovery</h2>
@@ -1317,7 +1318,8 @@
                   <pre id="custody-review" class="custody-review"></pre>
                   <section class="form-stack"><h3>Task definition and credential reference</h3><pre id="custody-review-definition" class="custody-review"></pre></section>
                   <label class="check-row"><input id="custody-reviewed" type="checkbox"> I reviewed the script, dependencies and destinations and trust them to use this credential.</label>
-                  <div class="button-row compact"><button id="custody-approve" class="primary" type="button">Approve repeated use</button><button id="custody-revoke" class="secondary" type="button">Revoke task access</button><button id="custody-revise" class="secondary" type="button">Create revised task</button></div>
+                  <div class="form-actions"><button id="custody-revise" class="secondary" type="button">Create revised task</button><button id="custody-approve" class="primary" type="button">Approve repeated use</button></div>
+                  <div class="destructive-actions"><button id="custody-revoke" class="secondary danger" type="button">Revoke task access</button></div>
                 </div>
               </div>
             </section>

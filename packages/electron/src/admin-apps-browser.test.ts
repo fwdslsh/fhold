@@ -170,6 +170,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			.locator('#page-location button')
 			.filter({ hasText: /Back to Apps$/ })
 			.click();
+		await page.locator('[data-detail-target="discord-connection"]').waitFor({ state: 'visible' });
 		expect(await page.locator('[data-detail-target="discord-connection"]').isVisible()).toBe(true);
 		await page.locator('[data-detail-target="discord-connection"]').click();
 		expect(await summary.isVisible()).toBe(true);

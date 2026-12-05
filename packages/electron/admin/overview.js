@@ -123,5 +123,4 @@ export function renderOverview(snapshot = state.currentSnapshot) {
 		list.append(item);
 	}
 	document.getElementById('overview-attention').hidden = warnings.length === 0;
-	document.getElementById('overview-services-link').hidden = warnings.length > 0;
 }

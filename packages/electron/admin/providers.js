@@ -727,6 +727,8 @@ function showEditorStage(stage, focus = true) {
 	hide('provider-service-step', stage !== 'service');
 	hide('provider-account-actions', stage !== 'details');
 	hide('provider-model-step', stage !== 'model');
+	hide('provider-details-footer', stage !== 'details');
+	hide('provider-model-commit', stage !== 'model');
 	const editor = state.providerEditor;
 	const name =
 		providerById(editor.provider)?.name || field('provider-endpoint-name') || editor.provider;

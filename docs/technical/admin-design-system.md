@@ -56,6 +56,28 @@ text-labeled. Icon buttons have accessible names and tooltips; their hit areas
 remain 44px even though their glyphs are smaller. Do not
 repeat “Assistants” beside the home icon or use that same icon for Overview.
 
+### Action placement throughout Admin
+
+Form actions stay in normal document flow, after the fields. Sticky and floating
+form action bars are prohibited in Admin. Keep Cancel beside the form's commit
+action; do not send the user to the top of a long form to cancel. The permanent
+section navigation is separate from form actions.
+
+Group actions by their effect, not their visual size. A field's copy or reload
+control belongs beside that field. Test response belongs with model selection;
+Cancel and Use model belong in the commit footer. Remove/revoke actions belong
+in a separate maintenance group, never beside Save or Approve. Startup controls
+belong together, while an image update belongs beside the observed versions and
+available target. Open chat is not a lifecycle control.
+
+Reserve the gear for global Admin settings. Use visible text for ambiguous
+operations such as Check connection, Restart, Stop, Logs and Change model.
+Refresh icons mean reloading displayed data, never connection testing. A tooltip
+does not provide essential meaning on a touchscreen. This follows the functional
+grouping principles in [Apple's toolbar guidance](https://developer.apple.com/design/human-interface-guidelines/toolbars)
+and [Nielsen Norman Group's icon guidance](https://www.nngroup.com/articles/icon-usability/),
+without copying platform-specific toolbar placement.
+
 | Role | Treatment |
 | --- | --- |
 | Page identity | 28px / 600, one visible primary heading |

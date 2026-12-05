@@ -389,7 +389,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		).toBe(true);
 		expect(
 			await evaluate(
-				"document.querySelector('#start-stack').parentElement === document.querySelector('#update-stack').parentElement"
+				"!document.querySelector('.runtime-actions').contains(document.querySelector('#update-stack')) && document.querySelector('#runtime-services').contains(document.querySelector('#update-stack'))"
 			)
 		).toBe(true);
 		expect(await evaluate("document.querySelector('#update-stack').textContent.trim()")).toBe(
@@ -434,9 +434,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(await evaluate("document.querySelector('#direct-password').value")).toBe('');
 		expect(await evaluate("document.querySelector('#overview-name').textContent")).toBe('Overview');
 		expect(await evaluate("document.querySelector('#overview-home')")).toBeNull();
-		expect(await evaluate("document.querySelector('#overview-location').textContent")).toBe(
-			'/home/user/fhold/instances/april'
-		);
+		expect(await evaluate("document.querySelector('#overview-location')")).toBeNull();
 		expect(await evaluate("document.querySelector('#instance-page-header').hidden")).toBe(true);
 		expect(await evaluate("document.querySelector('#services .service').children.length")).toBe(3);
 		const managementStructure = await evaluate(`({
@@ -861,6 +859,8 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			)
 		).toBe(0);
 		await keypress('Tab', 'Tab', 9);
+		expect(await evaluate('document.activeElement.id')).toBe('cancel-provider-editor');
+		await keypress('Tab', 'Tab', 9);
 		expect(await evaluate('document.activeElement.id')).toBe('use-provider-model');
 		await keypress('Enter', 'Enter', 13);
 		await idle();
@@ -1122,6 +1122,17 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			});
 			await pointerClick('[data-view="provider"]');
 			await pointerClick('#change-provider-model');
+			expect(
+				await evaluate(`(() => {
+					const footer=document.querySelector('.provider-task-actions');
+					return footer.contains(document.querySelector('#cancel-provider-editor')) &&
+						footer.contains(document.querySelector('#use-provider-model')) &&
+						!footer.contains(document.querySelector('#test-provider')) &&
+						getComputedStyle(footer).position === 'static' &&
+						document.querySelector('#provider-details-footer').hidden &&
+						!document.querySelector('#provider-model-commit').hidden;
+				})()`)
+			).toBe(true);
 			expect(
 				await evaluate("document.querySelector('#provider-model-connection').checkVisibility()")
 			).toBe(true);

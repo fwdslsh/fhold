@@ -273,6 +273,22 @@ button.icon-button.danger {
 	color: var(--danger);
 }
 
+button.section-link {
+	justify-content: flex-start;
+	gap: var(--space-sm);
+	padding: var(--space-sm) 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	font-size: var(--text-section);
+	font-weight: var(--weight-emphasis);
+}
+
+button.section-link:hover:not(:disabled) {
+	background: transparent;
+	color: var(--accent);
+}
+
 .skip-link {
 	position: fixed;
 	top: 8px;
