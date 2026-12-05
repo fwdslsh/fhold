@@ -248,7 +248,7 @@ export async function prepareInstallTarget() {
 	}
 }
 
-export function restoreInstanceSurface(library, { focus = true } = {}) {
+export function restoreInstanceSurface(library, { focus = true, replaceHistory = false } = {}) {
 	if (!library && !state.currentSnapshot) return;
 	byId('loading-state').hidden = true;
 	byId('error-state').hidden = true;
@@ -265,14 +265,14 @@ export function restoreInstanceSurface(library, { focus = true } = {}) {
 		renderPhase(state.currentSnapshot.lifecycle?.value);
 		if (focus) byId('instance-picker').focus();
 	}
-	rememberNavigation();
+	rememberNavigation({ replace: replaceHistory });
 }
 
-export function renderWelcome(welcome) {
+export function renderWelcome(welcome, { replaceHistory = false } = {}) {
 	state.importContentAfterInstall = false;
 	state.instancesDirectory = welcome.instancesDirectory || '';
 	suggestInstanceHome();
-	restoreInstanceSurface(true, { focus: false });
+	restoreInstanceSurface(true, { focus: false, replaceHistory });
 	setText('instance-library-title', 'Assistants');
 	byId('instance-options').hidden = false;
 	byId('recent-instances-section').hidden = false;
@@ -305,7 +305,9 @@ export async function openInstance(target) {
 		await state.providerLoadPromise?.catch(() => {});
 		await state.api.openInstance(target);
 		// Reload all renderer modules: no forms, keys, OAuth or restore previews
-		// from the previously managed instance survive a switch.
+		// from the previously managed instance survive a switch. Keep the library
+		// as its own history entry, separate from opening the selected assistant.
+		globalThis.history?.pushState(null, '');
 		window.location.reload();
 	} catch (error) {
 		showInstanceError(error);
@@ -437,6 +439,7 @@ export function bindInstanceEvents() {
 }
 
 export async function initializeAdmin() {
+	const restoreLibrary = Boolean(globalThis.history?.state?.fholdNavigation?.library);
 	byId('retry-startup').hidden = true;
 	byId('retry-snapshot').hidden = false;
 	byId('error-choose-instance').hidden = false;
@@ -445,9 +448,9 @@ export async function initializeAdmin() {
 		const welcome = await state.api.welcome();
 		state.recentInstances = welcome.recentInstances;
 		state.instancesDirectory = welcome.instancesDirectory || '';
-		if (welcome.selectedInstance) await refresh();
+		if (welcome.selectedInstance && !restoreLibrary) await refresh();
 		else {
-			renderWelcome(welcome);
+			renderWelcome(welcome, { replaceHistory: restoreLibrary });
 		}
 	} catch (error) {
 		await showFatalError(error);

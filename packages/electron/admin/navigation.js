@@ -29,7 +29,7 @@ export function returnToNavigation(origin, focus) {
 	return true;
 }
 
-export function rememberNavigation() {
+export function rememberNavigation({ replace = false } = {}) {
 	if (restoringHistory || !globalThis.history) return;
 	const library = !document.getElementById('instance-welcome').hidden;
 	const setup = !document.getElementById('install-section').hidden
@@ -70,7 +70,12 @@ export function rememberNavigation() {
 	const key = JSON.stringify(route);
 	if (key === JSON.stringify(history.state?.fholdNavigation)) return;
 	const previous = history.state;
-	if (
+	if (replace)
+		history.replaceState(
+			{ ...previous, fholdNavigation: route, fholdIndex: previous?.fholdIndex || 0 },
+			''
+		);
+	else if (
 		!previous?.fholdNavigation ||
 		(previous.fholdNavigation.instance !== route.instance && !previous.fholdNavigation.library)
 	)
@@ -338,11 +343,9 @@ export function renderLocation() {
 	label.textContent = `Back to ${canReturn && previousTitle ? previousTitle : parent.title}`;
 	element.append(arrow, label);
 	element.addEventListener('click', () => {
-		if (
-			!canReturn ||
-			!returnToNavigation({ instance: instanceKey(), index: history.state.fholdIndex - 1 })
-		)
-			parent.action();
+		if (canReturn)
+			returnToNavigation({ instance: instanceKey(), index: history.state.fholdIndex - 1 });
+		else parent.action();
 	});
 	location.append(element);
 }

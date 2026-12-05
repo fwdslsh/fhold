@@ -210,7 +210,9 @@ the earlier renderer checks. This follow-up fixes:
 - Back returns to the actual origin of a detail. Model/setup Cancel and Settings
   Done unwind their task instead of adding a duplicate return page. Opening the
   model chooser from Overview creates one destination. Library return uses the
-  same history behavior; re-entering it after reload refreshes discovery.
+  same history behavior; re-entering it refreshes discovery. Reloading the
+  library preserves it even when the native session retains a selected assistant.
+  Explicitly opening an assistant starts a clean renderer in a separate entry.
 - New-instance installation leaves snapshot transitions to the shared renderer,
   clearing the previous instance's detail pages and selecting its actual setup
   or Overview state. Preparation no longer bypasses that transition.

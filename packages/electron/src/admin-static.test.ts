@@ -2387,6 +2387,44 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('instance-welcome').hidden).toBe(true);
 		expect(state.currentSnapshot).toBe(snapshot);
 	});
+	it('keeps the library on reload even when the native session has a selected assistant', async () => {
+		const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'history');
+		let replaced = 0;
+		Object.defineProperty(globalThis, 'history', {
+			configurable: true,
+			value: {
+				state: { fholdIndex: 4, fholdNavigation: { library: true } },
+				replaceState: () => {
+					replaced++;
+				},
+				pushState: () => {
+					throw Error('Reload must not append a destination');
+				}
+			}
+		});
+		try {
+			state.api = {
+				welcome: async () => ({
+					defaultInstance: { kind: 'local', homeDir: '/default', available: false },
+					recentInstances: [
+						{ kind: 'local', homeDir: '/personal', name: 'Personal', available: true }
+					],
+					selectedInstance: { kind: 'local', homeDir: '/personal' }
+				}),
+				hostingConnections: async () => [],
+				snapshot: async () => {
+					throw Error('Library reload must not open the selected assistant');
+				}
+			};
+			await initializeAdmin();
+			expect(control('instance-welcome').hidden).toBe(false);
+			expect(control('app-shell').hidden).toBe(true);
+			expect(replaced).toBe(1);
+		} finally {
+			if (descriptor) Object.defineProperty(globalThis, 'history', descriptor);
+			else Reflect.deleteProperty(globalThis, 'history');
+		}
+	});
 	it('puts the named instance picker in the header and keeps the sidebar for navigation', () => {
 		const snapshot = emptySnapshot();
 		state.recentInstances = [
