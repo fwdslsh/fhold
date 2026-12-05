@@ -3305,8 +3305,21 @@ body[data-active-view="knowledge"] #main-content {
 .page-location {
 	display: none;
 }
-.provider-exit {
-	margin-bottom: var(--space-md);
+.provider-cancel {
+	order: 2;
+	margin-left: auto;
+}
+#provider-editor {
+	margin-top: var(--space-md);
+}
+#provider-editor .editor-heading {
+	align-items: center;
+}
+.nav-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
 }
 .workspace:has(#provider-editor:not([hidden])) #instance-page-header {
 	display: none;
@@ -3344,31 +3357,56 @@ body[data-active-view="knowledge"] #main-content {
 		display: grid;
 		grid-template-columns: repeat(5, minmax(0, 1fr));
 		gap: 0;
-		padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+		padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
 		background: var(--surface-muted);
-		border-top: 1px solid var(--border);
+		border-top: 1px solid var(--border-soft);
 	}
 	#primary-nav .nav-item {
 		flex-direction: column;
 		justify-content: center;
 		gap: 4px;
 		min-width: 0;
-		min-height: 58px;
-		padding: 6px 2px;
+		min-height: 60px;
+		padding: 0 2px;
 		text-align: center;
 		font-size: var(--text-caption);
 		line-height: 1.25;
 		border-radius: var(--control-radius);
 	}
+	#primary-nav .nav-item,
+	#primary-nav .nav-item[aria-current="page"] {
+		border: 0;
+		background: transparent;
+		font-weight: var(--weight-medium);
+	}
+	#primary-nav .nav-icon {
+		width: 48px;
+		height: 30px;
+		border-radius: 18px;
+	}
+	#primary-nav .nav-item[aria-current="page"] .nav-icon {
+		background: var(--accent-soft);
+		color: var(--accent);
+	}
+	#primary-nav .nav-item[aria-current="page"] {
+		color: var(--accent);
+	}
+	#primary-nav .nav-item:hover:not(:disabled) .nav-icon {
+		background: var(--surface-raised);
+	}
+	#primary-nav .nav-item:focus-visible {
+		outline-offset: -2px;
+	}
 	#primary-nav .icon {
 		width: 20px;
 		height: 20px;
+		flex: 0 0 20px;
 	}
 	.workspace {
 		padding-bottom: calc(88px + env(safe-area-inset-bottom));
 	}
 	body[data-active-view="knowledge"] .workspace {
-		padding-bottom: calc(67px + env(safe-area-inset-bottom));
+		padding-bottom: calc(73px + env(safe-area-inset-bottom));
 	}
 	body[data-active-view="knowledge"] .sidebar {
 		overflow: visible;
@@ -3394,12 +3432,16 @@ body[data-active-view="knowledge"] #main-content {
 		color: var(--ink);
 		overflow-wrap: anywhere;
 	}
-	.workspace:has(#page-location:not([hidden])) [data-detail-page] > .detail-back,
-	.workspace:has(#page-location:not([hidden])) .provider-exit {
+	.workspace:has(#page-location:not([hidden])) [data-detail-page] > .detail-back {
 		display: none;
 	}
 	[data-detail-page],
 	#provider-editor {
 		scroll-margin-top: 72px;
 	}
+}
+
+/* An unsaved host editor owns Cancel/Save; Done belongs to saved preferences. */
+#admin-settings:has(#hosting-add-form:not([hidden])) #admin-settings-back {
+	display: none;
 }

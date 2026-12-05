@@ -59,7 +59,7 @@ export function bindDetailNavigation() {
 			const back = document.createElement('button');
 			back.type = 'button';
 			back.className = 'text-button detail-back';
-			back.textContent = `← Back to ${scope.dataset.navigation}`;
+			back.textContent = `Back to ${scope.dataset.navigation}`;
 			back.addEventListener('click', () => {
 				display(scope, null);
 				renderLocation();
@@ -85,21 +85,17 @@ export function renderLocation() {
 	const selected = [...(view?.querySelectorAll('[data-detail-page]') || [])].filter(
 		(page) => !page.closest('[hidden]')
 	);
-	const editor = state.currentView === 'provider' && state.providerEditor;
-	location.hidden = !selected.length && !editor;
+	location.hidden = !selected.length;
 	if (location.hidden) return;
 	const items = [];
 	items.push({
 		title: viewMeta[state.currentView].title,
 		action: () => {
-			if (editor) document.getElementById('cancel-provider-editor').click();
-			else document.querySelector(`[data-view="${state.currentView}"]`).click();
+			document.querySelector(`[data-view="${state.currentView}"]`).click();
 		}
 	});
-	if (editor) items.push({ title: document.getElementById('provider-editor-title').textContent });
-	else
-		for (const page of selected)
-			items.push({ title: page.dataset.title, action: () => openDetail(page.id) });
+	for (const page of selected)
+		items.push({ title: page.dataset.title, action: () => openDetail(page.id) });
 	items.forEach((item, index) => {
 		if (index) {
 			const separator = document.createElement('span');

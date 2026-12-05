@@ -13,6 +13,8 @@
   </head>
   <body>
     <svg class="icon-definitions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10H3zM9 20v-7h6v7"/></symbol>
+      <symbol id="icon-knowledge" viewBox="0 0 24 24"><path d="M12 5c-3-2-6-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Zm0 0v15"/></symbol>
       <symbol id="icon-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
       <symbol id="icon-agent" viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2M10 4v6m4 4v6"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
       <symbol id="icon-apps" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 17.5h7m-3.5-3.5v7"/></symbol>
@@ -21,7 +23,7 @@
       <symbol id="icon-external" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7L10 14M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></symbol>
     </svg>
     <main id="admin-settings" class="admin-settings-shell" tabindex="-1" hidden aria-labelledby="admin-settings-title">
-      <button id="admin-settings-back" class="text-button" type="button"><span aria-hidden="true">←</span> Back</button>
+      <button id="admin-settings-back" class="text-button" type="button">Done</button>
       <header class="page-header"><h1 id="admin-settings-title" tabindex="-1">Admin settings</h1><p class="page-description">Host connections and desktop app preferences.</p></header>
       <div class="admin-settings-sections">
     <section id="hosting-manager" class="settings-section" aria-labelledby="hosting-manager-title">
@@ -99,7 +101,7 @@
       <section class="welcome-card instance-card" aria-label="Choose an instance">
         <header class="instance-intro">
           <p class="instance-wordmark">f<span aria-hidden="true">/</span>hold</p>
-          <div class="library-header-actions"><button id="library-back" class="text-button" type="button" hidden>← Back to assistant</button><button class="admin-settings-button" type="button" data-admin-settings aria-label="Admin settings" title="Admin settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span data-admin-update-badge class="admin-update-badge" hidden><span class="sr-only">Update ready</span></span></button></div>
+          <div class="library-header-actions"><button id="library-back" class="text-button" type="button" hidden>Return to assistant</button><button class="admin-settings-button" type="button" data-admin-settings aria-label="Admin settings" title="Admin settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span data-admin-update-badge class="admin-update-badge" hidden><span class="sr-only">Update ready</span></span></button></div>
         </header>
         <div class="library-layout">
           <div class="library-content">
@@ -147,7 +149,7 @@
       <section class="welcome-card wizard-card" aria-labelledby="welcome-title">
         <div class="wizard-navigation">
           <h1 id="welcome-title" class="wizard-title">New assistant</h1>
-          <button class="text-button" type="button" data-instance-switch>Cancel setup</button>
+          <button class="text-button" type="button" data-instance-switch>All assistants</button>
         </div>
         <ol id="install-progress" class="wizard-steps" aria-label="Setup progress">
           <li aria-current="step"><span>1</span><bdi id="install-first-step">Install</bdi></li>
@@ -221,7 +223,7 @@
               <button class="task-link" type="button" data-install-option="mounts"><span><strong>Shared folders</strong><span class="help-text">Optional existing environment storage</span></span><span aria-hidden="true">→</span></button>
               <button class="task-link" type="button" data-install-option="runtime"><span><strong>Runtime</strong><span class="help-text">Image, compute and timezone</span></span><span aria-hidden="true">→</span></button>
             </nav>
-            <button id="install-options-back" class="text-button detail-back" type="button" hidden><span aria-hidden="true">←</span> Back to setup</button>
+            <button id="install-options-back" class="text-button detail-back" type="button" hidden>Back to setup</button>
             <section data-install-panel="resources" class="form-stack" hidden aria-labelledby="install-resources-title">
               <h2 id="install-resources-title" tabindex="-1">Resources</h2>
               <label class="field" for="install-region"><span>Azure region</span><input id="install-region" required disabled autocomplete="off" /></label>
@@ -275,10 +277,10 @@
 
     <main id="instance-import-section" class="welcome-shell" tabindex="-1" hidden>
       <section class="welcome-card wizard-card" aria-labelledby="instance-import-title">
-        <button id="instance-restore-back" class="text-button detail-back" type="button" hidden><span aria-hidden="true">←</span> Back to import</button>
+        <button id="instance-restore-back" class="text-button detail-back" type="button" hidden>Back to import</button>
         <div class="wizard-navigation">
           <h1 id="instance-import-title" class="wizard-title">Import assistant</h1>
-          <button class="text-button" type="button" data-instance-switch>Cancel import</button>
+          <button class="text-button" type="button" data-instance-switch>All assistants</button>
         </div>
         <ol id="instance-import-progress" class="wizard-steps" aria-label="Import progress">
           <li aria-current="step"><span>1</span> Choose folders</li>
@@ -357,7 +359,7 @@
     <div id="app-shell" class="app-shell" hidden>
       <header class="app-header">
         <div class="assistant-switcher">
-          <button id="instance-picker" class="text-button" type="button">← Assistants</button>
+          <button id="instance-picker" class="text-button" type="button">Assistants</button>
           <strong id="active-assistant-name">Loading…</strong>
         </div>
         <button class="admin-settings-button" type="button" data-admin-settings aria-label="Admin settings" title="Admin settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span data-admin-update-badge class="admin-update-badge" hidden><span class="sr-only">Update ready</span></span></button>
@@ -366,23 +368,23 @@
         <div id="mobile-navigation" class="ready-only" hidden>
         <nav id="primary-nav" class="ready-only" aria-label="fhold settings" hidden>
           <button class="nav-item" type="button" data-view="overview" aria-controls="view-overview">
-            <svg class="icon" aria-hidden="true"><use href="#icon-overview"/></svg>
+            <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg></span>
             <span>Overview</span>
           </button>
-          <button class="nav-item" type="button" data-view="provider" aria-controls="view-provider">
-            <svg class="icon" aria-hidden="true"><use href="#icon-agent"/></svg>
-            <span>AI model</span>
+          <button class="nav-item" type="button" data-view="provider" aria-controls="view-provider" aria-label="AI model">
+            <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-agent"/></svg></span>
+            <span>Model</span>
           </button>
           <button class="nav-item" type="button" data-view="knowledge" aria-controls="view-knowledge">
-            <svg class="icon" aria-hidden="true"><use href="#icon-apps"/></svg>
+            <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-knowledge"/></svg></span>
             <span>Knowledge</span>
           </button>
           <button class="nav-item" type="button" data-view="connections" aria-controls="view-connections">
-            <svg class="icon" aria-hidden="true"><use href="#icon-apps"/></svg>
+            <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-apps"/></svg></span>
             <span>Apps</span>
           </button>
           <button class="nav-item" type="button" data-view="system" aria-controls="view-system">
-            <svg class="icon" aria-hidden="true"><use href="#icon-system"/></svg>
+            <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-system"/></svg></span>
             <span>System</span>
           </button>
         </nav>
@@ -517,13 +519,12 @@
               </section>
 
               <section id="provider-editor" class="panel provider-editor" aria-labelledby="provider-editor-title" hidden>
-                <button id="cancel-provider-editor" class="text-button provider-exit" type="button">← AI model</button>
                 <div class="section-heading editor-heading">
+                  <button id="cancel-provider-editor" class="text-button provider-cancel" type="button">Cancel</button>
                   <div><h2 id="provider-editor-title" tabindex="-1">Add connection</h2><p id="provider-editor-message" class="help-text" role="status" aria-live="polite" hidden></p></div>
-
                 </div>
                 <form id="provider-form" class="form-stack">
-                  <button id="provider-service-back" class="text-button" type="button" hidden>← Choose another service</button>
+                  <button id="provider-service-back" class="text-button" type="button" hidden>Back to services</button>
                   <label id="provider-model-connection-field" class="field" for="provider-model-connection" hidden><span>Connection</span><select id="provider-model-connection"></select></label>
                   <div id="provider-connection-choice" class="provider-connection-choice" hidden>
                     <div><span class="provider-field-caption">Connection</span><strong id="provider-connection-name"></strong></div>
@@ -613,7 +614,7 @@
               <p class="help-text">Transfer reviewed files from another assistant before finishing this setup.</p>
             </section>
             <section id="portable-restore-page" class="editor-page" tabindex="-1" aria-labelledby="portable-restore-title" hidden>
-              <button id="portable-restore-back" class="text-button detail-back" type="button">← Back to setup</button>
+              <button id="portable-restore-back" class="text-button detail-back" type="button">Back to setup</button>
               <h2 id="portable-restore-title" tabindex="-1">Import selected content</h2>
               <form id="restore-form" class="form-stack">
                 <div id="restore-choices" class="form-stack">
@@ -629,7 +630,7 @@
                   <div class="form-actions"><button id="preview-restore" class="primary" type="button">Review import</button></div>
                 </div>
                 <div id="restore-review" class="form-stack" hidden>
-                  <button id="portable-restore-review-back" class="text-button" type="button">← Change import choices</button>
+                  <button id="portable-restore-review-back" class="text-button" type="button">Edit import choices</button>
                   <div id="restore-summary" class="inline-status neutral" role="status" aria-live="polite" hidden></div>
                   <div id="restore-preservation" class="section-intro" aria-live="polite"></div>
                   <label id="restore-acknowledge-row" class="check-row" hidden><input id="restore-acknowledge" type="checkbox" /> I have reviewed the unrestored data and preserved it separately or chosen to defer its recovery.</label>
@@ -1230,7 +1231,7 @@
               </fieldset>
             </section>
             <section id="custody-panel" class="panel" data-detail-page data-title="Private task access · Experimental" data-description="Review specific tasks that may use separately stored credentials." hidden>
-              <button id="custody-back" class="text-button" type="button" hidden>← Back to tasks</button>
+              <button id="custody-back" class="text-button" type="button" hidden>Back to tasks</button>
               <h2 id="custody-heading" tabindex="-1">Private task access · Experimental</h2>
               <p id="custody-risk" class="help-text">Requires the credential custody overlay; this experimental feature may change. Credentials are plaintext in a private volume outside fhold backups. Host administrators and approved scripts can read them. Approval permits repeated use.</p>
               <div id="custody-load-actions" class="button-row compact"><button id="custody-load" class="secondary" type="button">Load tasks</button></div>

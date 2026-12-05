@@ -90,8 +90,12 @@ header and full-height layout. Card styles belong to management content, not
 the embedded browser or its shell. Hosting providers never replace the navigation or page layout.
 On phones, the five destinations stay visible in a bottom navigation bar. Tabs
 retain the current task and draft. Tapping the selected Apps or System tab returns
-to its task index; the model editor has an explicit return to AI model.
-A compact header names the assistant and offers an explicit return to Assistants.
+to its task index; the model editor has an explicit Cancel action.
+A compact header names the assistant and offers an Assistants destination, without
+a Back arrow. Back moves within a task and preserves its draft. Cancel closes an
+unsubmitted editor or ends an in-progress operation; it is never hidden in a
+breadcrumb. Done closes autosaved Admin settings. Destination links are named
+for where they go, rather than implying cancellation.
 Nested tasks show clickable ancestors. Changing an existing model uses a connection
 selector on the model screen, rather than restarting the add-connection wizard.
 The renderer maps the selected snapshot into one presentation contract; it does

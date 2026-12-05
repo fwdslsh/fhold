@@ -1056,7 +1056,8 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			expect(await evaluate('document.documentElement.scrollWidth<=innerWidth')).toBe(true);
 			await pointerClick('[data-view="provider"]');
 			await capture(`mobile-model-navigation-${width}.png`);
-			await pointerClick('#page-location button');
+			expect(await evaluate("document.querySelector('#page-location').hidden")).toBe(true);
+			await pointerClick('#cancel-provider-editor');
 			expect(
 				await evaluate("document.querySelector('#provider-current-model').checkVisibility()")
 			).toBe(true);
