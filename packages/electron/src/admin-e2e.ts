@@ -1830,7 +1830,7 @@ async function run(): Promise<Record<string, unknown>> {
 			await window.webContents.executeJavaScript(`(() => {
 				const cards = [...document.querySelectorAll('#view-system > [data-detail-page]')];
 				const backup = document.querySelector('#backup-recovery');
-				return cards.map(card => card.id).join(',') === 'backup-recovery,keepalive-settings,deployment-settings,installation-details,recent-logs,connection-keys,custody-panel' &&
+				return cards.map(card => card.id).join(',') === 'backup-recovery,keepalive-settings,deployment-settings,installation-details,recent-logs,custody-panel' &&
 					cards.every(card => card.hidden) &&
 					backup.querySelector('h2').textContent.startsWith('Backup and recovery') &&
 					backup.contains(document.querySelector('#import-export')) &&

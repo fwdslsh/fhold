@@ -34,6 +34,8 @@ export function setBadge(element, text, tone = 'neutral') {
 	element.className = `status-badge ${tone}`;
 }
 
+const statusTimers = new WeakMap();
+
 function actionStatus(source, value, tone) {
 	const owner =
 		source?.tagName === 'FORM'
@@ -59,13 +61,14 @@ function actionStatus(source, value, tone) {
 		else button.insertAdjacentElement('afterend', status);
 	}
 	status.className = `action-status ${tone}`;
+	clearTimeout(statusTimers.get(status));
 	status.setAttribute('role', tone === 'error' ? 'alert' : 'status');
 	status.setAttribute('aria-live', tone === 'error' ? 'assertive' : 'polite');
 	status.hidden = !value;
 	status.textContent = value;
 	// Keep the outcome at its action, not in the unrelated mobile sidebar.
 	// Do not move keyboard focus or scroll for background/progress messages.
-	if (value && tone !== 'progress' && status.getClientRects().length)
+	if (value && tone === 'error' && status.getClientRects().length)
 		status.scrollIntoView({ block: 'nearest' });
 	return status;
 }
@@ -110,6 +113,13 @@ export function notice(value, tone = 'success', options = {}) {
 		setText('notice-icon', tone === 'success' ? '✓' : '●');
 	}
 	if (tone === 'success' && options.persist !== true) {
+		if (localStatus)
+			statusTimers.set(
+				localStatus,
+				setTimeout(() => {
+					localStatus.hidden = true;
+				}, 3500)
+			);
 		state.noticeTimer = setTimeout(() => {
 			element.hidden = true;
 		}, 3500);
@@ -228,6 +238,7 @@ export function restoreDirtyForms(drafts) {
 
 export function setFormClean(id) {
 	state.dirtyForms.delete(id);
+	byId(id).dataset.dirty = 'false';
 }
 
 export function setSkipTarget(id) {
@@ -258,8 +269,9 @@ export function showView(name, options = {}) {
 	byId('instance-page-header').hidden = overview;
 	if (overview) {
 		const instance = instancePresentation(state.currentSnapshot);
-		setText('overview-name', instance.name);
+		setText('overview-name', 'Overview');
 		setText('overview-location', instance.location);
+		byId('overview-location').hidden = instance.location === instance.path;
 	}
 	setText('view-kicker', lifecycle === 'setup-incomplete' ? 'SETUP IN PROGRESS' : meta.kicker);
 	setText('view-title', lifecycle === 'setup-incomplete' ? 'Connect your AI' : meta.title);
@@ -381,9 +393,13 @@ export function bindUiEvents() {
 	});
 
 	for (const formId of managedFormIds) {
+		byId(formId).dataset.dirty = String(state.dirtyForms.has(formId));
 		for (const eventName of ['input', 'change']) {
 			byId(formId).addEventListener(eventName, () => {
-				if (!state.renderingSnapshot) state.dirtyForms.add(formId);
+				if (!state.renderingSnapshot) {
+					state.dirtyForms.add(formId);
+					byId(formId).dataset.dirty = 'true';
+				}
 			});
 		}
 	}
@@ -401,7 +417,13 @@ export function bindUiEvents() {
 
 	for (const button of all('[data-view-target]')) {
 		button.addEventListener('click', () => {
-			showView(button.dataset.viewTarget, { focus: true, history: !button.dataset.sectionTarget });
+			if (button.dataset.viewTarget === 'provider')
+				document.dispatchEvent(new CustomEvent('provider-route', { detail: null }));
+			showView(button.dataset.viewTarget, {
+				focus: true,
+				reset: true,
+				history: !button.dataset.sectionTarget
+			});
 			const section = button.dataset.sectionTarget ? byId(button.dataset.sectionTarget) : null;
 			if (
 				section &&

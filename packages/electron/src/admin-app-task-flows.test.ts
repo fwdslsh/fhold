@@ -154,6 +154,10 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 			(window as unknown as QaWindow).qa.confirmations.length = 0;
 		});
 		await open('advanced-access');
+		await page.locator('[data-detail-target="connection-keys"]').click();
+		expect(await page.locator('#view-connections #connection-keys').isVisible()).toBe(true);
+		await page.locator('#page-location button').filter({ hasText: /Back to Saved connections$/ }).click();
+		expect(await page.locator('#saved-access').isVisible()).toBe(true);
 		await page.locator('[data-new-saved-access]').click();
 		await page.locator('#saved-access-name').fill('new-person-access');
 		await page.evaluate(() => {
@@ -217,11 +221,8 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 			0
 		);
 		await page.locator('#discord').check();
-		await page.locator('[data-portal-restrictions="discord"]').click();
 		await page.locator('#discord-users').fill('12345');
-		expect(await page.locator('#discord-permissions-page').isVisible()).toBe(false);
-		await page.locator('[data-portal-restrictions-done="discord"]').click();
-		expect(await page.locator('#discord-restrictions-summary').innerText()).toContain('1 allowed user');
+		expect(await page.locator('#discord-permissions-page').isVisible()).toBe(true);
 		expect(await page.evaluate(() => (window as unknown as QaWindow).qa.saves.length)).toBe(0);
 		await page.locator('#discord-policy-chat').check();
 		await page.locator('button[form="discord-connections-form"]').click();
@@ -243,7 +244,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		await page.evaluate('window.qa.finishSave()');
 		await idle();
 		expect(await page.locator('#discord-policy-chat').isChecked()).toBe(true);
-		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-permissions-form")')).toBe(true);
+		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-connections-form")')).toBe(true);
 		expect(await page.evaluate('window.qa.config.credentials[window.qa.config.portals.discord.credential].policy')).toBe('read');
 		await open('claude-remote-page');
 		expect(await page.locator('[data-remote-disable="claude"]').isVisible()).toBe(true);

@@ -1,14 +1,20 @@
 import { state, viewMeta } from './state.js';
 
 let restoringHistory = false;
-let lastNavigation;
 const instanceKey = () => JSON.stringify(state.currentSnapshot?.identity?.ref || null);
 
 export function rememberNavigation() {
-	if (restoringHistory || !state.currentSnapshot || !globalThis.history) return;
+	if (restoringHistory || !globalThis.history) return;
+	const library = !document.getElementById('instance-welcome').hidden;
+	const setup = !document.getElementById('install-section').hidden
+		? 'install'
+		: !document.getElementById('instance-import-section').hidden
+			? 'import'
+			: undefined;
+	if (!state.currentSnapshot && !library && !setup && !state.adminSettingsOpen) return;
 	const view = document.getElementById(`view-${state.currentView}`);
 	const detail = [...(view?.querySelectorAll('[data-detail-page]') || [])]
-		.filter((page) => !page.closest('[hidden]'))
+		.filter((page) => !page.closest('[data-detail-page][hidden]'))
 		.at(-1)?.id;
 	const editor =
 		state.currentView === 'provider' && !state.providerEditor?.suspended
@@ -18,16 +24,18 @@ export function rememberNavigation() {
 		instance: instanceKey(),
 		view: state.currentView,
 		detail,
+		...(library ? { library: true } : {}),
+		...(state.adminSettingsOpen ? { settings: true } : {}),
+		...(setup ? { setup } : {}),
 		...(editor
 			? { providerEditor: { kind: editor.kind, provider: editor.provider, stage: editor.stage } }
 			: {})
 	};
 	const key = JSON.stringify(route);
-	if (key === lastNavigation) return;
+	if (key === JSON.stringify(history.state?.fholdNavigation)) return;
 	if (!history.state?.fholdNavigation || history.state.fholdNavigation.instance !== route.instance)
 		history.replaceState({ fholdNavigation: route }, '');
 	else history.pushState({ fholdNavigation: route }, '');
-	lastNavigation = key;
 }
 
 // Local view navigation: keep the existing form nodes (and unsaved drafts)
@@ -113,18 +121,73 @@ export function bindDetailNavigation(showView) {
 		if (summary) summary.after(index);
 		else scope.prepend(index);
 	}
-	window.addEventListener('popstate', (event) => {
+	window.addEventListener('popstate', async (event) => {
 		const route = event.state?.fholdNavigation;
 		if (!route || route.instance !== instanceKey() || !viewMeta[route.view]) return;
+		// Browser navigation uses the same cancellation boundary as the visible controls.
+		// A native action or unconfirmed cancellation must keep its owning screen visible.
+		if (state.operationInFlight) {
+			rememberNavigation();
+			return;
+		}
+		for (const [dialogId, cancelId] of [
+			['permissions-dialog', 'cancel-permissions'],
+			['remote-dialog', 'remote-cancel'],
+			['remote-directory-dialog', 'remote-directory-cancel']
+		]) {
+			const dialog = document.getElementById(dialogId);
+			if (!dialog.open) continue;
+			document.getElementById(cancelId).click();
+			if (dialog.open) {
+				rememberNavigation();
+				return;
+			}
+		}
+		if (state.activeOAuth) {
+			const { resetOAuthAttempt } = await import('./providers.js');
+			if (JSON.stringify(event.state) !== JSON.stringify(history.state)) return;
+			resetOAuthAttempt();
+		}
 		restoringHistory = true;
 		try {
-			showView(route.view);
-			if (route.detail) openDetail(route.detail);
-			if (route.view === 'provider')
+			const { restoreInstanceSurface, cancelSetupTask, openNewInstanceTask } = await import(
+				'./instances.js'
+			);
+			const { openAdminSettings, closeAdminSettings } = await import('./settings.js');
+			if (JSON.stringify(event.state) !== JSON.stringify(history.state)) return;
+			const currentSetup = !document.getElementById('install-section').hidden
+				? 'install'
+				: !document.getElementById('instance-import-section').hidden
+					? 'import'
+					: undefined;
+			if (
+				currentSetup &&
+				currentSetup !== route.setup &&
+				!(await cancelSetupTask({ ifActiveOnly: true, confirmDiscard: true }))
+			) {
+				restoringHistory = false;
+				rememberNavigation();
+				return;
+			}
+			if (JSON.stringify(event.state) !== JSON.stringify(history.state)) return;
+			if (state.adminSettingsOpen) closeAdminSettings({ restore: false });
+			if (!route.setup || currentSetup !== route.setup)
+				restoreInstanceSurface(Boolean(route.library || route.setup), { focus: false });
+			if (route.setup && currentSetup !== route.setup) {
+				const opened =
+					route.setup === 'install'
+						? await openNewInstanceTask()
+						: await (await import('./backup.js')).openInstanceImportTask();
+				if (!opened || JSON.stringify(event.state) !== JSON.stringify(history.state)) return;
+			}
+			if (!route.library && !route.setup) showView(route.view);
+			if (!route.library && !route.setup && route.detail) openDetail(route.detail);
+			if (!route.library && !route.setup && route.view === 'provider')
 				document.dispatchEvent(
 					new CustomEvent('provider-route', { detail: route.providerEditor || null })
 				);
-			lastNavigation = JSON.stringify(route);
+			if (route.settings) void openAdminSettings();
+			else if (route.library) document.getElementById('instance-library-title').focus();
 		} finally {
 			restoringHistory = false;
 		}

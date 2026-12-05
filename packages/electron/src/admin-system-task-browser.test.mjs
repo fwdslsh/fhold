@@ -78,7 +78,11 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		await page.goto(`http://127.0.0.1:${server.port}`);
 		await page.waitForFunction('window.qa?.ready');
 		const open = async (id) => {
-			await page.evaluate((id) => window.qa.open(id), id);
+			await page.evaluate(async (id) => {
+				const { showView } = await import('./ui.js');
+				showView(id === 'connection-keys' ? 'connections' : 'system');
+				window.qa.open(id);
+			}, id);
 			await page.waitForFunction('!window.qa.state.operationInFlight');
 		};
 		await open('backup-recovery');
@@ -93,7 +97,7 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 			await page
 				.locator('#backup-actions > [data-navigation] > [data-navigation-index] button strong')
 				.allTextContents()
-		).toEqual(['Automatic backups', 'Save a backup copy']);
+		).toEqual(['Automatic backups', 'Save a backup package']);
 		await open('restore-actions');
 		expect(
 			await page
@@ -118,12 +122,14 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 			});
 		}
 		await page.locator('#runtime-recovery-directory').fill('/unsaved');
-		expect(await page.locator('.recovery-save-actions').evaluate((row) => {
-			const heights = [...row.querySelectorAll('button')]
-				.filter((button) => button.checkVisibility())
-				.map((button) => button.getBoundingClientRect().height);
-			return Math.max(...heights) - Math.min(...heights);
-		})).toBeLessThan(1);
+		expect(
+			await page.locator('.recovery-save-actions').evaluate((row) => {
+				const heights = [...row.querySelectorAll('button')]
+					.filter((button) => button.checkVisibility())
+					.map((button) => button.getBoundingClientRect().height);
+				return Math.max(...heights) - Math.min(...heights);
+			})
+		).toBeLessThan(1);
 		await page.locator('#cancel-recovery-edits').click();
 		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe('/backup');
 		await open('recovery-maintenance');

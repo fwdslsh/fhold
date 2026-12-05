@@ -53,16 +53,9 @@ function runtimeUpdateTarget(snapshot) {
 	const view = instancePresentation(snapshot);
 	const versioned = (reference) =>
 		/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(reference);
-	if (view.docker?.updateImageTag) {
-		const target = view.docker.updateImageTag;
-		const current =
-			versioned(target) &&
-			view.services.length > 0 &&
-			view.services.every(
-				(service) => service.image && serviceImageDetails(service.image).value === target
-			);
-		return current ? '' : target;
-	}
+	// Docker updates managed files as well as images, preserving custom pins.
+	// Its bundled cohort label is not an exact deployment candidate.
+	if (view.docker) return '';
 	const services = view.services.filter(
 		(service) => service.imageProvenance?.updateCandidate?.reference
 	);
@@ -85,8 +78,11 @@ function runtimeUpdateTarget(snapshot) {
 export function renderRuntimeControls(snapshot) {
 	const view = instancePresentation(snapshot);
 	const assistant = view.services.find((service) => service.name === 'assistant');
-	const running = isRunning(assistant);
+	const running = Boolean(isRunning(assistant));
 	const observed = snapshot.services?.state === 'known';
+	const stopped =
+		observed &&
+		view.services.every((service) => ['exited', 'stopped'].includes(service.state?.toLowerCase()));
 	const reasons = [];
 	for (const [action, operationKey] of [
 		['start', 'host.start'],
@@ -96,7 +92,16 @@ export function renderRuntimeControls(snapshot) {
 	]) {
 		const capability = instanceCapability(operationKey, snapshot);
 		const button = byId(`${action}-stack`);
-		button.hidden = snapshot.operations?.[operationKey]?.support !== 'supported';
+		button.hidden =
+			snapshot.operations?.[operationKey]?.support !== 'supported' ||
+			(observed &&
+				(action === 'start'
+					? running
+					: action === 'restart'
+						? !running
+						: action === 'stop'
+							? stopped
+							: false));
 		button.disabled =
 			state.operationInFlight ||
 			!capability.supported ||
@@ -128,8 +133,8 @@ export function renderRuntimeControls(snapshot) {
 		].join(', ')
 	);
 	byId('update-image-tag').title = reference;
-	const showUpdate = !byId('update-stack').hidden && !!reference;
-	byId('runtime-update').hidden = !showUpdate;
+	const showUpdate = !byId('update-stack').hidden && (!!view.docker || !!reference);
+	byId('update-image-tag').hidden = !reference;
 	byId('update-stack').hidden = !showUpdate;
 	byId('update-stack').disabled ||= !showUpdate;
 	const updateReason =
@@ -212,7 +217,7 @@ export function renderServices(snapshot) {
 				degraded
 					? 'Running · needs attention'
 					: healthy
-						? 'Running normally'
+						? 'Healthy'
 						: [service.state, service.health].filter(Boolean).join(' · '),
 				degraded ? 'warning' : healthy ? 'success' : 'neutral'
 			);
@@ -285,7 +290,7 @@ export function bindRuntimeEvents() {
 		if (
 			state.operationInFlight ||
 			!instanceCapability('host.deployment.update').supported ||
-			!runtimeUpdateTarget(state.currentSnapshot)
+			(!state.currentSnapshot?.docker && !runtimeUpdateTarget(state.currentSnapshot))
 		)
 			return;
 		const statusTarget = event.currentTarget;

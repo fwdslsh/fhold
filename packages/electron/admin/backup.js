@@ -11,6 +11,7 @@ import {
 import { loadProviders } from './providers.js';
 import { refresh, render } from './snapshot.js';
 import { state } from './state.js';
+import { rememberNavigation } from './navigation.js';
 import {
 	all,
 	byId,
@@ -221,7 +222,9 @@ function updateInstanceRestoreFormat() {
 	byId('instance-restore-backups').disabled = !checkpoint;
 	setText(
 		'instance-restore-source-label',
-		checkpoint ? 'Checkpoint package folder on the selected host' : 'Export folder on this computer'
+		checkpoint
+			? 'Assistant backup package folder on the selected host'
+			: 'Entire-instance export folder on this computer'
 	);
 	setText(
 		'instance-restore-source-help',
@@ -239,7 +242,7 @@ function updateInstanceRestoreFormat() {
 		'instance-restore-safety',
 		checkpoint
 			? 'The Assistant keeps its identity and private state. Host settings, Guardian/Portal state and external drives are not restored. Containers stay stopped; review settings before starting. Keep the original writers stopped.'
-			: 'The saved name, ports, sign-ins and active schedules are retained. Containers stay stopped. Never run the original and restored copies together. External drives and checkpoint storage need separate protection.'
+			: 'The saved name, ports, sign-ins and active schedules are retained. Containers stay stopped. Never run the original and restored copies together. External drives and backup storage need separate protection.'
 	);
 	invalidateInstanceRestorePreview();
 }
@@ -253,10 +256,10 @@ export function renderCheckpointSummary(id, result, destinations = {}) {
 	const heading = document.createElement('h3');
 	heading.textContent =
 		destinations.phase === 'exported'
-			? 'Assistant backup exported'
+			? 'Assistant backup package exported'
 			: result.restored
-				? 'Assistant backup imported'
-				: 'Review Assistant backup';
+				? 'Assistant backup package imported'
+				: 'Review Assistant backup package';
 	const details = document.createElement('dl');
 	details.className = 'detail-list compact';
 	const date = new Date(result.createdAt);
@@ -358,23 +361,27 @@ export function renderInstanceRestorePlan(result) {
 	warnings.hidden = result.warnings.length === 0;
 }
 
+export async function openInstanceImportTask() {
+	if (!(await beginSetupTask())) return false;
+	state.installConnection = undefined;
+	state.installOptions = null;
+	state.installationReadiness = undefined;
+	updateInstanceRestoreFormat();
+	byId('instance-welcome').hidden = true;
+	byId('install-section').hidden = true;
+	byId('app-shell').hidden = true;
+	byId('instance-import-section').hidden = false;
+	byId('instance-restore-home').placeholder = `${state.instancesDirectory}/restored-agent`;
+	document.body.dataset.phase = 'instance_import';
+	setSkipTarget('instance-import-section');
+	notice('');
+	showImportTaskChoice();
+	rememberNavigation();
+	return true;
+}
+
 export function bindInstanceRestoreEvents() {
-	byId('begin-instance-import').addEventListener('click', async () => {
-		if (!(await beginSetupTask())) return;
-		state.installConnection = undefined;
-		state.installOptions = null;
-		state.installationReadiness = undefined;
-		updateInstanceRestoreFormat();
-		byId('instance-welcome').hidden = true;
-		byId('install-section').hidden = true;
-		byId('app-shell').hidden = true;
-		byId('instance-import-section').hidden = false;
-		byId('instance-restore-home').placeholder = `${state.instancesDirectory}/restored-agent`;
-		document.body.dataset.phase = 'instance_import';
-		setSkipTarget('instance-import-section');
-		notice('');
-		showImportTaskChoice();
-	});
+	byId('begin-instance-import').addEventListener('click', () => openInstanceImportTask());
 	byId('import-choice-back').addEventListener('click', showImportTaskChoice);
 	byId('import-recover-choice').addEventListener('click', async () => {
 		byId('import-task-choice').hidden = true;
@@ -433,7 +440,7 @@ export function bindInstanceRestoreEvents() {
 		const { sourceHome, targetHome } = choices;
 		const checkpoint = choices.format === 'checkpoint';
 		const result = await operation(
-			checkpoint ? 'Previewing Assistant checkpoint' : 'Previewing entire instance',
+			checkpoint ? 'Previewing Assistant backup package' : 'Previewing entire-instance export',
 			async () => {
 				await prepareSetupTarget(
 					state.installConnection?.kind === 'ssh-docker'
@@ -470,7 +477,7 @@ export function bindInstanceRestoreEvents() {
 			setText('instance-restore-review-home', targetHome);
 			setText(
 				'instance-restore-summary',
-				'Review this Assistant checkpoint and its destination before importing.'
+				'Review this Assistant backup package and its destination before importing.'
 			);
 			byId('instance-restore-warnings').hidden = true;
 			renderCheckpointSummary('instance-checkpoint-summary', result, {
@@ -536,7 +543,7 @@ export function bindInstanceRestoreEvents() {
 		if (!commitSetupTask()) return;
 		const checkpoint = choices.format === 'checkpoint';
 		const result = await operation(
-			checkpoint ? 'Importing Assistant checkpoint' : 'Importing entire instance',
+			checkpoint ? 'Importing Assistant backup package' : 'Importing entire-instance export',
 			() =>
 				checkpoint
 					? state.api.operation(

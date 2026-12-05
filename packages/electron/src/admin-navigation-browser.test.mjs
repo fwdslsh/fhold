@@ -15,14 +15,28 @@ import {state} from './state.js';
 import {render} from './snapshot.js';
 import {bindUiEvents,showView,operation} from './ui.js';
 import {openDetail} from './navigation.js';
+import {bindInstanceEvents,prepareSetupTarget} from './instances.js';
+import {bindAdminSettingsEvents} from './settings.js';
+import {bindBackupEvents} from './backup.js';
+import {bindAccessEvents} from './access.js';
+import {bindRemoteEvents} from './remote.js';
+import {bindProvidersEvents} from './providers.js';
+import {chooseManagedDirectory} from './directories.js';
 const known=value=>({state:'known',value});
 const ready={support:'supported',availability:{state:'ready'}};
 const config=${JSON.stringify(defaultStackConfig())};
 const snapshot={identity:{ref:{kind:'local-docker',homeDir:'/synthetic-navigation'},name:'Sample',location:'/synthetic-navigation'},lifecycle:known('ready'),services:known([]),deployment:known({warnings:[]}),pendingChanges:known({pending:true}),operations:Object.fromEntries(['host.logs','data.knowledgeUi','host.restart'].map(k=>[k,ready])),agent:{access:{state:'not-inspected'}},apps:{config:known({credentials:{},portalMappings:{discord:{users:{}},slack:{users:{}}},portalSecrets:{discord:{},slack:{}}}),connections:known({}),status:known({})},docker:{homeDir:'/synthetic-navigation',configPath:'/synthetic-navigation/state/stack.json',config}};
 const qa=window.qa={state,snapshot,open:openDetail,show:showView,knowledgeAttempts:0,logAttempts:0};
 state.api={snapshot:async()=>snapshot,openKnowledge:async()=>{if(++qa.knowledgeAttempts===1)throw Error('Knowledge connection failed');},operation:async name=>{if(name==='host.logs'){qa.logAttempts++;if(qa.failLogs)throw Error('Log connection failed');return 'Synthetic service output';}throw Error('Unexpected '+name);}};
+qa.nativeChanges=[];qa.prepare=prepareSetupTarget;qa.chooseFolder=async()=>{state.installConnection={id:'ssh',label:'Synthetic'};qa.folderResult=await chooseManagedDirectory('new-instance');state.installConnection=undefined;qa.folderClosed=true;};
+Object.assign(state.api,{
+welcome:async()=>({instancesDirectory:'/synthetic',recentInstances:[],defaultInstance:{kind:'local',homeDir:'/synthetic-navigation',available:true}}),
+hostingDirectory:async()=>({path:'/synthetic',directories:[]}),hostingConnections:async()=>[{id:'local',kind:'local-docker',label:'This computer'}],hostingInstances:async()=>[],installationReadiness:async()=>({ok:true}),
+appSettings:async()=>({settings:{updates:{channel:'stable',automatic:false}},update:{supported:false,phase:'idle',version:'test'}}),desktopStatus:async()=>({supported:false}),
+prepareNewInstance:async target=>{qa.nativeChanges.push({prepare:target});},openInstance:async target=>{qa.nativeChanges.push({restore:target});},closeInstance:async()=>{qa.nativeChanges.push({close:true});}
+});
 qa.slow=()=>operation('Checking task',()=>new Promise((resolve,reject)=>{qa.finish=resolve;qa.reject=reject;}),'Checked',{statusTarget:document.querySelector('#load-logs')});
-bindUiEvents();render(snapshot);showView('system');qa.ready=true;
+bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents();bindAccessEvents();bindRemoteEvents();bindProvidersEvents();render(snapshot);showView('system');qa.ready=true;
 `;
 	const server = Bun.serve({
 		hostname: '127.0.0.1',
@@ -47,6 +61,8 @@ bindUiEvents();render(snapshot);showView('system');qa.ready=true;
 		page.on('pageerror', (error) => errors.push(error.message));
 		await page.goto(`http://127.0.0.1:${server.port}`);
 		await page.waitForFunction('window.qa?.ready');
+		let approve = true;
+		page.on('dialog', (dialog) => (approve ? dialog.accept() : dialog.dismiss()));
 		await page.locator('[data-detail-target="keepalive-settings"]').click();
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(true);
 		expect(
@@ -60,9 +76,114 @@ bindUiEvents();render(snapshot);showView('system');qa.ready=true;
 			})
 		).toBe(true);
 		await page.goBack();
+		await page.waitForFunction(() => document.querySelector('#keepalive-settings').hidden);
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(false);
 		await page.goForward();
+		await page.waitForFunction(() => !document.querySelector('#keepalive-settings').hidden);
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(true);
+		// Browser Back cancels native dialogs, clearing their private fields before leaving.
+		for (const dialogId of ['permissions-dialog', 'remote-dialog']) {
+			await page.evaluate((id) => {
+				document.querySelector('#remote-answer').value = 'synthetic-private-answer';
+				document.getElementById(id).showModal();
+			}, dialogId);
+			await page.goBack();
+			await page.waitForFunction(() => document.querySelector('#keepalive-settings').hidden);
+			expect(await page.locator('#' + dialogId).evaluate((dialog) => dialog.open)).toBe(false);
+			if (dialogId === 'remote-dialog')
+				expect(await page.locator('#remote-answer').inputValue()).toBe('');
+			await page.goForward();
+			await page.waitForFunction(() => !document.querySelector('#keepalive-settings').hidden);
+		}
+		await page.evaluate(() => {
+			void window.qa.chooseFolder();
+		});
+		await page.waitForFunction(() => document.querySelector('#remote-directory-dialog').open);
+		await page.goBack();
+		await page.waitForFunction(() => window.qa.folderClosed);
+		expect(await page.evaluate(() => window.qa.folderResult)).toBeUndefined();
+		await page.goForward();
+		await page.waitForFunction(() => !document.querySelector('#keepalive-settings').hidden);
+		await page.evaluate(() => {
+			window.qa.state.activeOAuth = { provider: 'synthetic' };
+			document.querySelector('#oauth-code').value = 'synthetic-code';
+		});
+		await page.goBack();
+		await page.waitForFunction(() => document.querySelector('#keepalive-settings').hidden);
+		expect(await page.evaluate(() => window.qa.state.activeOAuth)).toBeNull();
+		expect(await page.locator('#oauth-code').inputValue()).toBe('');
+		await page.goForward();
+		await page.waitForFunction(() => !document.querySelector('#keepalive-settings').hidden);
+		await page.evaluate(() => {
+			window.qa.state.operationInFlight = true;
+		});
+		await page.goBack();
+		await page.waitForFunction(
+			() => history.state?.fholdNavigation?.detail === 'keepalive-settings'
+		);
+		expect(await page.locator('#keepalive-settings').isVisible()).toBe(true);
+		await page.evaluate(() => {
+			window.qa.state.operationInFlight = false;
+		});
+		// Home is a real screen in history, not a hidden assistant view with a changed phase.
+		await page.locator('#instance-picker').click();
+		await page.waitForFunction(() => !document.querySelector('#instance-welcome').hidden);
+		await page.goBack();
+		await page.waitForFunction(() => document.querySelector('#instance-welcome').hidden);
+		expect(await page.locator('#keepalive-settings').isVisible()).toBe(true);
+		expect(await page.evaluate(() => document.body.dataset.phase)).toBe('ready');
+		await page.goForward();
+		await page.waitForFunction(() => !document.querySelector('#instance-welcome').hidden);
+		await page.locator('#library-back').click();
+		expect(await page.evaluate(() => document.body.dataset.phase)).toBe('ready');
+		expect(await page.locator('#keepalive-settings').isVisible()).toBe(true);
+		await page.locator('#app-shell [data-admin-settings]').click();
+		await page.goBack();
+		await page.waitForFunction(() => !window.qa.state.adminSettingsOpen);
+		expect(await page.locator('#keepalive-settings').isVisible()).toBe(true);
+		expect(await page.locator('#app-shell').evaluate((e) => e.inert)).toBe(false);
+		await page.goForward();
+		await page.waitForFunction(() => window.qa.state.adminSettingsOpen);
+		await page.locator('#admin-settings-back').click();
+		await page.locator('#instance-picker').click();
+		await page.waitForFunction(() => !document.querySelector('#instance-welcome').hidden);
+		await page.locator('#instance-welcome [data-admin-settings]').first().click();
+		await page.goBack();
+		await page.waitForFunction(() => !window.qa.state.adminSettingsOpen);
+		expect(await page.locator('#instance-welcome').isVisible()).toBe(true);
+		// Browser Back asks before discarding setup edits; Forward opens a fresh entry without writes.
+		await page.locator('#begin-new-instance').click();
+		await page.waitForFunction(() => !document.querySelector('#install-section').hidden);
+		await page.locator('#install-instance-name').fill('private-draft');
+		approve = false;
+		await page.goBack();
+		await page.waitForFunction(() => history.state?.fholdNavigation?.setup === 'install');
+		expect(await page.locator('#install-instance-name').inputValue()).toBe('private-draft');
+		expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('private-draft');
+		approve = true;
+		await page.goBack();
+		await page.waitForFunction(() => !document.querySelector('#instance-welcome').hidden);
+		await page.goForward();
+		await page.waitForFunction(() => !document.querySelector('#install-section').hidden);
+		expect(await page.locator('#install-instance-name').inputValue()).toBe('personal-agent');
+		expect(await page.evaluate(() => window.qa.nativeChanges)).toEqual([]);
+		await page.locator('#install-cancel').click();
+		await page.waitForFunction(() => !document.querySelector('#instance-welcome').hidden);
+		await page.locator('#begin-instance-import').click();
+		await page.waitForFunction(() => !document.querySelector('#instance-import-section').hidden);
+		await page.evaluate(() =>
+			window.qa.prepare({ kind: 'local', homeDir: '/synthetic-preview-target' })
+		);
+		await page.goBack();
+		await page.waitForFunction(
+			() =>
+				!document.querySelector('#instance-welcome').hidden && !window.qa.state.operationInFlight
+		);
+		expect(await page.evaluate(() => window.qa.nativeChanges)).toEqual([
+			{ prepare: { kind: 'local', homeDir: '/synthetic-preview-target' } },
+			{ restore: { kind: 'local', homeDir: '/synthetic-navigation' } }
+		]);
+		await page.locator('#library-back').click();
 		await page.locator('[data-view="connections"]').click();
 		await page.locator('[data-view="system"]').click();
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(false);
@@ -104,9 +225,15 @@ bindUiEvents();render(snapshot);showView('system');qa.ready=true;
 		expect(await page.evaluate(() => window.qa.knowledgeAttempts)).toBe(2);
 		await page.setViewportSize({ width: 320, height: 844 });
 		await page.evaluate(() => document.fonts.ready);
-		expect(await page.locator('#primary-nav [data-view="knowledge"] > span:not(.nav-icon)').evaluate((label) =>
-			label.getBoundingClientRect().height <= parseFloat(getComputedStyle(label).lineHeight) + 1
-		)).toBe(true);
+		expect(
+			await page
+				.locator('#primary-nav [data-view="knowledge"] > span:not(.nav-icon)')
+				.evaluate(
+					(label) =>
+						label.getBoundingClientRect().height <=
+						parseFloat(getComputedStyle(label).lineHeight) + 1
+				)
+		).toBe(true);
 		await page.evaluate(() => {
 			document.documentElement.style.fontSize = '32px';
 		});

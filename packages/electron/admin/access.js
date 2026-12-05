@@ -29,6 +29,7 @@ function selectedPolicy(app) {
 }
 
 function choosePolicy(app, policy) {
+	for (const choice of all(`input[name="${app}-policy"]`)) choice.checked = false;
 	const input = byId(`${app}-policy-${policy}`);
 	if (input) input.checked = true;
 }
@@ -46,6 +47,10 @@ export function usages(username) {
 	return uses;
 }
 
+function summarizeUses(uses) {
+	return uses.slice(0, 3).join(', ') + (uses.length > 3 ? ` and ${uses.length - 3} more` : '');
+}
+
 function confirmPolicy(username, previous, policy, subject = `saved access “${username}”`) {
 	if (previous === policy) return true;
 	const full =
@@ -56,7 +61,7 @@ function confirmPolicy(username, previous, policy, subject = `saved access “${
 		return policy !== 'full' || window.confirm(`Allow Full access for ${subject}?${full}`);
 	const known = usages(username);
 	return window.confirm(
-		`Change ${subject} to ${policyLabels[policy]}? This also changes everyone using the same access.${known.length ? ` Known uses: ${known.join(', ')}.` : ''} Other apps may also use it; fhold cannot detect them. Existing conversations are preserved.${full}`
+		`Change ${subject} to ${policyLabels[policy]}? This also changes everyone using the same access.${known.length ? ` Known uses: ${summarizeUses(known)}.` : ''} Other apps may also use it; fhold cannot detect them. Existing conversations are preserved.${full}`
 	);
 }
 
@@ -89,11 +94,16 @@ export function updateAppPermissions(app) {
 		saved &&
 		(saved !== policy ||
 			(portals.includes(app) && configuration.portalMappings?.[app]?.default !== username));
+	const otherUses = portals.includes(app)
+		? usages(username).filter((use) => use !== `${appLabels[app]} bot`)
+		: [];
 	setText(
 		`${app}-policy-help`,
-		saved
-			? `${changed ? 'Save permissions before connecting' : `Saved: ${policyLabels[saved]}`}.`
-			: 'Choose an existing connection, or create a separate connection with its own key.'
+		portals.includes(app)
+			? `Shared access: ${username || 'unavailable'}.${otherUses.length ? ` Also used by ${summarizeUses(otherUses)}.` : ''} Permission changes affect every use.`
+			: saved
+				? `${changed ? 'Save permissions before connecting' : `Saved: ${policyLabels[saved]}`}.`
+				: 'Choose an existing connection, or create a separate connection with its own key.'
 	);
 	const details = byId(`${app}-connect-details`);
 	if (details) details.hidden = !saved || saved !== policy;
@@ -140,7 +150,7 @@ export function applyAppPermissions(config, app) {
 			username,
 			config.credentials[username].policy,
 			policy,
-			`${appLabels[app]} permissions`
+			`shared access “${username}” used by ${appLabels[app]}`
 		)
 	)
 		return false;
@@ -165,6 +175,14 @@ export async function copyAccessKey(username) {
 export function renderCredentials(snapshot) {
 	const config = appConfig(snapshot);
 	const choices = credentialOptions(snapshot);
+	for (const button of all('[data-new-saved-access]'))
+		button.hidden = !instanceCapability('apps.credentials.create', snapshot).supported;
+	const unavailable = snapshot.apps?.config?.state !== 'known';
+	byId('access-fields-unavailable').hidden = !unavailable;
+	setText(
+		'access-fields-unavailable',
+		unavailable ? snapshot.apps?.config?.reason || 'Saved connections could not be loaded.' : ''
+	);
 	const list = byId('saved-access');
 	list.replaceChildren();
 	for (const choice of choices) {
@@ -178,19 +196,27 @@ export function renderCredentials(snapshot) {
 		button.textContent = 'Manage';
 		button.dataset.manageSavedAccess = choice.value;
 		button.setAttribute('aria-label', `Manage saved access ${choice.value}`);
+		button.hidden = !instanceCapability('apps.credentials.updatePolicy', snapshot).supported;
 		const copy = document.createElement('button');
 		copy.type = 'button';
 		copy.className = 'secondary';
 		copy.textContent = 'Copy key';
 		copy.dataset.copySavedAccess = choice.value;
 		copy.setAttribute('aria-label', `Copy key for ${choice.value}`);
-		copy.disabled = !instanceCapability('apps.credentials.revealKey', snapshot).supported;
+		copy.hidden = !instanceCapability('apps.credentials.revealKey', snapshot).supported;
 		row.append(label, button, copy);
 		list.append(row);
 	}
+	if (!choices.length && !unavailable) {
+		const empty = document.createElement('p');
+		empty.textContent = 'No saved connections.';
+		list.append(empty);
+	}
 	for (const app of [...portals, ...clients]) {
 		const field = byId(`${app}-credential`);
-		const dirty = state.dirtyForms.has(`${app}-permissions-form`);
+		const dirty = state.dirtyForms.has(
+			`${app}-${portals.includes(app) ? 'connections' : 'permissions'}-form`
+		);
 		const selected =
 			portals.includes(app) && !dirty ? config.portalMappings?.[app]?.default : field.value;
 		if (clients.includes(app)) {
@@ -214,7 +240,7 @@ export function renderMappings(snapshot) {
 			const row = document.createElement('div');
 			row.className = 'mapping-row';
 			const label = document.createElement('span');
-			label.textContent = `User ${userId} · ${policyLabels[config.credentials[username]?.policy] || 'Unavailable'}`;
+			label.textContent = `User ${userId} · ${username} · ${policyLabels[config.credentials[username]?.policy] || 'Unavailable'}`;
 			row.append(label);
 			const actions = document.createElement('div');
 			actions.className = 'button-row compact mapping-actions';
@@ -286,7 +312,7 @@ function openEditor({ username, portal, userId } = {}) {
 	setText(
 		'permissions-impact',
 		username
-			? `These permissions apply to everyone using the same access.${usages(username).length ? ` Known uses: ${usages(username).join(', ')}.` : ''} External apps may not be listed. Existing conversations are preserved.`
+			? `These permissions apply to everyone using the same access.${usages(username).length ? ` Known uses: ${summarizeUses(usages(username))}.` : ''} External apps may not be listed. Existing conversations are preserved.`
 			: portal
 				? 'This person will have separate conversations from the bot’s shared access.'
 				: 'Separate access is created only when you save.'

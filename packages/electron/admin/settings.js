@@ -1,4 +1,5 @@
 import { state } from './state.js';
+import { rememberNavigation } from './navigation.js';
 import { all, byId, message, setSkipTarget, setText } from './ui.js';
 import { loadHostingConnections, beginHostConnection, showHostingLoadError } from './hosting.js';
 
@@ -185,6 +186,7 @@ export async function openAdminSettings(section, { onClose } = {}) {
 	for (const id of appSurfaces) byId(id).inert = true;
 	setSkipTarget('admin-settings');
 	byId('admin-settings-title').focus();
+	rememberNavigation();
 	settingsMessage('');
 	if (section === 'connections') byId('hosting-manager').scrollIntoView({ block: 'start' });
 	if (section === 'add-host') beginHostConnection();
@@ -209,6 +211,7 @@ export function closeAdminSettings(options = {}) {
 	const callback = returnAction;
 	returnAction = undefined;
 	if (callback) void callback();
+	rememberNavigation();
 }
 
 async function updateOperation(action) {

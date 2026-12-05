@@ -6,15 +6,25 @@ import { chooseManagedDirectory } from './directories.js';
 import { resetProviderState } from './providers.js';
 import { renderInstallPlacement } from './provisioning.js';
 import { loadInstanceLibrary, renderInstanceLibrary } from './library.js';
+import { rememberNavigation } from './navigation.js';
+import { renderPhase } from './runtime.js';
 
 let setupOrigin;
 
 /** Setup is a draft until a native submission, not a new selected assistant. */
 export async function beginSetupTask() {
 	if (state.operationInFlight || state.knowledgeOpening) return false;
+	const route = JSON.stringify(globalThis.history?.state);
+	const phase = document.body.dataset.phase;
 	await state.snapshotPromise;
 	await state.providerLoadPromise?.catch(() => {});
-	if (state.operationInFlight || state.knowledgeOpening) return false;
+	if (
+		state.operationInFlight ||
+		state.knowledgeOpening ||
+		route !== JSON.stringify(globalThis.history?.state) ||
+		phase !== document.body.dataset.phase
+	)
+		return false;
 	if (!setupOrigin)
 		setupOrigin = {
 			snapshot: state.currentSnapshot,
@@ -44,10 +54,18 @@ export function commitSetupTask() {
 	return true;
 }
 
-export async function cancelSetupTask() {
-	if (state.operationInFlight) return;
+export async function cancelSetupTask({ ifActiveOnly = false, confirmDiscard = false } = {}) {
+	if (state.operationInFlight) return false;
 	const origin = setupOrigin;
-	if (!origin) return showInstances();
+	if (!origin) return ifActiveOnly ? true : showInstances();
+	if (
+		confirmDiscard &&
+		origin.dirty &&
+		!window.confirm(
+			'Discard the unfinished setup choices and return? No assistant will be installed or started.'
+		)
+	)
+		return false;
 	setBusy(true);
 	try {
 		if (origin.targetChanged) {
@@ -78,12 +96,15 @@ export async function cancelSetupTask() {
 		document.body.dataset.phase = origin.phase;
 		setSkipTarget(origin.surface === 'app-shell' ? 'main-content' : origin.surface);
 		origin.focus?.focus();
+		rememberNavigation();
+		return true;
 	} catch (error) {
 		notice(
 			`Could not return to the previous assistant: ${message(error)}. Your setup choices are kept.`,
 			'error',
 			{ persist: true }
 		);
+		return false;
 	} finally {
 		setBusy(false);
 	}
@@ -198,6 +219,7 @@ export function showNewInstanceSetup() {
 	byId('install-instance-name').focus();
 	if (state.installationReadiness?.ok) renderInstallationReadiness(state.installationReadiness);
 	else void checkInstallationReadiness();
+	rememberNavigation();
 }
 
 export async function prepareInstallTarget() {
@@ -223,18 +245,31 @@ export async function prepareInstallTarget() {
 	}
 }
 
-export function renderWelcome(welcome) {
-	state.importContentAfterInstall = false;
-	state.instancesDirectory = welcome.instancesDirectory || '';
-	suggestInstanceHome();
+export function restoreInstanceSurface(library, { focus = true } = {}) {
+	if (!library && !state.currentSnapshot) return;
 	byId('loading-state').hidden = true;
 	byId('error-state').hidden = true;
 	byId('install-section').hidden = true;
 	byId('instance-import-section').hidden = true;
-	byId('app-shell').hidden = true;
-	byId('instance-welcome').hidden = false;
-	document.body.dataset.phase = 'welcome';
-	setSkipTarget('instance-welcome');
+	byId('app-shell').hidden = library;
+	byId('instance-welcome').hidden = !library;
+	if (library) {
+		document.body.dataset.phase = 'welcome';
+		setSkipTarget('instance-welcome');
+		byId('library-back').hidden = !state.currentSnapshot;
+		if (focus) byId('instance-library-title').focus();
+	} else {
+		renderPhase(state.currentSnapshot.lifecycle?.value);
+		if (focus) byId('instance-picker').focus();
+	}
+	rememberNavigation();
+}
+
+export function renderWelcome(welcome) {
+	state.importContentAfterInstall = false;
+	state.instancesDirectory = welcome.instancesDirectory || '';
+	suggestInstanceHome();
+	restoreInstanceSurface(true, { focus: false });
 	setText('instance-library-title', 'Assistants');
 	byId('instance-options').hidden = false;
 	byId('recent-instances-section').hidden = false;
@@ -292,19 +327,30 @@ export async function showInstances() {
 	}
 }
 
+export async function openNewInstanceTask({ importContent = false } = {}) {
+	if (!(await beginSetupTask())) return false;
+	state.importContentAfterInstall = importContent;
+	state.installConnection = undefined;
+	state.installOptions = null;
+	state.installPreview = null;
+	state.installContinuation = null;
+	state.installationReadiness = undefined;
+	showNewInstanceSetup();
+	void loadSetupHosts('install-host');
+	return true;
+}
+
 export function bindInstanceEvents() {
+	for (const id of ['install-form', 'instance-restore-form'])
+		for (const event of ['input', 'change'])
+			byId(id).addEventListener(event, () => {
+				if (setupOrigin) setupOrigin.dirty = true;
+			});
 	for (const id of ['begin-new-instance', 'begin-portable-import'])
-		byId(id).addEventListener('click', async () => {
-			if (!(await beginSetupTask())) return;
-			state.importContentAfterInstall = id === 'begin-portable-import';
-			state.installConnection = undefined;
-			state.installOptions = null;
-			state.installPreview = null;
-			state.installContinuation = null;
-			state.installationReadiness = undefined;
-			showNewInstanceSetup();
-			void loadSetupHosts('install-host');
-		});
+		byId(id).addEventListener(
+			'click',
+			() => openNewInstanceTask({ importContent: id === 'begin-portable-import' })
+		);
 	for (const id of ['install-cancel', 'instance-import-cancel'])
 		byId(id).addEventListener('click', () => void cancelSetupTask());
 	for (const button of all('[data-add-host]'))
@@ -337,10 +383,7 @@ export function bindInstanceEvents() {
 	});
 	byId('instance-search').addEventListener('input', renderInstanceLibrary);
 	byId('library-back').addEventListener('click', () => {
-		byId('instance-welcome').hidden = true;
-		byId('app-shell').hidden = false;
-		setSkipTarget('main-content');
-		byId('instance-picker').focus();
+		restoreInstanceSurface(false);
 	});
 	byId('install-instance-name').addEventListener('input', suggestInstanceHome);
 	byId('install-home').addEventListener('input', suggestInstanceHome);

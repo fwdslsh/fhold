@@ -130,6 +130,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		expect(await page.locator('#deployment-keepalive-mode').inputValue()).toBe('off');
 		expect(await page.locator('#deployment-keepalive-auth').inputValue()).toBe('opencode');
 		expect(await page.locator('#keepalive-connection-fields').isVisible()).toBe(false);
+		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(false);
 		// A response must preserve even edits made after the refresh began.
 		let releaseInspection;
 		inspectionGate = new Promise((resolve) => {
@@ -165,6 +166,11 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		});
 		expect(config.assistant.keepalive.mode).toBe('off');
 		expect(calls.some((call) => call.name === 'apply')).toBe(false);
+		expect(await page.locator('#keepalive-edit-form [data-draft-action]').first().isVisible()).toBe(
+			false
+		);
+		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(false);
+		expect(await page.locator('#discard-keepalive').isVisible()).toBe(true);
 		await page.locator('#deployment-keepalive-url').fill('https://original.example/api/info');
 		await page.locator('#deployment-keepalive-mode').selectOption('off');
 		await page.locator('#keepalive-edit-form [type=submit]').click();

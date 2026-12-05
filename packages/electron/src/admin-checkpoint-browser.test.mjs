@@ -268,7 +268,7 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 		await page.locator('#export-checkpoint').click();
 		await idle();
 		expect(await page.locator('#checkpoint-export-summary').textContent()).toContain(
-			'Assistant backup exported'
+			'Assistant backup package exported'
 		);
 		expect(await page.locator('#checkpoint-export-summary').textContent()).toContain(
 			'Not reported'
@@ -332,7 +332,7 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 		expect(await page.locator('#apply-instance-restore').isEnabled()).toBe(false);
 		expect(await page.locator('#instance-restore-backups').isEnabled()).toBe(false);
 		expect(await page.locator('#instance-restore-source-label').textContent()).toBe(
-			'Export folder on this computer'
+			'Entire-instance export folder on this computer'
 		);
 		expect(await page.locator('#instance-restore-source-help').textContent()).toContain(
 			'Keep the original assistant stopped'

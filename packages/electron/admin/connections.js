@@ -183,20 +183,6 @@ export function updateGuardianGuide() {
 export function updateConditionalConnections() {
 	updateGuardianGuide();
 	for (const app of ['claude', 'mcp', 'discord', 'slack']) updateAppPermissions(app);
-	for (const portal of ['discord', 'slack']) {
-		const kinds = portal === 'discord'
-			? [['guilds', 'server'], ['roles', 'role'], ['users', 'user']]
-			: [['channels', 'channel'], ['users', 'user']];
-		const selected = kinds.map(([key, label]) => [csv(byId(`${portal}-${key}`).value).length, label]);
-		const blocked = csv(byId(`${portal}-blocked-users`).value).length;
-		const summary = selected.filter(([count]) => count).map(([count, label]) =>
-			`${count} allowed ${label}${count === 1 ? '' : 's'}`
-		);
-		if (blocked) summary.push(`${blocked} blocked user${blocked === 1 ? '' : 's'}`);
-		setText(`${portal}-restrictions-summary`, selected.some(([count]) => count)
-			? summary.join(' · ')
-			: `Nobody allowed. Add a ${portal === 'discord' ? 'server' : 'channel'} or choose specific people in Access restrictions.`);
-	}
 }
 
 export function updatePortalTokenFields() {
@@ -395,15 +381,6 @@ export async function loadDirectPassword(copyOnly) {
 export function bindConnectionsEvents() {
 	for (const portal of ['discord', 'slack'])
 		byId(`${portal}-connections-form`).addEventListener('input', updateConditionalConnections);
-	for (const button of all('[data-portal-restrictions]'))
-		button.addEventListener('click', () => openDetail(`${button.dataset.portalRestrictions}-access-disclosure`));
-	for (const button of all('[data-portal-restrictions-done]'))
-		button.addEventListener('click', () => {
-			const portal = button.dataset.portalRestrictionsDone;
-			byId(`${portal}-access-disclosure`).querySelector('.detail-back').click();
-			updateConditionalConnections();
-			byId(`${portal}-connections-form`).querySelector('[data-portal-restrictions]').focus();
-		});
 	for (const button of all('[data-edit-portal-token]'))
 		button.addEventListener('click', () => showPortalTokenForm(button.dataset.editPortalToken));
 	for (const button of all('[data-cancel-portal-token]'))
@@ -503,10 +480,6 @@ export function bindConnectionsEvents() {
 	});
 
 	for (const portal of ['discord', 'slack']) {
-		byId(`${portal}-permissions-form`).addEventListener('submit', async (event) => {
-			event.preventDefault();
-			byId(`${portal}-connections-form`).requestSubmit();
-		});
 		byId(`${portal}-connections-form`).addEventListener('submit', async (event) => {
 			event.preventDefault();
 			if (state.operationInFlight || !state.currentConfig || !state.currentSnapshot) return;
@@ -531,8 +504,7 @@ export function bindConnectionsEvents() {
 			const title = portal === 'discord' ? 'Discord' : 'Slack';
 			if (enabled && allowed.length === 0) {
 				showConnectionApp(portal);
-				openDetail(`${portal}-access-disclosure`);
-				byId(`${portal}-access-disclosure`).scrollIntoView({ block: 'nearest' });
+				openDetail(`${portal}-tokens`);
 				notice(
 					`Add at least one allowed ${portal === 'discord' ? 'server, role or user' : 'channel or user'} before enabling ${title}.`,
 					'error',
@@ -563,15 +535,12 @@ export function bindConnectionsEvents() {
 				access
 			};
 			if (enabled) config.gateway.enabled = true;
-			const submittedPolicy = config.credentials[config.portals[portal].credential].policy;
-			const saved = await saveConfigAndOfferRestart(
+			await saveConfigAndOfferRestart(
 				config,
 				`${portal}-connections-form`,
 				`Saving ${title} configuration`,
 				`${title} configuration saved.`
 			);
-			if (saved && byId(`${portal}-permissions`).querySelector('input:checked')?.value === submittedPolicy)
-				setFormClean(`${portal}-permissions-form`);
 		});
 	}
 

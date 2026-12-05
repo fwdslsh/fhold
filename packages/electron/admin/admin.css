@@ -604,17 +604,16 @@ body[data-active-view="knowledge"] :is(.workspace-context, .workspace-context-in
 
 .overview-intro {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	justify-content: space-between;
 	flex-wrap: wrap;
-	gap: 24px;
-	padding: var(--space-xl) 0 var(--space-lg);
-	border-bottom: 1px solid var(--border-soft);
+	gap: var(--space-md);
+	padding: var(--space-lg) 0 0;
 }
 
 .overview-identity {
 	display: grid;
-	flex: 1 1 16rem;
+	flex: 1 1 auto;
 	gap: 8px;
 	min-width: 0;
 }
@@ -653,6 +652,22 @@ body[data-active-view="knowledge"] :is(.workspace-context, .workspace-context-in
 	border: 0;
 }
 
+fieldset.form-stack {
+	min-inline-size: 0;
+	padding: 0;
+	border: 0;
+}
+
+fieldset.form-stack > legend {
+	padding: 0;
+	margin-bottom: var(--form-gap);
+	font-weight: var(--weight-emphasis);
+}
+
+form[data-dirty="false"] [data-draft-action] {
+	display: none;
+}
+
 .capability-fields[disabled] :is(input, select, textarea, button) {
 	cursor: not-allowed;
 }
@@ -666,10 +681,6 @@ body[data-active-view="knowledge"] :is(.workspace-context, .workspace-context-in
 	line-height: 1.5;
 }
 
-#overview-home {
-	flex-basis: 100%;
-	margin: 0;
-}
 .view-panel[data-view-panel="system"] + .view-panel {
 	margin-top: 24px;
 }
@@ -728,45 +739,27 @@ code {
 }
 
 .runtime-panel > .section-heading {
-	margin-bottom: var(--space-lg);
+	margin-bottom: 0;
+}
+
+.runtime-panel {
+	display: grid;
+	gap: var(--space-md);
+}
+
+.runtime-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--action-gap);
+}
+
+.runtime-actions #update-stack span {
+	font-size: var(--text-caption);
 }
 
 .runtime-panel .section-heading h2 {
 	font-size: var(--text-section);
 	font-weight: var(--weight-emphasis);
-}
-
-.overview-tasks > h2 {
-	margin: 0 0 var(--space-md);
-}
-.task-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
-	gap: var(--space-md);
-}
-.task-card {
-	display: flex;
-	align-items: start;
-	flex-direction: column;
-	justify-content: start;
-	gap: var(--space-sm);
-	padding: var(--space-lg);
-	border-radius: var(--panel-radius);
-	text-align: start;
-	overflow-wrap: anywhere;
-}
-.task-card > span:not(.task-link) {
-	color: var(--ink-soft);
-	font-weight: var(--weight-normal);
-}
-.task-card .task-link {
-	display: flex;
-	justify-content: space-between;
-	gap: var(--space-md);
-	inline-size: 100%;
-	margin-block-start: auto;
-	padding-block-start: var(--space-md);
-	color: var(--accent);
 }
 
 .service-columns,
@@ -786,33 +779,6 @@ code {
 
 .service-columns > :last-child {
 	text-align: end;
-}
-
-.runtime-update {
-	padding: var(--space-md) 0 0;
-}
-
-.runtime-update-action {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: 10px 16px;
-	justify-content: space-between;
-	color: var(--ink-soft);
-	font-size: var(--text-label);
-}
-
-.runtime-update-action > span {
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
-
-.runtime-update-action > button {
-	flex-shrink: 0;
-}
-
-.runtime-update > .help-text {
-	margin: 8px 0 0;
 }
 
 #runtime-status-detail {
@@ -839,8 +805,12 @@ code {
 
 .service {
 	min-height: 64px;
-	padding: var(--space-md) 0;
+	padding: var(--space-control) 0;
 	border-bottom: 1px solid var(--border-soft);
+}
+
+.service:last-child {
+	border-bottom: 0;
 }
 
 .service-name strong {
@@ -927,9 +897,29 @@ code {
 }
 
 /* Layout owns spacing; children never add a second margin-based rhythm. */
-:is(.form-stack, .field-grid, .app-connection-body, .capability-fields,
-    .form-section, .editor-section, .editor-page, .panel, .settings-section)
-	> :where(h2, h3, p, dl, .form-stack, .field-grid, .button-row, .section-heading, .hosting-manager-header, .connection-choice) {
+:is(
+		.form-stack,
+		.field-grid,
+		.app-connection-body,
+		.capability-fields,
+		.form-section,
+		.editor-section,
+		.editor-page,
+		.panel,
+		.settings-section
+	)
+	> :where(
+		h2,
+		h3,
+		p,
+		dl,
+		.form-stack,
+		.field-grid,
+		.button-row,
+		.section-heading,
+		.hosting-manager-header,
+		.connection-choice
+	) {
 	margin: 0;
 }
 .editor-page {
@@ -1216,7 +1206,6 @@ input[type="checkbox"] {
 	padding-bottom: var(--space-sm);
 }
 
-
 .restore-panel > summary {
 	display: flex;
 	min-height: var(--control-height);
@@ -1236,10 +1225,6 @@ input[type="checkbox"] {
 	font-weight: var(--weight-medium);
 	color: var(--ink);
 }
-
-
-
-
 
 .connection-values {
 	display: grid;
@@ -1283,10 +1268,6 @@ input[type="checkbox"] {
 	min-width: 44px;
 	min-height: var(--control-height);
 }
-
-
-
-
 
 .mapping-list {
 	display: grid;
@@ -2926,14 +2907,6 @@ body[data-admin-settings="true"]
 	padding-block: 8px;
 }
 .compact-permissions .permission-option input:not(:checked) + span small {
-	display: none;
-}
-#discord-connections-form > [data-navigation-index]:empty,
-#slack-connections-form > [data-navigation-index]:empty,
-#discord-tokens:has(#discord-access-disclosure:not([hidden])) #discord-saved-token,
-#discord-tokens:has(#discord-access-disclosure:not([hidden])) #discord-permissions-page,
-#slack-tokens:has(#slack-access-disclosure:not([hidden])) #slack-saved-token,
-#slack-tokens:has(#slack-access-disclosure:not([hidden])) #slack-permissions-page {
 	display: none;
 }
 #mcp-connection .app-connection-body > [data-navigation-index] {

@@ -64,8 +64,6 @@ export const managedFormIds = [
 	'mcp-connections-form',
 	'discord-connections-form',
 	'slack-connections-form',
-	'discord-permissions-form',
-	'slack-permissions-form',
 	'discord-token-form',
 	'slack-token-form',
 	'claude-permissions-form',

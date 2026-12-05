@@ -146,10 +146,15 @@ Logs and installation details remain under System, not on a separate cloud page.
   New, Import and Open folder share one row with columns sized to their labels, including on narrow
   screens; accessible names retain their full purpose. Paths are
   bounded to two visual lines, with full values preserved for search and access.
-- **Overview:** named assistant, observed status/location/path, one OpenCode
-  action and one service card. Update/version information stays together.
-  One Backup and recovery shortcut shortens that task; do not repeat the main
-  navigation as another catalog of large cards.
+- **Overview:** the header identifies the assistant once. Show observed health,
+  a chat action and service versions. Group Start/Restart, Stop and Update in
+  one service action row. Docker Update uses the native managed-file/image
+  updater and preserves custom pins; do not present its cohort label as an
+  exact target or hide it based on image equality. Show target versions only
+  when the host provides actual per-service candidates. Omit
+  inapplicable actions rather than a disabled Start for a running assistant.
+  Paths belong in installation details. Backups belong under System; do not
+  repeat other sections as isolated shortcuts or another card catalog.
 - **AI model:** a Default model card with Change model and Test response, followed
   by Connections with Add and Edit. The editor replaces both cards; destructive
   connection actions belong inside Edit. One centralized loading/access/error state
@@ -169,11 +174,16 @@ Logs and installation details remain under System, not on a separate cloud page.
   permissions and network administration are focused editing tasks, not a stack
   of simultaneously open forms. New bot configuration starts with credential entry;
   configured bots show saved credentials with an explicit Replace action. Access
-  and default permissions share one configuration save; optional restrictions
-  preserve that save boundary. Per-person exceptions remain a separate task. Use the existing navigate-and-return pattern;
+  and default permissions share one configuration form and save. Show native
+  allowlists together: populated lists intersect, IDs within one list are
+  alternatives, blocked users always lose, and all-empty grants nobody. Name
+  the shared credential before changing its policy; a bot is not an independent
+  permission boundary. Per-person mappings select credentials after admission,
+  not grant admission. Keep rotation with saved connections in Apps.
+  Per-person exceptions remain a separate task. Use the existing navigate-and-return pattern;
   do not replace stacked forms with nested expanding sections.
 - **System:** Backup and recovery comes first, followed by Keep-alive, deployment,
-  installation, logs, key maintenance and experimental private task access.
+  installation, logs and experimental private task access.
   Backup actions start with three goals: Back up, Restore, and Move or export.
   Preparing a new destination is contextual to automatic backup setup, not a restore option.
   Each card explains its purpose before opening. Common automatic backup settings do

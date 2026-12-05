@@ -272,6 +272,13 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 };
 			window.openAdminDetail=(await import('./navigation.js')).openDetail;render(${JSON.stringify(snapshot)});showView('provider');bindUiEvents();providers.bindProvidersEvents();await providers.loadProviders(false,true);
 		})()`);
+		const waitRenderer = async (expression: string) => {
+			const deadline = Date.now() + 10000;
+			while (!(await evaluate(expression))) {
+				if (Date.now() > deadline) throw new Error(`Renderer did not settle: ${expression}`);
+				await Bun.sleep(10);
+			}
+		};
 		const idle = async () => {
 			const deadline = Date.now() + 10000;
 			while (
@@ -366,9 +373,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 					{name:'discord',state:'running',health:'healthy',image:'fwdslsh/fhold-portal:${FH_RUNTIME_VERSION}'}]}};
 			render(overview,{preserveDirty:false});
 		})()`);
-		expect(await evaluate("document.querySelector('#update-image-tag').textContent")).toBe(
-			FH_RUNTIME_VERSION
-		);
+		expect(await evaluate("document.querySelector('#update-image-tag').hidden")).toBe(true);
 		expect(
 			await evaluate(
 				"[...document.querySelectorAll('#services .service-image code')].map(item=>item.textContent)"
@@ -379,14 +384,16 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		);
 		expect(
 			await evaluate(
-				"document.querySelector('#update-stack').closest('.runtime-update-action').contains(document.querySelector('#update-image-tag'))"
+				"document.querySelector('#update-stack').contains(document.querySelector('#update-image-tag'))"
 			)
 		).toBe(true);
 		expect(
-			await evaluate("document.querySelector('#start-stack').closest('.runtime-update-action')")
-		).toBeNull();
-		expect(await evaluate("document.querySelector('#update-stack').textContent")).toBe(
-			'Update services'
+			await evaluate(
+				"document.querySelector('#start-stack').parentElement === document.querySelector('#update-stack').parentElement"
+			)
+		).toBe(true);
+		expect(await evaluate("document.querySelector('#update-stack').textContent.trim()")).toBe(
+			'Update'
 		);
 		expect(
 			await evaluate("document.querySelector('.overview-actions [data-view-target=connections]')")
@@ -405,10 +412,28 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await keypress('Enter', 'Enter', 13);
 		await idle();
 		expect(await evaluate('window.browserOpenQa')).toBe(2);
+		// Transient results disappear at their real owner. Replacing a success with
+		// an error must cancel its timer rather than hide the later error.
+		await evaluate(`(async()=>{
+			const {notice}=await import('./ui.js');
+			notice('Temporary result', 'success', {statusTarget:document.querySelector('#overview-opencode-link')});
+			notice('Old result', 'success', {statusTarget:document.querySelector('#restart-stack')});
+			notice('Action failed', 'error', {statusTarget:document.querySelector('#restart-stack')});
+			await new Promise(resolve=>setTimeout(resolve,3700));
+		})()`);
+		expect(
+			await evaluate("document.querySelector('#view-overview > [data-action-status]').hidden")
+		).toBe(true);
+		expect(
+			await evaluate("document.querySelector('.runtime-panel > [data-action-status]').hidden")
+		).toBe(false);
+		await evaluate(
+			`import('./ui.js').then(({notice})=>notice('', 'success', {statusTarget:document.querySelector('#restart-stack')}))`
+		);
 		expect(await evaluate('location.pathname')).toBe('/');
 		expect(await evaluate("document.querySelector('#direct-password').value")).toBe('');
-		expect(await evaluate("document.querySelector('#overview-name').textContent")).toBe('april');
-		expect(await evaluate("document.querySelector('#overview-home').hidden")).toBe(true);
+		expect(await evaluate("document.querySelector('#overview-name').textContent")).toBe('Overview');
+		expect(await evaluate("document.querySelector('#overview-home')")).toBeNull();
 		expect(await evaluate("document.querySelector('#overview-location').textContent")).toBe(
 			'/home/user/fhold/instances/april'
 		);
@@ -445,7 +470,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				"document.activeElement.id==='instance-picker' && getComputedStyle(document.querySelector('#skip-link')).clipPath==='inset(50%)'"
 			)
 		).toBe(true);
-		expect(await evaluate("document.querySelector('#runtime-update').hidden")).toBe(true);
+		expect(await evaluate("document.querySelector('#update-stack').hidden")).toBe(true);
 		expect(await evaluate("document.querySelector('#runtime-version-help').hidden")).toBe(true);
 		expect(await evaluate("document.querySelector('#update-stack').disabled")).toBe(true);
 		await capture('overview-missing-host-metadata.png');
@@ -465,7 +490,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		);
 		expect(
 			await evaluate(
-				"!document.querySelector('#runtime-update').hidden && document.querySelector('#update-stack').disabled"
+				"!document.querySelector('#update-stack').hidden && document.querySelector('#update-stack').disabled"
 			)
 		).toBe(true);
 		expect(await evaluate("document.querySelector('#runtime-version-help').hidden")).toBe(true);
@@ -526,7 +551,11 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 					).toBe(true);
 					await capture(`app-claude-${method}-desktop.png`);
 					await evaluate("document.querySelector('#page-location button').click()");
-					expect(await evaluate("document.activeElement === document.querySelector('#claude-connection > h2')")).toBe(true);
+					expect(
+						await evaluate(
+							"document.activeElement === document.querySelector('#claude-connection > h2')"
+						)
+					).toBe(true);
 				}
 			}
 		}
@@ -550,16 +579,13 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			)
 		).toBe(0);
 		await pointerClick('[data-detail-target="discord-tokens"]');
-		await pointerClick('[data-portal-restrictions="discord"]');
 		await value('#discord-users', '123456789');
-		await evaluate("document.querySelector('#page-location button').click()");
 		await evaluate("document.querySelector('#page-location button').click()");
 		await evaluate("document.querySelector('[data-detail-target=discord-tokens]').focus()");
 		await keypress('Enter', 'Enter', 13);
-		await pointerClick('[data-portal-restrictions="discord"]');
 		expect(await evaluate("document.querySelector('#discord-users').value")).toBe('123456789');
 		await evaluate("import('./snapshot.js').then(({render})=>render(window.overviewQa))");
-		expect(await evaluate("document.querySelector('#discord-access-page').hidden")).toBe(false);
+		expect(await evaluate("document.querySelector('#discord-users').checkVisibility()")).toBe(true);
 		expect(await evaluate("document.querySelector('#discord-users').value")).toBe('123456789');
 		await evaluate('window.providerQa.state.dirtyForms.clear()');
 		expect(
@@ -569,11 +595,11 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		).toBe(true);
 		await evaluate("import('./ui.js').then(({showView})=>showView('system'))");
 		await capture('system-desktop.png');
-		// The Overview guideposts use the actual navigation handlers and native
-		// disclosure. Visiting backup settings must not start a backup operation.
+		// Backups have one predictable System destination. Visiting its page must
+		// not start a backup operation.
 		const callsBeforeShortcut = await evaluate('window.providerQa.calls.length');
-		await evaluate("import('./ui.js').then(({showView})=>showView('overview'))");
-		await evaluate("document.querySelector('[data-section-target=backup-recovery]').focus()");
+		await pointerClick('[data-view="system"]');
+		await evaluate("document.querySelector('[data-detail-target=backup-recovery]').focus()");
 		await keypress('Enter', 'Enter', 13);
 		expect(await evaluate('document.body.dataset.activeView')).toBe('system');
 		expect(await evaluate("!document.querySelector('#backup-recovery').hidden")).toBe(true);
@@ -584,7 +610,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(await evaluate("document.querySelector('#view-system > [data-detail-page]').id")).toBe(
 			'backup-recovery'
 		);
-		await capture('overview-backup-shortcut.png');
+		await capture('system-backup-entry.png');
 		await evaluate("document.querySelector('#page-location button').focus()");
 		await keypress('Enter', 'Enter', 13);
 		expect(await evaluate("!document.querySelector('#backup-recovery').hidden")).toBe(false);
@@ -817,7 +843,11 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(await evaluate("document.querySelector('#use-provider-model').disabled")).toBe(false);
 		await click('#test-provider');
 		await evaluate("document.querySelector('#test-provider').focus()");
-		expect(await evaluate("[...document.querySelectorAll('[data-action-status].progress')].filter(node=>node.checkVisibility()).length")).toBe(0);
+		expect(
+			await evaluate(
+				"[...document.querySelectorAll('[data-action-status].progress')].filter(node=>node.checkVisibility()).length"
+			)
+		).toBe(0);
 		await keypress('Tab', 'Tab', 9);
 		expect(await evaluate('document.activeElement.id')).toBe('use-provider-model');
 		await keypress('Enter', 'Enter', 13);
@@ -831,7 +861,11 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await capture('model-default-after-use.png');
 		for (const preset of ['ollama', 'lmstudio', 'llama.cpp', 'custom']) {
 			await click('#add-provider-service');
-			expect(await evaluate("[...document.querySelectorAll('#view-provider > [data-action-status]')].filter(node=>node.checkVisibility()).length")).toBe(0);
+			expect(
+				await evaluate(
+					"[...document.querySelectorAll('#view-provider > [data-action-status]')].filter(node=>node.checkVisibility()).length"
+				)
+			).toBe(0);
 			await click(`[data-provider-shortcut="${preset}"]`);
 			expect(await evaluate("document.querySelector('#provider-base-url').value")).toBe('');
 			await value('#provider-endpoint-name', `QA ${preset}`);
@@ -850,11 +884,21 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await capture(`model-${preset}-endpoint.png`);
 			await click('#provider-details-next');
 			if (preset === 'ollama') {
-				expect(String(await evaluate('JSON.stringify(history.state)'))).not.toContain('synthetic-fixture-key');
-				await evaluate("new Promise(resolve=>{window.addEventListener('popstate',()=>setTimeout(resolve,0),{once:true});history.back()})");
+				expect(String(await evaluate('JSON.stringify(history.state)'))).not.toContain(
+					'synthetic-fixture-key'
+				);
+				await evaluate(
+					"new Promise(resolve=>{window.addEventListener('popstate',()=>setTimeout(resolve,0),{once:true});history.back()})"
+				);
+				await waitRenderer("window.providerQa.state.providerEditor?.stage === 'details'");
 				expect(await evaluate('window.providerQa.state.providerEditor.stage')).toBe('details');
-				expect(await evaluate("document.querySelector('#provider-endpoint-key').value")).toBe('synthetic-fixture-key');
-				await evaluate("new Promise(resolve=>{window.addEventListener('popstate',()=>setTimeout(resolve,0),{once:true});history.forward()})");
+				expect(await evaluate("document.querySelector('#provider-endpoint-key').value")).toBe(
+					'synthetic-fixture-key'
+				);
+				await evaluate(
+					"new Promise(resolve=>{window.addEventListener('popstate',()=>setTimeout(resolve,0),{once:true});history.forward()})"
+				);
+				await waitRenderer("window.providerQa.state.providerEditor?.stage === 'model'");
 				expect(await evaluate('window.providerQa.state.providerEditor.stage')).toBe('model');
 			}
 			const beforeTest = await count('test');
@@ -873,7 +917,11 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			expect(await count('test')).toBe(beforeTest);
 			await click('#test-provider');
 			expect(await count('endpoint-save')).toBe(beforeSave + 1);
-			expect(await evaluate("[...document.querySelectorAll('[data-action-status].progress')].filter(node=>node.checkVisibility()).length")).toBe(0);
+			expect(
+				await evaluate(
+					"[...document.querySelectorAll('[data-action-status].progress')].filter(node=>node.checkVisibility()).length"
+				)
+			).toBe(0);
 			expect(
 				await evaluate("window.providerQa.calls.filter(call=>call.operation==='test').at(-1).model")
 			).toBe('team/local-model');
@@ -1086,9 +1134,9 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				true
 			);
 			await pointerClick('[data-view="connections"]');
-			expect(
-				await evaluate("document.querySelector('#discord-tokens').checkVisibility()")
-			).toBe(false);
+			expect(await evaluate("document.querySelector('#discord-tokens').checkVisibility()")).toBe(
+				false
+			);
 			await pointerClick('[data-detail-target="discord-connection"]');
 			expect(
 				await evaluate(
@@ -1177,13 +1225,6 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			renderWelcome({defaultInstance:{homeDir:'/disposable-installs/default',available:false},instancesDirectory:'/disposable-installs',recentInstances:[]});
 			renderInstallationReadiness({ok:true});bindInstanceEvents();bindRuntimeEvents();
 		})()`);
-		const waitRenderer = async (expression: string) => {
-			const deadline = Date.now() + 10000;
-			while (!(await evaluate(expression))) {
-				if (Date.now() > deadline) throw new Error(`Renderer did not settle: ${expression}`);
-				await Bun.sleep(10);
-			}
-		};
 		await pointerClick('#begin-new-instance');
 		await value('#install-instance-name', 'duplicate-name');
 		await pointerClick('#install');
@@ -1415,11 +1456,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				docker:{...window.overviewQa.docker,homeDir:'/opt/stacks/agent',configPath:'/opt/stacks/agent/state/stack.json',pendingRestart:{required:true}}
 			});
 		})()`);
-		expect(
-			await evaluate(
-				"!document.querySelector('#runtime-pending-note').hidden"
-			)
-		).toBe(true);
+		expect(await evaluate("!document.querySelector('#runtime-pending-note').hidden")).toBe(true);
 		expect(await evaluate("document.querySelector('#active-assistant-name').textContent")).toBe(
 			'cloud-agent · lab'
 		);
@@ -2000,7 +2037,9 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await evaluate("document.querySelector('#install-continuation-reference').textContent")
 		).toBe('synthetic-native-operation');
 		expect(await evaluate("document.querySelector('#install').checkVisibility()")).toBe(false);
-		expect(await evaluate("document.querySelector('#install-continue').checkVisibility()")).toBe(true);
+		expect(await evaluate("document.querySelector('#install-continue').checkVisibility()")).toBe(
+			true
+		);
 		await click('#install');
 		expect(await evaluate('window.cloudInstallQa.installs.length')).toBe(1);
 		await capture('instances-cloud-progress-320.png');
@@ -2084,7 +2123,11 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		});
 		expect(await evaluate('window.cloudDraftQa.confirmations')).toEqual(['apply']);
 		expect(await evaluate('window.cloudDraftQa.applied')).toBe(0);
-		expect(await evaluate("document.querySelector('#keepalive-edit-form [data-action-status]').textContent")).toContain('running services are unchanged');
+		expect(
+			await evaluate(
+				"document.querySelector('#keepalive-edit-form [data-action-status]').textContent"
+			)
+		).toContain('running services are unchanged');
 		await evaluate('window.scrollTo(0,0)');
 		await capture('aca-pending-apply-later-desktop.png');
 		await command('Emulation.setDeviceMetricsOverride', {
@@ -2137,7 +2180,11 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				reset: { fields: [], environment: ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE'] }
 			});
 			expect(await evaluate('window.cloudDraftQa.applied')).toBe(0);
-			expect(await evaluate("document.querySelector('#workers-edit-form [data-action-status]').textContent")).toContain('running services are unchanged');
+			expect(
+				await evaluate(
+					"document.querySelector('#workers-edit-form [data-action-status]').textContent"
+				)
+			).toContain('running services are unchanged');
 			await capture(`${kind}-deployment-settings-desktop.png`);
 			await command('Emulation.setDeviceMetricsOverride', {
 				width: 320,
@@ -2176,8 +2223,12 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		})()`);
 		expect(await evaluate("document.querySelector('#inspect-recovery').disabled")).toBe(false);
 		expect(await evaluate("document.querySelector('#runtime-recovery-form').hidden")).toBe(false);
-		expect(await evaluate('window.backupQa.calls.filter(call=>call.action==="inspect").length')).toBe(1);
-		expect(await evaluate('window.backupQa.calls.filter(call=>call.action==="save").length')).toBe(0);
+		expect(
+			await evaluate('window.backupQa.calls.filter(call=>call.action==="inspect").length')
+		).toBe(1);
+		expect(await evaluate('window.backupQa.calls.filter(call=>call.action==="save").length')).toBe(
+			0
+		);
 		await click('#inspect-recovery');
 		expect(await evaluate("document.querySelector('#runtime-recovery-directory').value")).toBe(
 			'/recovery/agent'
@@ -2264,8 +2315,8 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth')
 		).toBe(true);
 		await capture('checkpoint-package-import-320.png');
-		// Completing the update removes its now-redundant button, but feedback must
-		// remain visible in the stable Services panel instead of the hidden update row.
+		// Docker Update remains available for managed files and custom images;
+		// completion belongs to the stable Services panel.
 		await evaluate(`(async()=>{
 			const {state}=await import('./state.js');const {render}=await import('./snapshot.js');
 			state.currentView='overview';state.dirtyForms.clear();
@@ -2279,7 +2330,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(await evaluate('window.updateFeedbackQa.calls')).toBe(1);
 		expect(
 			await evaluate(
-				"document.querySelector('#update-stack').hidden && document.querySelector('#runtime-update').hidden"
+				"!document.querySelector('#update-stack').hidden && !document.querySelector('#update-stack').disabled"
 			)
 		).toBe(true);
 		expect(

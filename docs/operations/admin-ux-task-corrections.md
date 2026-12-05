@@ -131,6 +131,40 @@ Browser regressions measure actual field-to-action spacing, nested alignment and
 consistent utility treatment at desktop/mobile widths. Visual review compares
 the affected forms side by side; task suites still verify their native boundaries.
 
+## Task and configuration review — December 5
+
+An independent walkthrough rejected the published preview despite the earlier
+layout checks. It reproduced shell-history failures and found configuration
+semantics the previous review had missed. This pass corrects those causes:
+
+- History restores the visible assistant, library or settings surface, not a
+  hidden detail behind it. Setup cancellation restores its native target before
+  returning; history contains route identity, never form values or credentials.
+- Bot admission and shared credential permissions use one form and native save.
+  Populated allowlists intersect; IDs within each list are alternatives; blocked
+  users always lose. Person mappings select a credential only after admission.
+  Shared policy changes identify their actual cross-app scope. Rotation belongs
+  with saved connections, and each credential action uses its own capability.
+- Docker Update no longer parses the release cohort label as an image candidate.
+  The native updater refreshes managed files and preserves custom pins. Only
+  explicit host-provided image candidates get target-version text.
+- Overview identifies the assistant in its header once, groups service actions,
+  omits its unrelated backup shortcut and keeps paths in installation details.
+  The library has one heading/search field; counts remain announced accessibly.
+- Success feedback expires at its actual local owner. Replacing it with an error
+  cancels that timer. Success no longer pulls the viewport away from its task.
+- Clean deployment editors omit unsaved-edit controls; pending saved changes
+  retain their distinct discard action. Backup package terminology matches
+  export/import, and recovery status names the relevant next action.
+
+The new portal test saves renderer input through `saveStackIntent` into a
+disposable installation, reads the emitted environment, and runs actual Portal
+admission checks. It verifies list combinations, blocked precedence, direct
+messages and preservation of shared identities, keys and person mappings. This
+does not claim a live Discord/Slack API or real-host deployment qualification.
+The browser walkthrough remains synthetic; native confirmation and recovery
+contracts are preserved rather than exercised on live assistants.
+
 ## Remaining CI dependency-audit blocker
 
 The source-quality run for `549447d` passed package tests, typechecks, lint,

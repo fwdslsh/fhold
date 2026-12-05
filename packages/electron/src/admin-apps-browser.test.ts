@@ -136,10 +136,8 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		).toBe(true);
 		await page.locator('[data-detail-target="discord-tokens"]').click();
 		expect(await summary.isHidden()).toBe(true);
-		await page.locator('[data-portal-restrictions="discord"]').click();
 		await page.locator('#discord-users').fill('12345,67890');
 		await page.locator('#discord-blocked-users').fill('55555');
-		await page.locator('[data-portal-restrictions-done="discord"]').click();
 		const beforeDeniedSave = await page.evaluate('window.qa.saves.length');
 		await save('discord-connections-form');
 		expect(await page.evaluate('window.qa.saves.length')).toBe(beforeDeniedSave);
@@ -156,12 +154,10 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			users: ['12345', '67890'],
 			blockedUsers: ['55555']
 		});
-		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-permissions-form")')).toBe(
+		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-connections-form")')).toBe(
 			false
 		);
-		await page.locator('[data-portal-restrictions="discord"]').click();
 		await page.locator('#discord-users').fill('unsaved-user');
-		await page.locator('[data-portal-restrictions-done="discord"]').click();
 		expect(await page.locator('#discord-policy-full').isChecked()).toBe(true);
 		expect(await page.evaluate('window.qa.config.portals.discord.access.users')).toEqual([
 			'12345',
@@ -171,12 +167,10 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		await page.evaluate(
 			'window.qa.config.credentials[window.qa.config.portals.discord.credential].policy="chat";window.qa.refresh()'
 		);
-		expect(await page.locator('#discord-policy-chat').isChecked()).toBe(true);
+		expect(await page.locator('#discord-policy-full').isChecked()).toBe(true);
 		expect(await page.locator('#discord-users').inputValue()).toBe('unsaved-user');
 		await open('discord-tokens');
-		await page.locator('[data-portal-restrictions="discord"]').click();
 		await page.locator('#discord-users').fill('');
-		await page.locator('[data-portal-restrictions-done="discord"]').click();
 		await save('discord-connections-form');
 		expect(await page.locator('#discord-access-page').isVisible()).toBe(true);
 		expect(
@@ -235,9 +229,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			expect(await page.locator('#slack-connection form:visible').count()).toBe(0);
 			await screenshot('slack-overview-' + width);
 			await page.locator('[data-detail-target="slack-tokens"]').click();
-			await page.locator('[data-portal-restrictions="slack"]').click();
 			await page.locator('#slack-users').fill('U12345,U67890');
-			await page.locator('[data-portal-restrictions-done="slack"]').click();
 			await save('slack-connections-form');
 			expect(await page.evaluate('window.qa.config.portals.slack.access.users')).toEqual([
 				'U12345',
@@ -290,11 +282,14 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		expect(await page.evaluate('window.qa.calls.at(-1).name')).toBe(
 			'apps.credentials.updatePolicy'
 		);
+		await open('advanced-access');
+		expect(await page.locator('#saved-access').isVisible()).toBe(true);
+		expect(await page.locator('[data-new-saved-access]').isVisible()).toBe(false);
+		expect(await page.locator('[data-manage-saved-access]').first().isVisible()).toBe(true);
+		expect(await page.locator('[data-copy-saved-access]').first().isVisible()).toBe(true);
 		await page.evaluate('window.qa.failed=true');
 		await open('slack-tokens');
-		await page.locator('[data-portal-restrictions="slack"]').click();
 		await page.locator('#slack-users').fill('U99999');
-		await page.locator('[data-portal-restrictions-done="slack"]').click();
 		await save('slack-connections-form');
 		expect(await page.locator('#slack-users').inputValue()).toBe('U99999');
 		expect(await page.evaluate('window.qa.state.dirtyForms.has("slack-connections-form")')).toBe(

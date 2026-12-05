@@ -291,12 +291,12 @@ export function renderRecoveryStatus(status) {
 	if (status.state === 'disabled') {
 		title.textContent = 'Automatic Assistant backups are off.';
 		detail.textContent =
-			'Existing data and backups are unchanged. You can still create a recovery copy or export content.';
+			'Existing backups are unchanged. Choose Back up to save an Assistant backup package.';
 	} else if (status.state === 'ready' && (status.durable === false || status.lastAttemptFailed)) {
 		title.textContent = 'Agent is running; backups need attention.';
 		detail.textContent =
 			status.failure ||
-			'The last checkpoint is overdue. Recovery will retry without stopping your agent. Check the backup destination and instance logs.';
+			'The latest backup is overdue. Check the backup destination and Recent logs; automatic backups will retry while the assistant runs.';
 	} else if (status.state === 'ready') {
 		const published = status.lastPublishedAt ? new Date(status.lastPublishedAt) : null;
 		title.textContent =
@@ -314,8 +314,10 @@ export function renderRecoveryStatus(status) {
 			status.failure ||
 			status.detail ||
 			(status.state === 'stopped'
-				? 'Initialize only a new namespace, or validate an existing one, then start the instance.'
-				: 'Save does not create a checkpoint. Apply settings and check the running recovery worker.');
+				? 'Start the assistant to resume existing backups. For a new, unused destination, choose Prepare backup destination in Automatic backups first.'
+				: status.state === 'not-ready'
+					? 'Check the destination in Automatic backups and inspect Recent logs before retrying.'
+					: 'Open Automatic backups and refresh backup status. Saving settings alone does not create a backup.');
 	}
 	panel.append(title);
 	if (detail.textContent) panel.append(detail);
@@ -388,7 +390,7 @@ export function bindRecoveryEvents() {
 		if (!previous) throw new Error('Recovery settings are not available for this instance.');
 		const submitted = JSON.stringify(formDraft(byId(id('form'))));
 		const saved = await operation(
-			'Saving checkpoint settings',
+			'Saving backup settings',
 			async () => {
 				await state.api.operation('data.recovery.save', recoveryInput());
 				let result;
@@ -403,7 +405,7 @@ export function bindRecoveryEvents() {
 				render(result);
 				return result;
 			},
-			'Checkpoint settings saved. Existing checkpoints and containers were not changed.'
+			'Backup settings saved. Existing backups and containers were not changed.'
 		);
 		if (saved) {
 			const next = known(saved.data?.recovery)?.settings || saved.docker?.config?.recovery;
@@ -421,7 +423,7 @@ export function bindRecoveryEvents() {
 				renderRecoveryStatus({
 					state: 'configured',
 					detail:
-						'Recovery destination selected. If it is unused, stop this instance, initialize once, then start. If it already has checkpoints, start to resume—never initialize again.'
+						'Backup destination selected. If it is new and unused, choose Prepare backup destination. If it already holds this assistant’s backups, start the assistant to resume them; do not initialize it again.'
 				});
 				if (
 					next.destination.startsWith('azblob:') &&
@@ -518,7 +520,7 @@ export function bindRecoveryEvents() {
 					return value;
 				},
 				action === 'init'
-					? 'New destination initialized. Start the instance to publish its first checkpoint.'
+					? 'New destination initialized. Start the assistant to create its first backup.'
 					: action === 'restore'
 						? 'Recovery validated. Containers remain stopped.'
 						: 'Recovery check complete.'
@@ -606,13 +608,13 @@ function bindCheckpointPackageEvents() {
 		event.preventDefault();
 		if (!instanceCapability('data.recovery.package').supported) return;
 		const result = await operation(
-			'Exporting Assistant backup',
+			'Exporting Assistant backup package',
 			() =>
 				state.api.operation('data.recovery.package', {
 					operation: 'export',
 					directory: byId('checkpoint-export-directory').value.trim()
 				}),
-			'Assistant checkpoint package exported. Keep this backup private.'
+			'Assistant backup package exported. Keep it private.'
 		);
 		if (result) {
 			byId('checkpoint-export-result').value = JSON.stringify(result, null, 2);
@@ -633,13 +635,13 @@ function bindCheckpointPackageEvents() {
 		state.checkpointPackagePreview = null;
 		renderCheckpointSummary('checkpoint-package-summary', null);
 		const result = await operation(
-			'Validating Assistant backup',
+			'Validating Assistant backup package',
 			() =>
 				state.api.operation('data.recovery.package', {
 					operation: 'preview',
 					directory: input.directory
 				}),
-			'Assistant backup validated. Review its identity, private state and coverage before importing.'
+			'Assistant backup package validated. Review its identity, private state and coverage before importing.'
 		);
 		if (result && input.directory === checkpointRequest().directory) {
 			byId('checkpoint-package-result').value = JSON.stringify(result, null, 2);
@@ -694,7 +696,7 @@ function bindCheckpointPackageEvents() {
 			return;
 		}
 		const result = await operation(
-			'Importing Assistant backup',
+			'Importing Assistant backup package',
 			() =>
 				state.api.operation(
 					'data.recovery.package',

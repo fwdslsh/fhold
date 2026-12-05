@@ -844,7 +844,7 @@ describe('Admin static security boundary', () => {
 		render(snapshot);
 		expect(control('view-overview').hidden).toBe(false);
 		expect(control('app-shell').hidden).toBe(false);
-		expect(control('overview-name').textContent).toBe('cloud-agent');
+		expect(control('overview-name').textContent).toBe('Overview');
 		expect(state.currentConfig).toBeNull();
 		expect(providers).toBe(0);
 		expect(control('overview-opencode-link').hidden).toBe(false);
@@ -1074,13 +1074,7 @@ describe('Admin static security boundary', () => {
 		for (const [, operation] of html.matchAll(/data-instance-feature="(apps\.[^"]+)"/g))
 			expect(isManagementOperation(operation)).toBe(true);
 		renderInstanceCapabilities(normalizedSnapshot());
-		for (const id of [
-			'mcp-fields',
-			'access-fields',
-			'keys-fields',
-			'discord-fields',
-			'slack-fields'
-		])
+		for (const id of ['mcp-fields', 'keys-fields', 'discord-fields', 'slack-fields'])
 			expect(control(id).disabled).toBe(false);
 		renderInstanceCapabilities(
 			normalizedSnapshot({
@@ -1092,14 +1086,11 @@ describe('Admin static security boundary', () => {
 				}
 			})
 		);
-		for (const id of [
-			'mcp-fields',
-			'access-fields',
-			'keys-fields',
-			'discord-fields',
-			'slack-fields'
-		])
+		for (const id of ['mcp-fields', 'keys-fields', 'discord-fields', 'slack-fields'])
 			expect(control(id).disabled).toBe(true);
+		// Saved identities remain readable; creation, policy edits and key
+		// disclosure are gated separately by renderCredentials.
+		expect(html).not.toMatch(/id="access-fields"[^>]*data-instance-feature=/);
 	});
 	it('omits unsupported log options for both managed and inspect-only connections', () => {
 		renderInstanceDetails(normalizedSnapshot({ config: defaultStackConfig() }));
@@ -1272,7 +1263,7 @@ describe('Admin static security boundary', () => {
 		await cancelSetupTask();
 	});
 	it('explains portable content versus same-instance runtime recovery and keeps storage credentials out of saved settings', () => {
-		expect(html).toContain('Save a backup copy');
+		expect(html).toContain('Save a backup package');
 		expect(html).toContain('Restore into a new home');
 		expect(html).toContain('Move or export');
 		expect(html).toContain('Backup and recovery');
@@ -1298,7 +1289,6 @@ describe('Admin static security boundary', () => {
 			'deployment-settings',
 			'installation-details',
 			'recent-logs',
-			'connection-keys',
 			'custody-panel'
 		];
 		const positions = ids.map((id) => system.indexOf(`<section id="${id}"`));
@@ -2415,7 +2405,7 @@ describe('Admin instance picker and automatic status', () => {
 		expect(sidebar).not.toContain('brand-mark');
 		expect(html).not.toContain('Setup & settings');
 		expect(html).toContain('<title>fhold Admin</title>');
-		expect(html).toContain('id="overview-home" class="instance-path"');
+		expect(html).not.toContain('id="overview-home"');
 	});
 	it('switches directly to a recent instance through the existing API and reloads transient state', async () => {
 		state.currentSnapshot = emptySnapshot();
@@ -2619,7 +2609,7 @@ describe('Admin instance picker and automatic status', () => {
 		};
 		showView('overview', { focus: true });
 		expect(control('instance-page-header').hidden).toBe(true);
-		expect(control('overview-name').textContent).toBe('april');
+		expect(control('overview-name').textContent).toBe('Overview');
 		expect(control('overview-location').textContent).toBe('Krang');
 		expect(control('overview-name').focused).toBe(true);
 		showView('connections', { focus: true });
@@ -2652,14 +2642,14 @@ describe('Admin instance picker and automatic status', () => {
 		expect(imageInRow(0)).toBe('actually-running');
 		expect(imageInRow(1)).toBe('prior-release');
 		expect(snapshot.services.value[0].name).toBe('guardian');
-		expect(control('update-image-tag').textContent).toBe('available-release');
+		expect(control('update-image-tag').textContent).toBe('');
 		expect(control('update-stack').disabled).toBe(false);
 		renderServices(
 			withServices(snapshot, [{ name: 'assistant', state: 'running', health: 'healthy' }])
 		);
 		expect(imageInRow(0)).toBe('Not reported');
 		renderServices({ ...snapshot, docker: { ...snapshot.docker, updateImageTag: undefined } });
-		expect(control('update-stack').hidden).toBe(true);
+		expect(control('update-stack').hidden).toBe(false);
 		expect(control('update-image-tag').textContent).toBe('');
 	});
 	it('offers updates only from native candidates and clears stale update controls when targets change', () => {
@@ -2734,7 +2724,17 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('runtime-action-help').hidden).toBe(true);
 		expect(control('runtime-action-help').textContent).toBe('');
 	});
-	it('suppresses an already observed immutable update target without equating mutable or unknown images with current', () => {
+	it('offers Start for stopped services and Stop when any service is still running', () => {
+		const snapshot = runtimeSnapshot();
+		renderServices(withServices(snapshot, [{ name: 'assistant', state: 'exited' }]));
+		expect(control('start-stack').hidden).toBe(false);
+		expect(control('restart-stack').hidden).toBe(true);
+		expect(control('stop-stack').hidden).toBe(true);
+		renderServices(withServices(snapshot, [{ name: 'assistant', state: 'exited' }, { name: 'guardian', state: 'running' }]));
+		expect(control('stop-stack').hidden).toBe(false);
+		expect(control('start-stack').hidden).toBe(false);
+	});
+	it('keeps Docker managed-file updates available and compares exact native cloud image candidates', () => {
 		const snapshot = runtimeSnapshot();
 		snapshot.docker!.updateImageTag = '0.4.1203-beta';
 		const current = [
@@ -2752,7 +2752,17 @@ describe('Admin instance picker and automatic status', () => {
 			}
 		];
 		renderServices(withServices(snapshot, current));
-		expect(control('update-stack').hidden).toBe(true);
+		expect(control('update-stack').hidden).toBe(false);
+		expect(control('update-image-tag').hidden).toBe(true);
+		renderServices({
+			...withServices(snapshot, current),
+			docker: {
+				...snapshot.docker!,
+				updateImageTag: 'assistant: 0.4.1203-beta, guardian: 0.4.1202-beta, portal: 0.4.1201-beta'
+			}
+		});
+		expect(control('update-stack').hidden).toBe(false);
+		expect(control('update-image-tag').textContent).toBe('');
 		renderServices(
 			withServices(snapshot, [
 				current[0],

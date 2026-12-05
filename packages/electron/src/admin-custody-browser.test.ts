@@ -25,7 +25,7 @@ import {bindUiEvents,captureDirtyForms} from './ui.js';
 import {bindInstanceEvents,confirmInstanceSwitch,openInstance} from './instances.js';
 import {openDetail} from './navigation.js';
 window.qa={calls:[],reset:resetCustody,approved:false,failed:false,state,drafts:captureDirtyForms,canSwitch:confirmInstanceSwitch,switch:()=>openInstance({kind:'local',homeDir:'/other'})};
-state.currentSnapshot={identity:{ref:{kind:'local-docker',homeDir:'/test'},name:'Test',location:'/test'},operations:{'agent.custody':{support:'supported',availability:{state:'ready'}}}};
+state.currentSnapshot={identity:{ref:{kind:'local-docker',homeDir:'/test'},name:'Test',location:'/test'},lifecycle:{state:'known',value:'ready'},operations:{'agent.custody':{support:'supported',availability:{state:'ready'}}}};
 state.api={welcome:async()=>({defaultInstance:{kind:'local',homeDir:'/test',available:true},recentInstances:[]}),hostingConnections:async()=>[],openInstance:target=>window.recordOpen(target),operation:async(name,input,context)=>{
  if(input.action==='set-secret') {
   window.qa.secretWasCleared=document.getElementById('custody-secret-value').value==='';

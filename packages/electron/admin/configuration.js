@@ -281,6 +281,8 @@ export function bindConfigurationEvents() {
 		cancel.type = 'button';
 		cancel.className = 'secondary';
 		cancel.textContent = 'Cancel edits';
+		cancel.dataset.draftAction = '';
+		form.querySelector('[type="submit"]').dataset.draftAction = '';
 		cancel.addEventListener('click', () => {
 			if (state.operationInFlight) return;
 			setFormClean(formId);
@@ -291,6 +293,7 @@ export function bindConfigurationEvents() {
 			});
 		});
 		form.querySelector('.form-actions, .button-row').prepend(cancel);
+		form.dataset.dirty = String(state.dirtyForms.has(formId));
 	}
 	byId('assistant-edition-form').addEventListener('submit', async (event) => {
 		event.preventDefault();
