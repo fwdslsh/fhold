@@ -103,6 +103,10 @@ bindUiEvents();render(snapshot);showView('system');qa.ready=true;
 		expect(await page.locator('#knowledge-status').isVisible()).toBe(false);
 		expect(await page.evaluate(() => window.qa.knowledgeAttempts)).toBe(2);
 		await page.setViewportSize({ width: 320, height: 844 });
+		await page.evaluate(() => document.fonts.ready);
+		expect(await page.locator('#primary-nav [data-view="knowledge"] > span:not(.nav-icon)').evaluate((label) =>
+			label.getBoundingClientRect().height <= parseFloat(getComputedStyle(label).lineHeight) + 1
+		)).toBe(true);
 		await page.evaluate(() => {
 			document.documentElement.style.fontSize = '32px';
 		});
