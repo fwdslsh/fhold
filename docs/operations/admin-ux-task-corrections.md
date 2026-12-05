@@ -80,3 +80,19 @@ provisioning, real backup restoration, desktop updater delivery or AKM's native
 guest on a production instance. Those services were not exercised or modified.
 The Scratch preview must be published and verified separately; local captures
 must not be described as the deployed preview.
+
+## CI dependency-audit blocker
+
+The source-quality run for `549447d` passed package tests, typechecks, lint,
+builds, shell checks and Compose validation. Its audit failed on three findings
+not covered by the existing exceptions:
+
+- [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f): cross-spawn, high.
+- [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g): glob, moderate.
+- [GHSA-9239-v992-p74f](https://github.com/advisories/GHSA-9239-v992-p74f): tar, high.
+
+The installed OpenCode utility package pins cross-spawn `7.0.6` and glob `13.0.5`;
+node-gyp requests tar `^7.5.4`. This UI change does not override those dependency
+contracts or add exceptions. Dependency resolution remains a merge/release
+blocker, separate from the completed renderer corrections. Evidence:
+[source-quality run](https://github.com/fwdslsh/fhold/actions/runs/47470607892).
