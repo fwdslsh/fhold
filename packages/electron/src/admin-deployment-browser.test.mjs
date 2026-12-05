@@ -151,6 +151,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 			.locator('#page-location')
 			.getByRole('button', { name: 'Back to System', exact: true })
 			.click();
+		await page.locator('#keepalive-settings').waitFor({ state: 'hidden' });
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(false);
 		await page.locator('[data-detail-target="keepalive-settings"]').click();
 		await idle();

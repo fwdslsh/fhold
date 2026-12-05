@@ -613,7 +613,8 @@ beforeEach(() => {
 		getElementById: (id: string) => controls.get(id) ?? null,
 		querySelectorAll: (name: string) => selectors.get(name) ?? [],
 		querySelector: (name: string) => selectors.get(name)?.[0] ?? null,
-		createElement: () => new Control()
+		createElement: () => new Control(),
+		createElementNS: () => new Control()
 	} as unknown as Document;
 	globalThis.HTMLInputElement = Control as unknown as typeof HTMLInputElement;
 	globalThis.window = { confirm: () => false, location: { reload() {} } } as unknown as Window &
@@ -2771,6 +2772,8 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('update-stack').hidden).toBe(true);
 	});
 	it('hides unsupported lifecycle controls but preserves temporary availability and clears obsolete reasons', () => {
+		for (const action of ['start', 'restart', 'stop'])
+			selector(`[data-action="host.${action}"]`, control(`overview-${action}`));
 		const snapshot = normalizedSnapshot({
 			services: [{ name: 'assistant', state: 'running', health: 'healthy' }]
 		});
@@ -2778,6 +2781,8 @@ describe('Admin instance picker and automatic status', () => {
 		for (const action of ['start', 'restart', 'stop']) {
 			expect(control(`${action}-stack`).hidden).toBe(true);
 			expect(control(`${action}-stack`).disabled).toBe(true);
+			expect(control(`overview-${action}`).hidden).toBe(true);
+			expect(control(`overview-${action}`).disabled).toBe(true);
 		}
 		expect(control('runtime-action-help').hidden).toBe(true);
 		const unavailable = {
@@ -2791,12 +2796,17 @@ describe('Admin instance picker and automatic status', () => {
 		for (const action of ['restart', 'stop']) {
 			expect(control(`${action}-stack`).hidden).toBe(false);
 			expect(control(`${action}-stack`).disabled).toBe(true);
+			expect(control(`overview-${action}`).hidden).toBe(false);
+			expect(control(`overview-${action}`).disabled).toBe(true);
+			expect(control(`overview-${action}`).title).toBe('Reconnect to the host.');
 		}
 		expect(control('runtime-action-help').textContent).toBe('Reconnect to the host.');
 		expect(control('runtime-action-help').hidden).toBe(false);
 		renderServices(snapshot);
 		expect(control('restart-stack').hidden).toBe(false);
 		expect(control('restart-stack').disabled).toBe(false);
+		expect(control('overview-restart').hidden).toBe(false);
+		expect(control('overview-restart').disabled).toBe(false);
 		expect(control('runtime-action-help').hidden).toBe(true);
 		expect(control('runtime-action-help').textContent).toBe('');
 	});

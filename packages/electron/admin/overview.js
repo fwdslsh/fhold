@@ -28,11 +28,14 @@ export function renderOverview(snapshot = state.currentSnapshot) {
 			: 'Not inspected';
 	document.getElementById('overview-model-provider').textContent =
 		modelKnown && current ? provider?.name || current.provider : '';
-	document.getElementById('overview-model-action').textContent = modelAvailable
+	const modelAction = document.getElementById('overview-model-action');
+	const modelActionLabel = modelAvailable
 		? current
 			? 'Change model'
 			: 'Choose model'
 		: 'View model settings';
+	modelAction.setAttribute('aria-label', modelActionLabel);
+	modelAction.title = modelActionLabel;
 
 	const issue = document.getElementById('overview-model-issue');
 	issue.textContent =
@@ -105,7 +108,7 @@ export function renderOverview(snapshot = state.currentSnapshot) {
 					service.name === 'assistant' &&
 					['exited', 'stopped'].includes(service.state?.toLowerCase())
 			)
-				? ['The assistant is stopped. Start it from Services.']
+				? ['The assistant is stopped.']
 				: []),
 			...(known(snapshot?.pendingChanges)?.pending
 				? ['Saved service settings are waiting to be applied.']

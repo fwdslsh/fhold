@@ -109,31 +109,35 @@ export function renderRuntimeControls(snapshot) {
 		['update', 'host.deployment.update']
 	]) {
 		const capability = instanceCapability(operationKey, snapshot);
-		const button = byId(`${action}-stack`);
-		button.hidden =
-			snapshot.operations?.[operationKey]?.support !== 'supported' ||
-			(observed &&
-				(action === 'start'
-					? running
-					: action === 'restart'
-						? !running
-						: action === 'stop'
-							? stopped
-							: false));
-		button.disabled =
-			state.operationInFlight ||
-			!capability.supported ||
-			(observed &&
-				(action === 'start'
-					? running
-					: action === 'restart'
-						? !running
-						: action === 'stop'
-							? view.services.length === 0
-							: false));
-		button.title = capability.supported ? '' : capability.reason;
-		if (!button.hidden && !capability.supported && action !== 'update' && capability.reason)
-			reasons.push(capability.reason);
+		const buttons = new Set([byId(`${action}-stack`), ...all(`[data-action="${operationKey}"]`)]);
+		for (const button of buttons) {
+			button.hidden =
+				snapshot.operations?.[operationKey]?.support !== 'supported' ||
+				(observed &&
+					(action === 'start'
+						? running
+						: action === 'restart'
+							? !running
+							: action === 'stop'
+								? stopped
+								: false));
+			button.disabled =
+				state.operationInFlight ||
+				!capability.supported ||
+				(observed &&
+					(action === 'start'
+						? running
+						: action === 'restart'
+							? !running
+							: action === 'stop'
+								? view.services.length === 0
+								: false));
+			button.title = capability.supported
+				? button.getAttribute('aria-label') || ''
+				: capability.reason;
+			if (!button.hidden && !capability.supported && action !== 'update' && capability.reason)
+				reasons.push(capability.reason);
+		}
 	}
 	setText('runtime-action-help', [...new Set(reasons)].join(' '));
 	byId('runtime-action-help').hidden = reasons.length === 0;
@@ -425,7 +429,7 @@ export function bindRuntimeEvents() {
 
 	all('[data-action]').forEach((button) => {
 		button.addEventListener('click', () => {
-			void requestStackAction(button.dataset.action);
+			void requestStackAction(button.dataset.action, button);
 		});
 	});
 }

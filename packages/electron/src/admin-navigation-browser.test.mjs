@@ -233,9 +233,13 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 			window.qa.state.operationInFlight = true;
 		});
 		await page.goBack();
+		await page.waitForFunction(() => document.querySelector('#keepalive-settings').hidden);
+		expect(await page.locator('#keepalive-settings').isVisible()).toBe(false);
+		await page.goForward();
 		await page.waitForFunction(
 			() => history.state?.fholdNavigation?.detail === 'keepalive-settings'
 		);
+		await page.waitForFunction(() => !document.querySelector('#keepalive-settings').hidden);
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(true);
 		await page.evaluate(() => {
 			window.qa.state.operationInFlight = false;

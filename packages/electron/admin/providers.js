@@ -10,7 +10,7 @@ import { instanceCapability } from './instance-presentation.js';
 import { refresh } from './snapshot.js';
 import { renderPhase } from './runtime.js';
 import { state } from './state.js';
-import { all, byId, message, notice, setBusy, setOptions, showView } from './ui.js';
+import { all, byId, message, notice, setBusy, setOptions, showView, setIconButton } from './ui.js';
 
 const text = (id, value) => {
 	if (byId(id)) {
@@ -440,11 +440,9 @@ export function renderProviderAccounts() {
 		for (const [kind, label] of [['edit', 'Edit']]) {
 			const action = document.createElement('button');
 			action.type = 'button';
-			action.className = 'text-button';
 			action.dataset.providerId = provider.id;
 			action.dataset.providerAction = kind;
-			action.textContent = label;
-			action.setAttribute('aria-label', `${label}: ${provider.name}`);
+			setIconButton(action, 'edit', `${label}: ${provider.name}`);
 			action.disabled = state.operationInFlight || Boolean(state.activeOAuth);
 			actions.append(action);
 		}
@@ -492,7 +490,7 @@ function updateModelControls() {
 		byId('test-provider').disabled =
 			disabled || !editor?.provider || !model || (editor.endpoint && !editor.saved);
 	text('test-provider', 'Test response');
-	text('provider-test-cost', 'Optional. Testing sends a real request and may incur usage charges.');
+	text('provider-test-cost', 'Testing may incur usage charges.');
 	hide('save-provider-endpoint', !editor?.endpoint || editor.saved);
 	hide('save-provider-details', !editor?.endpoint || editor.kind !== 'edit');
 	byId('save-provider-details').disabled = disabled || editor?.saved;

@@ -240,6 +240,11 @@ beforeEach(() => {
 		getElementById: (id: string) => controls.get(id) ?? null,
 		querySelectorAll: query,
 		querySelector: () => null,
+		createElementNS: (_namespace: string, tag: string) => {
+			const element = new Control();
+			element.tagName = tag.toUpperCase();
+			return element;
+		},
 		createElement: (tag: string) => {
 			const element = new Control();
 			element.tagName = tag.toUpperCase();

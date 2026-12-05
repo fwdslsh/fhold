@@ -21,6 +21,20 @@ export const byId = (id) => document.getElementById(id);
 
 export const all = (selector) => [...document.querySelectorAll(selector)];
 
+// The same sprite, hit area and accessible name for generated row actions.
+export function setIconButton(button, icon, label) {
+	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	svg.setAttribute('class', 'icon');
+	svg.setAttribute('aria-hidden', 'true');
+	const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+	use.setAttribute('href', `#icon-${icon}`);
+	svg.append(use);
+	button.className = 'icon-button';
+	button.setAttribute('aria-label', label);
+	button.title = label;
+	button.replaceChildren(svg);
+}
+
 export function message(error) {
 	return error instanceof Error ? error.message : String(error);
 }

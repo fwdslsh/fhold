@@ -70,7 +70,9 @@
 	gap: var(--space-md);
 	padding: var(--space-md);
 	text-align: start;
-	border: 1px solid var(--border-soft);
+	border: 0;
+	border-bottom: 1px solid var(--border-soft);
+	background: transparent;
 }
 .install-options-grid > button > span:first-child {
 	display: grid;
@@ -176,8 +178,9 @@ form[data-dirty="false"] .form-actions:not(:has(> :not([data-draft-action], [hid
 	width: 100%;
 	min-width: 0;
 	min-height: var(--control-height);
-	border: 1px solid var(--border);
-	border-radius: var(--control-radius);
+	border: 1px solid transparent;
+	border-bottom-color: var(--border);
+	border-radius: var(--control-radius) var(--control-radius) 0 0;
 	padding: var(--control-padding-block) var(--control-padding-inline);
 	line-height: var(--leading-body);
 	background: var(--surface-muted);
@@ -215,13 +218,12 @@ form[data-dirty="false"] .form-actions:not(:has(> :not([data-draft-action], [hid
 	display: grid;
 	gap: 8px;
 	margin: 0;
-	padding: 16px;
-	border: 1px solid var(--border-soft);
-	border-radius: var(--control-radius);
+	padding: 0;
+	border: 0;
 }
 
 .option-group legend {
-	padding: 0 6px;
+	padding: 0 0 var(--space-sm);
 	font-size: var(--text-label);
 	font-weight: var(--weight-emphasis);
 }
@@ -254,10 +256,10 @@ input[type="checkbox"] {
 	display: grid;
 	gap: 4px;
 	margin-top: var(--space-lg);
-	padding: var(--space-control) var(--space-md);
-	border: 1px solid var(--border-soft);
-	border-radius: var(--control-radius);
-	background: var(--surface-muted);
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
 	font-size: var(--text-body);
 	line-height: 1.5;
 }
@@ -268,6 +270,7 @@ input[type="checkbox"] {
 }
 
 .inline-status.error {
+	border-inline-start: 3px solid var(--danger);
 	border-color: var(--border-danger);
 	background: var(--danger-soft);
 	color: var(--danger);
@@ -275,7 +278,8 @@ input[type="checkbox"] {
 }
 
 .warning-callout {
-	border-color: var(--border-warning);
+	border-inline-start: 3px solid var(--warning);
+	padding-inline-start: var(--space-md);
 	color: var(--ink-soft);
 }
 

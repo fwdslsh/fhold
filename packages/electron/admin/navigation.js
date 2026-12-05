@@ -17,7 +17,6 @@ export function returnToNavigation(origin, focus) {
 	const entry = globalThis.history?.state;
 	if (
 		restoringHistory ||
-		state.operationInFlight ||
 		!origin ||
 		origin.instance !== instanceKey() ||
 		!Number.isInteger(entry?.fholdIndex) ||
@@ -197,9 +196,17 @@ export function bindDetailNavigation(showView) {
 		const route = event.state?.fholdNavigation;
 		if (!route || (route.instance !== instanceKey() && !route.library) || !viewMeta[route.view])
 			return;
-		// Browser navigation uses the same cancellation boundary as the visible controls.
-		// A native action or unconfirmed cancellation must keep its owning screen visible.
-		if (state.operationInFlight) {
+		// Same-assistant navigation leaves mounted drafts intact, just like the tabs.
+		// Changing instance/setup surfaces still waits for the native action to finish.
+		if (
+			state.operationInFlight &&
+			(route.library ||
+				route.setup ||
+				route.settings ||
+				state.adminSettingsOpen ||
+				!document.getElementById('install-section').hidden ||
+				!document.getElementById('instance-import-section').hidden)
+		) {
 			rememberNavigation();
 			return;
 		}

@@ -24,8 +24,8 @@ rules to the entire screen and to empty, busy, disabled, error and success state
   Its exact sizes are not copied: fhold uses the role sizes below.
 - [GOV.UK button guidance](https://design-system.service.gov.uk/components/button/)
   informs one main action and clearly identifiable secondary actions.
-  Cancel is an outlined secondary button with normal text contrast and a visible
-  boundary; do not reduce its size or opacity to make the primary action stand out.
+  Cancel retains normal text contrast and the shared hit area; do not fade it
+  to make the primary action stand out.
 
 ## One visual source
 
@@ -50,9 +50,10 @@ it on mobile as well as desktop. Section separators add only vertical spacing.
 
 Use `form-actions` for every commit footer, and `button-row` for adjacent
 utilities. Footers share alignment, gap and stretch behavior so wrapped labels
-do not leave mismatched button heights. Copy and other operations use secondary
-buttons consistently; ordinary navigation text is not an operation affordance.
-Home and Settings are icon buttons with accessible names and tooltips. Do not
+do not leave mismatched button heights. Copy, refresh, folder selection and row
+editing use the shared icon button. Keep task-specific choices and form commits
+text-labeled. Icon buttons have accessible names and tooltips; their hit areas
+remain 44px even though their glyphs are smaller. Do not
 repeat “Assistants” beside the home icon or use that same icon for Overview.
 
 | Role | Treatment |
@@ -61,13 +62,14 @@ repeat “Assistants” beside the home icon or use that same icon for Overview.
 | Task/editor heading | 24px / 600 |
 | Selected model | 32px / 600; the model itself supplies the identity |
 | Section | 20px / 600; compact field-group headings use 16px / 600 |
-| Body, field labels and actions | 16px / 400 or 500, 1.5 line height |
+| Body and field labels | 16px / 400 or 500, 1.5 line height |
+| Action labels | 15px / 500, shared across buttons, including Cancel |
 | Supporting text and metadata | 14px / 400; never substitute for a field label or action |
 | Mobile navigation labels | 12px paired with icons, inside targets at least 44px high |
 | Spacing | 4, 8, 12, 16, 24, 32, 48, 64px relationship scale |
 | Corners | 4px controls, 8px assistant cards and dialogs; no decorative capsules |
 | Color | Neutral graphite surfaces; green for the main action and positive state |
-| Icons | 16px / 1.5px outline, optional and subordinate to a text label |
+| Icons | 16px inline or 20px in icon buttons, 1.5px outline from the existing SVG sprite |
 
 Use type size, proximity and alignment together. Do not simulate hierarchy with
 many near-identical font sizes, very heavy text, random green panels or nested
@@ -78,13 +80,13 @@ instructions and editable prose do not.
 
 | Component | Rule |
 | --- | --- |
-| Button | Primary for the main action; outlined secondary or padded ghost for supporting actions. Related actions share 16px type, at least 44px height and 8px spacing. Cancel and Done use the outlined secondary treatment. Never render adjacent action words with no hit-area padding. |
-| Field | Persistent visible label, full-width control within its form, helper only where a choice needs context, common height with its adjacent button. A placeholder is not a label. Show invalid styling after interaction or submission, never because an untouched required field is empty. |
+| Button | Primary for the main action; borderless secondary for supporting actions, with a raised hover surface. Related actions share the control type role, at least 44px height and 8px spacing. Cancel and Done retain full text contrast and padding. Use icons only for familiar operations, with accessible names. |
+| Field | Persistent visible label, filled surface and bottom boundary, full-width within its form, helper only where a choice needs context, common height with its adjacent button. A placeholder is not a label. Show invalid styling after interaction or submission, never because an untouched required field is empty. |
 | Checkbox/radio | 16px native mark and a generous clickable label. Never turn ordinary options into oversized colored switches or policy cards. |
 | Navigation | Same icon/text alignment and neutral selected surface; `aria-current` identifies the active page. The agent picker has no brand mark or path. |
-| Detail navigation | Compact rows open tasks; optional section headings group related destinations without adding another navigation level. One outlined “Back to [parent]” control returns to its parent; primary tabs open their index. Never present navigation as unadorned status text. Form drafts survive navigation and snapshot refreshes. History contains public location identifiers, never form values or secrets. |
+| Detail navigation | Compact rows open tasks; optional section headings group destinations without adding a navigation level. One arrow-and-label Back control returns to the actual origin, including alternate entry points. Primary tabs open their index. Mounted drafts survive same-assistant navigation, including while a save completes. Setup and instance changes retain their native cancellation boundaries. History contains public location identifiers, never form values or secrets. |
 | Disclosure | Reserve for optional technical output or advanced parameters. Do not use expanding cards or nested accordions as primary navigation. |
-| Status | Concise text, optionally a small decorative dot. Running is not authenticated or paired. Color alone never carries meaning. |
+| Status | Concise text on the page surface, optionally a small decorative dot. Errors and warnings retain an accent; normal results do not get a bordered box. Running is not authenticated or paired. Color alone never carries meaning. |
 | Feedback | Show outcomes within the initiating task, including after navigation. Preserve drafts on failure and acknowledged writes when a later read fails. Never show a global Apply panel. Complete a save through its existing native interruption confirmation; explain all pending scope there. Postponed startup settings remain visible in their editor and as service state in System. |
 | Dialog | Named native dialog, bounded width/height, ordinary form components and separated footer. Cancel precedes the final primary action. Escape and native focus containment remain available. |
 | Data row | Align service / observed image / status on desktop; wrap metadata under identity at narrow sizes. Never substitute desired state for observed state. |
@@ -171,8 +173,9 @@ Logs and installation details remain under System, not on a separate cloud page.
   the assistant name, paths, image table, or a catalog of navigation cards.
 - **System → Services:** owns start, restart, stop and update, observed service
   versions and service warnings. Preserve native confirmations and custom image
-  pins. Docker's cohort label is not an exact update target. Detailed lifecycle
-  work must remain reachable without crowding the assistant's Overview.
+  pins. Overview exposes Start/Restart/Stop and Logs shortcuts using these same
+  operations, availability checks and confirmations. Docker's cohort label is
+  not an exact update target.
 - **AI model:** the selected model and provider with one Change model action, followed
   by Connections with Add and Edit. The editor replaces both sections; destructive
   connection actions belong inside Edit. One centralized loading/access/error state

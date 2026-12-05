@@ -141,7 +141,7 @@ button {
 	padding: var(--control-padding-block) var(--control-padding-inline);
 	background: var(--surface);
 	color: var(--ink);
-	font-size: var(--text-body);
+	font-size: var(--text-control);
 	font-weight: var(--weight-medium);
 	line-height: var(--leading-body);
 	cursor: pointer;
@@ -197,14 +197,14 @@ button.primary.large {
 }
 
 button.secondary {
-	border-color: var(--border);
+	border-color: transparent;
 	background: transparent;
 	color: var(--ink);
 }
 
 button.secondary:hover:not(:disabled) {
-	border-color: var(--border);
-	background: var(--surface-muted);
+	border-color: transparent;
+	background: var(--surface-raised);
 }
 
 button.danger {
@@ -229,7 +229,7 @@ button.text-button {
 	border-radius: var(--control-radius);
 	background: transparent;
 	color: var(--ink);
-	font-size: var(--text-body);
+	font-size: var(--text-control);
 	font-weight: var(--weight-medium);
 	text-align: left;
 }
@@ -256,6 +256,21 @@ button.icon-button,
 	border-color: transparent;
 	background: transparent;
 	color: var(--ink);
+}
+
+button.icon-button .icon {
+	width: 20px;
+	height: 20px;
+	flex-basis: 20px;
+}
+
+button.icon-button:hover:not(:disabled) {
+	border-color: transparent;
+	background: var(--surface-raised);
+}
+
+button.icon-button.danger {
+	color: var(--danger);
 }
 
 .skip-link {

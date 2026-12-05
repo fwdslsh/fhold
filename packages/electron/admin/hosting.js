@@ -1,5 +1,14 @@
 import { state } from './state.js';
-import { byId, formDraft, message, notice, setBusy, setOptions, setText } from './ui.js';
+import {
+	byId,
+	formDraft,
+	message,
+	notice,
+	setBusy,
+	setOptions,
+	setText,
+	setIconButton
+} from './ui.js';
 import { renderInstancePicker } from './instances.js';
 
 export function targetKey(target) {
@@ -279,9 +288,7 @@ function renderConnectionList() {
 		]) {
 			const button = document.createElement('button');
 			button.type = 'button';
-			button.className = 'secondary';
-			button.textContent = label;
-			button.setAttribute('aria-label', `${label} ${connection.label}`);
+			setIconButton(button, label === 'Edit' ? 'edit' : 'refresh', `${label} ${connection.label}`);
 			if (label === 'Edit') button.dataset.editConnection = connection.id;
 			button.addEventListener('click', () => void action());
 			buttons.append(button);

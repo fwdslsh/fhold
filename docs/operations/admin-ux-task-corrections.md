@@ -238,3 +238,32 @@ the synthetic preview. These findings do not establish live provider, bot, cloud
 or restore readiness. The remote-startup contradiction was a preview adapter
 that failed to retain the synthetic result; the product already rereads native
 status. The adapter now mirrors that saved preference.
+
+## Shared visual simplification — December 5
+
+The follow-up changes the shared components rather than adding page-specific
+overrides. Secondary actions are borderless, fields use filled surfaces with a
+bottom boundary, normal status messages are unboxed, and option groups use
+spacing instead of enclosing rectangles. Settings now inherits the same field
+styles. Familiar copy, refresh, folder and edit actions share one named icon
+button with a 44px hit area. Task-specific choices and commits keep text labels.
+These choices follow [Carbon's button hierarchy guidance](https://www.carbondesignsystem.com/building-blocks/core/components/button/guidelines)
+and the [WAI button pattern](https://www.w3.org/WAI/ARIA/apg/patterns/button/).
+
+Overview adds Start, Restart, Stop and Logs shortcuts using the existing native
+operations, confirmations and availability checks. Its model, apps and backup
+summary use open sections. Apps/System rows and headings are more compact;
+obvious descriptions and repeated save labels are shortened.
+
+The flow review also caught a real navigation inconsistency: Back was blocked
+while a save ran, although tabs remained usable. Same-assistant Back now preserves
+mounted drafts while the save finishes. Setup/instance transitions and native
+dialog cancellation retain their existing boundaries. The backup regression
+verifies that a newer edit survives the earlier save.
+
+Verification: 247 renderer/domain tests; all ten browser suites pass across the
+initial run and the four affected suites rerun after corrections. A separate
+96-screen traversal covered desktop, 390px and 320px layouts, including nested
+Apps/System forms. Quick Stop cancellation, confirmed Stop/Start, Logs return,
+and model Cancel were exercised at each size. This preview uses sample data;
+it does not qualify live providers, backups or lifecycle operations.
