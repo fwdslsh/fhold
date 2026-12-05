@@ -57,10 +57,10 @@
 
 .welcome-shell {
 	display: flex;
-	width: min(640px, calc(100% - 48px));
+	width: calc(100% - 2 * var(--page-gutter));
 	min-height: 100vh;
-	margin: 0 auto;
-	align-items: center;
+	margin: 0 var(--page-gutter);
+	align-items: flex-start;
 	padding: 32px 0;
 }
 
@@ -1357,8 +1357,8 @@ dialog h2 {
 
 /* A stable library: location and tasks at left, assistants at right. */
 #instance-welcome {
-	width: calc(100% - 64px);
-	margin: 0 32px;
+	width: calc(100% - 2 * var(--page-gutter));
+	margin: 0 var(--page-gutter);
 	padding: 32px 0 48px;
 }
 #instance-welcome .instance-card {
@@ -1509,7 +1509,6 @@ dialog h2 {
 }
 @media (max-width: 700px) {
 	#instance-welcome {
-		width: calc(100% - 40px);
 		padding: 24px 0 40px;
 	}
 	.library-layout {
@@ -1541,10 +1540,7 @@ dialog h2 {
 /* Setup is one focused task per step; management keeps its ordinary sidebar. */
 #install-section,
 #instance-import-section {
-	width: calc(100% - 64px);
-	margin-inline: 32px;
-	align-items: flex-start;
-	padding-top: 64px;
+	padding-top: var(--space-page);
 }
 .wizard-card {
 	padding: 0;
@@ -1593,15 +1589,16 @@ dialog h2 {
 	margin-right: auto;
 }
 .wizard-steps {
-	display: flex;
-	justify-content: space-between;
-	gap: 12px;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--space-control);
 	margin: 0 0 var(--space-lg);
 	padding: 0;
 	list-style: none;
 }
 .wizard-steps li {
 	display: flex;
+	min-width: 0;
 	align-items: center;
 	gap: 8px;
 	color: var(--ink-faint);
@@ -1699,8 +1696,8 @@ body[data-phase="setup_incomplete"] .sidebar {
 	display: none;
 }
 body[data-phase="setup_incomplete"] .workspace {
-	width: calc(100% - 64px);
-	margin: 32px;
+	width: calc(100% - 2 * var(--page-gutter));
+	margin: var(--space-xl) var(--page-gutter);
 }
 body[data-phase="setup_incomplete"] .page-header,
 body[data-phase="setup_incomplete"] #main-content {
@@ -1711,18 +1708,14 @@ body[data-phase="setup_incomplete"] .page-header {
 	padding: 0 0 24px;
 }
 @media (max-width: 520px) {
-	#install-section,
-	#instance-import-section,
-	body[data-phase="setup_incomplete"] .workspace {
-		width: calc(100% - 24px);
-		margin-inline: 12px;
+	.wizard-steps li {
+		flex-direction: column;
+		gap: var(--space-xs);
+		text-align: center;
 	}
 	#install-section,
 	#instance-import-section {
 		padding-top: 24px;
-	}
-	.wizard-card {
-		padding: 16px 8px;
 	}
 }
 
@@ -1758,7 +1751,7 @@ body[data-admin-settings="true"]
 .admin-settings-shell {
 	width: 100%;
 	margin: 0;
-	padding: 32px clamp(16px, 4vw, 40px) 56px;
+	padding: var(--space-xl) var(--page-gutter) 56px;
 }
 .admin-settings-shell > .page-header {
 	display: flex;
@@ -2236,20 +2229,6 @@ body[data-admin-settings="true"]
 	.instance-search-row {
 		align-items: stretch;
 		flex-direction: column;
-	}
-}
-.welcome-shell {
-	width: calc(100% - 64px);
-	margin-inline: 32px;
-	align-items: flex-start;
-}
-@media (max-width: 700px) {
-	.page-header,
-	#main-content,
-	#instance-welcome,
-	.welcome-shell {
-		width: calc(100% - 32px);
-		margin-inline: 16px;
 	}
 }
 #instance-page-header {

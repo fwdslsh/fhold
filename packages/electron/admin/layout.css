@@ -124,7 +124,7 @@
 	padding-bottom: 48px;
 }
 
-.page-header,
+.workspace > .page-header,
 #main-content {
 	width: calc(100% - 2 * var(--page-gutter));
 	margin-inline: var(--page-gutter);
