@@ -19,6 +19,7 @@
 	--text-section: 1.25rem;
 	--text-model: 1.5rem;
 	--text-title: 1.75rem;
+	--text-feature: 2rem;
 	--weight-normal: 400;
 	--weight-medium: 500;
 	--weight-emphasis: 600;
@@ -35,6 +36,8 @@
 	--field-gap: var(--space-sm);
 	--form-gap: var(--space-md);
 	--section-gap: var(--space-lg);
+	--editor-width: 44rem;
+	--page-gutter: clamp(16px, 3vw, 40px);
 	--panel-padding: var(--space-lg);
 	--action-gap: var(--space-sm);
 	--control-padding-block: var(--space-sm);

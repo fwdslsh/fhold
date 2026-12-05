@@ -1830,7 +1830,7 @@ async function run(): Promise<Record<string, unknown>> {
 			await window.webContents.executeJavaScript(`(() => {
 				const cards = [...document.querySelectorAll('#view-system > [data-detail-page]')];
 				const backup = document.querySelector('#backup-recovery');
-				return cards.map(card => card.id).join(',') === 'backup-recovery,keepalive-settings,deployment-settings,installation-details,recent-logs,custody-panel' &&
+				return cards.map(card => card.id).join(',') === 'runtime-services,backup-recovery,keepalive-settings,deployment-edition,deployment-image-settings,deployment-scheduling,deployment-workers,installation-details,recent-logs,custody-panel' &&
 					cards.every(card => card.hidden) &&
 					backup.querySelector('h2').textContent.startsWith('Backup and recovery') &&
 					backup.contains(document.querySelector('#import-export')) &&
@@ -1841,7 +1841,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await assertRenderedFloor(window, 'System section order');
 		const systemScreenshot = await capture(window, outputDir, '04k-system.png');
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-detail-target=import-export]').click(); document.querySelector('#import-export').scrollIntoView({block:'start'})"
+			"document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-section-target=import-export]').click(); document.querySelector('#import-export').scrollIntoView({block:'start'})"
 		);
 		await assertRenderedFloor(window, 'import and export');
 		const backupScreenshot = await capture(window, outputDir, '04d-backup.png');
@@ -2205,7 +2205,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await waitForRenderer(
 			window,
 			`document.querySelector('#notice-message')?.textContent === 'Save a Discord bot token before enabling Discord.' &&
-					document.querySelector('#discord-tokens')?.checkVisibility() === true &&
+					document.querySelector('#discord-connection')?.checkVisibility() === true &&
 					document.activeElement?.id === 'discord-bot-token'`,
 			'the Discord private-token guidance',
 			10_000,
@@ -2791,7 +2791,7 @@ async function run(): Promise<Record<string, unknown>> {
 		);
 		await window.webContents.executeJavaScript(`(() => {
 			document.querySelector('[data-view=system]').click();
-			document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-detail-target=runtime-recovery]').click();
+			document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-backup-target=runtime-recovery]').click();
 			document.querySelector('#runtime-recovery').scrollIntoView({block:'start'});
 		})()`);
 		await waitForRenderer(
@@ -2960,7 +2960,7 @@ async function run(): Promise<Record<string, unknown>> {
 			'Admin did not display actual accepted publication.'
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-detail-target=runtime-recovery]').click(); document.querySelector('#runtime-recovery-enabled').focus()"
+			"document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-backup-target=runtime-recovery]').click(); document.querySelector('#runtime-recovery-enabled').focus()"
 		);
 		await assertRenderedFloor(window, 'running runtime recovery');
 		assert(
@@ -3115,7 +3115,7 @@ async function run(): Promise<Record<string, unknown>> {
 		const fullExport = join(outputDir, 'full-instance-export');
 		await window.webContents.executeJavaScript(`(() => {
 			document.querySelector('[data-view=system]').click();
-			document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-detail-target=import-export]').click();
+			document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-section-target=import-export]').click();
 			document.querySelector('#backup-scope').value='instance';
 			document.querySelector('#backup-scope').dispatchEvent(new Event('change'));
 			document.querySelector('#backup-destination').value=${JSON.stringify(fullExport)};
@@ -3144,7 +3144,7 @@ async function run(): Promise<Record<string, unknown>> {
 		const sourceIntent = readFileSync(join(homeDir, 'state/stack.json'));
 		const sourceKey = readFileSync(join(homeDir, 'state/secrets/fhold_opencode_password'));
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-view=system]').click(); document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-detail-target=import-export]').click()"
+			"document.querySelector('[data-view=system]').click(); document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-section-target=import-export]').click()"
 		);
 		confirmations.push(0);
 		const cancelledExportPrompt = prompts.length + 1;

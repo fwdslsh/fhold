@@ -92,7 +92,7 @@ export function bindDetailNavigation(showView) {
 		index.dataset.navigationIndex = '';
 		index.className = 'navigation-cards';
 		index.setAttribute('aria-label', scope.dataset.navigation);
-		let previousGroup;
+		const groups = new Map();
 		for (const page of pages(scope)) {
 			// A detail replaces its index header and owns the visible page heading.
 			page.querySelector('h2').setAttribute('aria-level', '1');
@@ -104,18 +104,24 @@ export function bindDetailNavigation(showView) {
 			title.textContent = page.dataset.title;
 			const description = document.createElement('span');
 			description.textContent = page.dataset.description;
+			if (page.dataset.summaryId) description.id = page.dataset.summaryId;
 			button.append(title, description);
 			button.addEventListener('click', () => openDetail(page.id));
 			if (!page.hasAttribute('data-navigation-hidden')) {
 				const group = page.dataset.navigationGroup;
-				if (group && group !== previousGroup) {
+				if (group && !groups.has(group)) {
+					const section = document.createElement('section');
+					section.className = 'task-group';
 					const heading = document.createElement('h3');
 					heading.className = 'navigation-group-title';
 					heading.textContent = group;
-					index.append(heading);
+					const items = document.createElement('div');
+					items.className = 'task-group-items';
+					section.append(heading, items);
+					index.append(section);
+					groups.set(group, items);
 				}
-				previousGroup = group;
-				index.append(button);
+				(groups.get(group) || index).append(button);
 			}
 			const back = document.createElement('button');
 			back.type = 'button';

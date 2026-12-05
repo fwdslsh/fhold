@@ -81,6 +81,22 @@ export function renderRuntimeControls(snapshot) {
 	const assistant = view.services.find((service) => service.name === 'assistant');
 	const running = Boolean(isRunning(assistant));
 	const observed = snapshot.services?.state === 'known';
+	setText(
+		'system-services-summary',
+		observed
+			? view.services.length
+				? `${view.services.filter(isRunning).length} of ${view.services.length} services running.`
+				: 'No services reported.'
+			: view.serviceReason
+	);
+	setText(
+		'system-deployment-summary',
+		snapshot.pendingChanges?.state === 'known'
+			? snapshot.pendingChanges.value.pending
+				? 'Saved changes are waiting to apply.'
+				: 'No saved changes waiting to apply.'
+			: snapshot.pendingChanges?.reason || 'Saved changes have not been inspected.'
+	);
 	const stopped =
 		observed &&
 		view.services.every((service) => ['exited', 'stopped'].includes(service.state?.toLowerCase()));

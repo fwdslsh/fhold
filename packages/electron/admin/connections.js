@@ -3,7 +3,7 @@ import { saveConfigAndOfferRestart } from './configuration.js';
 import { render } from './snapshot.js';
 import { csv, isHealthy, isRunning, known } from './model.js';
 import { openDetail } from './navigation.js';
-import { policyLabels, state } from './state.js';
+import { state } from './state.js';
 import {
 	all,
 	byId,
@@ -33,23 +33,7 @@ export function renderPortalSecrets(snapshot) {
 		tokenEditor.hidden = !editing;
 		byId(`${portal}-saved-token`).hidden = editing;
 		byId(`${portal}-configuration`).hidden = editing;
-		byId(`${portal}-tokens`).querySelector('[data-cancel-portal-token]').hidden = !ready;
-		const entry = document.querySelector(`[data-detail-target="${portal}-tokens"]`);
-		if (
-			entry &&
-			known(snapshot.apps?.config) &&
-			snapshot.operations?.['docker.saveConfig']?.availability?.state === 'ready'
-		) {
-			entry.querySelector('strong').textContent = ready ? 'Edit bot settings' : 'Set up bot';
-			entry.querySelector('span').textContent = ready
-				? 'Choose who can chat and what the bot can do.'
-				: 'Add credentials, then choose who can use the bot.';
-		}
-		setBadge(
-			byId(`${portal}-token-status`),
-			ready ? 'Saved' : known(snapshot.apps?.config) ? 'Not configured' : 'Not reported',
-			ready ? 'success' : 'neutral'
-		);
+		byId(`${portal}-connection`).querySelector('[data-cancel-portal-token]').hidden = !ready;
 	}
 }
 
@@ -60,90 +44,63 @@ function portalTokensReady(snapshot, portal) {
 	);
 }
 
+function appEntryStatus(id, description) {
+	const entry = document.querySelector(`[data-detail-target="${id}"] > span`);
+	if (entry) entry.textContent = description;
+}
+
 export function renderConnectionStatus(snapshot) {
 	renderOverviewChatLink(snapshot);
-	const unavailable = snapshot.services?.state === 'unavailable';
-	const services = known(snapshot.services) || [];
+	const services = known(snapshot.services);
 	const config = snapshot.docker?.config;
 	const connections = known(snapshot.apps?.connections);
-	const connectionError =
-		connections?.error ||
-		(snapshot.apps?.connections?.state === 'unavailable'
-			? snapshot.apps.connections.reason
-			: undefined);
-	const assistant = services.find((service) => service.name === 'assistant');
-	setBadge(
-		byId('opencode-connection-status'),
-		unavailable
-			? 'Status unavailable'
-			: connectionError
-				? 'Connection unavailable'
-				: isHealthy(assistant)
-					? 'Available'
-					: isRunning(assistant)
-						? 'Needs attention'
-						: 'Stopped',
-		!unavailable && !connectionError && isHealthy(assistant) ? 'success' : 'neutral'
-	);
-	setBadge(
-		byId('mcp-connection-status'),
-		config ? (config.gateway.enabled ? 'Enabled' : 'Disabled') : 'Not reported',
-		'neutral'
-	);
+	const connectionError = connections?.error || snapshot.apps?.connections?.reason;
+	const assistant = services?.find((service) => service.name === 'assistant');
+	const openCodeStatus = connectionError ? 'Connection unavailable'
+		: !services ? 'Status unavailable'
+		: isHealthy(assistant) ? 'Running'
+		: isRunning(assistant) ? 'Needs attention'
+		: assistant ? 'Stopped' : 'Runtime not reported';
+	setBadge(byId('opencode-connection-status'), openCodeStatus,
+		!connectionError && isHealthy(assistant) ? 'success' : 'neutral');
+	appEntryStatus('opencode-connection', openCodeStatus);
+	const mcpStatus = config ? config.gateway.enabled ? 'Access enabled' : 'Access disabled' : 'Configuration unavailable';
+	setBadge(byId('mcp-connection-status'), mcpStatus, 'neutral');
+	appEntryStatus('mcp-connection', mcpStatus);
 	for (const portal of ['discord', 'slack']) {
 		const settings = config?.portals?.[portal];
-		const appConfig = known(snapshot.apps?.config);
-		const credential = appConfig?.portalMappings?.[portal]?.default;
-		const policy = appConfig?.credentials?.[credential]?.policy;
-		setText(
-			`${portal}-enabled-summary`,
-			settings ? (settings.enabled ? 'Enabled' : 'Disabled') : 'Not reported'
-		);
-		const access = settings?.access;
-		const allowed =
-			access && ['guilds', 'roles', 'channels', 'users'].some((key) => access[key]?.length);
-		const counts =
-			access &&
-			Object.entries({
-				guilds: 'servers',
-				roles: 'roles',
-				channels: 'channels',
-				users: 'users',
-				blockedUsers: 'blocked users'
-			})
-				.filter(([key]) => access[key]?.length)
-				.map(
-					([key, label]) =>
-						`${access[key].length} ${access[key].length === 1 ? label.slice(0, -1) : label}`
-				);
-		setText(
-			`${portal}-access-summary`,
-			!access ? 'Not reported' : !allowed ? 'Nobody allowed' : counts.join(' · ')
-		);
-		setText(
-			`${portal}-permissions-summary`,
-			policyLabels[policy] || (appConfig ? 'Not configured' : 'Not reported')
-		);
-		const enabled = config?.portals?.[portal]?.enabled === true;
-		const appStatus = known(snapshot.apps?.status)?.[portal];
-		const service = services.find((entry) => entry.name === portal);
-		const healthy = enabled && !unavailable && isHealthy(service);
-		setBadge(
-			byId(`${portal}-connection-status`),
-			enabled || appStatus?.configured
-				? unavailable
-					? 'Status unavailable'
-					: healthy
-						? 'Running'
-						: isRunning(service)
-							? 'Needs attention'
-							: 'Not running'
-				: portalTokensReady(snapshot, portal)
-					? 'Configured'
-					: 'Not configured',
-			healthy ? 'success' : 'neutral'
-		);
+		const service = services?.find((entry) => entry.name === portal);
+		const healthy = isHealthy(service);
+		const status = !services ? 'Status unavailable'
+			: healthy ? 'Running'
+			: isRunning(service) ? 'Needs attention'
+			: service ? 'Stopped'
+			: settings?.enabled ? 'Enabled · runtime not reported'
+			: settings ? portalTokensReady(snapshot, portal) ? 'Disabled' : 'Not configured'
+			: 'Configuration unavailable';
+		setBadge(byId(`${portal}-connection-status`), status, healthy ? 'success' : 'neutral');
+		appEntryStatus(`${portal}-connection`, status);
+		const users = known(snapshot.apps?.config)?.portalMappings?.[portal]?.users;
+		appEntryStatus(`${portal}-user-access`, users
+			? Object.keys(users).length ? `${Object.keys(users).length} individual permission override${Object.keys(users).length === 1 ? '' : 's'}` : 'Everyone uses the bot’s default permissions'
+			: 'Permissions not reported');
 	}
+	const remote = snapshot.operations?.['agent.remote'];
+	const remoteAvailable = remote?.support === 'supported' && remote.availability?.state === 'ready';
+	const remoteStatus = (tool) => !remoteAvailable
+		? remote?.reason || remote?.availability?.reason || 'Remote setup unavailable'
+		: config?.assistant?.[`${tool}Remote`] === true ? 'Remote startup enabled'
+		: config?.assistant?.[`${tool}Remote`] === false ? 'Remote startup disabled'
+		: 'Remote startup not reported';
+	const desktop = ['apps.credentials.create', 'apps.credentials.revealKey'].some((key) =>
+		snapshot.operations?.[key]?.support === 'supported' && snapshot.operations[key].availability?.state === 'ready');
+	appEntryStatus('claude-connection', desktop ? `Desktop setup available · ${remoteStatus('claude').toLowerCase()}` : remoteStatus('claude'));
+	appEntryStatus('claude-desktop-page', desktop ? config ? config.gateway.enabled ? 'MCP access enabled' : 'MCP access disabled' : 'MCP status unavailable' : 'Desktop setup unavailable');
+	appEntryStatus('claude-remote-page', remoteStatus('claude'));
+	appEntryStatus('codex-connection', remoteStatus('codex'));
+	const credentials = known(snapshot.apps?.config)?.credentials;
+	const count = credentials && Object.keys(credentials).length;
+	appEntryStatus('advanced-access', credentials ? `${count} saved connection${count === 1 ? '' : 's'}` : 'Connections not reported');
 }
 
 export function updateGuardianGuide() {
@@ -211,7 +168,6 @@ export function updatePortalTokenFields() {
 
 export function showPortalTokenForm(portal, field = `${portal}-bot-token`) {
 	showConnectionApp(portal);
-	openDetail(`${portal}-tokens`);
 	byId(`${portal}-token-editor`).dataset.editing = 'true';
 	renderPortalSecrets(state.currentSnapshot);
 	updatePortalTokenFields();
@@ -511,7 +467,6 @@ export function bindConnectionsEvents() {
 			const title = portal === 'discord' ? 'Discord' : 'Slack';
 			if (enabled && allowed.length === 0) {
 				showConnectionApp(portal);
-				openDetail(`${portal}-tokens`);
 				notice(
 					`Add at least one allowed ${portal === 'discord' ? 'server, role or user' : 'channel or user'} before enabling ${title}.`,
 					'error',
@@ -652,7 +607,7 @@ export function bindConnectionsEvents() {
 			);
 			if (result) {
 				render(result);
-				if (!byId(`${portal}-token-editor`).dataset.editing) openDetail(`${portal}-tokens`);
+				if (!byId(`${portal}-token-editor`).dataset.editing) openDetail(`${portal}-connection`);
 				notice(
 					`${title} credentials saved. Choose who can use the bot, then save its configuration.`,
 					'success',

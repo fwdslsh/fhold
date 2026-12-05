@@ -242,7 +242,7 @@ shown as absent or off. Cloud observations use the ordinary service inventory an
 System logs/details, without a separate hosted-instance page or a fake StackConfig.
 No unsupported action falls back to local files, credentials or containers, and
 viewing these pages does not wake an idle agent.
-System's Keep-alive and Deployment editors use the same inspect/prepare/apply/
+System's Keep-alive, image, scheduling and worker editors use the same inspect/prepare/apply/
 discard operations for local Docker, SSH Docker and ACA. Docker maps the narrow
 draft to existing StackConfig intent through the same native management port;
 it does not create an overlay or a cloud-shaped local configuration. Drafts stay

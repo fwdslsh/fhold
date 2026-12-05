@@ -76,7 +76,9 @@ export function updateAppPermissions(app) {
 	const username = byId(`${app}-credential`).value;
 	const configuration = appConfig(state.currentSnapshot);
 	const saved = configuration.credentials?.[username]?.policy;
-	const fields = byId(app === 'mcp' ? 'mcp-fields' : `${app}-desktop-fields`);
+	const fields = clients.includes(app)
+		? byId(app === 'mcp' ? 'mcp-fields' : 'claude-desktop-fields')
+		: undefined;
 	if (fields) {
 		fields.dataset.instanceFeature = saved
 			? 'apps.credentials.updatePolicy'
@@ -105,7 +107,7 @@ export function updateAppPermissions(app) {
 				? `${changed ? 'Save permissions before connecting' : `Saved: ${policyLabels[saved]}`}.`
 				: 'Choose an existing connection, or create a separate connection with its own key.'
 	);
-	const details = byId(`${app}-connect-details`);
+	const details = clients.includes(app) ? byId(`${app}-connect-details`) : undefined;
 	if (details) details.hidden = !saved || saved !== policy;
 	if (app === 'mcp') {
 		const summary = byId('mcp-access-summary');

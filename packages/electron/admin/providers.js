@@ -355,7 +355,13 @@ function renderCurrentModel() {
 	text('provider-default-model', name || 'No model selected');
 	if (byId('provider-default-model')) byId('provider-default-model').title = current?.model || '';
 	text('change-provider-model', current ? 'Change model' : 'Choose model');
-	hide('test-current-model', !current);
+	// Initial setup needs an explicit verification before finishing. For an
+	// already configured assistant, testing belongs to the model chooser.
+	hide('test-current-model', !current || !(
+		state.awaitingSetupFinish ||
+		(state.currentSnapshot?.lifecycle?.state === 'known' &&
+		 state.currentSnapshot.lifecycle.value === 'setup-incomplete')
+	));
 	if (state.providerConfigurationIssue)
 		setStatus(
 			'provider-default-status',

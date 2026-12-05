@@ -115,7 +115,7 @@ function renderDeploymentSettings(settings) {
 		Object.hasOwn(settings.pending?.environment || {}, key)
 	);
 	byId('keepalive-pending').textContent = keepalivePending
-		? 'Saved, not active. Starts or restarts from Overview use all saved settings.'
+		? 'Saved, not active. Starting or restarting from System → Services applies all saved settings.'
 		: '';
 	byId('keepalive-pending').hidden = !keepalivePending;
 	byId('keepalive-pending').className = keepalivePending ? 'inline-status warning' : 'help-text';
@@ -323,7 +323,12 @@ export function bindConfigurationEvents() {
 				: settings.containers.find((item) => item.name === byId('deployment-container').value)
 						?.image || '';
 	});
-	for (const id of ['deployment-settings', 'keepalive-settings'])
+	for (const id of [
+		'deployment-image-settings',
+		'deployment-scheduling',
+		'deployment-workers',
+		'keepalive-settings'
+	])
 		byId(id).addEventListener('detail-open', () => {
 			if (!state.operationInFlight) void loadDeploymentSettings();
 		});

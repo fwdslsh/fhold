@@ -91,7 +91,7 @@ import {bindAccessEvents} from './access.js';
 import {openDetail} from './navigation.js';
 window.qa={state,open:openDetail};
 state.api={saveConfig:window.saveNativeConfig,snapshot:window.readNativeSnapshot,confirmRestart:async()=>false};
-bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(await state.api.snapshot());showView('connections');openDetail('discord-tokens');window.qa.ready=true;
+bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(await state.api.snapshot());showView('connections');openDetail('discord-connection');window.qa.ready=true;
 `;
 	let saves = 0;
 	const server = Bun.serve({
@@ -192,7 +192,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(await state.api
 		await save('discord');
 		expect(saves).toBe(3);
 		expect(discordAllowed('44444', undefined, [])).toBe(false);
-		await page.evaluate(() => (window as TestWindow).qa.open('slack-tokens'));
+		await page.evaluate(() => (window as TestWindow).qa.open('slack-connection'));
 		await page.locator('#slack').check();
 		await page.locator('#slack-channels').fill('C12345');
 		await page.locator('#slack-users').fill('U12345,U67890');

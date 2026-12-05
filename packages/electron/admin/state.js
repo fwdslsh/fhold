@@ -94,7 +94,7 @@ export const viewMeta = {
 	connections: {
 		kicker: 'YOUR APPS',
 		title: 'Apps',
-		description: 'Connect your assistant to the apps you use.'
+		description: ''
 	},
 	knowledge: {
 		kicker: 'KNOWLEDGE',
@@ -104,6 +104,6 @@ export const viewMeta = {
 	system: {
 		kicker: 'SYSTEM',
 		title: 'System',
-		description: 'Backups, hosting and maintenance.'
+		description: ''
 	}
 };

@@ -148,8 +148,6 @@ export function renderPlatformAccess(snapshot) {
 		'mcp-connection-status',
 		'discord-connection-status',
 		'slack-connection-status',
-		'discord-token-status',
-		'slack-token-status',
 		'claude-remote-status',
 		'codex-remote-status',
 		'codex-recall-status'

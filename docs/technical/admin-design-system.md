@@ -31,8 +31,12 @@ rules to the entire screen and to empty, busy, disabled, error and success state
 
 [`design-tokens.css`](../../packages/electron/admin/design-tokens.css) owns the
 palette, typography, spacing, control height, corners and motion. The existing
-[`admin.css`](../../packages/electron/admin/admin.css) owns components and page
-composition. Do not add a parallel token JSON, theme service, component runtime,
+[`admin.css`](../../packages/electron/admin/admin.css) imports the shared owners:
+`foundation.css` for element defaults, typography, focus and buttons;
+`forms.css` for field groups and editor anatomy; and `layout.css` for the
+workspace, responsive navigation and task collections. Its remaining rules are
+feature compositions. Change a component in its owner instead of appending a
+second global rule to a feature stylesheet. Do not add a parallel token JSON, theme service, component runtime,
 icon package or per-screen palette. Instrument Sans and its OFL license ship
 locally; there is no remote font dependency.
 
@@ -55,6 +59,7 @@ repeat “Assistants” beside the home icon or use that same icon for Overview.
 | --- | --- |
 | Page identity | 28px / 600, one visible primary heading |
 | Task/editor heading | 24px / 600 |
+| Selected model | 32px / 600; the model itself supplies the identity |
 | Section | 20px / 600; compact field-group headings use 16px / 600 |
 | Body, field labels and actions | 16px / 400 or 500, 1.5 line height |
 | Supporting text and metadata | 14px / 400; never substitute for a field label or action |
@@ -100,7 +105,10 @@ with compact New, Import and Open folder actions above the list. The header assi
 discarding drafts; only selecting another assistant asks to discard unsaved work.
 This includes authored task scripts; credential values must never become persisted drafts.
 
-Keep task editors on the page surface. Do not enclose every page, field group and
+Keep task editors left-aligned on a 44rem maximum form rail inside the full-width
+workspace. Collection lists, service tables and Knowledge retain the available
+width. A narrow section must not inherit a desktop multi-column form simply
+because the viewport is wide. Keep task editors on the page surface. Do not enclose every page, field group and
 navigation destination in another bordered panel. Use spacing and section rules
 to establish hierarchy; reserve distinct surfaces for assistant cards, dialogs and
 meaningful status. Apps, System and Settings share these components and gutters.
@@ -165,22 +173,24 @@ Logs and installation details remain under System, not on a separate cloud page.
   versions and service warnings. Preserve native confirmations and custom image
   pins. Docker's cohort label is not an exact update target. Detailed lifecycle
   work must remain reachable without crowding the assistant's Overview.
-- **AI model:** a Default model card with Change model and Test response, followed
+- **AI model:** the selected model and provider with one Change model action, followed
   by Connections with Add and Edit. The editor replaces both sections; destructive
   connection actions belong inside Edit. One centralized loading/access/error state
   replaces the entire form when settings cannot be read. Unknown inventory is never
   presented as an empty configuration. Preserve drafts across transient failures;
   restore focus to the action that opened the editor. Use concise status results
   rather than tutorial text, while retaining usage-cost and security consequences.
-  Never imply saved sign-in proves readiness.
+  Never imply saved sign-in proves readiness. Optional paid testing belongs in
+  the model chooser; initial setup also exposes verification before finishing.
   Editing an existing endpoint saves its name, address or key directly without entering model selection or changing its models/default. New endpoints still require an initial model.
 - **Knowledge:** AKM owns its embedded settings, including its library and its
   own model connections. These do not configure OpenCode's conversational
   model. Do not duplicate AKM settings or imply that these separate native
   configurations are synchronized.
 - **Apps:** one inventory ordered OpenCode, Claude, Codex, Discord, Slack, MCP.
-  Each card opens a dedicated page with Apps as a clickable ancestor. Start with the
-  connection's status and useful access details. Credential replacement,
+  Entries show observed native status and open their task directly, with Apps as
+  the return destination. Configured bots open their configuration without a
+  summary page and another Edit action. Client apps show useful access details. Credential replacement,
   permissions and network administration are focused editing tasks, not a stack
   of simultaneously open forms. New bot configuration starts with credential entry;
   configured bots show saved credentials with an explicit Replace action. Access
@@ -192,10 +202,12 @@ Logs and installation details remain under System, not on a separate cloud page.
   not grant admission. Keep rotation with saved connections in Apps.
   Per-person exceptions remain a separate task. Use the existing navigate-and-return pattern;
   do not replace stacked forms with nested expanding sections.
-- **System:** Services and Backup and recovery come first, followed by Keep-alive, deployment,
-  installation, logs and experimental private task access.
-  Backup actions are grouped under Back up, Restore and Transfer on one screen.
-  The group names are headings, not extra pages to navigate through.
+- **System:** group actual tasks under Run, Protect and Diagnose. Services,
+  backups and images show existing native observations in their task entries;
+  no background inspection is added just to populate a menu. Scheduling, tools
+  and workers open directly, without a Deployment menu. Backup recovery starts
+  with observed protection and saved destination/schedule, with a primary action
+  appropriate to that state. Restore and transfer are secondary tasks below.
   Preparing a new destination is contextual to automatic backup setup, not a restore option.
   Each task row briefly explains its purpose before opening. Common automatic backup settings do
   not ask users to classify a container as ephemeral. Manual export actions
@@ -204,8 +216,8 @@ Logs and installation details remain under System, not on a separate cloud page.
   actual current controls, not retired Welcome/import toggles.
   Keep-alive is a focused sibling editor with its own save/discard actions;
   show the known selected mode and its consequence, reveal connection fields
-  only when relevant, and preserve inactive saved values. Deployment groups
-  tools, images/availability, scheduling and workers into separate editors;
+  only when relevant, and preserve inactive saved values. System exposes
+  tools, images/availability, scheduling and workers as separate editors;
   each save owns only its fields. Display known saved/pending values in controls,
   not a “Keep current” selection with the real value in another paragraph.
   Automatic backup coverage and expert parameters use focused child pages

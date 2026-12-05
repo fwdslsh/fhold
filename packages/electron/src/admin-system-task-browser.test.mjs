@@ -87,26 +87,49 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		};
 		await open('backup-recovery');
 		expect(await page.locator('#backup-health').textContent()).toContain('Last successful backup:');
+		expect(await page.locator('#backup-primary-action').textContent()).toBe(
+			'Save a backup package'
+		);
+		expect(await page.locator('#backup-secondary-action').textContent()).toBe('Backup settings');
+		expect(await page.locator('#backup-schedule-summary').textContent()).toBe(
+			'Every 1 minute while the assistant runs'
+		);
+		expect(await page.locator('#backup-destination-summary').textContent()).toBe('/backup');
 		expect(
 			await page
-				.locator('#backup-recovery > [data-navigation] > [data-navigation-index] button strong')
-				.allTextContents()
-		).toEqual([
-			'Automatic backups',
-			'Save a backup package',
-			'Restore this assistant',
-			'Restore into a new home',
-			'Move or export'
-		]);
+				.locator('#backup-recovery > [data-navigation] > [data-navigation-index] button')
+				.count()
+		).toBe(0);
 		expect(
-			await page.locator('#backup-recovery .navigation-group-title').allTextContents()
-		).toEqual(['Back up', 'Restore', 'Transfer']);
-		expect(
-			await page.locator('#backup-recovery [data-detail-target="checkpoint-packages"]').count()
-		).toBe(1);
+			await page
+				.locator('#backup-recovery [data-section-target="recovery-maintenance"]')
+				.isVisible()
+		).toBe(true);
+		await page.locator('#backup-primary-action').click();
+		expect(await page.locator('#checkpoint-packages').isVisible()).toBe(true);
+		await page.locator('#page-location button').click();
+		await page.locator('#backup-secondary-action').click();
+		expect(await page.locator('#runtime-recovery').isVisible()).toBe(true);
+		await page.locator('#page-location button').click();
 		await page.evaluate(() => window.qa.renderRecovery(window.qa.snapshot));
 		expect(await page.locator('#backup-health').textContent()).toContain('Checked at');
 		expect(await page.evaluate(() => window.qa.calls.filter((c) => c.lifecycle))).toEqual([]);
+		await page.evaluate(async () => {
+			const { renderRecoveryStatus } = await import('./recovery.js');
+			renderRecoveryStatus({
+				state: 'ready',
+				durable: false,
+				lastAttemptFailed: true,
+				failure: 'Synthetic destination is full.'
+			});
+		});
+		expect(await page.locator('#backup-primary-action').textContent()).toBe(
+			'Review backup settings'
+		);
+		expect(await page.locator('#backup-health').textContent()).toContain(
+			'Synthetic destination is full.'
+		);
+		expect(await page.locator('#system-backup-summary').textContent()).toContain('need attention');
 		await open('runtime-recovery');
 		expect(await page.locator('#prepare-backup-destination').isVisible()).toBe(false);
 		expect(await page.locator('#prepare-backup-help').isVisible()).toBe(false);
@@ -269,6 +292,8 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 			'custody-panel'
 		]) {
 			await open(id);
+			if (['recovery-coverage', 'recovery-expert'].includes(id))
+				expect(await page.locator('.automatic-backup-observation').isVisible()).toBe(false);
 			expect(
 				await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
 				`${id} fits a 320px viewport`

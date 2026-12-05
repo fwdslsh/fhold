@@ -108,12 +108,13 @@
         </header>
         <div class="library-layout">
           <div class="library-content">
-            <header class="library-heading"><h1 id="instance-library-title" tabindex="-1">Assistants</h1></header>
+            <header class="library-heading"><h1 id="instance-library-title" tabindex="-1">Assistants</h1>
             <nav id="instance-create-actions" class="instance-create-actions" aria-label="Add an assistant">
-              <button id="begin-new-instance" class="secondary" type="button" aria-label="New assistant">New</button>
+              <button id="begin-new-instance" class="primary" type="button" aria-label="New assistant">New</button>
               <button id="begin-instance-import" class="secondary" type="button" aria-label="Import assistant">Import</button>
               <button id="choose-instance" class="secondary" type="button" aria-label="Open existing folder on this computer">Open local folder</button>
             </nav>
+            </header>
             <p id="instance-preference-warning" class="inline-status error" role="status" hidden></p>
             <div id="instance-options" class="instance-options">
           <section id="existing-instance-section" class="instance-existing" aria-label="Existing instances">
@@ -195,8 +196,9 @@
               <button id="install-retry-saved-step" class="secondary" type="button" hidden>Retry failed step</button>
             </div>
           </div>
+          <label id="install-edition-field" class="field" for="install-edition"><span>Assistant edition</span><select id="install-edition"><option value="aio">All-in-one — OpenCode, Claude Code and Codex</option><option value="slim">Slim — OpenCode</option></select></label>
           <details id="install-advanced" class="disclosure">
-            <summary>Folder, edition and ports</summary>
+            <summary>Folder and ports</summary>
             <div id="install-directory-placement" class="form-stack">
             <div id="install-folder-field" class="field">
               <label id="install-home-label" for="install-home">Assistant folder</label>
@@ -208,7 +210,6 @@
             </div>
             <label class="check-row"><input id="install-automatic-ports" type="checkbox" checked /><span>Choose available ports automatically</span></label>
             <div class="field-grid two-column disclosure-body">
-              <label class="field" for="install-edition"><span>Assistant edition</span><select id="install-edition"><option value="aio">All-in-one — OpenCode, Claude Code and Codex</option><option value="slim">Slim — OpenCode</option></select></label>
               <label class="field" for="install-assistant-port">
                 <span>Assistant port</span>
                 <input id="install-assistant-port" type="number" value="3810" min="1" max="65535" required disabled />
@@ -509,15 +510,15 @@
               </div>
               <fieldset id="provider-fields" class="capability-fields" aria-label="AI model settings" hidden>
               <section id="provider-current-model" class="panel provider-current-model" aria-labelledby="provider-heading">
-                <h2 id="provider-heading">Default model</h2>
+                <h2 id="provider-heading" class="sr-only">Default model</h2>
                 <div class="provider-default">
-                  <span id="provider-default-service" class="card-label">No service selected</span>
                   <strong id="provider-default-model" class="provider-default-model">Choose an AI model</strong>
+                  <span id="provider-default-service" class="help-text">No service selected</span>
                   <p id="provider-default-status" class="help-text" role="status" aria-live="polite" hidden></p>
                 </div>
                 <div class="button-row compact provider-model-actions">
                   <button id="change-provider-model" class="primary" type="button" disabled>Change model</button>
-                  <button id="test-current-model" class="secondary" type="button" aria-describedby="provider-test-cost" title="Sends a real request; usage charges may apply." disabled>Test response</button>
+                  <button id="test-current-model" class="secondary" type="button" aria-describedby="provider-test-cost" title="Sends a real request; usage charges may apply." hidden disabled>Test response</button>
                 </div>
                 <div class="wizard-actions"><button id="finish-provider-setup" class="primary" type="button" hidden>Continue to your agent</button></div>
               </section>
@@ -653,7 +654,7 @@
           </section>
 
           <section id="view-connections" class="view-panel ready-only" data-view-panel="connections" hidden aria-labelledby="view-title" data-navigation="Apps">
-            <section id="opencode-connection" class="editor-page connection-app" data-connection-app="opencode" data-detail-page data-title="OpenCode" data-description="Open your agent in a browser or an OpenCode client." hidden>
+            <section id="opencode-connection" class="editor-page connection-app" data-connection-app="opencode" data-detail-page data-title="OpenCode" data-description="Status not reported" hidden>
               <h2 tabindex="-1"><span>OpenCode</span><span id="opencode-connection-status" class="status-badge neutral">Not checked</span></h2>
               <div class="app-connection-body" data-navigation="OpenCode">
                 <div class="form-stack" data-app-summary>
@@ -688,7 +689,7 @@
                 </section>
               </div>
             </section>
-            <section id="claude-connection" class="editor-page connection-app" data-connection-app="claude" data-detail-page data-title="Claude" data-description="Chat on this computer or work remotely from any device." hidden>
+            <section id="claude-connection" class="editor-page connection-app" data-connection-app="claude" data-detail-page data-title="Claude" data-description="Status not reported" hidden>
               <h2 tabindex="-1">Claude</h2>
               <div class="app-connection-body">
                 <div id="claude-fields" class="form-stack" data-navigation="Claude">
@@ -731,7 +732,7 @@
               </div>
             </section>
 
-            <section id="codex-connection" class="editor-page connection-app" data-connection-app="codex" data-detail-page data-task-capability="agent.remote" data-title="Codex" data-description="Remote sessions with your ChatGPT account." hidden>
+            <section id="codex-connection" class="editor-page connection-app" data-connection-app="codex" data-detail-page data-task-capability="agent.remote" data-title="Codex" data-description="Status not reported" hidden>
               <h2 tabindex="-1" class="section-heading"><span>Codex</span><span class="card-label">Experimental</span></h2>
               <div class="app-connection-body">
                 <p id="codex-fields-unavailable" class="capability-note" hidden></p>
@@ -749,17 +750,10 @@
               </div>
             </section>
 
-            <section id="discord-connection" class="editor-page connection-app" data-connection-app="discord" data-detail-page data-title="Discord" data-description="Message your agent from a Discord server." hidden>
+            <section id="discord-connection" class="editor-page connection-app" data-connection-app="discord" data-detail-page data-title="Discord" data-description="Status not reported" hidden>
               <h2 tabindex="-1"><span>Discord</span><span id="discord-connection-status" class="status-badge neutral">Not configured</span></h2>
               <div class="app-connection-body" data-navigation="Discord">
-                <dl class="detail-list" data-app-summary aria-label="Saved Discord connection">
-                  <div><dt>Bot token</dt><dd><span id="discord-token-status" class="status-badge neutral">Not checked</span></dd></div>
-                  <div><dt>Saved availability</dt><dd id="discord-enabled-summary">Not reported</dd></div>
-                  <div><dt>Allowed access</dt><dd id="discord-access-summary">Not reported</dd></div>
-                  <div><dt>Default permissions</dt><dd id="discord-permissions-summary">Not reported</dd></div>
-                </dl>
-                <section id="discord-tokens" class="editor-page" data-detail-page data-task-capability="docker.saveConfig" data-title="Configure Discord" data-description="Set up credentials, allowed people and bot permissions." hidden>
-                  <h2 tabindex="-1">Configure Discord</h2>
+                <div data-app-summary class="form-stack">
                   <div id="discord-token-editor">
                 <p id="discord-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="discord-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="discord-fields-unavailable" aria-label="Discord token settings">
@@ -805,7 +799,7 @@
                 </section>
                 </form>
                 </div>
-                </section>
+                </div>
                 <section id="discord-user-access" class="editor-page" data-detail-page data-task-capability="apps.portal.mapUser" data-title="Per-person permissions" data-description="Review exceptions to the bot’s default permissions." hidden>
                   <h2 tabindex="-1">Discord per-person permissions</h2>
                   <p id="discord-people-fields-unavailable" class="capability-note" hidden></p>
@@ -818,17 +812,10 @@
               </div>
             </section>
 
-            <section id="slack-connection" class="editor-page connection-app" data-connection-app="slack" data-detail-page data-title="Slack" data-description="Message your agent from your Slack workspace." hidden>
+            <section id="slack-connection" class="editor-page connection-app" data-connection-app="slack" data-detail-page data-title="Slack" data-description="Status not reported" hidden>
               <h2 tabindex="-1"><span>Slack</span><span id="slack-connection-status" class="status-badge neutral">Not configured</span></h2>
               <div class="app-connection-body" data-navigation="Slack">
-                <dl class="detail-list" data-app-summary aria-label="Saved Slack connection">
-                  <div><dt>Bot tokens</dt><dd><span id="slack-token-status" class="status-badge neutral">Not checked</span></dd></div>
-                  <div><dt>Saved availability</dt><dd id="slack-enabled-summary">Not reported</dd></div>
-                  <div><dt>Allowed access</dt><dd id="slack-access-summary">Not reported</dd></div>
-                  <div><dt>Default permissions</dt><dd id="slack-permissions-summary">Not reported</dd></div>
-                </dl>
-                <section id="slack-tokens" class="editor-page" data-detail-page data-task-capability="docker.saveConfig" data-title="Configure Slack" data-description="Set up credentials, allowed people and bot permissions." hidden>
-                  <h2 tabindex="-1">Configure Slack</h2>
+                <div data-app-summary class="form-stack">
                   <div id="slack-token-editor">
                 <p id="slack-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="slack-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="slack-fields-unavailable" aria-label="Slack token settings">
@@ -874,7 +861,7 @@
                 </section>
                 </form>
                 </div>
-                </section>
+                </div>
                 <section id="slack-user-access" class="editor-page" data-detail-page data-task-capability="apps.portal.mapUser" data-title="Per-person permissions" data-description="Review exceptions to the bot’s default permissions." hidden>
                   <h2 tabindex="-1">Slack per-person permissions</h2>
                   <p id="slack-people-fields-unavailable" class="capability-note" hidden></p>
@@ -887,7 +874,7 @@
               </div>
             </section>
 
-            <section id="mcp-connection" class="editor-page connection-app" data-connection-app="mcp" data-detail-page data-title="MCP" data-description="Connect other AI apps to your agent." hidden>
+            <section id="mcp-connection" class="editor-page connection-app" data-connection-app="mcp" data-detail-page data-title="MCP" data-description="Status not reported" hidden>
               <h2 tabindex="-1"><span>MCP</span><span id="mcp-connection-status" class="status-badge neutral">Not checked</span></h2>
               <div class="app-connection-body" data-navigation="MCP">
                 <div class="form-stack" data-app-summary>
@@ -1015,7 +1002,7 @@
           </section>
 
           <section id="view-system" class="view-panel ready-only" data-view-panel="system" hidden aria-labelledby="view-title" data-navigation="System">
-            <section id="runtime-services" class="panel runtime-panel" data-detail-page data-title="Services" data-description="Status, versions and lifecycle controls." aria-labelledby="runtime-heading" data-action-feedback hidden>
+            <section id="runtime-services" class="panel runtime-panel" data-detail-page data-title="Services" data-description="Status, versions and lifecycle controls." aria-labelledby="runtime-heading" data-action-feedback hidden data-navigation-group="Run" data-summary-id="system-services-summary">
               <div class="section-heading">
                 <h2 id="runtime-heading" tabindex="-1">Services</h2>
               </div>
@@ -1032,28 +1019,33 @@
               <div id="services" class="services" aria-live="polite"></div>
               <p id="runtime-version-help" class="help-text" hidden></p>
             </section>
-            <section id="backup-recovery" class="panel" data-action-feedback data-detail-page data-title="Backup and recovery" data-description="Schedules, recovery copies and restores." hidden>
+            <section id="backup-recovery" class="panel" data-action-feedback data-detail-page data-title="Backup and recovery" data-description="Schedules, recovery copies and restores." hidden data-navigation-group="Protect" data-summary-id="system-backup-summary">
               <h2 tabindex="-1">Backup and recovery</h2>
               <div class="form-stack" data-navigation="Backup and recovery">
-              <div data-task-summary data-action-feedback><div id="backup-health" class="inline-status neutral" role="status"></div><button id="refresh-backup-health" class="text-button" type="button">Refresh backup status</button></div>
-              <section id="runtime-recovery" class="editor-page" data-detail-page data-navigation-group="Back up" data-title="Automatic backups" data-description="Choose a destination and schedule." hidden>
-                <h2 tabindex="-1">Automatic backups</h2>
+              <div class="backup-overview form-stack" data-task-summary data-action-feedback>
+                <div class="backup-status-heading"><div id="backup-health" class="inline-status neutral" role="status"></div><button id="refresh-backup-health" class="secondary icon-button" type="button" aria-label="Refresh backup status" title="Refresh backup status">↻</button></div>
+                <dl id="backup-saved-summary" class="detail-list compact"><div><dt>Schedule</dt><dd id="backup-schedule-summary">Not reported</dd></div><div><dt>Destination</dt><dd id="backup-destination-summary">Not reported</dd></div></dl>
+                <div class="button-row"><button id="backup-primary-action" class="primary" type="button">Set up automatic backups</button><button id="backup-secondary-action" class="secondary" type="button">Save a backup package</button></div>
+              </div>
+              <section class="task-section form-stack" data-task-summary><h3>Restore</h3><div class="button-row"><button class="secondary" type="button" data-view-target="system" data-section-target="recovery-maintenance">Restore this assistant</button><button class="secondary" type="button" data-view-target="system" data-section-target="checkpoint-import-page">Restore as a new assistant</button></div><p class="help-text">Use the existing backup to recover this assistant, or import a package into a new home.</p></section>
+              <section class="task-section form-stack" data-task-summary><h3>Transfer content</h3><div><button class="secondary" type="button" data-view-target="system" data-section-target="import-export">Move or export content</button></div></section>
+              <section id="runtime-recovery" data-navigation-hidden class="editor-page" data-detail-page data-navigation-group="Back up" data-title="Automatic backups" data-description="Choose a destination and schedule." hidden>
+                <div class="section-heading"><h2 tabindex="-1">Automatic backups</h2><button id="inspect-recovery" class="secondary" type="button" aria-label="Refresh backup status">Refresh status</button></div>
+                <div class="automatic-backup-observation"><div id="runtime-recovery-status" class="inline-status neutral" role="status" aria-live="polite"><strong>Automatic Assistant backups are off.</strong><span>Existing local data and backups are unchanged.</span></div></div>
                 <p id="recovery-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="recovery-fields" class="capability-fields" aria-describedby="recovery-fields-unavailable" aria-label="Automatic Assistant backup settings">
                 <fieldset id="runtime-recovery-options" class="capability-fields" aria-label="Backup settings">
                 <form id="runtime-recovery-form" class="form-stack" data-managed-form data-navigation="Backup settings">
                   <input id="runtime-recovery-baseline" type="hidden" />
                   <div class="recovery-primary form-stack" data-task-summary>
-                    <p class="help-text">Includes private conversations, credentials and tasks. Keep the destination private.</p>
-                    <div id="runtime-recovery-status" class="inline-status neutral" role="status" aria-live="polite"><strong>Automatic Assistant backups are off.</strong><span>Existing local data and backups are unchanged.</span></div>
-                    <label class="check-row"><input id="runtime-recovery-enabled" type="checkbox" /> Enable automatic backups and startup recovery</label>
+                    <label class="check-row"><input id="runtime-recovery-enabled" type="checkbox" /> Automatic backups and startup recovery</label>
                     <div id="runtime-recovery-settings" class="form-stack" hidden>
                       <label class="field" for="runtime-recovery-storage"><span>Destination type</span><select id="runtime-recovery-storage"><option value="directory">Local or mounted directory</option><option value="blob">Azure Blob storage (deprecated)</option></select></label>
                       <label id="runtime-recovery-directory-field" class="field" for="runtime-recovery-directory"><span>Private backup directory</span><span class="input-action"><input id="runtime-recovery-directory" autocomplete="off" placeholder="/path/to/private-checkpoints" /><button id="choose-recovery-directory" class="secondary" type="button">Choose folder</button></span></label>
                       <p id="runtime-recovery-directory-help" class="help-text">Use a private host directory outside the assistant’s home, or an existing container mount.</p>
-                      <div class="field-grid two-column">
+                      <div>
                         <label class="field" for="runtime-recovery-interval"><span>Back up every</span><span class="duration-input"><input id="runtime-recovery-interval" type="number" min="1" max="86400" step="any" required /><select id="runtime-recovery-interval-unit" aria-label="Back up every unit"><option value="1">Seconds</option><option value="60">Minutes</option><option value="3600">Hours</option><option value="86400">Days</option></select></span></label>
-                        <label class="field" for="runtime-recovery-max-unsaved"><span>Warn after no backup for</span><span class="duration-input"><input id="runtime-recovery-max-unsaved" type="number" min="5" max="604800" step="any" required /><select id="runtime-recovery-max-unsaved-unit" aria-label="Warn after no backup for unit"><option value="1">Seconds</option><option value="60">Minutes</option><option value="3600">Hours</option><option value="86400">Days</option></select></span></label>
+
                       </div>
                       <label id="runtime-recovery-blob-field" class="field" for="runtime-recovery-blob" hidden><span>Blob destination</span><input id="runtime-recovery-blob" autocomplete="off" placeholder="azblob://account/container/agent" /><small>Deprecated; prefer a mounted directory. Saving does not create cloud resources.</small></label>
                       <div id="runtime-recovery-blob-auth" class="form-stack" hidden>
@@ -1086,6 +1078,7 @@
                   <section id="recovery-expert" class="editor-page form-stack" data-detail-page data-title="Recovery options" data-description="Stable recovery identity, operation limits and experimental cache handling." hidden>
                     <h2 tabindex="-1">Recovery options</h2>
                     <label class="field" for="runtime-recovery-instance-id"><span>Stable recovery instance ID</span><input id="runtime-recovery-instance-id" autocomplete="off" /><small>Keep this ID when replacing storage. Never share it between running replicas.</small></label>
+                        <label class="field" for="runtime-recovery-max-unsaved"><span>Warn after no backup for</span><span class="duration-input"><input id="runtime-recovery-max-unsaved" type="number" min="5" max="604800" step="any" required /><select id="runtime-recovery-max-unsaved-unit" aria-label="Warn after no backup for unit"><option value="1">Seconds</option><option value="60">Minutes</option><option value="3600">Hours</option><option value="86400">Days</option></select></span></label>
                     <label class="field" for="runtime-recovery-timeout"><span>Operation timeout</span><span class="duration-input"><input id="runtime-recovery-timeout" type="number" min="1" max="3600" step="any" required /><select id="runtime-recovery-timeout-unit" aria-label="Operation timeout unit"><option value="1">Seconds</option><option value="60">Minutes</option><option value="3600">Hours</option><option value="86400">Days</option></select></span></label>
                     <p class="help-text">Limits recovery work; it cannot guarantee zero data loss. Backups run independently of scheduled tasks.</p>
                     <section class="form-section form-stack" aria-labelledby="recovery-cache-heading"><h3 id="recovery-cache-heading">AKM index cache · Experimental</h3>
@@ -1103,13 +1096,13 @@
                   <div class="form-actions"><button id="save-recovery-credential" class="primary" type="submit">Save storage credential</button></div>
                 </form>
                 <div class="form-stack" data-task-summary>
-                  <div class="button-row compact"><button id="inspect-recovery" class="secondary" type="button">Refresh backup status</button><button id="prepare-backup-destination" class="secondary" type="button" aria-describedby="prepare-backup-help" hidden>Prepare backup destination</button></div>
+                  <div class="button-row compact"><button id="prepare-backup-destination" class="secondary" type="button" aria-describedby="prepare-backup-help" hidden>Prepare backup destination</button></div>
                   <p id="prepare-backup-help" class="help-text" hidden>Destination not verified. Prepare it only if it is new and unused; start the assistant to resume existing backups.</p>
                   <details class="disclosure technical-disclosure"><summary>Private checkpoint details</summary><textarea id="runtime-recovery-details" class="technical-output log-output" readonly spellcheck="false" aria-label="Private checkpoint status and selected container paths">No checkpoint operation has run.</textarea></details>
                 </div>
                 </fieldset>
               </section>
-              <section id="checkpoint-packages" class="editor-page" data-detail-page data-navigation-group="Back up" data-title="Save a backup package" data-description="Save a recovery copy, including credentials." hidden>
+              <section id="checkpoint-packages" data-navigation-hidden class="editor-page" data-detail-page data-navigation-group="Back up" data-title="Save a backup package" data-description="Save a recovery copy, including credentials." hidden>
                 <h2 tabindex="-1">Save a backup package</h2>
                 <p id="checkpoint-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="checkpoint-fields" class="capability-fields" data-instance-feature="data.recovery.package" aria-describedby="checkpoint-fields-unavailable" aria-label="Assistant backup package export">
@@ -1134,7 +1127,7 @@
                   <details class="disclosure technical-disclosure"><summary>Operation details</summary><textarea id="recovery-initialize-details" class="technical-output" readonly spellcheck="false" aria-label="Backup destination initialization result">No operation has run.</textarea></details>
                 </div>
               </section>
-              <section id="recovery-maintenance" class="editor-page" data-detail-page data-navigation-group="Restore" data-title="Restore this assistant" data-description="Recover missing state from its existing backup." hidden>
+              <section id="recovery-maintenance" data-navigation-hidden class="editor-page" data-detail-page data-navigation-group="Restore" data-title="Restore this assistant" data-description="Recover missing state from its existing backup." hidden>
                 <h2 tabindex="-1">Restore this assistant</h2>
                 <div id="recovery-lifecycle" class="button-row compact" data-action-feedback><button id="recovery-stop" class="secondary" type="button" hidden>Stop this assistant</button></div>
                 <p id="runtime-recovery-offline-availability" class="capability-note" role="status"></p>
@@ -1145,7 +1138,7 @@
                   <details class="disclosure technical-disclosure"><summary>Operation details</summary><p>Normal startup also restores automatically before writers run. Admin never takes over another writer’s lock. Keep the original disk and backups until recovery is verified.</p><textarea id="recovery-maintenance-details" class="technical-output" readonly spellcheck="false" aria-label="Offline recovery result">No operation has run.</textarea></details>
                 </div>
               </section>
-              <section id="checkpoint-import-page" class="editor-page" data-detail-page data-navigation-group="Restore" data-title="Restore into a new home" data-description="Create an assistant from a backup package." hidden>
+              <section id="checkpoint-import-page" data-navigation-hidden class="editor-page" data-detail-page data-navigation-group="Restore" data-title="Restore into a new home" data-description="Create an assistant from a backup package." hidden>
                 <h2 tabindex="-1">Restore into a new home</h2>
                 <p id="checkpoint-import-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="checkpoint-import-fields" class="capability-fields" data-instance-feature="data.recovery.package" aria-describedby="checkpoint-import-fields-unavailable" aria-label="Assistant backup package import">
@@ -1164,7 +1157,7 @@
                   <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="checkpoint-package-result" class="technical-output" readonly spellcheck="false" aria-label="Checkpoint backup preview and result">No checkpoint package operation has run.</textarea></details>
                 </fieldset>
               </section>
-              <section id="import-export" class="editor-page" data-detail-page data-navigation-group="Transfer" data-title="Move or export" data-description="Transfer selected files or a whole stopped instance." hidden>
+              <section id="import-export" data-navigation-hidden class="editor-page" data-detail-page data-navigation-group="Transfer" data-title="Move or export" data-description="Transfer selected files or a whole stopped instance." hidden>
                 <h2 tabindex="-1" id="backup-heading">Move or export</h2>
                 <p id="transfer-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="transfer-fields" class="capability-fields" data-instance-feature="data.backup" aria-describedby="transfer-fields-unavailable" aria-label="Instance export">
@@ -1189,7 +1182,7 @@
               </section>
             </div>
             </section>
-            <section id="keepalive-settings" class="panel" data-detail-page data-title="Keep-alive" data-description="Control when the host stays awake." hidden>
+            <section id="keepalive-settings" data-navigation-group="Run" class="panel" data-detail-page data-title="Keep-alive" data-description="Control when the host stays awake." hidden>
               <div class="section-heading"><h2 tabindex="-1">Keep-alive</h2><button id="load-keepalive-settings" class="text-button" type="button" aria-label="Refresh saved keep-alive settings" title="Refresh saved settings">↻</button></div>
               <p id="keepalive-fields-unavailable" class="capability-note" hidden></p>
               <fieldset id="keepalive-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="keepalive-fields-unavailable">
@@ -1206,11 +1199,7 @@
               </fieldset>
               <details class="disclosure technical-disclosure"><summary>Check runtime activity</summary><p>Run <code>fhold-keepalive status</code> in the Assistant terminal. This read-only command reports activity and the last heartbeat. Requires Assistant 0.4.1202-beta or newer; saved settings alone do not prove runtime activity.</p></details>
             </section>
-            <section id="deployment-settings" class="panel" data-detail-page data-title="Deployment" data-description="Images, tools, scheduling and workers." hidden>
-              <div class="section-heading"><h2 tabindex="-1">Deployment</h2><button id="load-deployment-settings" class="text-button" type="button" aria-label="Refresh saved deployment settings" title="Refresh saved settings">↻</button></div>
-              <div class="form-stack" data-navigation="Deployment">
-              <div data-task-summary><p id="deployment-current" class="help-text" hidden></p><button id="discard-deployment" class="text-button" type="button" hidden>Discard saved deployment draft</button></div>
-              <section id="deployment-edition" class="editor-page" data-detail-page data-title="Included tools" data-description="Choose the Assistant edition." hidden>
+              <section id="deployment-edition" data-navigation-group="Run" class="editor-page" data-detail-page data-title="Included tools" data-description="Choose the Assistant edition." hidden>
                 <h2 tabindex="-1">Included tools</h2>
                 <p id="assistant-edition-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="assistant-edition-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="assistant-edition-fields-unavailable">
@@ -1220,8 +1209,8 @@
                   </form>
                 </fieldset>
               </section>
-              <section id="deployment-image-settings" class="editor-page" data-detail-page data-title="Images and availability" data-description="Change container images or hosting availability." hidden>
-              <h2 tabindex="-1">Images and availability</h2>
+              <section id="deployment-image-settings" class="editor-page" data-detail-page data-title="Images and availability" data-description="Change container images or hosting availability." hidden data-navigation-group="Run" data-summary-id="system-deployment-summary">
+              <div class="section-heading"><h2 tabindex="-1">Images and availability</h2><button id="load-deployment-settings" class="secondary" type="button" aria-label="Refresh saved deployment settings">Refresh settings</button></div><p id="deployment-current" class="help-text" hidden></p><button id="discard-deployment" class="secondary" type="button" hidden>Discard saved deployment draft</button>
               <p id="deployment-fields-unavailable" class="capability-note" hidden></p>
               <fieldset id="deployment-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="deployment-fields-unavailable">
                 <form id="deployment-edit-form" class="form-stack" hidden>
@@ -1232,7 +1221,7 @@
                 </form>
               </fieldset>
               </section>
-              <section id="deployment-scheduling" class="editor-page" data-detail-page data-title="Scheduling" data-description="Set the timezone and enable scheduled tasks." hidden>
+              <section id="deployment-scheduling" data-navigation-group="Run" class="editor-page" data-detail-page data-title="Scheduling" data-description="Set the timezone and enable scheduled tasks." hidden>
                 <h2 tabindex="-1">Scheduling</h2>
                 <p id="scheduling-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="scheduling-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="scheduling-fields-unavailable">
@@ -1244,7 +1233,7 @@
                 </form>
                 </fieldset>
               </section>
-              <section id="deployment-workers" class="editor-page" data-detail-page data-title="Remote workers" data-description="Choose which native workers start with the Assistant." hidden>
+              <section id="deployment-workers" data-navigation-group="Run" class="editor-page" data-detail-page data-title="Remote workers" data-description="Choose which native workers start with the Assistant." hidden>
                 <h2 tabindex="-1">Remote workers</h2>
                 <p id="workers-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="workers-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="workers-fields-unavailable">
@@ -1256,9 +1245,7 @@
                 </form>
                 </fieldset>
               </section>
-              </div>
-            </section>
-            <section id="installation-details" class="panel" data-detail-page data-title="Installation details" data-description="Host, files and native access." hidden>
+            <section id="installation-details" data-navigation-group="Diagnose" class="panel" data-detail-page data-title="Installation details" data-description="Host, files and native access." hidden>
               <h2 tabindex="-1" id="diagnostics-heading">Installation details</h2>
               <dl class="detail-list">
                 <div><dt>Instance name</dt><dd id="instance-name">Loading…</dd></div>
@@ -1270,7 +1257,7 @@
               <a id="deployment-portal" class="secondary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Open deployment tools</a>
               <pre id="deployment-revisions" class="help-text" hidden></pre>
             </section>
-            <section id="recent-logs" class="panel" data-detail-page data-title="Recent logs" data-description="Inspect service output and errors." hidden>
+            <section id="recent-logs" data-navigation-group="Diagnose" class="panel" data-detail-page data-title="Recent logs" data-description="Inspect service output and errors." hidden>
               <h2 tabindex="-1">Recent logs</h2>
               <p id="log-help" class="help-text"></p>
               <div class="field-grid three-column">
@@ -1282,7 +1269,7 @@
               <p id="logs-scope" class="help-text" role="status"></p>
               <textarea id="logs" class="technical-output log-output" readonly spellcheck="false" aria-label="Recent fhold logs">Logs have not been loaded.</textarea>
             </section>
-            <section id="custody-panel" class="panel" data-detail-page data-title="Private task access" data-description="Approve tasks that use isolated credentials." hidden>
+            <section id="custody-panel" data-navigation-group="Protect" class="panel" data-detail-page data-title="Private task access" data-description="Approve tasks that use isolated credentials." hidden>
               <h2 id="custody-heading" tabindex="-1">Private task access · Experimental</h2>
               <details id="custody-risk" class="disclosure"><summary>Credential storage and access</summary><p>Requires the credential custody overlay; this experimental feature may change. Credentials are plaintext in a private volume outside fhold backups. Host administrators and approved scripts can read them. Approval permits repeated use.</p></details>
               <div id="custody-load-actions" class="button-row compact"><button id="custody-load" class="secondary" type="button">Refresh tasks</button></div>

@@ -243,7 +243,9 @@ function operations(handlers: Record<string, (input?: never, context?: never) =>
 }
 
 describe('Admin visual contract', () => {
-	const css = readFileSync(join(admin, 'admin.css'), 'utf8');
+	const css = ['foundation.css', 'forms.css', 'layout.css', 'admin.css']
+		.map((file) => readFileSync(join(admin, file), 'utf8'))
+		.join('\n');
 	const tokens = readFileSync(join(admin, 'design-tokens.css'), 'utf8');
 	function color(name: string) {
 		const hex = tokens.match(new RegExp(`--${name}:\\s*#([0-9a-f]{6});`))?.[1];
@@ -546,7 +548,7 @@ function normalizedSnapshot({
 beforeEach(() => {
 	Object.assign(state, createAdminState());
 	controls = new Map(
-		[...html.matchAll(/<([a-z0-9]+)\b([^>]*\bid="([^"]+)"[^>]*)>/gi)].map((match) => {
+		[...html.matchAll(/<([a-z0-9]+)\b([^>]*\sid="([^"]+)"[^>]*)>/gi)].map((match) => {
 			const element = new Control();
 			element.id = match[3];
 			element.tagName = match[1].toUpperCase();
@@ -555,6 +557,13 @@ beforeEach(() => {
 			return [element.id, element];
 		})
 	);
+	// Navigation creates these native-observation summaries when it builds each task index.
+	for (const match of html.matchAll(/\sdata-summary-id="([^"]+)"/g)) {
+		const summary = new Control();
+		summary.id = match[1];
+		summary.tagName = 'SPAN';
+		controls.set(summary.id, summary);
+	}
 	selectors = new Map();
 	control('hosting-add-form').append(
 		...['id', 'label', 'provider', 'host', 'port', 'roots', 'subscription', 'group'].map((name) =>
@@ -1269,9 +1278,7 @@ describe('Admin static security boundary', () => {
 		expect(html).toContain('Backup and recovery');
 		expect(html).toContain('Automatic backups');
 		expect(html).not.toContain('Ephemeral container support');
-		expect(html).toContain(
-			'Includes private conversations, credentials and tasks. Keep the destination private.'
-		);
+		expect(html).toContain('Includes credentials and task state; keep it private.');
 		expect(html).toContain('Conversations and remote sign-ins are not included.');
 		expect(html).toContain('startup also restores automatically before writers run');
 		expect(html).not.toContain('native tool versions must match');
@@ -1286,7 +1293,7 @@ describe('Admin static security boundary', () => {
 		const system = html.slice(start, html.indexOf('</main>', start));
 		const ids = [
 			'backup-recovery',
-			'deployment-settings',
+			'deployment-image-settings',
 			'installation-details',
 			'recent-logs',
 			'custody-panel'
@@ -1902,9 +1909,10 @@ describe('Admin static security boundary', () => {
 		state.currentSnapshot = normalizedSnapshot({ config: defaultStackConfig() });
 		showPortalTokenForm('discord');
 		await Bun.sleep(0);
-		expect(html).toContain('<section id="discord-tokens"');
+		expect(html).toContain('<section id="discord-connection"');
+		expect(html).not.toContain('id="discord-tokens"');
 		expect(control('discord-bot-token').focused).toBe(true);
-		expect(control('slack-tokens').open).toBe(false);
+		expect(control('slack-token-editor').open).toBe(false);
 	});
 
 	it('offers existing access copying while keeping rotation separate from permissions', () => {
@@ -2730,7 +2738,12 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('start-stack').hidden).toBe(false);
 		expect(control('restart-stack').hidden).toBe(true);
 		expect(control('stop-stack').hidden).toBe(true);
-		renderServices(withServices(snapshot, [{ name: 'assistant', state: 'exited' }, { name: 'guardian', state: 'running' }]));
+		renderServices(
+			withServices(snapshot, [
+				{ name: 'assistant', state: 'exited' },
+				{ name: 'guardian', state: 'running' }
+			])
+		);
 		expect(control('stop-stack').hidden).toBe(false);
 		expect(control('start-stack').hidden).toBe(false);
 	});
@@ -3282,6 +3295,33 @@ describe('Admin runtime recovery controls', () => {
 		expect(control('import-checkpoint').disabled).toBe(true);
 		expect(control('checkpoint-package-result').value).toContain('restored');
 	});
+	it('System distinguishes observed services, pending configuration and unverified backup settings', () => {
+		const snapshot = fixture();
+		snapshot.services = known([
+			{ name: 'assistant', state: 'running' },
+			{ name: 'guardian', state: 'stopped' }
+		]);
+		snapshot.pendingChanges = known({ pending: true });
+		render(snapshot);
+		expect(control('system-services-summary').textContent).toBe('1 of 2 services running.');
+		expect(control('system-deployment-summary').textContent).toContain('waiting to apply');
+		expect(control('backup-primary-action').textContent).toBe('Set up automatic backups');
+		expect(control('backup-schedule-summary').textContent).toBe('Automatic backups off');
+		snapshot.data.recovery.value.settings.enabled = true;
+		snapshot.data.recovery.value.settings.intervalSeconds = 61;
+		snapshot.docker.config.recovery.enabled = true;
+		snapshot.services = { state: 'unavailable', reason: 'Host did not respond.' };
+		snapshot.pendingChanges = { state: 'unavailable', reason: 'Draft status unavailable.' };
+		render(snapshot);
+		expect(control('system-services-summary').textContent).toBe('Host did not respond.');
+		expect(control('system-deployment-summary').textContent).toBe('Draft status unavailable.');
+		expect(control('system-backup-summary').textContent).toContain('not checked');
+		expect(control('backup-primary-action').textContent).toBe('Review backup settings');
+		expect(control('backup-schedule-summary').textContent).toBe(
+			'Every 61 seconds while the assistant runs'
+		);
+	});
+
 	it('defaults off, hides advanced storage fields and refuses offline operations while writers run', () => {
 		const snapshot = fixture();
 		expect(control('runtime-recovery-akm-capture').checked).toBe(false);
@@ -3359,7 +3399,9 @@ describe('Admin runtime recovery controls', () => {
 		expect(control('restore-runtime-recovery').disabled).toBe(true);
 		expect(control('runtime-recovery-offline-availability').textContent).toContain('offline Job');
 		expect(control('choose-recovery-directory').hidden).toBe(true);
-		expect(control('runtime-recovery-directory-help').textContent).toContain('already mounted');
+		expect(control('runtime-recovery-directory-help').textContent).toContain(
+			'existing persistent mount'
+		);
 		expect(control('runtime-recovery-credential-form').hidden).toBe(true);
 		expect(control('runtime-recovery-credential-status').textContent).toContain(
 			'no Blob credential'
@@ -4124,7 +4166,9 @@ describe('Admin renderer behavior', () => {
 		expect(link).toContain('hidden');
 		expect(link).not.toContain('data-external-url');
 		expect(link).not.toContain('onclick');
-		const css = readFileSync(join(admin, 'admin.css'), 'utf8');
+		const css = ['foundation.css', 'forms.css', 'layout.css', 'admin.css']
+			.map((file) => readFileSync(join(admin, file), 'utf8'))
+			.join('\n');
 		expect(css.replace(/\s+/g, '')).toContain(
 			':where(a[href],button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])):focus-visible'
 		);

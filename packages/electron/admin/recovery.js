@@ -151,8 +151,8 @@ export function updateRecoveryFields() {
 		? '/path/on/instance-host/private-backups'
 		: '/recovery/instance-name';
 	byId(id('directory-help')).textContent = directoryPicker
-		? 'Use a private directory on the instance host, outside the instance home.'
-		: 'Use an already mounted persistent backup volume inside the container. This does not create or mount storage.';
+		? 'Private host directory outside this assistant’s home. Backups include credentials and conversations.'
+		: 'Use an existing persistent mount inside the container. Includes credentials; this does not create or mount storage.';
 	byId(id('credential-status')).textContent = !blob
 		? 'Directory access uses the existing host or volume mount; no Blob credential is required.'
 		: identity
@@ -291,7 +291,7 @@ export function renderRecoveryStatus(status) {
 	if (status.state === 'disabled') {
 		title.textContent = 'Automatic Assistant backups are off.';
 		detail.textContent =
-			'Existing backups are unchanged. Choose Back up to save an Assistant backup package.';
+			'Existing backups are unchanged. Save a backup package for a one-time copy.';
 	} else if (status.state === 'ready' && (status.durable === false || status.lastAttemptFailed)) {
 		title.textContent = 'Agent is running; backups need attention.';
 		detail.textContent =
@@ -330,10 +330,57 @@ export function renderRecoveryStatus(status) {
 	const summary = byId('backup-health');
 	summary.replaceChildren(...[...panel.childNodes].map((node) => node.cloneNode(true)));
 	summary.className = panel.className;
+	byId('system-backup-summary').textContent = title.textContent;
+	const saved =
+		known(state.currentSnapshot?.data?.recovery)?.settings ||
+		state.currentSnapshot?.docker?.config?.recovery;
+	const duration = (seconds) => {
+		for (const [divisor, unit] of [
+			[86400, 'day'],
+			[3600, 'hour'],
+			[60, 'minute'],
+			[1, 'second']
+		]) {
+			if (Number.isSafeInteger(seconds) && seconds > 0 && seconds % divisor === 0) {
+				const count = seconds / divisor;
+				return `${count} ${unit}${count === 1 ? '' : 's'}`;
+			}
+		}
+		return 'an unreported interval';
+	};
+	byId('backup-schedule-summary').textContent = saved?.enabled
+		? `Every ${duration(saved.intervalSeconds)} while the assistant runs`
+		: saved
+			? 'Automatic backups off'
+			: 'Not reported';
+	let destination = saved?.destination || 'Not reported';
+	if (destination.startsWith('file:')) {
+		try {
+			destination = decodeURIComponent(new URL(destination).pathname);
+		} catch {
+			/* Retain native value. */
+		}
+	}
+	byId('backup-destination-summary').textContent = destination;
+	const healthy = status.state === 'ready' && status.durable !== false && !status.lastAttemptFailed;
+	const primary = byId('backup-primary-action');
+	const secondary = byId('backup-secondary-action');
+	primary.dataset.backupTarget = healthy ? 'checkpoint-packages' : 'runtime-recovery';
+	primary.textContent = healthy
+		? 'Save a backup package'
+		: saved?.enabled
+			? 'Review backup settings'
+			: 'Set up automatic backups';
+	secondary.dataset.backupTarget = healthy ? 'runtime-recovery' : 'checkpoint-packages';
+	secondary.textContent = healthy ? 'Backup settings' : 'Save a backup package';
 }
 
 export function bindRecoveryEvents() {
 	bindCheckpointPackageEvents();
+	for (const id of ['backup-primary-action', 'backup-secondary-action'])
+		byId(id).addEventListener('click', (event) =>
+			openDetail(event.currentTarget.dataset.backupTarget)
+		);
 	for (const page of ['backup-recovery', 'runtime-recovery'])
 		byId(page).addEventListener('detail-open', () => void inspectProtection());
 	byId('refresh-backup-health').addEventListener('click', () => void inspectProtection());

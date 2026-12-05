@@ -202,9 +202,8 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		await page.locator('#cancel-permissions').click();
 		await open('discord-connection');
 		expect(await page.locator('#discord-connection [data-navigation-index] > button').count()).toBe(
-			2
+			1
 		);
-		await page.locator('[data-detail-target="discord-tokens"]').click();
 		expect(await page.locator('#discord-configuration').isVisible()).toBe(false);
 		await page.locator('#discord-bot-token').fill('synthetic-bot-token');
 		await page.locator('#discord-token-form button[type=submit]').click();
@@ -274,7 +273,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		).toBe(1);
 		await page.locator('#remote-cancel').click();
 		await page.setViewportSize({ width: 320, height: 800 });
-		await open('discord-tokens');
+		await open('discord-connection');
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
 			true
 		);

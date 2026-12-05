@@ -270,7 +270,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				'agent.selectModel':async value=>{qa.calls.push({operation:'use',...value});if(!qa.rejectUse)qa.settings.currentModel={...value};return structuredClone(qa.settings);},
 				'agent.removeProvider':async value=>{qa.calls.push({operation:'remove',...value});const item=qa.settings.providers.find(item=>item.id===value.provider);if(value.endpoint){item.disabled=true;item.connected=false;item.models=[];}else item.authenticated=false;return structuredClone(qa.settings);},
 };
-			window.openAdminDetail=(await import('./navigation.js')).openDetail;render(${JSON.stringify(snapshot)});showView('provider');bindUiEvents();providers.bindProvidersEvents();await providers.loadProviders(false,true);
+			window.openAdminDetail=(await import('./navigation.js')).openDetail;bindUiEvents();render(${JSON.stringify(snapshot)});showView('provider');providers.bindProvidersEvents();await providers.loadProviders(false,true);
 		})()`);
 		const waitRenderer = async (expression: string) => {
 			const deadline = Date.now() + 10000;
@@ -578,10 +578,9 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				"document.querySelectorAll('#view-connections details input, #view-connections details select, #view-connections details form').length"
 			)
 		).toBe(0);
-		await pointerClick('[data-detail-target="discord-tokens"]');
 		await value('#discord-users', '123456789');
 		await evaluate("document.querySelector('#page-location button').click()");
-		await evaluate("document.querySelector('[data-detail-target=discord-tokens]').focus()");
+		await evaluate("document.querySelector('[data-detail-target=discord-connection]').focus()");
 		await keypress('Enter', 'Enter', 13);
 		expect(await evaluate("document.querySelector('#discord-users').value")).toBe('123456789');
 		await evaluate("import('./snapshot.js').then(({render})=>render(window.overviewQa))");
@@ -590,7 +589,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await evaluate('window.providerQa.state.dirtyForms.clear()');
 		expect(
 			await evaluate(
-				"document.querySelector('#main-content').getBoundingClientRect().width >= document.querySelector('.workspace').clientWidth - 64"
+				"(()=>{const workspace=document.querySelector('.workspace');const content=document.querySelector('#main-content');const style=getComputedStyle(content);return Math.abs(content.getBoundingClientRect().width + parseFloat(style.marginLeft) + parseFloat(style.marginRight) - workspace.clientWidth) < 1;})()"
 			)
 		).toBe(true);
 		await evaluate("import('./ui.js').then(({showView})=>showView('system'))");
@@ -758,19 +757,21 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			)
 		).toBe(true);
 		expect(await evaluate("document.querySelector('#instance-page-header').hidden")).toBe(false);
-		await click('#test-current-model');
+		await click('#change-provider-model');
+		await click('#test-provider');
 		expect(
 			await evaluate("window.providerQa.calls.filter(call=>call.operation==='test').at(-1)")
 		).toEqual({ operation: 'test', provider: 'current-service', model: 'team/second-model' });
 		expect(await count('use')).toBe(0);
 		await capture('model-current-pass.png');
 		await evaluate('window.providerQa.failCheck=true');
-		await click('#test-current-model');
+		await click('#test-provider');
 		expect(
-			String(await evaluate("document.querySelector('#provider-default-status').textContent"))
+			String(await evaluate("document.querySelector('#provider-status').textContent"))
 		).toContain('could not respond');
 		await capture('model-current-fail.png');
 		await evaluate('window.providerQa.failCheck=false');
+		await click('#cancel-provider-editor');
 		await click('#add-provider-service');
 		await capture('model-service-choices.png');
 		await click('[data-provider-shortcut="other"]');
@@ -1123,9 +1124,9 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			expect(await evaluate("document.querySelector('#pending-restart')")).toBeNull();
 			const modelDraft = await evaluate("document.querySelector('#provider-model').value");
 			await pointerClick('[data-view="connections"]');
-			await evaluate("window.openAdminDetail('discord-tokens')");
+			await evaluate("window.openAdminDetail('discord-connection')");
 			expect(await evaluate("document.querySelector('#page-location').textContent")).toContain(
-				'Discord'
+				'Apps'
 			);
 			await pointerClick('[data-view="provider"]');
 			await pointerClick('#add-provider-service');
@@ -1134,14 +1135,12 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				true
 			);
 			await pointerClick('[data-view="connections"]');
-			expect(await evaluate("document.querySelector('#discord-tokens').checkVisibility()")).toBe(
-				false
-			);
+			expect(
+				await evaluate("document.querySelector('#discord-connection').checkVisibility()")
+			).toBe(false);
 			await pointerClick('[data-detail-target="discord-connection"]');
 			expect(
-				await evaluate(
-					"document.querySelector('[data-detail-target=discord-tokens]').checkVisibility()"
-				)
+				await evaluate("document.querySelector('#discord-configuration').checkVisibility()")
 			).toBe(true);
 			await evaluate('window.scrollTo(0,document.body.scrollHeight)');
 			expect(
@@ -1399,7 +1398,6 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(await evaluate("document.activeElement.id==='add-provider-service'")).toBe(false);
 		await pointerClick('[data-view="connections"]');
 		await pointerClick('[data-detail-target=discord-connection]');
-		await pointerClick('[data-detail-target=discord-tokens]');
 		expect(
 			await evaluate(
 				"!document.querySelector('#discord-fields').checkVisibility() && document.querySelector('#discord-fields-unavailable').checkVisibility()"
@@ -2165,9 +2163,10 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				window.cloudDraftQa.prepared=[];window.cloudDraftQa.confirmations=[];
 				window.cloudDraftQa.settings={containers:[{name:'assistant',image:'fwdslsh/fhold-assistant:0.4.1001'}],environment:{FH_TIMEZONE:'America/Chicago',FH_CLAUDE_REMOTE:'1',FH_CODEX_REMOTE:'1'},unavailable:{availability:'Automatic scale-to-zero is not available on this host. Use Start and Stop.',FH_SCHEDULER_ENABLED:'Scheduling overrides are configured in this instance’s custom Compose file.'}};
 				window.cloudAccessQa={...window.cloudAccessQa,identity:{name:'Test assistant',location:'/synthetic/instance',ref:{kind:${JSON.stringify(kind)},connectionId:'synthetic',homeDir:'/synthetic/instance',remoteHome:'/synthetic/instance'}}};
-				render(window.cloudAccessQa);window.openAdminDetail('deployment-settings');
+				render(window.cloudAccessQa);window.openAdminDetail('deployment-image-settings');
 			})()`);
 			await click('#load-deployment-settings');
+			await click('#page-location button');
 			await click('[data-detail-target="deployment-scheduling"]');
 			expect(await evaluate("document.querySelector('#deployment-fields').disabled")).toBe(false);
 			expect(await evaluate("document.querySelector('#deployment-schedule').disabled")).toBe(true);
