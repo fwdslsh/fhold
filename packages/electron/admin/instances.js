@@ -50,6 +50,7 @@ export function commitSetupTask() {
 	setupOrigin = undefined;
 	state.currentSnapshot = null;
 	state.currentConfig = null;
+	state.awaitingSetupFinish = false;
 	state.dirtyForms.clear();
 	resetProviderState();
 	return true;

@@ -344,7 +344,6 @@ async function connectNativeAgent() {
 	const target = JSON.stringify(state.currentSnapshot?.identity?.ref);
 	const password = byId('native-agent-password').value;
 	byId('native-agent-password').value = '';
-	const setup = state.awaitingSetupFinish;
 	try {
 		const connected = await operation(
 			'Connecting to agent',
@@ -356,7 +355,6 @@ async function connectNativeAgent() {
 			const { resetProviderState } = await import('./providers.js');
 			if (JSON.stringify(state.currentSnapshot?.identity?.ref) !== target) return undefined;
 			resetProviderState();
-			state.awaitingSetupFinish = setup;
 			await import('./snapshot.js').then(({ refresh }) => refresh());
 		} else if (state.currentSnapshot?.operations?.['agent.connect']?.input?.acceptsPassword) {
 			showConnectionApp('opencode');

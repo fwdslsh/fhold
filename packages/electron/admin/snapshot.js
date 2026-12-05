@@ -58,7 +58,8 @@ export function render(snapshot, options = {}) {
 		state.dirtyForms.clear();
 		// Fresh setup has already cleared the previous provider state at submission.
 		// Preserve its explicit Connect/Verify phase across the first target render.
-		if (previous) resetProviderState();
+		if (previous) state.awaitingSetupFinish = false;
+		resetProviderState();
 		state.deploymentSettings = null;
 		byId('deployment-edit-form').hidden = true;
 		byId('scheduling-edit-form').hidden = true;

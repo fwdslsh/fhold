@@ -216,6 +216,9 @@ the earlier renderer checks. This follow-up fixes:
 - New-instance installation leaves snapshot transitions to the shared renderer,
   clearing the previous instance's detail pages and selecting its actual setup
   or Overview state. Preparation no longer bypasses that transition.
+- Provider discovery preserves the explicit setup-verification phase. A newly
+  installed assistant with an existing model offers Test response directly; only
+  changing assistants or completing setup clears that phase.
 - Postponed app changes offer a scoped Review and apply link to Services. Pending
   state appears on Services rather than Images. Navigation performs no lifecycle
   mutation; native apply/start/restart confirmation remains required.

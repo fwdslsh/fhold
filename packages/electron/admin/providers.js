@@ -213,7 +213,6 @@ export function resetProviderState() {
 	state.providerSummaries = [];
 	state.providersLoaded = false;
 	state.providerLoadPromise = undefined;
-	state.awaitingSetupFinish = false;
 	state.dirtyForms.delete('provider-form');
 	clearTest();
 	resetOAuthAttempt();

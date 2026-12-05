@@ -1885,6 +1885,34 @@ describe('Admin static security boundary', () => {
 		expect(html.indexOf('id="test-provider"')).toBeGreaterThan(html.indexOf('id="provider-form"'));
 	});
 
+	it('preserves setup verification while discovering the newly installed assistant’s model', async () => {
+		state.currentSnapshot = normalizedSnapshot({ lifecycle: 'deployed' });
+		state.currentSnapshot.agent.access = known({ endpoint: 'http://127.0.0.1' });
+		state.awaitingSetupFinish = true;
+		state.providerHome = undefined;
+		state.api = {
+			operation: operations({
+				'agent.providers': async () => ({
+					currentModel: { provider: 'example', model: 'text-model' },
+					providers: [
+						{
+							id: 'example',
+							name: 'Example',
+							authenticated: true,
+							models: [{ id: 'text-model', name: 'Text model' }],
+							authMethods: []
+						}
+					]
+				})
+			})
+		};
+		await loadProviders(false);
+		expect(state.awaitingSetupFinish).toBe(true);
+		expect(control('test-current-model').hidden).toBe(false);
+		expect(control('test-current-model').disabled).toBe(false);
+		expect(control('finish-provider-setup').hidden).toBe(true);
+	});
+
 	it('reports provider transport failures as actionable guidance without raw JSON', async () => {
 		state.currentSnapshot = normalizedSnapshot();
 		state.currentSnapshot.agent.access = known({ endpoint: 'http://127.0.0.1' });
