@@ -217,6 +217,7 @@ import {
 	renderWelcome,
 	renderInstancePicker,
 	bindInstanceEvents,
+	cancelSetupTask,
 	showInstances
 } from '../admin/instances.js';
 import {
@@ -299,6 +300,30 @@ class Control {
 	className = '';
 	dataset: Record<string, string> = {};
 	children: Control[] = [];
+	parentElement: Control | null = null;
+	get childNodes() {
+		return this.children;
+	}
+	cloneNode(deep = false) {
+		const copy = new Control();
+		for (const key of [
+			'id',
+			'tagName',
+			'type',
+			'value',
+			'checked',
+			'disabled',
+			'hidden',
+			'textContent',
+			'className'
+		] as const) {
+			Object.assign(copy, { [key]: this[key] });
+		}
+		copy.dataset = { ...this.dataset };
+		copy.attributes = new Map(this.attributes);
+		if (deep) copy.append(...this.children.map((child) => child.cloneNode(true)));
+		return copy;
+	}
 	elements?: Control[];
 	form?: Control;
 	attributes = new Map<string, string>();
@@ -341,12 +366,18 @@ class Control {
 	classList = { contains: (name: string) => this.className.split(' ').includes(name) };
 	append(...children: Control[]) {
 		for (const child of children) {
+			child.parentElement = this;
 			this.children = this.children.filter((item) => item !== child);
 			this.children.push(child);
 		}
 	}
+	prepend(...children: Control[]) {
+		for (const child of children) child.parentElement = this;
+		this.children = [...children, ...this.children.filter((child) => !children.includes(child))];
+	}
 	replaceChildren(...children: Control[]) {
-		this.children = children;
+		this.children = [];
+		this.append(...children);
 	}
 	querySelectorAll() {
 		return this.children;
@@ -359,6 +390,12 @@ class Control {
 	}
 	reportValidity() {
 		return true;
+	}
+	reset() {
+		for (const child of this.children) {
+			child.value = '';
+			child.checked = false;
+		}
 	}
 	contains(control: Control) {
 		return this.children.includes(control);
@@ -465,6 +502,7 @@ function normalizedSnapshot({
 			'apps.credentials.create': supported(),
 			'apps.credentials.updatePolicy': supported(),
 			'apps.credentials.revealKey': supported(),
+			'apps.credentials.rotate': supported(),
 			'apps.portal.saveToken': supported(),
 			'data.backup': supported(),
 			'data.restoreData': supported(),
@@ -518,6 +556,18 @@ beforeEach(() => {
 		})
 	);
 	selectors = new Map();
+	control('hosting-add-form').append(
+		...['id', 'label', 'provider', 'host', 'port', 'roots', 'subscription', 'group'].map((name) =>
+			control(`hosting-${name}`)
+		)
+	);
+	control('install-progress').append(
+		...['first', 'second', 'third'].map((name) => {
+			const step = new Control();
+			step.append(control(`install-${name}-step`));
+			return step;
+		})
+	);
 	selector(
 		'[data-view-panel]',
 		...['overview', 'provider', 'knowledge', 'connections', 'system'].map((name) => {
@@ -690,8 +740,9 @@ describe('Admin static security boundary', () => {
 		await submitCloudInstall();
 		expect(installs).toBe(1);
 		expect(control('install-continuation-reference').textContent).toBe('native-operation');
-		expect(control('install').disabled).toBe(true);
-		expect(control('install-status').textContent).toContain('unknown');
+		expect(control('install-actions').hidden).toBe(true);
+		expect(control('install-continuation-title').textContent).toContain('unknown');
+		expect(control('install-configure').hidden).toBe(true);
 	});
 	it('ignores a cloud preview that finishes after another setup connection was selected', async () => {
 		const preview = cloudSetup();
@@ -872,7 +923,7 @@ describe('Admin static security boundary', () => {
 		showView('knowledge');
 		expect(opened).toBe(2);
 	});
-	it('reports a Knowledge launch failure without adding a retry button or a render retry loop', async () => {
+	it('keeps a Knowledge failure local and never starts a render retry loop', async () => {
 		state.currentSnapshot = normalizedSnapshot({ operations: { 'data.knowledgeUi': supported() } });
 		let attempts = 0;
 		state.api = {
@@ -883,7 +934,9 @@ describe('Admin static security boundary', () => {
 		bindConnectionsEvents();
 		showView('knowledge');
 		await Promise.resolve();
-		expect(control('notice-message').textContent).toContain('Could not load');
+		expect(control('knowledge-message').textContent).toContain('Could not load');
+		expect(control('knowledge-status').hidden).toBe(false);
+		expect(control('notice').hidden).toBe(true);
 		expect(state.operationInFlight).toBe(false);
 		showView('knowledge');
 		expect(attempts).toBe(1);
@@ -1034,6 +1087,7 @@ describe('Admin static security boundary', () => {
 				operations: {
 					'apps.credentials.create': unsupported(),
 					'apps.credentials.revealKey': unsupported(),
+					'apps.credentials.rotate': unsupported(),
 					'apps.portal.saveToken': unsupported()
 				}
 			})
@@ -1177,6 +1231,7 @@ describe('Admin static security boundary', () => {
 		let confirmations = 0;
 		state.api = {
 			prepareNewInstance: async () => {},
+			closeInstance: async () => {},
 			confirmRestart: async () => {
 				confirmations++;
 				return false;
@@ -1196,7 +1251,7 @@ describe('Admin static security boundary', () => {
 			})
 		};
 		bindInstanceRestoreEvents();
-		control('begin-instance-import').listeners.get('click')?.({});
+		await control('begin-instance-import').listeners.get('click')?.({});
 		expect(control('instance-import-section').hidden).toBe(false);
 		expect(control('install-section').hidden).toBe(true);
 		control('instance-restore-source').value = '/export';
@@ -1214,6 +1269,7 @@ describe('Admin static security boundary', () => {
 		expect(control('apply-instance-restore').disabled).toBe(true);
 		expect(control('instance-import-review').hidden).toBe(true);
 		expect(control('instance-import-choices').hidden).toBe(false);
+		await cancelSetupTask();
 	});
 	it('explains portable content versus same-instance runtime recovery and keeps storage credentials out of saved settings', () => {
 		expect(html).toContain('Create a recovery copy');
@@ -1360,11 +1416,12 @@ describe('Admin static security boundary', () => {
 		expect(control('install-instance-name').focused).toBe(true);
 		control('install-instance-name').value = 'april';
 		control('install-home').value = '/my/agent';
-		await showInstances();
-		expect(closed).toBe(1);
+		await cancelSetupTask();
+		expect(closed).toBe(0);
+		expect(control('instance-welcome').hidden).toBe(false);
 		state.operationInFlight = true;
 		await showInstances();
-		expect(closed).toBe(1);
+		expect(closed).toBe(0);
 	});
 
 	it('shows the compatible default once and never opens an unavailable recent row', async () => {
@@ -1860,7 +1917,7 @@ describe('Admin static security boundary', () => {
 		expect(control('slack-tokens').open).toBe(false);
 	});
 
-	it('offers compact per-identity permission management without key reveal or rotation actions', () => {
+	it('offers existing access copying while keeping rotation separate from permissions', () => {
 		const snapshot = normalizedSnapshot({
 			apps: {
 				credentials: { owner: { policy: 'full' }, guest: { policy: 'chat' } },
@@ -1873,10 +1930,11 @@ describe('Admin static security boundary', () => {
 		state.currentSnapshot = snapshot;
 		renderCredentials(snapshot);
 		const row = control('saved-access').children[0];
-		expect(row.children).toHaveLength(2);
+		expect(row.children).toHaveLength(3);
 		expect(row.children[0].textContent).toBe('guest — Chat only');
 		expect(row.children[1].textContent).toBe('Manage');
 		expect(row.children[1].dataset.manageSavedAccess).toBe('guest');
+		expect(row.children[2].textContent).toBe('Copy key');
 		const dialog = html.slice(
 			html.indexOf('<dialog id="permissions-dialog"'),
 			html.indexOf('<dialog id="remote-dialog"')
@@ -2979,7 +3037,7 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('direct-password').value).toBe('transient-password');
 		expect(control('codex-recall-status').textContent).toBe('Managed · ready');
 		expect(state.currentConfig).toBe(snapshot.docker.config);
-		expect(control('pending-restart').hidden).toBe(false);
+		expect(control('runtime-pending-note').hidden).toBe(false);
 	});
 	it('retains loaded provider UI on same-instance status renders and resets it after a target change', () => {
 		const snapshot = runtimeSnapshot();
@@ -3153,7 +3211,7 @@ describe('Admin runtime recovery controls', () => {
 		renderRecovery(state.currentSnapshot);
 		return state.currentSnapshot;
 	}
-	it('previews checkpoint packages, invalidates edited targets and requires native import confirmation', async () => {
+	it('inspects a checkpoint source before destinations and binds the import to native confirmation', async () => {
 		fixture(false);
 		const calls: Array<Record<string, unknown>> = [],
 			confirmations: string[] = [];
@@ -3181,15 +3239,22 @@ describe('Admin runtime recovery controls', () => {
 		};
 		bindRecoveryEvents();
 		control('checkpoint-source').value = '/private/package';
-		control('checkpoint-home').value = '/private/new-home';
-		control('checkpoint-backups').value = '/private/new-backups';
 		await control('preview-checkpoint').listeners.get('click')?.({});
 		expect(control('import-checkpoint').disabled).toBe(false);
+		expect(calls[0]).toEqual({
+			input: { operation: 'preview', directory: '/private/package' },
+			context: undefined
+		});
+		control('checkpoint-home').value = '/private/new-home';
+		control('checkpoint-backups').value = '/private/new-backups';
 		await control('checkpoint-import-form').listeners.get('submit')?.({ preventDefault() {} });
 		expect(calls).toHaveLength(1);
 		expect(confirmations).toEqual(['checkpoint-import']);
 		control('checkpoint-home').value = '/private/changed-home';
 		control('checkpoint-home').listeners.get('input')?.({});
+		expect(control('import-checkpoint').disabled).toBe(false);
+		control('checkpoint-source').value = '/private/changed-package';
+		control('checkpoint-source').listeners.get('input')?.({});
 		expect(control('import-checkpoint').disabled).toBe(true);
 		await control('preview-checkpoint').listeners.get('click')?.({});
 		approved = true;
@@ -3197,7 +3262,7 @@ describe('Admin runtime recovery controls', () => {
 		expect(calls.at(-1)).toEqual({
 			input: {
 				operation: 'import',
-				directory: '/private/package',
+				directory: '/private/changed-package',
 				destinationHome: '/private/changed-home',
 				backupDirectory: '/private/new-backups',
 				previewDigest: 'a'.repeat(64)
@@ -3849,7 +3914,7 @@ describe('Admin renderer behavior', () => {
 				reset: { fields: [], environment: ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE'] },
 				environment: { FH_CLAUDE_REMOTE: '0' }
 			});
-			expect(control('apply-pending-restart').textContent).toBe('Apply changes');
+			expect(control('runtime-pending-note').hidden).toBe(false);
 		});
 	}
 	it('stores a narrow deployment draft and choosing Later never applies or starts the target', async () => {
@@ -3903,8 +3968,8 @@ describe('Admin renderer behavior', () => {
 			],
 			['confirm', 'apply']
 		]);
-		expect(control('pending-restart').hidden).toBe(false);
-		expect(control('apply-pending-restart').textContent).toBe('Apply changes');
+		expect(control('runtime-pending-note').hidden).toBe(false);
+		expect(html).not.toContain('id="apply-pending-restart"');
 	});
 	it('does not turn an accepted update or lifecycle request into a completion message', async () => {
 		const snapshot = normalizedSnapshot({ config: defaultStackConfig() });
@@ -3929,7 +3994,7 @@ describe('Admin renderer behavior', () => {
 		expect(control('notice-message').textContent).toContain('submitted');
 		expect(control('notice-message').textContent).not.toContain('started');
 	});
-	it('keeps pending changes visible when restart is postponed, refreshed or navigation changes', async () => {
+	it('keeps pending state on Overview without a global Apply action', async () => {
 		state.currentSnapshot = {
 			...normalizedSnapshot({
 				config: defaultStackConfig(),
@@ -3947,12 +4012,13 @@ describe('Admin renderer behavior', () => {
 		renderRestartStatus(state.currentSnapshot);
 		await offerRestart();
 		expect(applies).toBe(0);
-		expect(control('pending-restart').hidden).toBe(false);
-		expect(control('pending-restart-title').textContent).toBe('Changes pending');
+		expect(control('runtime-pending-note').hidden).toBe(false);
+		expect(html).not.toContain('id="pending-restart"');
+		expect(html).not.toContain('id="apply-pending-restart"');
 		showView('system');
-		expect(control('pending-restart').hidden).toBe(false);
+		expect(control('runtime-pending-note').hidden).toBe(false);
 		renderRestartStatus(structuredClone(state.currentSnapshot));
-		expect(control('pending-restart').hidden).toBe(false);
+		expect(control('runtime-pending-note').hidden).toBe(false);
 	});
 
 	it('applies only after confirmation, retains the alert on failure, and handles stopped instances', async () => {
@@ -3975,10 +4041,10 @@ describe('Admin renderer behavior', () => {
 			}
 		};
 		renderRestartStatus(state.currentSnapshot);
-		expect(control('apply-pending-restart').textContent).toBe('Apply changes');
+		expect(control('runtime-pending-note').textContent).toContain('not active');
 		await offerRestart();
 		expect(calls).toEqual(['apply', ['start', true]]);
-		expect(control('pending-restart').hidden).toBe(false);
+		expect(control('runtime-pending-note').hidden).toBe(false);
 		state.api.action = async (...args) => {
 			calls.push(args);
 			return { ok: true };
@@ -3989,7 +4055,7 @@ describe('Admin renderer behavior', () => {
 			...normalizedSnapshot({ config: defaultStackConfig(), services: [] }),
 			pendingChanges: known({ pending: false })
 		});
-		expect(control('pending-restart').hidden).toBe(true);
+		expect(control('runtime-pending-note').hidden).toBe(true);
 	});
 	it('groups settings by task and removes the duplicate overview catalog', () => {
 		expect(html).not.toContain('Things to try');
@@ -4410,6 +4476,19 @@ describe('Admin renderer behavior', () => {
 });
 
 describe('Admin form ownership and capability regressions', () => {
+	it('does not report a postponed or successful apply when confirmation itself fails', async () => {
+		const form = control('assistant-edition-form');
+		state.currentSnapshot = normalizedSnapshot({ config: defaultStackConfig(), pending: true });
+		state.api = {
+			confirmRestart: async () => {
+				throw Error('Cannot inspect pending scope.');
+			}
+		};
+		await offerRestart(state.currentSnapshot, form);
+		const status = form.children.find((item) => item.hasAttribute('data-action-status'))!;
+		expect(status.textContent).toBe('Cannot inspect pending scope.');
+		expect(status.getAttribute('role')).toBe('alert');
+	});
 	it('retains the initiating form through native confirmation and quiet follow-up', async () => {
 		const form = control('assistant-edition-form');
 		state.currentSnapshot = normalizedSnapshot({ config: defaultStackConfig(), pending: true });

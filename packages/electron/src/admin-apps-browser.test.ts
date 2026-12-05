@@ -67,7 +67,13 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			await page.evaluate((id) => (window as any).qa.open(id), id);
 		};
 		const save = async (form: string) => {
-			await page.locator(`#${form} button[type=submit]`).click();
+			await page
+				.locator(
+					form.endsWith('-connections-form') && !form.startsWith('mcp')
+						? `button[form="${form}"]`
+						: `#${form} button[type=submit]`
+				)
+				.click();
 			await page.waitForFunction(() => !(window as any).qa.state.operationInFlight);
 		};
 		const screenshot = async (name: string) => {
@@ -87,24 +93,29 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			await summary.evaluate((el) => el.nextElementSibling?.hasAttribute('data-navigation-index'))
 		).toBe(true);
 		await screenshot('discord-overview-desktop');
-		await page.locator('[data-detail-target="discord-permissions-page"]').click();
+		await page.locator('[data-detail-target="discord-tokens"]').click();
 		await page.locator('#discord-policy-full').check();
-		await page.locator('#discord-permissions-page > .detail-back').click();
+		await page
+			.locator('#page-location button')
+			.filter({ hasText: /^Discord$/ })
+			.click();
 		expect(
-			await page
-				.locator('[data-detail-target="discord-permissions-page"]')
-				.evaluate((el) => el === document.activeElement)
+			await page.locator('#discord-connection > h2').evaluate((el) => el === document.activeElement)
 		).toBe(true);
-		await page.locator('[data-detail-target="discord-access-page"]').click();
+		await page.locator('[data-detail-target="discord-tokens"]').click();
 		expect(await summary.isHidden()).toBe(true);
 		await page.locator('#discord-users').fill('12345,67890');
 		await page.locator('#discord-blocked-users').fill('55555');
+		const beforeDeniedSave = await page.evaluate('window.qa.saves.length');
+		await save('discord-connections-form');
+		expect(await page.evaluate('window.qa.saves.length')).toBe(beforeDeniedSave);
+		consent = true;
 		await save('discord-connections-form');
 		expect(
 			await page.evaluate(
 				'window.qa.config.credentials[window.qa.config.portals.discord.credential].policy'
 			)
-		).toBe(config.credentials[config.portals.discord.credential].policy);
+		).toBe('full');
 		expect(await page.evaluate('window.qa.config.portals.discord.access')).toEqual({
 			guilds: [],
 			roles: [],
@@ -112,21 +123,10 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			blockedUsers: ['55555']
 		});
 		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-permissions-form")')).toBe(
-			true
+			false
 		);
 		await page.locator('#discord-users').fill('unsaved-user');
-		await open('discord-permissions-page');
 		expect(await page.locator('#discord-policy-full').isChecked()).toBe(true);
-		const saveCount = await page.evaluate('window.qa.saves.length');
-		await save('discord-permissions-form');
-		expect(await page.evaluate('window.qa.saves.length')).toBe(saveCount);
-		consent = true;
-		await save('discord-permissions-form');
-		expect(
-			await page.evaluate(
-				'window.qa.config.credentials[window.qa.config.portals.discord.credential].policy'
-			)
-		).toBe('full');
 		expect(await page.evaluate('window.qa.config.portals.discord.access.users')).toEqual([
 			'12345',
 			'67890'
@@ -137,7 +137,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		);
 		expect(await page.locator('#discord-policy-chat').isChecked()).toBe(true);
 		expect(await page.locator('#discord-users').inputValue()).toBe('unsaved-user');
-		await open('discord-access-page');
+		await open('discord-tokens');
 		await page.locator('#discord-users').fill('');
 		await save('discord-connections-form');
 		expect(await page.locator('#discord-access-page').isVisible()).toBe(true);
@@ -197,7 +197,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			await open('slack-connection');
 			expect(await page.locator('#slack-connection form:visible').count()).toBe(0);
 			await screenshot('slack-overview-' + width);
-			await page.locator('[data-detail-target="slack-access-page"]').click();
+			await page.locator('[data-detail-target="slack-tokens"]').click();
 			await page.locator('#slack-users').fill('U12345,U67890');
 			await save('slack-connections-form');
 			expect(await page.evaluate('window.qa.config.portals.slack.access.users')).toEqual([
@@ -206,14 +206,17 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			]);
 			expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
 			await screenshot('slack-access-' + width);
-			await page.locator('#slack-access-page > .detail-back').click();
+			await page
+				.locator('#page-location button')
+				.filter({ hasText: /^Slack$/ })
+				.click();
 		}
 		await open('mcp-connection');
 		expect(await page.locator('#mcp-connection form:visible').count()).toBe(0);
 		await page.locator('[data-detail-target="mcp-permissions-page"]').click();
 		await save('mcp-permissions-form');
 		expect(await page.evaluate('window.qa.calls.at(-1).name')).toBe('apps.credentials.create');
-		await page.locator('#mcp-permissions-page > .detail-back').click();
+		await page.locator('#page-location button').filter({ hasText: /^MCP$/ }).click();
 		expect(await page.locator('#mcp-connect-details').isVisible()).toBe(true);
 		expect(await page.locator('#mcp-access-summary').isHidden()).toBe(true);
 		await screenshot('mcp-overview-320');
@@ -239,7 +242,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		await open('discord-tokens');
 		expect(await page.locator('#discord-token-form').isHidden()).toBe(true);
 		expect(await page.locator('#discord-fields-unavailable').isVisible()).toBe(true);
-		await open('discord-access-page');
+		await open('discord-tokens');
 		expect(await page.locator('#discord-connections-form').isVisible()).toBe(true);
 		await open('mcp-permissions-page');
 		expect(await page.locator('#mcp-permissions-form').isVisible()).toBe(true); // update is independently supported
@@ -250,7 +253,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			'apps.credentials.updatePolicy'
 		);
 		await page.evaluate('window.qa.failed=true');
-		await open('slack-access-page');
+		await open('slack-tokens');
 		await page.locator('#slack-users').fill('U99999');
 		await save('slack-connections-form');
 		expect(await page.locator('#slack-users').inputValue()).toBe('U99999');

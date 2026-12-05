@@ -1,4 +1,4 @@
-import { renderLocation } from './navigation.js';
+import { rememberNavigation, renderLocation } from './navigation.js';
 import { promptVisible } from './model.js';
 import { instanceCapability } from './instance-presentation.js';
 import { refresh } from './snapshot.js';
@@ -72,9 +72,14 @@ export function renderProviderAvailability() {
 	hide('provider-fields', !ready);
 	if (byId('provider-fields')) byId('provider-fields').disabled = !ready;
 	hide('provider-agent-access', ready);
-	hide('provider-current-model', Boolean(state.providerEditor));
-	hide('provider-saved-accounts', Boolean(state.providerEditor));
-	hide('provider-editor', !state.providerEditor);
+	const editing = state.providerEditor && !state.providerEditor.suspended;
+	hide('provider-current-model', Boolean(editing));
+	hide('provider-saved-accounts', Boolean(editing));
+	hide('provider-editor', !editing);
+	text(
+		'add-provider-service',
+		state.providerEditor?.suspended ? 'Resume connection setup' : 'Add connection'
+	);
 	const connect = !connected && instanceCapability('agent.connect').supported;
 	const unavailableReason =
 		!capability.reason || capability.reason === 'This operation is not available for this instance.'
@@ -248,26 +253,29 @@ function currentRequest(request, editor = false) {
 async function providerOperation(progress, action, success, editor = true) {
 	if (state.operationInFlight) return { ok: false };
 	const request = captureRequest();
+	const statusTarget = byId(editor ? 'provider-form' : 'view-provider');
 	const controls = all('#provider-editor input, #provider-editor select').map((control) => ({
 		control,
 		disabled: control.disabled
 	}));
 	setBusy(true);
 	for (const { control } of controls) control.disabled = true;
-	notice(`${progress}…`, 'progress', { persist: true });
+	notice(`${progress}…`, 'progress', { persist: true, statusTarget });
 	try {
 		const value = await action();
 		if (!currentRequest(request, editor)) return { ok: false };
-		if (success) notice(success, 'success');
-		else notice('');
+		if (success) notice(success, 'success', { statusTarget });
+		else notice('', 'success', { statusTarget });
 		return { ok: true, value };
 	} catch (error) {
+		const detail = message(error);
 		if (currentRequest(request, editor)) {
-			const detail = message(error);
-			text('provider-editor-message', detail);
-			notice(detail, 'error', { persist: true });
+			if (editor) {
+				text('provider-editor-message', detail);
+				notice('', 'success', { statusTarget });
+			} else notice(detail, 'error', { persist: true, statusTarget });
 		}
-		return { ok: false };
+		return { ok: false, error: detail };
 	} finally {
 		if (currentRequest(request, editor)) {
 			for (const { control, disabled } of controls) control.disabled = disabled;
@@ -464,22 +472,19 @@ function updateModelControls() {
 	const model = selectedModel();
 	const disabled = state.operationInFlight || Boolean(state.activeOAuth);
 	if (byId('test-provider'))
-		byId('test-provider').disabled = disabled || !editor?.provider || !model;
+		byId('test-provider').disabled =
+			disabled || !editor?.provider || !model || (editor.endpoint && !editor.saved);
+	text('test-provider', 'Test response');
+	text('provider-test-cost', 'Optional. Testing sends a real request and may incur usage charges.');
+	hide('save-provider-endpoint', !editor?.endpoint || editor.saved);
+	if (byId('save-provider-endpoint')) byId('save-provider-endpoint').disabled = disabled || !model;
 	text(
-		'test-provider',
-		editor?.endpoint && !editor.saved
-			? providerById(editor.provider)?.disabled
-				? 'Re-enable & test response'
-				: 'Save setup & test response'
-			: 'Test response'
+		'save-provider-endpoint',
+		providerById(editor?.provider)?.disabled ? 'Save & re-enable connection' : 'Save connection'
 	);
 	text(
-		'provider-test-cost',
-		editor?.endpoint && !editor.saved
-			? providerById(editor.provider)?.disabled
-				? 'This saves and re-enables the endpoint, then sends a small real request that may incur a charge. It remains enabled if the response test fails. Your default model does not change.'
-				: 'This saves the server setup, then sends a small real request that may incur a charge. Saved setup remains if the response test fails.'
-			: 'Testing may incur usage charges.'
+		'cancel-provider-editor',
+		editor?.committed ? (state.dirtyForms.has('provider-form') ? 'Cancel edits' : 'Done') : 'Cancel'
 	);
 	const saved = editor && (!editor.endpoint || editor.saved);
 	if (byId('use-provider-model'))
@@ -754,7 +759,8 @@ function showEditorStage(stage, focus = true) {
 	if (stage === 'model') renderModels();
 	renderEditorActions();
 	renderLocation();
-	if (focus) {
+	if (focus && !state.providerEditor.suspended) {
+		rememberNavigation();
 		byId('provider-editor-title')?.focus();
 		byId('provider-editor')?.scrollIntoView({ block: 'start' });
 	}
@@ -839,6 +845,7 @@ export function closeProviderEditor({ focus = true, preserveTest = false } = {})
 	renderCurrentModel();
 	renderLocation();
 	if (focus) {
+		rememberNavigation();
 		const target = returnTarget?.provider
 			? all('[data-provider-id]').find(
 					(button) =>
@@ -851,7 +858,22 @@ export function closeProviderEditor({ focus = true, preserveTest = false } = {})
 }
 
 export function openProviderEditor(kind = 'add', id = '') {
-	if (state.operationInFlight || state.activeOAuth) return;
+	if (state.operationInFlight) return;
+	if (state.providerEditor?.suspended && kind === 'add' && !id) {
+		state.providerEditor.suspended = false;
+		renderProviderAvailability();
+		showEditorStage(state.providerEditor.stage);
+		return;
+	}
+	if (state.activeOAuth) return;
+	if (
+		state.providerEditor &&
+		state.dirtyForms.has('provider-form') &&
+		!window.confirm(
+			'Discard the unsaved connection edits and open another connection? Previously saved credentials and settings are kept.'
+		)
+	)
+		return;
 	ensureInstance();
 	if (
 		!instanceCapability('agent.providers').supported ||
@@ -862,6 +884,7 @@ export function openProviderEditor(kind = 'add', id = '') {
 	)
 		return;
 	closeProviderEditor({ focus: false });
+	notice('', 'success', { statusTarget: byId('view-provider') });
 	notice('', 'success', { statusTarget: byId('provider-form') });
 	const provider = providerById(id);
 	state.providerEditor = {
@@ -883,7 +906,7 @@ export function openProviderEditor(kind = 'add', id = '') {
 	text(
 		'provider-editor-message',
 		provider?.disabled
-			? 'Disabled. Saving and testing will re-enable this connection; its saved sign-in is kept.'
+			? 'Disabled. Saving will re-enable this connection; its saved sign-in is kept.'
 			: ''
 	);
 	byId('provider-model-manual').checked = false;
@@ -1013,10 +1036,7 @@ export async function verifyProvider(
 		? outcome.value
 		: {
 				ok: false,
-				error:
-					field('notice-message') ||
-					byId('notice-message')?.textContent ||
-					'The response test failed. Try again.'
+				error: outcome.error || 'The response test failed. Try again.'
 			};
 	if (
 		state.lastReadiness?.ok &&
@@ -1053,6 +1073,8 @@ async function saveKey() {
 	if (!currentRequest(request, true)) return;
 	byId('provider-key').value = '';
 	if (!outcome.ok) return;
+	state.providerEditor.committed = true;
+	text('cancel-provider-editor', 'Done');
 	const settings = await loadProviders(false, true);
 	if (!settings || state.providerEditor?.provider !== provider) return;
 	state.providerEditor.saved = true;
@@ -1085,63 +1107,66 @@ async function loadModels() {
 	text(
 		'provider-editor-message',
 		editor.discoveredModels.length
-			? 'Models loaded. Setup is saved only when you test the selected model.'
+			? 'Models loaded. Choose a model, then save the connection.'
 			: 'Your server reported no models. You can enter an exact model ID instead.'
 	);
 	renderModels();
 }
 
-async function testSelectedModel() {
+async function saveEndpoint() {
 	const editor = state.providerEditor;
-	if (!editor || byId('test-provider').disabled) return;
+	if (!editor?.endpoint || editor.saved || state.operationInFlight) return;
 	const provider = selectedId();
 	const model = selectedModel();
-	const endpoint = editor.endpoint && !editor.saved;
-	const payload = endpoint
-		? {
-				provider,
-				name: field('provider-endpoint-name').trim(),
-				url: field('provider-base-url').trim(),
-				model,
-				...(field('provider-endpoint-key') ? { key: field('provider-endpoint-key') } : {})
-			}
-		: undefined;
+	if (!model) return;
+	const payload = {
+		provider,
+		name: field('provider-endpoint-name').trim(),
+		url: field('provider-base-url').trim(),
+		model,
+		...(field('provider-endpoint-key') ? { key: field('provider-endpoint-key') } : {})
+	};
 	const request = captureRequest();
-	if (payload)
-		text(
-			'provider-editor-message',
-			providerById(provider)?.disabled
-				? 'This will save and re-enable the endpoint, then test a short response. It remains enabled if the response fails.'
-				: 'This will save the endpoint setup, then test a short response. The setup remains saved if the response fails.'
-		);
-	await verifyProvider(
-		endpoint ? 'Saving setup and testing response' : 'Testing model response',
+	await providerOperation(
+		'Saving connection',
 		async () => {
-			if (payload) {
-				const settings = await state.api.operation('agent.saveEndpoint', payload);
-				if (!currentRequest(request, true))
-					throw new Error('Setup changed before the response test.');
-				byId('provider-endpoint-key').value = '';
-				renderProviders(settings);
-				if (
-					settings.inventoryUnavailable ||
-					state.providerWriteUnconfirmed ||
-					state.providerConfigurationIssue ||
-					!providerById(provider) ||
-					providerById(provider).disabled
-				)
-					throw new Error(
-						'Your agent did not confirm this endpoint as enabled. Review its settings before testing.'
-					);
-				editor.saved = true;
-				state.dirtyForms.delete('provider-form');
-				text(
-					'provider-editor-message',
-					'Endpoint setup saved. It stays saved even if this response test fails.'
+			const settings = await state.api.operation('agent.saveEndpoint', payload);
+			if (!currentRequest(request, true))
+				throw new Error('Connection saved, but the editor changed before it could refresh.');
+			editor.committed = true;
+			text('cancel-provider-editor', 'Done');
+			byId('provider-endpoint-key').value = '';
+			renderProviders(settings);
+			if (
+				settings.inventoryUnavailable ||
+				state.providerWriteUnconfirmed ||
+				state.providerConfigurationIssue ||
+				!providerById(provider) ||
+				providerById(provider).disabled
+			)
+				throw new Error(
+					'Connection was saved, but its enabled state could not be confirmed. Refresh connections before continuing.'
 				);
-			}
-			return state.api.operation('agent.readiness', { provider, model });
+			editor.saved = true;
+			state.dirtyForms.delete('provider-form');
+			text(
+				'provider-editor-message',
+				'Connection saved. Choose Use model to set the default, or optionally test a response.'
+			);
+			updateModelControls();
+			return settings;
 		},
+		'Connection saved. No response test was run.'
+	);
+}
+
+async function testSelectedModel() {
+	if (!state.providerEditor || byId('test-provider').disabled) return;
+	const provider = selectedId();
+	const model = selectedModel();
+	await verifyProvider(
+		'Testing model response',
+		() => state.api.operation('agent.readiness', { provider, model }),
 		{ provider, model }
 	);
 }
@@ -1185,6 +1210,30 @@ async function removeProvider(id, endpoint) {
 }
 
 export function bindProvidersEvents() {
+	document.addEventListener('provider-route', (event) => {
+		const route = event.detail;
+		if (!route) {
+			if (state.providerEditor) state.providerEditor.suspended = true;
+			renderProviderAvailability();
+			renderLocation();
+			return;
+		}
+		if (
+			!state.providerEditor ||
+			state.providerEditor.kind !== route.kind ||
+			(route.kind !== 'add' && state.providerEditor.provider !== route.provider)
+		) {
+			openProviderEditor(route.kind, route.provider);
+		}
+		if (
+			state.providerEditor?.kind === route.kind &&
+			(route.kind === 'add' || state.providerEditor.provider === route.provider)
+		) {
+			state.providerEditor.suspended = false;
+			renderProviderAvailability();
+			if (['service', 'details', 'model'].includes(route.stage)) showEditorStage(route.stage);
+		}
+	});
 	const on = (id, event, handler) => byId(id)?.addEventListener(event, handler);
 	on('load-providers', 'click', () => void loadProviders(true, true));
 	on('provider-retry-load', 'click', () => void loadProviders(true, true));
@@ -1301,14 +1350,20 @@ export function bindProvidersEvents() {
 	on('provider-model', 'change', () => {
 		if (!state.operationInFlight && !state.activeOAuth) {
 			clearTest();
-			if (state.providerEditor?.endpoint) state.providerEditor.saved = false;
+			if (state.providerEditor?.endpoint) {
+				state.providerEditor.saved = false;
+				state.dirtyForms.add('provider-form');
+			}
 			renderProviderSelection();
 		}
 	});
 	on('provider-model-manual', 'change', () => {
 		if (!state.operationInFlight && !state.activeOAuth) {
 			clearTest();
-			if (state.providerEditor?.endpoint) state.providerEditor.saved = false;
+			if (state.providerEditor?.endpoint) {
+				state.providerEditor.saved = false;
+				state.dirtyForms.add('provider-form');
+			}
 			renderProviderSelection();
 		}
 	});
@@ -1319,6 +1374,7 @@ export function bindProvidersEvents() {
 		if (!state.operationInFlight && !state.activeOAuth) void loadModels();
 	});
 	on('test-provider', 'click', () => void testSelectedModel());
+	on('save-provider-endpoint', 'click', () => void saveEndpoint());
 	on('test-current-model', 'click', () => {
 		const current = state.providerCurrentModel;
 		if (!current || state.operationInFlight || state.activeOAuth) return;
@@ -1440,6 +1496,8 @@ export function bindProvidersEvents() {
 			'Sign-in saved. Choose a model to test or use.'
 		);
 		if (!outcome.ok) return;
+		state.providerEditor.committed = true;
+		text('cancel-provider-editor', 'Done');
 		resetOAuthAttempt();
 		const settings = await loadProviders(false, true);
 		if (!settings || state.providerEditor?.provider !== attempt.provider) return;

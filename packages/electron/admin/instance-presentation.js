@@ -96,6 +96,8 @@ export function renderInstanceDetails(snapshot) {
 		const selected = select.value;
 		setOptions(select, [{ value: '', label: placeholder }, ...choices], selected);
 		select.disabled = choices.length === 0;
+		const field = select.closest('.field');
+		if (field) field.hidden = choices.length === 0;
 	}
 	const sources = deployment.logSources || [];
 	const source = byId('log-source');
@@ -107,6 +109,8 @@ export function renderInstanceDetails(snapshot) {
 		source.value
 	);
 	source.disabled = sources.length === 0;
+	const sourceField = source.closest('.field');
+	if (sourceField) sourceField.hidden = sources.length < 2;
 	setText(
 		'log-help',
 		sources.length

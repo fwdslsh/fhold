@@ -86,6 +86,7 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 			args: ['--no-sandbox']
 		});
 		const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+		page.setDefaultTimeout(5000);
 		page.on('pageerror', (error) => errors.push(error.message));
 		page.on('dialog', (dialog) => dialog.accept());
 		await page.exposeFunction('bridge', async (name, input, context) => {
@@ -123,6 +124,8 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 			throw Error(`Unexpected native operation: ${name}`);
 		});
 		await page.goto(`http://127.0.0.1:${server.port}`);
+		await page.waitForFunction(() => window.ready);
+		await page.locator('#import-recover-choice').click();
 		await page.waitForFunction(
 			() =>
 				window.ready &&
@@ -212,10 +215,10 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 			openDetail('checkpoint-import-page');
 		});
 		await page.locator('#checkpoint-source').fill('/synthetic/package');
-		await page.locator('#checkpoint-home').fill('/synthetic/another-home');
-		await page.locator('#checkpoint-backups').fill('/synthetic/another-backups');
 		await page.locator('#preview-checkpoint').click();
 		await idle();
+		await page.locator('#checkpoint-home').fill('/synthetic/another-home');
+		await page.locator('#checkpoint-backups').fill('/synthetic/another-backups');
 		expect(await page.locator('#checkpoint-package-summary').textContent()).toContain(
 			'review-assistant'
 		);
@@ -249,6 +252,9 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 				fullPage: true
 			});
 		await page.locator('#checkpoint-home').fill('/synthetic/changed-again');
+		expect(await page.locator('#import-checkpoint').isEnabled()).toBe(true);
+		expect(await page.locator('#checkpoint-package-summary').isVisible()).toBe(true);
+		await page.locator('#checkpoint-source').fill('/synthetic/changed-package');
 		expect(await page.locator('#import-checkpoint').isEnabled()).toBe(false);
 		expect(await page.locator('#checkpoint-package-summary').isVisible()).toBe(false);
 		await page.setViewportSize({ width: 1280, height: 900 });
@@ -285,6 +291,7 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 			});
 		});
 		await page.locator('#begin-instance-import').click();
+		await page.locator('#import-recover-choice').click();
 		await page.waitForFunction(() => !document.querySelector('#instance-import-host').disabled);
 		await page.locator('#instance-import-host').selectOption('lab');
 		await idle();
@@ -382,6 +389,8 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 					if (qa.waitInspect) await new Promise((resolve) => (qa.releaseInspect = resolve));
 					return 'Inspected';
 				}
+				if (name === 'data.recovery.status')
+					return { state: 'ready', durable: true, lastPublishedAt: Date.now() };
 				if (name === 'data.recovery.save') {
 					if (qa.waitSave) await new Promise((resolve) => (qa.releaseSave = resolve));
 					qa.snapshot.data.recovery.value = {
@@ -466,14 +475,18 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 			selection: { paths: ['/work/additional'], sqlite: ['/work/additional/state.sqlite'] }
 		});
 		// Explicit refresh resolves baseline conflicts only after consent and a successful read.
+		const inspectedBeforeCancel = await page.evaluate(
+			() => window.recoveryQa.calls.filter((call) => call.name === 'data.recovery.inspect').length
+		);
+		expect(inspectedBeforeCancel).toBeGreaterThan(0); // Opening protection reads its status automatically.
 		page.removeAllListeners('dialog');
 		page.on('dialog', (dialog) => dialog.dismiss());
 		await page.locator('#inspect-recovery').click();
 		expect(
-			await page.evaluate(() =>
-				window.recoveryQa.calls.some((call) => call.name === 'data.recovery.inspect')
+			await page.evaluate(
+				() => window.recoveryQa.calls.filter((call) => call.name === 'data.recovery.inspect').length
 			)
-		).toBe(false);
+		).toBe(inspectedBeforeCancel);
 		page.removeAllListeners('dialog');
 		page.on('dialog', (dialog) => dialog.accept());
 		await page.evaluate(() => (window.recoveryQa.failInspect = true));

@@ -25,7 +25,16 @@ function selectedConnectionId() {
 }
 export async function loadHostingConnections() {
 	savedConnections = await state.api.hostingConnections();
+	byId('hosting-retry-list').hidden = true;
 	renderConnectionList();
+}
+export function showHostingLoadError(error) {
+	hostingStatus(`Connections could not be refreshed. ${message(error)}`, true);
+	byId('hosting-retry-list').hidden = false;
+}
+export function beginHostConnection() {
+	if (!byId('hosting-add-form').hidden) byId('hosting-label').focus();
+	else editConnection();
 }
 function hostingStatus(value, error = false) {
 	const status = byId('hosting-manager-status');
@@ -37,10 +46,9 @@ function hostingStatus(value, error = false) {
 async function connectionOperation(progress, action) {
 	if (state.operationInFlight) return undefined;
 	setBusy(true);
-	const choices = ['hosting-provider', 'hosting-subscription', 'hosting-group'].map((id) => ({
-		element: byId(id),
-		disabled: byId(id).disabled
-	}));
+	const choices = [...byId('hosting-add-form').querySelectorAll('input,select,textarea')].map(
+		(element) => ({ element, disabled: element.disabled })
+	);
 	for (const { element } of choices) element.disabled = true;
 	hostingStatus(`${progress}…`);
 	try {
@@ -288,12 +296,21 @@ function renderConnectionList() {
 		list.append(hint);
 	}
 }
-async function checkConnection(connection) {
+async function checkConnection(connection, { saved = false } = {}) {
 	byId('hosting-check-details').replaceChildren();
 	await connectionOperation(`Checking ${connection.label}`, async () => {
-		const result = await state.api.hostingCheckConnection(connection.id);
+		let result;
+		try {
+			result = await state.api.hostingCheckConnection(connection.id);
+		} catch (error) {
+			hostingStatus(
+				`${saved ? 'Connection saved. ' : ''}Could not check ${connection.label}. ${message(error)}`,
+				true
+			);
+			return;
+		}
 		hostingStatus(
-			result.ok ? `${connection.label} is ready.` : `${connection.label} needs attention.`,
+			`${saved ? 'Connection saved. ' : ''}${result.ok ? `${connection.label} is ready.` : `${connection.label} needs attention.`}`,
 			!result.ok
 		);
 		const details = byId('hosting-check-details');
@@ -327,14 +344,36 @@ async function removeConnection(connection) {
 	}
 	closeEditor();
 	byId('hosting-check-details').replaceChildren();
-	await loadHostingConnections();
+	savedConnections = savedConnections.filter((item) => item.id !== connection.id);
+	renderConnectionList();
 	state.recentInstances = state.recentInstances.filter(
 		(item) => item.kind !== 'hosted' || item.ref.connectionId !== connection.id
 	);
 	if (state.currentSnapshot) renderInstancePicker(state.currentSnapshot);
-	hostingStatus('Connection removed. Instances remain running.');
+	try {
+		await loadHostingConnections();
+		hostingStatus('Connection removed. Instances remain running.');
+	} catch (error) {
+		hostingStatus(
+			`Connection removed. Instances remain running. The list could not be refreshed. ${message(error)}`,
+			true
+		);
+		byId('hosting-retry-list').hidden = false;
+	}
 }
 export function bindHostingEvents() {
+	byId('hosting-retry-list').addEventListener(
+		'click',
+		() =>
+			void connectionOperation('Refreshing connections', async () => {
+				try {
+					await loadHostingConnections();
+					hostingStatus('Connections refreshed.');
+				} catch (error) {
+					showHostingLoadError(error);
+				}
+			})
+	);
 	byId('hosting-sign-in').addEventListener(
 		'click',
 		() =>
@@ -410,11 +449,29 @@ export function bindHostingEvents() {
 				window.location.reload();
 				return;
 			}
-			await loadHostingConnections();
+			// Native save has succeeded. Do not report a later read failure as a
+			// failed write or leave a new connection in a duplicate-create editor.
+			savedConnections = [...savedConnections.filter((item) => item.id !== saved.id), saved];
+			renderConnectionList();
 			closeEditor();
+			const previousFocus = document.activeElement;
+			try {
+				await loadHostingConnections();
+				if (state.adminSettingsOpen && (document.activeElement === previousFocus || (document.activeElement === document.body && !previousFocus?.isConnected))) {
+					[...byId('hosting-manager-list').querySelectorAll('[data-edit-connection]')]
+						.find(button => button.dataset.editConnection === saved.id)?.focus();
+				}
+			} catch (error) {
+				hostingStatus(
+					`Connection saved. The connection list could not be refreshed. ${message(error)}`,
+					true
+				);
+				byId('hosting-retry-list').hidden = false;
+				return;
+			}
 			hostingStatus('Connection saved.');
 			return saved;
 		});
-		if (saved) await checkConnection(saved);
+		if (saved) await checkConnection(saved, { saved: true });
 	});
 }

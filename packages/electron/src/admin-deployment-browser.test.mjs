@@ -55,12 +55,15 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		lifecycle: known('ready'),
 		deployment: known({ warnings: [] }),
 		services: known([]),
-		operations: Object.fromEntries(
-			['inspect', 'prepare', 'discard', 'apply'].map((key) => [
-				'host.deployment.' + key,
-				{ support: 'supported', availability: { state: 'ready' } }
-			])
-		),
+		operations: {
+			...Object.fromEntries(
+				['inspect', 'prepare', 'discard', 'apply'].map((key) => [
+					'host.deployment.' + key,
+					{ support: 'supported', availability: { state: 'ready' } }
+				])
+			),
+			'host.start': { support: 'supported', availability: { state: 'ready' } }
+		},
 		pendingChanges: known({ pending: !!record.draft }),
 		agent: {
 			access: { state: 'not-inspected' },
@@ -79,7 +82,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		},
 		data: {}
 	});
-	const bootstrap = `import {state} from './state.js'; import {bindUiEvents,showView} from './ui.js'; import {render} from './snapshot.js'; import {bindConfigurationEvents} from './configuration.js'; import {bindRestartEvents} from './restart.js'; import {openDetail} from './navigation.js'; state.api={snapshot:()=>window.bridge('snapshot'),operation:(name,input)=>window.bridge(name,input),confirmRestart:()=>window.bridge('confirm'),applyDeployment:()=>window.bridge('apply')}; bindUiEvents();bindConfigurationEvents();bindRestartEvents();render(await state.api.snapshot());showView('system');openDetail('keepalive-settings');window.ready=true;`;
+	const bootstrap = `import {state} from './state.js'; import {bindUiEvents,showView} from './ui.js'; import {render} from './snapshot.js'; import {bindConfigurationEvents} from './configuration.js'; import {bindRuntimeEvents} from './runtime.js'; import {openDetail} from './navigation.js'; state.api={snapshot:()=>window.bridge('snapshot'),operation:(name,input)=>window.bridge(name,input),confirmRestart:()=>window.bridge('confirm'),applyDeployment:()=>window.bridge('apply')}; bindUiEvents();bindConfigurationEvents();bindRuntimeEvents();render(await state.api.snapshot());showView('system');openDetail('keepalive-settings');window.ready=true;`;
 	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
 		'src="admin.js"',
 		'src="fixture.js"'
@@ -105,6 +108,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 			args: ['--no-sandbox']
 		});
 		const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+		page.setDefaultTimeout(5000);
 		page.on('pageerror', (error) => errors.push(error.message));
 		await page.exposeFunction('bridge', async (name, input) => {
 			calls.push({ name, input });
@@ -142,13 +146,12 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		expect(await page.locator('#deployment-keepalive-url').inputValue()).toBe(
 			'https://pending.example/api/info'
 		);
-		await page.locator('#keepalive-settings > .detail-back').click();
-		expect(
-			await page
-				.locator('[data-detail-target="keepalive-settings"]')
-				.evaluate((element) => element === document.activeElement)
-		).toBe(true);
-		await page.keyboard.press('Enter');
+		await page
+			.locator('#page-location')
+			.getByRole('button', { name: 'System', exact: true })
+			.click();
+		expect(await page.locator('#keepalive-settings').isVisible()).toBe(false);
+		await page.locator('[data-detail-target="keepalive-settings"]').click();
 		await idle();
 		expect(await page.locator('#deployment-keepalive-mode').inputValue()).toBe('always');
 		// Another form's saved draft must survive saving/reverting this one.
@@ -185,10 +188,14 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		await idle();
 		confirmed = true;
 		failed = true;
-		await page.locator('#apply-pending-restart').click();
+		await page.evaluate(async () => {
+			const { showView } = await import('./ui.js');
+			showView('overview');
+		});
+		await page.locator('#start-stack').click();
 		await idle();
 		expect(record.draft.environment.FH_KEEPALIVE_MODE).toBe('confirmed');
-		expect(await page.locator('#notice-message').textContent()).toContain(
+		expect(await page.locator('.runtime-panel [data-action-status]').textContent()).toContain(
 			'Synthetic activation failed'
 		);
 		expect(await page.locator('#deployment-keepalive-current').textContent()).toContain(
@@ -196,12 +203,19 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		);
 		expect(await page.locator('#keepalive-pending').textContent()).toContain('not applied');
 		failed = false;
-		await page.locator('#apply-pending-restart').click();
+		await page.locator('#start-stack').click();
 		await idle();
 		await page.waitForFunction(() =>
 			document.querySelector('#deployment-keepalive-current').textContent.includes('confirmed')
 		);
 		expect(record.draft).toBeUndefined();
+		await page.evaluate(async () => {
+			const { showView } = await import('./ui.js');
+			const { openDetail } = await import('./navigation.js');
+			showView('system');
+			openDetail('keepalive-settings');
+		});
+		await idle();
 		expect(await page.locator('#deployment-keepalive-mode').inputValue()).toBe('confirmed');
 		expect(await page.locator('#keepalive-pending').isVisible()).toBe(false);
 		await page.screenshot({ path: join(output, 'keepalive-desktop.png'), fullPage: true });

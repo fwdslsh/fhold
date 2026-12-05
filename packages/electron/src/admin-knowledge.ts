@@ -104,7 +104,7 @@ export class AdminKnowledge {
 			.executeJavaScript(`(() => {
 			const slot = document.getElementById('knowledge-viewport');
 			if (!slot || !slot.checkVisibility() || slot.closest('[inert]') || document.body.dataset.phase !== 'ready' ||
-				document.body.dataset.busy === 'true' || document.querySelector('dialog[open]')) return null;
+				document.querySelector('dialog[open]')) return null;
 			const {x,y,width,height} = slot.getBoundingClientRect();
 			return {x,y,width,height};
 		})()`)

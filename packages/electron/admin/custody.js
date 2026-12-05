@@ -1,10 +1,23 @@
-import { state } from './state.js';
-import { byId, operation, formDraft, setFormClean } from './ui.js';
 import { instanceCapability } from './instance-presentation.js';
+import { state } from './state.js';
+import { byId, formDraft, operation, setFormClean } from './ui.js';
 
 let review;
 let returnControl;
+let savedCredential;
+let revisionFrom;
+function clearTask() {
+	for (const suffix of ['name', 'credential', 'script']) byId(`custody-task-${suffix}`).value = '';
+	setFormClean('custody-task-form');
+}
 function showPage(page, { focus = true } = {}) {
+	byId('custody-risk').hidden = page === 'task' || page === 'review';
+	for (const status of byId('custody-panel').querySelectorAll('[data-action-status]'))
+		status.remove();
+	byId('custody-task-revision').hidden = !revisionFrom;
+	byId('custody-task-revision').textContent = revisionFrom
+		? `Revising ${revisionFrom}. Choose a new task name and its credential. The original task and approval stay unchanged.`
+		: '';
 	if (page !== 'secret') byId('custody-secret-value').value = '';
 	for (const node of byId('custody-forms').querySelectorAll('[data-custody-page]'))
 		node.hidden = node.dataset.custodyPage !== page;
@@ -27,6 +40,9 @@ function showPage(page, { focus = true } = {}) {
 }
 export function resetCustody() {
 	review = undefined;
+	savedCredential = undefined;
+	revisionFrom = undefined;
+	byId('custody-use-credential').hidden = true;
 	setFormClean('custody-task-form');
 	for (const status of byId('custody-panel').querySelectorAll('[data-action-status]'))
 		status.remove();
@@ -40,6 +56,8 @@ export function resetCustody() {
 		byId(id).value = '';
 	byId('custody-task-list').replaceChildren();
 	byId('custody-review').textContent = '';
+	for (const field of ['name', 'command', 'definition'])
+		byId(`custody-review-${field}`).textContent = '';
 	byId('custody-reviewed').checked = false;
 	byId('custody-approve').disabled = true;
 	byId('custody-status').textContent = 'Load private task access to inspect this instance.';
@@ -57,13 +75,19 @@ function renderReview(value) {
 		showPage('list');
 		return;
 	}
-	byId('custody-review').textContent =
-		`Task definition\n${value.task}\nScript\n${value.script}\nCommand\n${value.command}`;
+	byId('custody-review-name').textContent = value.name;
+	byId('custody-review-command').textContent = value.command;
+	byId('custody-review').textContent = value.script;
+	byId('custody-review-definition').textContent = value.task;
 	byId('custody-grant-status').textContent = value.approved
 		? 'Approved for repeated use.'
 		: 'Not approved.';
 	byId('custody-revoke').hidden = !value.approved;
 	byId('custody-approve').hidden = value.approved;
+	byId('custody-revision-note').hidden = !revisionFrom;
+	byId('custody-revision-note').textContent = revisionFrom
+		? `This is a separate task. After verifying it, return to ${revisionFrom} and revoke its approval if it is no longer needed.`
+		: '';
 	showPage('review');
 }
 async function invoke(input, confirmed = false, options = {}) {
@@ -102,15 +126,21 @@ async function load({ quiet = false } = {}) {
 	if (!result.enabled) renderReview(undefined);
 	byId('custody-task-list').replaceChildren();
 	for (const name of result.tasks || []) {
+		const row = document.createElement('div');
+		row.className = 'mapping-row';
+		const identity = document.createElement('span');
+		identity.textContent = `${name} · ${result.grants?.includes(name) ? 'Approved' : 'Not approved'}`;
+		row.append(identity);
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.className = 'secondary';
-		button.textContent = `Review ${name}`;
+		button.textContent = 'Review';
+		button.setAttribute('aria-label', `Review ${name}`);
 		button.addEventListener('click', () => {
 			returnControl = button;
 			return invoke({ action: 'review', name });
 		});
-		byId('custody-task-list').append(button);
+		row.append(button);
 		if (result.grants?.includes(name)) {
 			const revoke = document.createElement('button');
 			revoke.type = 'button';
@@ -129,8 +159,9 @@ async function load({ quiet = false } = {}) {
 					await load({ quiet: true });
 				}
 			});
-			byId('custody-task-list').append(revoke);
+			row.append(revoke);
 		}
+		byId('custody-task-list').append(row);
 	}
 	if (!result.tasks?.length) {
 		const empty = document.createElement('p');
@@ -139,6 +170,52 @@ async function load({ quiet = false } = {}) {
 	}
 }
 export function bindCustodyEvents() {
+	for (const kind of ['task', 'secret']) {
+		const form = byId(`custody-${kind}-form`);
+		const cancel = document.createElement('button');
+		cancel.type = 'button';
+		cancel.className = 'secondary';
+		cancel.textContent = 'Cancel';
+		cancel.addEventListener('click', () => {
+			if (state.operationInFlight) return;
+			if (kind === 'task') clearTask();
+			else {
+				byId('custody-secret-name').value = '';
+				byId('custody-secret-value').value = '';
+			}
+			showPage('list');
+		});
+		form.querySelector('.button-row').prepend(cancel);
+	}
+	byId('custody-use-credential').addEventListener('click', () => {
+		if (!savedCredential || state.operationInFlight) return;
+		if (
+			state.dirtyForms.has('custody-task-form') &&
+			!window.confirm('Discard the unsaved task draft and start a task using this credential?')
+		)
+			return;
+		clearTask();
+		revisionFrom = undefined;
+		byId('custody-task-credential').value = savedCredential;
+		showPage('task');
+		byId('custody-task-name').focus();
+	});
+	byId('custody-revise').addEventListener('click', () => {
+		if (!review || state.operationInFlight) return;
+		if (
+			state.dirtyForms.has('custody-task-form') &&
+			!window.confirm('Discard the unsaved draft and create a revision of this task?')
+		)
+			return;
+		clearTask();
+		revisionFrom = review.name;
+		byId('custody-task-script').value = review.script;
+		// The native review exposes the exact task text, not a parsed credential API.
+		// Ask for the public credential name rather than interpreting its YAML here.
+		showPage('task');
+		byId('custody-heading').textContent = `New revision of ${review.name}`;
+		byId('custody-task-name').focus();
+	});
 	byId('custody-panel').addEventListener('detail-open', () => {
 		if (!state.operationInFlight) void load({ quiet: true });
 	});
@@ -149,6 +226,11 @@ export function bindCustodyEvents() {
 	])
 		byId(id).addEventListener('click', (event) => {
 			returnControl = event.currentTarget;
+			if (page === 'task' && !state.dirtyForms.has('custody-task-form')) {
+				clearTask();
+				revisionFrom = undefined;
+			}
+			if (page === 'secret') byId('custody-use-credential').hidden = true;
 			showPage(page);
 		});
 	byId('custody-approve').disabled = true;
@@ -166,7 +248,10 @@ export function bindCustodyEvents() {
 		};
 		byId('custody-secret-value').value = '';
 		try {
-			await invoke(input, true, { statusTarget: event.currentTarget });
+			if (await invoke(input, true, { statusTarget: event.currentTarget })) {
+				savedCredential = input.name;
+				byId('custody-use-credential').hidden = false;
+			}
 		} finally {
 			input.value = '';
 		}

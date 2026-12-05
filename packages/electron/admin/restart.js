@@ -7,23 +7,12 @@ import { deploymentOutcomeNotice, loadDeploymentSettings } from './configuration
 
 export function renderRestartStatus(snapshot) {
 	const pending = known(snapshot.pendingChanges);
-	byId('pending-restart').hidden = !pending?.pending;
-	const services = known(snapshot.services) || [];
-	const running = services.some(isRunning);
-	setText('pending-restart-title', 'Changes pending');
+	// This is service state, not a second Save button on every unrelated task.
+	byId('runtime-pending-note').hidden = !pending?.pending;
 	setText(
-		'pending-restart-detail',
-		pending?.detail ||
-			(running
-				? 'Saved changes will apply after a restart.'
-				: 'Saved changes will apply when the instance starts.')
+		'runtime-pending-note',
+		pending?.detail || 'Saved settings are not active yet. Starting or restarting applies them.'
 	);
-	const deploymentApply = instanceCapability('host.deployment.apply', snapshot).supported;
-	setText('apply-pending-restart', 'Apply changes');
-	byId('apply-pending-restart').disabled =
-		state.operationInFlight ||
-		snapshot.services?.state === 'unavailable' ||
-		!(deploymentApply || instanceCapability(running ? 'host.restart' : 'host.start').supported);
 }
 
 /** Native dialog: postponing is the default and Escape never applies changes. */
@@ -45,6 +34,12 @@ const lifecycleActions = {
 export async function requestStackAction(operationKey, statusTarget = document.activeElement) {
 	const lifecycle = lifecycleActions[operationKey];
 	if (!lifecycle || state.operationInFlight || !instanceCapability(operationKey).supported) return;
+	if (
+		operationKey !== 'host.stop' &&
+		known(state.currentSnapshot?.pendingChanges)?.pending &&
+		instanceCapability('host.deployment.apply').supported
+	)
+		return offerRestart(state.currentSnapshot, statusTarget);
 	setBusy(true);
 	let confirmed = false;
 	try {
@@ -86,10 +81,17 @@ export async function offerRestart(
 		confirmed = await state.api.confirmRestart('apply');
 	} catch (error) {
 		notice(message(error), 'error', { persist: true, statusTarget });
+		return;
 	} finally {
 		setBusy(false);
 	}
-	if (!confirmed) return;
+	if (!confirmed) {
+		notice('Saved. The running services are unchanged.', 'success', {
+			persist: true,
+			statusTarget
+		});
+		return;
+	}
 	const result = await operation(
 		'Applying saved deployment changes',
 		() =>
@@ -106,8 +108,4 @@ export async function offerRestart(
 	if (!result) await refresh();
 	if (state.deploymentSettings) await loadDeploymentSettings({ quiet: true });
 	return result;
-}
-
-export function bindRestartEvents() {
-	byId('apply-pending-restart').addEventListener('click', () => void offerRestart());
 }

@@ -4,6 +4,43 @@ import { byId, all, notice, operation, setOptions, setText } from './ui.js';
 import { refresh } from './snapshot.js';
 import { targetKey } from './hosting.js';
 import { openPortableRestore } from './backup.js';
+import { commitSetupTask } from './instances.js';
+
+function installStage(stage) {
+	byId('install-form').dataset.stage = stage;
+	byId('install-configure').hidden = stage !== 'configure';
+	byId('install-review').hidden = stage !== 'review';
+	byId('install-continuation').hidden = stage !== 'outcome';
+	byId('install-actions').hidden = stage === 'outcome';
+	byId('install-edit').hidden = stage !== 'review';
+	setText('install-cancel', stage === 'outcome' ? 'Close setup' : 'Cancel');
+	setText(
+		'install',
+		stage === 'review'
+			? 'Install assistant'
+			: state.installOptions?.kind === 'azure-container-apps'
+				? 'Review installation'
+				: 'Install fhold'
+	);
+	const cloud = state.installOptions?.kind === 'azure-container-apps';
+	for (const [index, label] of (cloud
+		? ['Configure', 'Review', 'Install']
+		: ['Install', 'Connect', 'Ready']
+	).entries()) {
+		const step = byId('install-progress').children[index];
+		step.querySelector('bdi').textContent = label;
+		if (index === (cloud ? ['configure', 'review', 'outcome'].indexOf(stage) : 0))
+			step.setAttribute('aria-current', 'step');
+		else step.removeAttribute('aria-current');
+	}
+}
+
+function installationHost() {
+	const connection = state.installConnection;
+	return connection
+		? `${connection.label}${connection.resourceGroup ? ` · ${connection.resourceGroup}` : connection.host ? ` · ${connection.host}` : ''}`
+		: 'This computer';
+}
 
 function canRetryFailedStep(result) {
 	return (
@@ -48,6 +85,7 @@ export function renderInstallPlacement() {
 	}
 	byId('install-advanced').hidden = cloud;
 	showInstallOption();
+	installStage('configure');
 	byId('install-directory-placement').hidden = cloud;
 	for (const input of byId('install-directory-placement').querySelectorAll('input,button'))
 		input.disabled = cloud;
@@ -126,6 +164,8 @@ export function cloudInstallRequest() {
 }
 
 function renderPreview(preview) {
+	setText('install-review-host', installationHost());
+	setText('install-review-name', byId('install-instance-name').value.trim());
 	setText('install-review-summary', preview.summary);
 	setText('install-review-image', preview.image);
 	const list = byId('install-review-resources');
@@ -136,8 +176,7 @@ function renderPreview(preview) {
 		list.append(row);
 	}
 	setText('install-review-warnings', preview.warnings.join('\n'));
-	byId('install-review').hidden = false;
-	setText('install', 'Install assistant');
+	installStage('review');
 	byId('install-review-title').focus();
 }
 
@@ -160,10 +199,23 @@ async function installationResult(result) {
 		return;
 	}
 	state.installContinuation = result;
-	byId('install-continuation').hidden = false;
+	installStage('outcome');
+	setText(
+		'install-continuation-title',
+		result.state === 'failed'
+			? 'Installation needs attention'
+			: result.state === 'unknown'
+				? 'Installation status unknown'
+				: 'Installation in progress'
+	);
+	setText(
+		'install-continuation-target',
+		`${installationHost()} · ${result.ref?.resourceId?.split('/').at(-1) || byId('install-instance-name').value.trim()}`
+	);
+	byId('install-continuation-target').title = result.ref?.resourceId || '';
 	setText(
 		'install-continuation-detail',
-		`${result.state}: ${result.step}. ${result.message || ''} No operation will be replayed automatically. Closing setup does not delete accepted resources.`
+		`${result.message || result.step} No operation will be replayed automatically. Closing setup does not delete accepted resources.`
 	);
 	setText(
 		'install-continuation-reference',
@@ -172,14 +224,8 @@ async function installationResult(result) {
 	);
 	byId('install-continue').disabled = !result.reference;
 	byId('install-retry-step').hidden = !canRetryFailedStep(result);
-	byId('install').disabled = true;
-	byId('install-review').hidden = true;
-	setText('install', 'Installation requires review');
-	notice(
-		`${result.state}: ${result.message || result.step}`,
-		result.state === 'failed' ? 'error' : 'progress',
-		{ persist: true }
-	);
+	notice('', 'success', { statusTarget: byId('install') });
+	byId('install-continuation-title').focus();
 }
 
 export async function submitCloudInstall() {
@@ -191,7 +237,6 @@ export async function submitCloudInstall() {
 		notice(error.message, 'error', { persist: true });
 		return;
 	}
-	showInstallOption();
 	const connectionId = state.installConnection.id;
 	const optionsAtStart = state.installOptions;
 	const stillSelected = () =>
@@ -218,6 +263,7 @@ export async function submitCloudInstall() {
 		byId('install-cloud-confirm').focus();
 		return;
 	}
+	if (!commitSetupTask()) return;
 	const result = await operation(
 		'Installing assistant. Closing Admin stops observation, not accepted Azure work',
 		() => state.api.provisioningInstall({ connectionId, request, confirmed: true }),
@@ -255,6 +301,7 @@ function showInstallOption(name, focus = false) {
 	byId('install-options-back').hidden = !name;
 	for (const id of [
 		'install-host-field',
+		'install-add-host',
 		'install-name-field',
 		'install-instance-name-help',
 		'install-cloud-placement',
@@ -271,8 +318,7 @@ function invalidatePreview() {
 	if (state.installOptions?.kind !== 'azure-container-apps') return;
 	state.installPreview = null;
 	byId('install-cloud-confirm').checked = false;
-	byId('install-review').hidden = true;
-	setText('install', 'Review installation');
+	if (byId('install-form').dataset.stage !== 'configure') installStage('configure');
 }
 function addMount() {
 	const row = document.createElement('div');
@@ -313,6 +359,10 @@ function addMount() {
 }
 
 export function bindProvisioningEvents() {
+	byId('install-edit').addEventListener('click', () => {
+		invalidatePreview();
+		byId('install-instance-name').focus();
+	});
 	byId('install-resume-reference').addEventListener('change', renderSavedRetry);
 	byId('install-instance-name').addEventListener('input', suggestCloudPlacement);
 	for (const [select, field] of [
@@ -376,6 +426,7 @@ export function bindProvisioningEvents() {
 				)
 			)
 				return;
+			if (!commitSetupTask()) return;
 			const result = await operation(
 				'Inspecting installation progress',
 				() =>

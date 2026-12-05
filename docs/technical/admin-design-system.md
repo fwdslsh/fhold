@@ -62,10 +62,10 @@ instructions and editable prose do not.
 | Field | Persistent visible label, full-width control within its form, helper only where a choice needs context, common height with its adjacent button. A placeholder is not a label. Show invalid styling after interaction or submission, never because an untouched required field is empty. |
 | Checkbox/radio | 16px native mark and a generous clickable label. Never turn ordinary options into oversized colored switches or policy cards. |
 | Navigation | Same icon/text alignment and neutral selected surface; `aria-current` identifies the active page. The agent picker has no brand mark or path. |
-| Detail navigation | Apps and System cards navigate to one editor, replacing the index. Back returns to the originating card and restores focus. Form drafts survive navigation and snapshot refreshes. Backup categories use the same flow. |
+| Detail navigation | Cards open a task. Clickable ancestors and browser Back return through it; primary tabs always open their index. Form drafts survive navigation and snapshot refreshes. History contains public location identifiers, never form values or secrets. |
 | Disclosure | Reserve for optional technical output or advanced parameters. Do not use expanding cards or nested accordions as primary navigation. |
 | Status | Concise text, optionally a small decorative dot. Running is not authenticated or paired. Color alone never carries meaning. |
-| Feedback | Show action outcomes beside their initiating form or button, including on narrow screens. A global notice alone is insufficient. Preserve drafts on failure. Keep pending restart in the sidebar and preserve explicit restart confirmation. |
+| Feedback | Show outcomes within the initiating task, including after navigation. Preserve drafts on failure and acknowledged writes when a later read fails. Never show a global Apply panel. Complete a save through its existing native interruption confirmation; explain all pending scope there. Postponed startup settings remain visible in their editor and as service state on Overview. |
 | Dialog | Named native dialog, bounded width/height, ordinary form components and separated footer. Cancel precedes the final primary action. Escape and native focus containment remain available. |
 | Data row | Align service / observed image / status on desktop; wrap metadata under identity at narrow sizes. Never substitute desired state for observed state. |
 | Provider choice | Compact name/description list control, not a repeated promotional tile. Choosing a service must not change the active model. |
@@ -86,7 +86,7 @@ discarding drafts; only selecting another assistant asks to discard unsaved work
 This includes authored task scripts; credential values must never become persisted drafts.
 
 Use one visible page heading: an editor replaces the card index heading, with a
-Back action to return. Admin settings uses a labeled gear button in the header
+parent destination to return. Admin settings uses a labeled gear button in the header
 at every screen size. Do not repeat the task description at each nesting level.
 Prefer clear control names to paragraphs explaining how to use controls. Retain
 brief consequences for cost, credential access, destructive operations and
@@ -96,13 +96,15 @@ Every selected instance uses the same navigation: Overview, AI model,
 Knowledge, Apps and System. Knowledge retains its native embedded AKM browser,
 header and full-height layout. Card styles belong to management content, not
 the embedded browser or its shell. Hosting providers never replace the navigation or page layout.
-On phones, the five destinations stay visible in a bottom navigation bar. Tabs
-retain the current task and draft. Tapping the selected Apps or System tab returns
-to its task index; the model editor has an explicit Cancel action.
+On phones, the five destinations stay visible in a bottom navigation bar. Every
+tab selection opens its task index. Unsubmitted drafts remain available; a suspended
+model connection flow exposes Resume connection setup. Browser Back retraces task
+locations. The model editor has an explicit Cancel action for uncommitted changes.
 A compact header names the assistant and offers an Assistants destination, without
 a Back arrow. Back moves within a task and preserves its draft. Cancel closes an
 unsubmitted editor or ends an in-progress operation; it is never hidden in a
-breadcrumb. Done closes autosaved Admin settings. Destination links are named
+breadcrumb. Once authentication or another native write completes, use Done rather
+than implying Cancel can undo it. Done also closes autosaved Admin settings. Destination links are named
 for where they go, rather than implying cancellation.
 Nested tasks show clickable ancestors. Changing an existing model uses a connection
 selector on the model screen, rather than restarting the add-connection wizard.
@@ -130,8 +132,8 @@ Logs and installation details remain under System, not on a separate cloud page.
   bounded to two visual lines, with full values preserved for search and access.
 - **Overview:** named assistant, observed status/location/path, one OpenCode
   action and one service card. Update/version information stays together.
-  Task cards lead to models, apps and directly to Backup and recovery without
-  executing an operation.
+  One Backup and recovery shortcut shortens that task; do not repeat the main
+  navigation as another catalog of large cards.
 - **AI model:** a Default model card with Change model and Test response, followed
   by Connections with Add and Edit. The editor replaces both cards; destructive
   connection actions belong inside Edit. One centralized loading/access/error state
@@ -145,10 +147,12 @@ Logs and installation details remain under System, not on a separate cloud page.
   model. Do not duplicate AKM settings or imply that these separate native
   configurations are synchronized.
 - **Apps:** one inventory ordered OpenCode, Claude, Codex, Discord, Slack, MCP.
-  Each card opens a dedicated page with a Back to Apps action. Start with the
+  Each card opens a dedicated page with Apps as a clickable ancestor. Start with the
   connection's status and useful access details. Credential replacement,
   permissions and network administration are focused editing tasks, not a stack
-  of simultaneously open forms. Use the existing navigate-and-return pattern;
+  of simultaneously open forms. Bot Configure keeps token entry, access and default
+  permissions together, with explicit token storage separate from configuration
+  saving; per-person exceptions remain a separate task. Use the existing navigate-and-return pattern;
   do not replace stacked forms with nested expanding sections.
 - **System:** Backup and recovery comes first, followed by Keep-alive, deployment,
   installation, logs, key maintenance and experimental private task access.
@@ -170,12 +174,17 @@ Logs and installation details remain under System, not on a separate cloud page.
   Shared draft preparation replaces only an editor's explicit owned fields.
   Refresh and Back preserve unsaved input, including edits made during a read;
   apply rereads saved settings without replacing the operation outcome.
+  Backup health is inspected on entry. Offline Stop, initialize/restore and Start
+  stay together and require explicit native confirmation. Inspect checkpoint sources
+  before asking for destinations; offer opening the restored assistant without starting it.
 - **Admin Settings:** separate cards for host connections, application-menu
   installation and desktop updates, with bounded editors and preference rows.
   Channel and automatic-update preferences save on change, with one adjacent
   result. Failed saves restore confirmed values. Do not require a Save button
   for these two preferences or display a disabled updater action when native
   updates are unsupported.
+  Failed reads disable only their unknown section and offer a scoped retry; never
+  write fallback preferences as though they were read from the user.
   Editing a host replaces its list and unrelated settings; Cancel returns focus
   to the originating action. Do not insert another bordered editor inside a list.
   The page explains its Admin-wide scope; assistant settings stay in the workspace.

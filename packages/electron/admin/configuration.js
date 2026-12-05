@@ -1,17 +1,17 @@
-import { render, refresh } from './snapshot.js';
+import { instanceCapability } from './instance-presentation.js';
+import { offerRestart } from './restart.js';
+import { refresh, render } from './snapshot.js';
 import { state } from './state.js';
 import {
 	byId,
+	captureDirtyForms,
+	formDraft,
 	notice,
 	operation,
-	setFormClean,
-	setOptions,
-	captureDirtyForms,
 	restoreDirtyForms,
-	formDraft
+	setFormClean,
+	setOptions
 } from './ui.js';
-import { offerRestart } from './restart.js';
-import { instanceCapability } from './instance-presentation.js';
 
 export function deploymentOutcomeNotice(outcome, statusTarget) {
 	if (!outcome) return;
@@ -61,6 +61,8 @@ export async function loadDeploymentSettings({ quiet = false } = {}) {
 	);
 	if (!settings) {
 		if (quiet) {
+			byId('keepalive-pending').hidden = false;
+			byId('deployment-current').hidden = false;
 			byId('keepalive-pending').textContent =
 				'Saved settings could not be refreshed. Refresh saved settings before relying on the values below.';
 			byId('deployment-current').textContent =
@@ -101,10 +103,9 @@ function renderDeploymentSettings(settings) {
 	byId('deployment-keepalive-current').textContent =
 		settings.unavailable?.FH_KEEPALIVE_MODE ||
 		(settings.environment.FH_KEEPALIVE_MODE
-			? `Saved mode: ${settings.environment.FH_KEEPALIVE_MODE}.`
+			? `Deployment mode: ${settings.environment.FH_KEEPALIVE_MODE}.`
 			: 'No mode reported. The current image defaults to Off; custom deployment overrides may apply.');
-	byId('deployment-keepalive-current').hidden =
-		Boolean(settings.environment.FH_KEEPALIVE_MODE) && !settings.unavailable?.FH_KEEPALIVE_MODE;
+	byId('deployment-keepalive-current').hidden = false;
 	const authNames = { opencode: 'OpenCode credentials', none: 'No built-in authentication' };
 	byId('deployment-keepalive-auth-current').textContent =
 		settings.unavailable?.FH_KEEPALIVE_AUTH ||
@@ -114,7 +115,7 @@ function renderDeploymentSettings(settings) {
 		Object.hasOwn(settings.pending?.environment || {}, key)
 	);
 	byId('keepalive-pending').textContent = keepalivePending
-		? 'Saved, not applied. Apply changes activates all pending deployment changes.'
+		? 'Saved, not active. Starts or restarts from Overview use all saved settings.'
 		: '';
 	byId('keepalive-pending').hidden = !keepalivePending;
 	byId('keepalive-pending').className = keepalivePending ? 'inline-status warning' : 'help-text';
@@ -122,7 +123,7 @@ function renderDeploymentSettings(settings) {
 		byId('deployment-container'),
 		settings.containers.map((item) => ({
 			value: item.name,
-			label: `${item.name} · ${item.image}`
+			label: item.name
 		})),
 		settings.pending?.container
 	);
@@ -163,7 +164,7 @@ function renderDeploymentSettings(settings) {
 		byId(`deployment-${field}-current`).hidden = !settings.unavailable?.[name];
 	}
 	byId('deployment-current').textContent = settings.pending
-		? 'Saved changes are pending. Apply changes when ready.'
+		? 'Saved changes are not active yet.'
 		: '';
 	byId('deployment-current').hidden = !settings.pending;
 	byId('discard-deployment').disabled =
@@ -174,6 +175,25 @@ function renderDeploymentSettings(settings) {
 		!keepalivePending || !instanceCapability('host.deployment.prepare').supported;
 	byId('discard-keepalive').hidden = byId('discard-keepalive').disabled;
 	restoreDirtyForms(drafts);
+	for (const [formId, keys] of Object.entries(editorKeys)) {
+		const form = byId(formId);
+		let status = form.querySelector('[data-editor-pending]');
+		if (!status) {
+			status = document.createElement('p');
+			status.dataset.editorPending = '';
+			status.className = 'help-text';
+			status.setAttribute('role', 'status');
+			form.prepend(status);
+		}
+		const hasPending =
+			keys.some((key) => Object.hasOwn(settings.pending?.environment || {}, key)) ||
+			(formId === 'deployment-edit-form' &&
+				(settings.pending?.image || settings.pending?.availability));
+		status.hidden = !hasPending || formId === 'keepalive-edit-form';
+		status.textContent = hasPending
+			? 'Saved for this task; not applied to the running deployment.'
+			: '';
+	}
 	renderDeploymentRemovals();
 	renderKeepaliveHelp();
 }
@@ -210,6 +230,10 @@ function renderKeepaliveHelp() {
 		always:
 			'Sends continuously, even while idle. Can keep an on-demand instance online and incurring charges.'
 	};
+	byId('deployment-keepalive-current').hidden =
+		!state.deploymentSettings?.unavailable?.FH_KEEPALIVE_MODE &&
+		mode === state.deploymentSettings?.environment.FH_KEEPALIVE_MODE &&
+		!Object.hasOwn(state.deploymentSettings?.pending?.environment || {}, 'FH_KEEPALIVE_MODE');
 	byId('deployment-keepalive-help').textContent =
 		descriptions[mode] || 'Choose a supported mode to replace this unrecognized setting.';
 	byId('keepalive-connection-fields').hidden = !mode || mode === 'off';
@@ -235,6 +259,23 @@ export async function saveConfigAndOfferRestart(config, formId, progress, succes
 }
 
 export function bindConfigurationEvents() {
+	for (const formId of [...Object.keys(editorKeys), 'assistant-edition-form']) {
+		const form = byId(formId);
+		const cancel = document.createElement('button');
+		cancel.type = 'button';
+		cancel.className = 'secondary';
+		cancel.textContent = 'Cancel edits';
+		cancel.addEventListener('click', () => {
+			if (state.operationInFlight) return;
+			setFormClean(formId);
+			if (formId === 'assistant-edition-form') render(state.currentSnapshot);
+			else if (state.deploymentSettings) renderDeploymentSettings(state.deploymentSettings);
+			notice('Unsaved edits discarded. Saved settings are unchanged.', 'success', {
+				statusTarget: form
+			});
+		});
+		form.querySelector('.form-actions, .button-row').prepend(cancel);
+	}
 	byId('assistant-edition-form').addEventListener('submit', async (event) => {
 		event.preventDefault();
 		if (
@@ -249,7 +290,7 @@ export function bindConfigurationEvents() {
 			config,
 			'assistant-edition-form',
 			'Saving Assistant edition',
-			'Edition saved. Apply changes when ready.'
+			'Edition saved. Running services have not changed.'
 		);
 	});
 	byId('deployment-keepalive-mode').addEventListener('change', renderKeepaliveHelp);
@@ -385,7 +426,7 @@ export function bindConfigurationEvents() {
 		if (state.operationInFlight || !instanceCapability('host.deployment.prepare').supported) return;
 		if (
 			!window.confirm(
-				'Discard pending keep-alive changes? Other pending deployment changes are kept.'
+				'Discard saved keep-alive changes and unsaved edits in this editor? Other pending deployment changes are kept.'
 			)
 		)
 			return;
@@ -396,6 +437,7 @@ export function bindConfigurationEvents() {
 			'Pending keep-alive changes discarded.'
 		);
 		if (saved) {
+			setFormClean('keepalive-edit-form');
 			renderDeploymentSettings(saved);
 			await refresh();
 		}
@@ -404,7 +446,7 @@ export function bindConfigurationEvents() {
 		if (state.operationInFlight || !instanceCapability('host.deployment.discard').supported) return;
 		if (
 			!window.confirm(
-				'Discard this deployment draft? This does not undo changes already saved to the instance or change running resources. If an earlier apply stopped the instance, use Start to bring it back online.'
+				'Discard the saved deployment draft and unsaved keep-alive, image, scheduling and worker edits? Instance configuration and running resources are unchanged. If an earlier apply stopped the instance, use Start to bring it back online.'
 			)
 		)
 			return;
@@ -417,7 +459,10 @@ export function bindConfigurationEvents() {
 			},
 			'Pending changes discarded. Deployment resources are unchanged.'
 		);
-		if (discarded) await loadDeploymentSettings({ quiet: true });
+		if (discarded) {
+			for (const formId of Object.keys(editorKeys)) setFormClean(formId);
+			await loadDeploymentSettings({ quiet: true });
+		}
 	});
 	for (const app of ['opencode', 'mcp']) {
 		const section = app === 'opencode' ? 'assistant' : 'gateway';

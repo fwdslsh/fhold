@@ -1,6 +1,6 @@
 import { state } from './state.js';
 import { all, byId, message, setSkipTarget, setText } from './ui.js';
-import { loadHostingConnections } from './hosting.js';
+import { loadHostingConnections, beginHostConnection, showHostingLoadError } from './hosting.js';
 
 const appSurfaces = [
 	'loading-state',
@@ -16,9 +16,66 @@ let previousSkip;
 let preferencesDirty = false;
 let updateAction = false;
 let desktopAction = false;
+let preferencesKnown = false;
+let preferencesRead;
+let returnAction;
+
+function preferencesUnavailable(error) {
+	preferencesKnown = false;
+	if (!state.appSettingsSnapshot) {
+		byId('admin-update-channel').value = '';
+		byId('admin-update-automatic').indeterminate = true;
+	}
+	for (const id of [
+		'admin-update-channel',
+		'admin-update-automatic',
+		'admin-update-check',
+		'admin-update-download',
+		'admin-update-install'
+	])
+		byId(id).disabled = true;
+	byId('admin-settings-retry').hidden = !error;
+	settingsMessage(
+		error
+			? `Update preferences could not be read. ${message(error)}`
+			: 'Loading update preferences…',
+		!!error
+	);
+}
+
+async function loadPreferences() {
+	if (preferencesRead) return preferencesRead;
+	const previous = state.appSettingsSnapshot;
+	preferencesUnavailable();
+	preferencesRead = (async () => {
+		try {
+			renderAdminSettings(await state.api.appSettings());
+		} catch (error) {
+			// A newer native update event may have supplied a valid snapshot.
+			if (state.appSettingsSnapshot === previous) preferencesUnavailable(error);
+		} finally {
+			preferencesRead = undefined;
+		}
+	})();
+	return preferencesRead;
+}
+
+async function loadDesktop() {
+	try {
+		renderDesktop(await state.api.desktopStatus());
+		byId('admin-desktop-retry').hidden = true;
+	} catch (error) {
+		byId('admin-desktop-section').hidden = false;
+		byId('admin-desktop-install').hidden = true;
+		byId('admin-desktop-retry').hidden = false;
+		setText('admin-desktop-status', `Menu status could not be read. ${message(error)}`);
+		byId('admin-desktop-status').setAttribute('role', 'alert');
+	}
+}
 
 function renderDesktop(status) {
 	byId('admin-desktop-section').hidden = !status.supported;
+	byId('admin-desktop-install').hidden = !status.supported;
 	byId('admin-desktop-status').setAttribute('role', 'status');
 	setText('admin-desktop-path', status.appImage);
 	setText(
@@ -51,6 +108,11 @@ export function settingsMessage(value, error = false) {
 }
 
 export function renderAdminSettings(snapshot) {
+	const wasUnknown = !preferencesKnown;
+	preferencesKnown = true;
+	byId('admin-update-automatic').indeterminate = false;
+	byId('admin-settings-retry').hidden = true;
+	if (wasUnknown) settingsMessage('');
 	const previous = state.appSettingsSnapshot?.update;
 	if (
 		previous &&
@@ -110,36 +172,30 @@ export function renderAdminSettings(snapshot) {
 	if (snapshot.settingsError) settingsMessage(snapshot.settingsError, true);
 }
 
-export async function openAdminSettings(section) {
-	if (state.operationInFlight) return;
+export async function openAdminSettings(section, { onClose } = {}) {
 	if (!state.adminSettingsOpen) {
 		returnFocus = document.activeElement;
 		returnScroll = { left: window.scrollX, top: window.scrollY };
 		previousSkip = byId('skip-link').getAttribute('href');
 	}
 	state.adminSettingsOpen = true;
+	if (onClose) returnAction = onClose;
 	document.body.dataset.adminSettings = 'true';
 	byId('admin-settings').hidden = false;
 	for (const id of appSurfaces) byId(id).inert = true;
 	setSkipTarget('admin-settings');
 	byId('admin-settings-title').focus();
 	settingsMessage('');
-	try {
-		const [snapshot, desktop] = await Promise.all([
-			state.api.appSettings(),
-			state.api.desktopStatus(),
-			loadHostingConnections()
-		]);
-		renderAdminSettings(snapshot);
-		renderDesktop(desktop);
-		if (section === 'connections') byId('hosting-manager').scrollIntoView({ block: 'start' });
-	} catch (error) {
-		settingsMessage(message(error), true);
-	}
+	if (section === 'connections') byId('hosting-manager').scrollIntoView({ block: 'start' });
+	if (section === 'add-host') beginHostConnection();
+	await Promise.allSettled([
+		loadPreferences(),
+		loadDesktop(),
+		loadHostingConnections().catch(showHostingLoadError)
+	]);
 }
 
 export function closeAdminSettings(options = {}) {
-	if (state.operationInFlight) return;
 	state.adminSettingsOpen = false;
 	delete document.body.dataset.adminSettings;
 	byId('admin-settings').hidden = true;
@@ -150,6 +206,9 @@ export function closeAdminSettings(options = {}) {
 		if (returnScroll) window.scrollTo?.(returnScroll);
 		byId('instance-welcome').dispatchEvent(new Event('library-refresh'));
 	}
+	const callback = returnAction;
+	returnAction = undefined;
+	if (callback) void callback();
 }
 
 async function updateOperation(action) {
@@ -169,6 +228,9 @@ async function updateOperation(action) {
 }
 
 export function bindAdminSettingsEvents() {
+	preferencesUnavailable();
+	byId('admin-settings-retry').addEventListener('click', () => void loadPreferences());
+	byId('admin-desktop-retry').addEventListener('click', () => void loadDesktop());
 	byId('admin-desktop-install').addEventListener('click', async () => {
 		if (desktopAction) return;
 		desktopAction = true;
@@ -188,7 +250,7 @@ export function bindAdminSettingsEvents() {
 		button.addEventListener('click', () => void openAdminSettings());
 	byId('admin-settings-back').addEventListener('click', closeAdminSettings);
 	const savePreferences = () => {
-		if (updateAction) return;
+		if (updateAction || !preferencesKnown) return;
 		preferencesDirty = true;
 		void updateOperation(async () => {
 			let snapshot;
@@ -214,21 +276,15 @@ export function bindAdminSettingsEvents() {
 		event.preventDefault();
 		savePreferences();
 	});
-	byId('admin-update-check').addEventListener(
-		'click',
-		() => void updateOperation(() => state.api.checkAppUpdate())
-	);
-	byId('admin-update-download').addEventListener(
-		'click',
-		() => void updateOperation(() => state.api.downloadAppUpdate())
-	);
-	byId('admin-update-install').addEventListener(
-		'click',
-		() => void updateOperation(() => state.api.installAppUpdate())
-	);
+	byId('admin-update-check').addEventListener('click', () => {
+		if (preferencesKnown) void updateOperation(() => state.api.checkAppUpdate());
+	});
+	byId('admin-update-download').addEventListener('click', () => {
+		if (preferencesKnown) void updateOperation(() => state.api.downloadAppUpdate());
+	});
+	byId('admin-update-install').addEventListener('click', () => {
+		if (preferencesKnown) void updateOperation(() => state.api.installAppUpdate());
+	});
 	state.api.onAppUpdate?.(renderAdminSettings);
-	void state.api
-		.appSettings?.()
-		.then(renderAdminSettings)
-		.catch((error) => settingsMessage(message(error), true));
+	void loadPreferences();
 }

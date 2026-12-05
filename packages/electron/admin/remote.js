@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { all, byId, message, notice, operation, setBadge, setBusy } from './ui.js';
+import { all, byId, message, operation, setBadge, setBusy } from './ui.js';
 import { refresh } from './snapshot.js';
 import { offerRestart } from './restart.js';
 
@@ -15,6 +15,7 @@ let connectionOnly = false;
 let recallOnly = false;
 let recallReview;
 let reviewRequest = 0;
+let progressRequest = 0;
 
 function renderSandboxHelp() {
 	byId('remote-sandbox-help').textContent =
@@ -54,14 +55,24 @@ export function renderRemoteStatus(snapshot) {
 	const remote = snapshot.operations?.['agent.remote'];
 	const available = remote?.support === 'supported' && remote.availability?.state === 'ready';
 	for (const name of ['claude', 'codex']) {
+		const enabled = snapshot.docker?.config?.assistant?.[`${name}Remote`];
 		setBadge(
 			byId(`${name}-remote-status`),
-			available ? 'Verify availability during setup' : 'Unavailable for this instance',
+			!available
+				? 'Unavailable for this instance'
+				: enabled === true
+					? 'Startup enabled'
+					: enabled === false
+						? 'Startup disabled'
+						: 'Startup setting not reported',
 			'neutral'
 		);
 		for (const button of all(`[data-remote-connect="${name}"]`))
 			button.disabled = state.operationInFlight || !available;
-		for (const button of all(`[data-remote-disable="${name}"]`)) button.hidden = true;
+		for (const button of all(`[data-remote-disable="${name}"]`)) {
+			button.hidden = !available || enabled !== true;
+			button.disabled = state.operationInFlight || !available;
+		}
 	}
 }
 
@@ -122,6 +133,24 @@ export function remoteStageText(progress) {
 	);
 }
 
+function scheduleProgress(delay = 1000) {
+	clearTimeout(timer);
+	if (!running || !byId('remote-dialog').open) return;
+	const request = ++progressRequest;
+	timer = setTimeout(async () => {
+		try {
+			const progress = await state.api.operation('agent.remote', { action: 'progress', tool });
+			if (request !== progressRequest || !byId('remote-dialog').open) return;
+			showProgress(progress);
+		} catch (error) {
+			if (request !== progressRequest || !byId('remote-dialog').open) return;
+			byId('remote-stage').textContent =
+				`Could not read setup progress. Setup may still be running; checking again. ${message(error)}`;
+			scheduleProgress(3000);
+		}
+	}, delay);
+}
+
 function showProgress(progress) {
 	running = progress.running;
 	byId('remote-stage').textContent = remoteStageText(progress);
@@ -171,14 +200,7 @@ function showProgress(progress) {
 		byId('remote-answer').value = '';
 		void refresh();
 	} else {
-		timer = setTimeout(async () => {
-			try {
-				showProgress(await state.api.operation('agent.remote', { action: 'progress', tool }));
-			} catch (error) {
-				byId('remote-stage').textContent =
-					message(error); /* Keep Cancel available; never report success. */
-			}
-		}, 1000);
+		scheduleProgress();
 	}
 }
 
@@ -355,6 +377,7 @@ export function bindRemoteEvents() {
 		}
 	});
 	const cancel = async () => {
+		progressRequest++;
 		if (starting) {
 			if (!pendingStart) return;
 			byId('remote-cancel').disabled = true;
@@ -363,7 +386,7 @@ export function bindRemoteEvents() {
 			try {
 				await state.api.operation('agent.remote', { action: 'cancel', tool });
 			} catch (error) {
-				notice(message(error), 'error', { persist: true });
+				byId('remote-stage').textContent = `Cancellation was not confirmed. ${message(error)}`;
 			} finally {
 				byId('remote-cancel').disabled = false;
 			}
@@ -377,7 +400,9 @@ export function bindRemoteEvents() {
 			try {
 				showProgress(await state.api.operation('agent.remote', { action: 'cancel', tool }));
 			} catch (error) {
-				notice(message(error), 'error', { persist: true });
+				byId('remote-stage').textContent =
+					`Cancellation was not confirmed. Setup may still be running; checking again. ${message(error)}`;
+				scheduleProgress();
 			} finally {
 				byId('remote-cancel').disabled = false;
 			}

@@ -1,4 +1,4 @@
-import { refresh } from './snapshot.js';
+import { refresh, showFatalError } from './snapshot.js';
 import { state } from './state.js';
 import { all, byId, message, notice, setBusy, setSkipTarget, setText } from './ui.js';
 import { targetLocation, loadSetupHosts, changeSetupHost } from './hosting.js';
@@ -6,6 +6,88 @@ import { chooseManagedDirectory } from './directories.js';
 import { resetProviderState } from './providers.js';
 import { renderInstallPlacement } from './provisioning.js';
 import { loadInstanceLibrary, renderInstanceLibrary } from './library.js';
+
+let setupOrigin;
+
+/** Setup is a draft until a native submission, not a new selected assistant. */
+export async function beginSetupTask() {
+	if (state.operationInFlight || state.knowledgeOpening) return false;
+	await state.snapshotPromise;
+	await state.providerLoadPromise?.catch(() => {});
+	if (state.operationInFlight || state.knowledgeOpening) return false;
+	if (!setupOrigin)
+		setupOrigin = {
+			snapshot: state.currentSnapshot,
+			surface: !byId('instance-welcome').hidden ? 'instance-welcome' : 'app-shell',
+			phase: document.body.dataset.phase,
+			focus: document.activeElement,
+			targetChanged: false
+		};
+	return true;
+}
+
+export async function prepareSetupTarget(target) {
+	if (state.knowledgeOpening)
+		throw Error('Wait for Knowledge to finish opening before changing assistants.');
+	await state.api.prepareNewInstance(target);
+	if (setupOrigin) setupOrigin.targetChanged = true;
+}
+
+/** The existing discard confirmation belongs at submission, not task browsing. */
+export function commitSetupTask() {
+	if (!confirmInstanceSwitch()) return false;
+	setupOrigin = undefined;
+	state.currentSnapshot = null;
+	state.currentConfig = null;
+	state.dirtyForms.clear();
+	resetProviderState();
+	return true;
+}
+
+export async function cancelSetupTask() {
+	if (state.operationInFlight) return;
+	const origin = setupOrigin;
+	if (!origin) return showInstances();
+	setBusy(true);
+	try {
+		if (origin.targetChanged) {
+			const ref = origin.snapshot?.identity?.ref;
+			if (ref)
+				await state.api.openInstance(
+					ref.kind === 'local-docker'
+						? { kind: 'local', homeDir: ref.homeDir }
+						: { kind: 'hosted', ref }
+				);
+			else await state.api.closeInstance();
+		}
+		setupOrigin = undefined;
+		for (const id of [
+			'install-section',
+			'instance-import-section',
+			'instance-welcome',
+			'app-shell'
+		])
+			byId(id).hidden = id !== origin.surface;
+		state.importContentAfterInstall = false;
+		state.installConnection = undefined;
+		state.installOptions = null;
+		state.installPreview = null;
+		state.installContinuation = null;
+		byId('install-form').reset();
+		byId('instance-restore-form').reset();
+		document.body.dataset.phase = origin.phase;
+		setSkipTarget(origin.surface === 'app-shell' ? 'main-content' : origin.surface);
+		origin.focus?.focus();
+	} catch (error) {
+		notice(
+			`Could not return to the previous assistant: ${message(error)}. Your setup choices are kept.`,
+			'error',
+			{ persist: true }
+		);
+	} finally {
+		setBusy(false);
+	}
+}
 
 function instanceName(target) {
 	const parts = targetLocation(target)?.split(/[\\/]/).filter(Boolean) || [];
@@ -22,10 +104,11 @@ export function renderInstancePicker(snapshot) {
 		ref.kind === 'local-docker' ? name : instanceName({ kind: 'hosted', ref, name })
 	);
 	byId('instance-picker').title = 'Back to all assistants';
-	byId('instance-picker').disabled = state.operationInFlight;
+	byId('instance-picker').disabled = state.operationInFlight || state.knowledgeOpening;
 }
 
 export function confirmInstanceSwitch() {
+	if (state.knowledgeOpening) return false;
 	return (
 		!(state.dirtyForms.size || state.activeOAuth) ||
 		window.confirm(
@@ -103,13 +186,11 @@ export async function checkInstallationReadiness() {
 
 export function showNewInstanceSetup() {
 	if (state.operationInFlight) return;
-	state.currentSnapshot = null;
-	state.currentConfig = null;
-	resetProviderState();
 	renderInstallPlacement();
 	suggestInstanceHome();
 	byId('instance-welcome').hidden = true;
 	byId('instance-import-section').hidden = true;
+	byId('app-shell').hidden = true;
 	byId('install-section').hidden = false;
 	document.body.dataset.phase = 'not_installed';
 	setSkipTarget('install-section');
@@ -122,7 +203,7 @@ export function showNewInstanceSetup() {
 export async function prepareInstallTarget() {
 	try {
 		const homeDir = byId('install-home').value.trim();
-		await state.api.prepareNewInstance(
+		await prepareSetupTarget(
 			state.installConnection?.kind === 'ssh-docker'
 				? {
 						kind: 'hosted',
@@ -213,8 +294,8 @@ export async function showInstances() {
 
 export function bindInstanceEvents() {
 	for (const id of ['begin-new-instance', 'begin-portable-import'])
-		byId(id).addEventListener('click', () => {
-			if (state.operationInFlight || !confirmInstanceSwitch()) return;
+		byId(id).addEventListener('click', async () => {
+			if (!(await beginSetupTask())) return;
 			state.importContentAfterInstall = id === 'begin-portable-import';
 			state.installConnection = undefined;
 			state.installOptions = null;
@@ -224,6 +305,20 @@ export function bindInstanceEvents() {
 			showNewInstanceSetup();
 			void loadSetupHosts('install-host');
 		});
+	for (const id of ['install-cancel', 'instance-import-cancel'])
+		byId(id).addEventListener('click', () => void cancelSetupTask());
+	for (const button of all('[data-add-host]'))
+		button.addEventListener('click', async () => {
+			const { openAdminSettings } = await import('./settings.js');
+			await openAdminSettings('add-host', {
+				onClose: async () => {
+					if (!byId('install-section').hidden) await loadSetupHosts('install-host');
+					else if (!byId('instance-import-section').hidden)
+						await loadSetupHosts('instance-import-host');
+				}
+			});
+		});
+	byId('retry-startup').addEventListener('click', () => void initializeAdmin());
 	byId('install-host').addEventListener('change', async () => {
 		const home = byId('install-home');
 		const hasDraft =
@@ -286,6 +381,10 @@ export function bindInstanceEvents() {
 }
 
 export async function initializeAdmin() {
+	byId('retry-startup').hidden = true;
+	byId('retry-snapshot').hidden = false;
+	byId('error-choose-instance').hidden = false;
+	setText('error-title', 'Can’t open this instance');
 	try {
 		const welcome = await state.api.welcome();
 		state.recentInstances = welcome.recentInstances;
@@ -295,7 +394,10 @@ export async function initializeAdmin() {
 			renderWelcome(welcome);
 		}
 	} catch (error) {
-		byId('loading-state').hidden = true;
-		notice(`Could not load instances: ${message(error)}`, 'error', { persist: true });
+		await showFatalError(error);
+		setText('error-title', 'Can’t load assistants');
+		byId('retry-startup').hidden = false;
+		byId('retry-snapshot').hidden = true;
+		byId('error-choose-instance').hidden = true;
 	}
 }

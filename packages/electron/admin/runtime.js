@@ -4,7 +4,7 @@ import { state } from './state.js';
 import { renderRestartStatus, requestStackAction } from './restart.js';
 import { updateRecoveryFields } from './recovery.js';
 import { renderConnectionStatus, updateGuardianGuide } from './connections.js';
-import { checkInstallationReadiness, prepareInstallTarget } from './instances.js';
+import { checkInstallationReadiness, prepareInstallTarget, commitSetupTask } from './instances.js';
 import {
 	all,
 	byId,
@@ -331,6 +331,7 @@ export function bindRuntimeEvents() {
 			byId('install-gateway-port').focus();
 			return;
 		}
+		if (!commitSetupTask()) return;
 		const result = await operation(
 			'Setting up fhold',
 			async () => {

@@ -41,6 +41,9 @@ class Control {
 	getAttribute(name: string) {
 		return this.attributes.get(name) ?? null;
 	}
+	hasAttribute(name: string) {
+		return this.attributes.has(name);
+	}
 	toggleAttribute(name: string, enabled: boolean) {
 		if (enabled) this.attributes.set(name, '');
 		else this.attributes.delete(name);
@@ -63,6 +66,12 @@ class Control {
 	}
 	closest() {
 		return this;
+	}
+	matches() {
+		return false;
+	}
+	getClientRects() {
+		return [];
 	}
 	contains(child: Control) {
 		return this.children.includes(child);
@@ -226,6 +235,7 @@ beforeEach(() => {
 		return [];
 	};
 	globalThis.document = {
+		addEventListener() {},
 		body: new Control(),
 		getElementById: (id: string) => controls.get(id) ?? null,
 		querySelectorAll: query,
@@ -477,6 +487,46 @@ describe('Model-first provider manager', () => {
 		expect(state.providerCurrentModel).toEqual(effective.currentModel);
 		expect(state.providerLoadPromise).toBeUndefined();
 	});
+	it('saves an endpoint independently of optional inference and labels completion honestly', async () => {
+		openProviderEditor('add');
+		shortcuts
+			.find((button) => button.dataset.providerShortcut === 'custom')
+			?.listeners.get('click')?.({});
+		control('provider-endpoint-name').value = 'Disposable server';
+		control('provider-base-url').value = 'http://192.0.2.1:8080/v1';
+		fire('provider-details-next');
+		control('provider-model-manual').checked = true;
+		fire('provider-model-manual', 'change');
+		control('provider-model-id').value = 'team/test-model';
+		fire('provider-model-id', 'input');
+		const provider = state.providerEditor.provider;
+		let saves = 0;
+		let requests = 0;
+		operations['agent.saveEndpoint'] = async () => {
+			saves++;
+			return {
+				...settings(),
+				providers: [...settings().providers, account(provider, { configured: true })]
+			};
+		};
+		operations['agent.readiness'] = async () => {
+			requests++;
+			return { ok: false, error: 'Synthetic failed test' };
+		};
+		expect(control('test-provider').disabled).toBe(true);
+		fire('save-provider-endpoint');
+		await settled();
+		expect(saves).toBe(1);
+		expect(requests).toBe(0);
+		expect(state.providerEditor.saved).toBe(true);
+		expect(control('cancel-provider-editor').textContent).toBe('Done');
+		expect(control('use-provider-model').hidden).toBe(false);
+		fire('test-provider');
+		await settled();
+		expect(requests).toBe(1);
+		expect(saves).toBe(1);
+		expect(state.providerEditor.saved).toBe(true);
+	});
 	it('does not send a paid response request when endpoint save fails to confirm it enabled', async () => {
 		openProviderEditor('add');
 		shortcuts
@@ -502,13 +552,13 @@ describe('Model-first provider manager', () => {
 			requests++;
 			return { ok: true, provider, model: 'team/test-model' };
 		};
-		fire('test-provider');
+		fire('save-provider-endpoint');
 		await settled();
 		expect(requests).toBe(0);
 		expect(control('use-provider-model').disabled).toBe(true);
 		expect(state.providerEditor.saved).toBe(false);
-		expect(content(control('provider-status'))).toContain(
-			'did not confirm this endpoint as enabled'
+		expect(content(control('provider-editor-message'))).toContain(
+			'its enabled state could not be confirmed'
 		);
 	});
 	it('does not send a paid response request when a previously enabled endpoint cannot be read after saving', async () => {
@@ -536,13 +586,13 @@ describe('Model-first provider manager', () => {
 			requests++;
 			return { ok: true, provider, model: 'team/test-model' };
 		};
-		fire('test-provider');
+		fire('save-provider-endpoint');
 		await settled();
 		expect(requests).toBe(0);
 		expect(control('use-provider-model').disabled).toBe(true);
 		expect(state.providerEditor.saved).toBe(false);
-		expect(content(control('provider-status'))).toContain(
-			'did not confirm this endpoint as enabled'
+		expect(content(control('provider-editor-message'))).toContain(
+			'its enabled state could not be confirmed'
 		);
 	});
 	it('does not confirm a cached default after an unavailable native write result', async () => {
@@ -600,7 +650,7 @@ describe('Model-first provider manager', () => {
 			tests++;
 			return { ok: true };
 		};
-		fire('test-provider');
+		fire('save-provider-endpoint');
 		expect(typeof finish).toBe('function');
 		state.currentSnapshot = snapshot('/another-isolated-home');
 		resetProviderState();

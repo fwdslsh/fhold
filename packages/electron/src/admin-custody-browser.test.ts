@@ -79,7 +79,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.locator('#custody-add-credential').click();
 		await page.locator('#custody-secret-name').fill('service');
 		await page.locator('#custody-secret-value').fill('synthetic-renderer-canary');
-		await page.locator('#custody-secret-form button').click();
+		await page.locator('#custody-secret-form button[type=submit]').click();
 		await page.waitForFunction(() => (window as any).qa.secretWasCleared);
 		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
 		expect(await page.locator('body').innerText()).not.toContain('synthetic-renderer-canary');
@@ -142,7 +142,9 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.waitForFunction('!window.qa.state.dirtyForms.has("custody-task-form")');
 		await page.locator('#custody-review-panel').waitFor();
 		expect(await page.locator('#custody-task-form').isHidden()).toBe(true);
-		expect(await page.evaluate('window.qa.calls.filter(call=>call.action==="review").at(-1).name')).toBe('check-service');
+		expect(
+			await page.evaluate('window.qa.calls.filter(call=>call.action==="review").at(-1).name')
+		).toBe('check-service');
 		await page.setViewportSize({ width: 1100, height: 900 });
 		await page.locator('#custody-back').click();
 		await page.getByRole('button', { name: 'Review probe' }).click();
@@ -174,7 +176,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		});
 		await page.locator('#custody-add-credential').click();
 		await page.locator('#custody-secret-value').fill('synthetic-failure-canary');
-		await page.locator('#custody-secret-form button').click();
+		await page.locator('#custody-secret-form button[type=submit]').click();
 		await page.waitForFunction(() =>
 			document.getElementById('notice-message')?.textContent?.includes('operation failed')
 		);

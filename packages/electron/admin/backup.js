@@ -1,14 +1,16 @@
-import { loadProviders } from './providers.js';
 import { chooseManagedDirectory } from './directories.js';
-import { refresh, render } from './snapshot.js';
+import { changeSetupHost, loadSetupHosts } from './hosting.js';
 import { instanceCapability } from './instance-presentation.js';
-import { state } from './state.js';
 import {
+	beginSetupTask,
 	checkInstallationReadiness,
-	renderInstallationReadiness,
-	confirmInstanceSwitch
+	commitSetupTask,
+	prepareSetupTarget,
+	renderInstallationReadiness
 } from './instances.js';
-import { loadSetupHosts, changeSetupHost } from './hosting.js';
+import { loadProviders } from './providers.js';
+import { refresh, render } from './snapshot.js';
+import { state } from './state.js';
 import {
 	all,
 	byId,
@@ -309,6 +311,9 @@ export function renderCheckpointSummary(id, result, destinations = {}) {
 }
 
 function showInstanceImportStep(reviewing) {
+	byId('instance-import-progress').hidden = false;
+	byId('instance-restore-form').hidden = reviewing;
+	byId('import-choice-back').hidden = reviewing;
 	byId('instance-import-choices').hidden = reviewing;
 	byId('instance-import-review').hidden = !reviewing;
 	byId('instance-restore-back').hidden = !reviewing;
@@ -319,6 +324,19 @@ function showInstanceImportStep(reviewing) {
 		step.querySelector('span').textContent = complete ? '✓' : String(index + 1);
 	}
 	renderInstallationReadiness(state.installationReadiness);
+}
+
+function showImportTaskChoice() {
+	byId('import-task-choice').hidden = false;
+	byId('instance-import-choices').hidden = true;
+	byId('instance-import-review').hidden = true;
+	byId('instance-import-progress').hidden = true;
+	byId('instance-restore-back').hidden = true;
+	for (const note of all(
+		'#instance-import-section [data-install-requirements], #instance-import-section [data-setup-location]'
+	))
+		note.hidden = true;
+	byId('import-recover-choice').focus();
 }
 
 export function renderInstanceRestorePlan(result) {
@@ -341,24 +359,29 @@ export function renderInstanceRestorePlan(result) {
 }
 
 export function bindInstanceRestoreEvents() {
-	byId('begin-instance-import').addEventListener('click', () => {
-		if (state.operationInFlight || !confirmInstanceSwitch()) return;
+	byId('begin-instance-import').addEventListener('click', async () => {
+		if (!(await beginSetupTask())) return;
 		state.installConnection = undefined;
 		state.installOptions = null;
 		state.installationReadiness = undefined;
-		state.currentSnapshot = null;
-		state.currentConfig = null;
 		updateInstanceRestoreFormat();
 		byId('instance-welcome').hidden = true;
 		byId('install-section').hidden = true;
+		byId('app-shell').hidden = true;
 		byId('instance-import-section').hidden = false;
 		byId('instance-restore-home').placeholder = `${state.instancesDirectory}/restored-agent`;
 		document.body.dataset.phase = 'instance_import';
 		setSkipTarget('instance-import-section');
 		notice('');
+		showImportTaskChoice();
+	});
+	byId('import-choice-back').addEventListener('click', showImportTaskChoice);
+	byId('import-recover-choice').addEventListener('click', async () => {
+		byId('import-task-choice').hidden = true;
+		showInstanceImportStep(false);
+		await loadSetupHosts('instance-import-host');
+		await checkInstallationReadiness();
 		byId('instance-restore-source').focus();
-		if (!state.installationReadiness?.ok) void checkInstallationReadiness();
-		void loadSetupHosts('instance-import-host');
 	});
 	byId('instance-import-host').addEventListener('change', async () => {
 		const fields = ['instance-restore-source', 'instance-restore-home', 'instance-restore-backups'];
@@ -412,7 +435,7 @@ export function bindInstanceRestoreEvents() {
 		const result = await operation(
 			checkpoint ? 'Previewing Assistant checkpoint' : 'Previewing entire instance',
 			async () => {
-				await state.api.prepareNewInstance(
+				await prepareSetupTarget(
 					state.installConnection?.kind === 'ssh-docker'
 						? {
 								kind: 'hosted',
@@ -462,6 +485,7 @@ export function bindInstanceRestoreEvents() {
 			...choices,
 			digest: checkpoint ? result.previewDigest : result.digest
 		};
+		setText('instance-restore-review-host', state.installConnection?.label || 'This computer');
 		showInstanceImportStep(true);
 		notice('');
 		byId('instance-restore-review-title').focus();
@@ -509,6 +533,7 @@ export function bindInstanceRestoreEvents() {
 			});
 			return;
 		}
+		if (!commitSetupTask()) return;
 		const checkpoint = choices.format === 'checkpoint';
 		const result = await operation(
 			checkpoint ? 'Importing Assistant checkpoint' : 'Importing entire instance',
@@ -607,6 +632,16 @@ export function bindBackupEvents() {
 			? `Saved privately to ${destination}. Conversations, sign-ins, keys and active task settings included. External drives and images need separate protection. Containers remain stopped.${result.warnings.length ? ` ${result.warnings.length} warnings need review.` : ''}`
 			: `Saved to ${destination}. Native history, runtime artifacts and external sources are not included.${result.warnings.length ? ` ${result.warnings.length} warnings need review.` : ''}`;
 		byId('backup-summary').append(title, detail);
+		if (result.warnings.length) {
+			const warnings = document.createElement('ul');
+			for (const warning of result.warnings) {
+				const item = document.createElement('li');
+				item.textContent = warning;
+				warnings.append(item);
+			}
+			byId('backup-summary').append(warnings);
+			byId('backup-summary').className = 'inline-status warning';
+		}
 	});
 
 	for (const eventName of ['input', 'change']) {

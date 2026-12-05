@@ -1,4 +1,4 @@
-import { resetDetails } from './navigation.js';
+import { resetDetails, renderNavigationCapabilities } from './navigation.js';
 import { renderCredentials, renderMappings } from './access.js';
 import { resetCustody } from './custody.js';
 import { renderConnectionKeys } from './keys.js';
@@ -83,6 +83,7 @@ export function render(snapshot, options = {}) {
 	renderInstancePicker(snapshot);
 	renderPhase(phase);
 	renderInstanceCapabilities(snapshot);
+	renderNavigationCapabilities(snapshot);
 	renderInstanceDetails(snapshot);
 	renderPlatformAccess(snapshot);
 	renderConnectionDetails(snapshot);

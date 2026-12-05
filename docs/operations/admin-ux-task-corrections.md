@@ -1,0 +1,82 @@
+# Admin end-to-end task corrections
+
+December 4, 2026 — PR143. This supersedes the earlier claim that splitting forms
+and passing layout checks established a coherent UX. The review covered the
+assistant library, Settings, setup/import, all five management destinations,
+their detail forms and dialogs. The embedded AKM application's internals remain
+upstream-owned.
+
+## Shared behavior
+
+| Finding | Correction |
+| --- | --- |
+| Global Apply competed with every unrelated task | Removed the panel and event wiring. Saves retain their existing native interruption confirmation. Postponed settings appear in their editor and as service state on Overview; existing Start/Restart completes them later. |
+| Apply could include changes outside the current form without saying so | Native confirmation reads the current target and pending deployment scope, identifies affected containers and preference categories, and explicitly includes other saved startup settings. Arbitrary environment values and credentials are never printed. Mounted configuration has no individual change inventory; the confirmation says so. |
+| Loading disabled all navigation | Primary destinations, task navigation and Settings remain reachable. Instance switching and conflicting writes remain guarded. Knowledge launch and log reads use their own loading state. |
+| Feedback leaked into unrelated pages | Outcomes stay with the originating form, detail page or dialog, including after navigation. A failed confirmation is not overwritten with a success message. |
+| Browser Back did not retrace tasks | History records public view/detail/provider-stage identifiers only. Back/Forward restores task locations; no credentials or form values enter history or URLs. |
+| Tabs inconsistently restored or reset nested pages | Every primary tab opens its index. Drafts remain mounted; a suspended connection flow offers Resume. Explicit cancellation discards uncommitted input. |
+| Overview repeated primary navigation | Removed the repeated Model/Apps card catalog; kept service health/actions and the direct Backup and recovery shortcut. |
+| Mobile checks accepted crowded, semantically conflicting screens | Removed the forced global-Apply-over-model fixture. Regressions exercise actual pending state, delayed reads, partial writes, navigation and completion. Shared headings/actions reflow consistently. |
+
+## Library, Settings and setup
+
+| Finding | Correction |
+| --- | --- |
+| Failed initial welcome left a blank window | Uses the existing visible opening-error surface and recovery controls. |
+| Unknown preferences could overwrite real settings with defaults | Independent section loading, explicit unknown state, disabled unknown controls and scoped retries. |
+| Import review lost the host | Host and destination remain in review/completion; native confirmation identifies the selected host and instance. |
+| Starting setup inconsistently discarded the selected task | Setup retains its origin and draft until actual submission. Cancel returns to the origin; accepted operations remain distinct from unsubmitted drafts. |
+| Azure options/review/results accumulated on one screen | Separate Configure, Review and Outcome states. Continuation inspects the accepted operation; duplicate submission cannot replay installation. |
+| Import mixed different transfer tasks | Choose the import task first, then expose its actual source/destination steps. |
+| Adding a host required abandoning setup | Contextual Add host opens the existing editor and returns to the initiating task. |
+| Host save followed by failed refresh looked unsaved | Preserve the accepted identity and distinguish follow-up connectivity failure. Restore keyboard focus only if the user has not moved elsewhere. |
+
+## Model and Apps
+
+| Finding | Correction |
+| --- | --- |
+| Remote Disable was unreachable | Expose it from the observed saved startup preference, separately from runtime readiness. |
+| Existing client access disappeared after reload | Select existing named credentials and explicitly copy their keys through the existing native operation; no plaintext persistence. |
+| One failed progress read stranded remote setup | Continue observing the same native session. Cancellation failures stay in the modal and do not claim cancellation succeeded. |
+| Custom endpoint saving required a potentially paid test | Save connection and Test response have separate effects. Testing is optional and cannot silently save. |
+| Cancel implied undoing completed authentication | Acknowledged credential/OAuth/endpoint writes use Done; model selection remains a distinct uncommitted choice. |
+| Bot setup required repeated page hopping | One Configure task contains explicit private token storage, access and default permissions. Configuration saves once through the existing native boundary; per-person exceptions remain separate. |
+| Unsupported task cards led into dead ends | Entry descriptions use actual capabilities, including existing-access alternatives, while preserving useful read-only information. |
+| Credential/person creation acknowledgement disappeared when refresh failed | Retain the public identity before refreshing. Observation retry does not create a duplicate credential. |
+
+## System and Knowledge
+
+| Finding | Correction |
+| --- | --- |
+| Unsaved Cancel and saved-pending discard were conflated | Restore local draft baselines separately from discarding saved pending intent. Neither silently replaces newer edits. |
+| Backup initialization required stop/navigate/initialize/navigate/start | Stop, initialize/restore and Start are together, with the existing native confirmations and offline safety checks. |
+| Settings displaced observed protection status | Inspect status on entry and retain target/configuration-bound observations with their time; configuration alone is never proof of protection. |
+| Backup child pages lost the save boundary | Coverage and expert edits preserve one native save boundary and explicit return/cancellation behavior. |
+| Checkpoint inspection demanded destinations first | Inspect source first; destinations are reviewed and rechecked before mutation. Offer Open restored assistant without starting it. |
+| Export warnings were buried in technical output | Actionable warnings appear in the result. |
+| Logs required manual initial loading and retained unexplained old output | Read automatically, omit unsupported filters, refresh on selection changes, and label retained output with its prior scope/time on failure. Discard cross-instance output. |
+| Rotation hid affected apps and lost successful-write acknowledgement | Show known usages and preserve replacement-key access after a failed status read; do not encourage another rotation. |
+| Private credential/task/approval paths were disconnected | Carry public credential identity into drafting; structured review preserves digest-bound approval. Revisions create new immutable tasks and leave prior grants explicit. |
+| Knowledge used global failures and disappeared during unrelated work | Local loading/failure/reconnect state; no render retry loop. The native guest still hides for inactive views, Settings, modal dialogs and non-ready instances. |
+
+## Verification boundaries
+
+The browser suite exercises actual Admin HTML/CSS/modules with synthetic native
+responses. It covers phone and desktop navigation, keyboard focus, failed reads,
+acknowledged writes followed by refresh failures, postponed interruption,
+source/destination changes during confirmation, remote progress recovery and
+credential handling. Tests also retain native confirmation, concurrency and
+backup safety coverage. The focused System fixture isolates snapshot rendering;
+the existing integrated deployment/checkpoint/custody suites cover that boundary.
+
+Run `bun run --cwd packages/electron test:providers:browser` for the complete
+renderer suite. Repository typechecks, regression tests, lint, CLI build and Admin
+bundle remain required. Screenshots are reviewed as evidence of real task states,
+not as a substitute for interaction testing.
+
+This work does not certify live provider authentication, bot messaging, Azure
+provisioning, real backup restoration, desktop updater delivery or AKM's native
+guest on a production instance. Those services were not exercised or modified.
+The Scratch preview must be published and verified separately; local captures
+must not be described as the deployed preview.

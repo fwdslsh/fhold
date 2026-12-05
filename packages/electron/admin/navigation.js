@@ -1,5 +1,35 @@
 import { state, viewMeta } from './state.js';
 
+let restoringHistory = false;
+let lastNavigation;
+const instanceKey = () => JSON.stringify(state.currentSnapshot?.identity?.ref || null);
+
+export function rememberNavigation() {
+	if (restoringHistory || !state.currentSnapshot || !globalThis.history) return;
+	const view = document.getElementById(`view-${state.currentView}`);
+	const detail = [...(view?.querySelectorAll('[data-detail-page]') || [])]
+		.filter((page) => !page.closest('[hidden]'))
+		.at(-1)?.id;
+	const editor =
+		state.currentView === 'provider' && !state.providerEditor?.suspended
+			? state.providerEditor
+			: undefined;
+	const route = {
+		instance: instanceKey(),
+		view: state.currentView,
+		detail,
+		...(editor
+			? { providerEditor: { kind: editor.kind, provider: editor.provider, stage: editor.stage } }
+			: {})
+	};
+	const key = JSON.stringify(route);
+	if (key === lastNavigation) return;
+	if (!history.state?.fholdNavigation || history.state.fholdNavigation.instance !== route.instance)
+		history.replaceState({ fholdNavigation: route }, '');
+	else history.pushState({ fholdNavigation: route }, '');
+	lastNavigation = key;
+}
+
 // Local view navigation: keep the existing form nodes (and unsaved drafts)
 // mounted while moving between a card index and its editors.
 function pages(scope) {
@@ -23,9 +53,17 @@ export function openDetail(id, { focus = true, resetChildren = true } = {}) {
 	display(scope, page);
 	page.dispatchEvent(new CustomEvent('detail-open'));
 	renderLocation();
+	if (focus) rememberNavigation();
 	if (focus) {
-		page.querySelector('h2').focus();
-		page.scrollIntoView({ block: 'start' });
+		page.querySelector('h2').focus({ preventScroll: true });
+		const location = document.getElementById('page-location') || page;
+		location.scrollIntoView({ block: 'start' });
+		const header = document.querySelector('.app-header');
+		if (header && getComputedStyle(header).position === 'sticky') {
+			const overlap =
+				location.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 8;
+			if (overlap < 0) window.scrollBy({ top: overlap });
+		}
 	}
 }
 
@@ -36,7 +74,7 @@ export function resetDetails(view) {
 		display(scope, null);
 }
 
-export function bindDetailNavigation() {
+export function bindDetailNavigation(showView) {
 	for (const scope of document.querySelectorAll('[data-navigation]')) {
 		const index = document.createElement('nav');
 		index.dataset.navigationIndex = '';
@@ -63,6 +101,7 @@ export function bindDetailNavigation() {
 			back.addEventListener('click', () => {
 				display(scope, null);
 				renderLocation();
+				rememberNavigation();
 				button.focus();
 			});
 			page.prepend(back);
@@ -72,6 +111,41 @@ export function bindDetailNavigation() {
 		);
 		if (summary) summary.after(index);
 		else scope.prepend(index);
+	}
+	window.addEventListener('popstate', (event) => {
+		const route = event.state?.fholdNavigation;
+		if (!route || route.instance !== instanceKey() || !viewMeta[route.view]) return;
+		restoringHistory = true;
+		try {
+			showView(route.view);
+			if (route.detail) openDetail(route.detail);
+			if (route.view === 'provider')
+				document.dispatchEvent(
+					new CustomEvent('provider-route', { detail: route.providerEditor || null })
+				);
+			lastNavigation = JSON.stringify(route);
+		} finally {
+			restoringHistory = false;
+		}
+	});
+}
+
+export function renderNavigationCapabilities(snapshot) {
+	for (const page of document.querySelectorAll('[data-task-capability]')) {
+		const entry = document.querySelector(`[data-detail-target="${page.id}"] span`);
+		if (!entry) continue;
+		const capabilities = page.dataset.taskCapability
+			.split(' ')
+			.map((key) => snapshot.operations?.[key]);
+		const capability =
+			capabilities.find((item) => item?.support === 'supported') || capabilities[0];
+		entry.textContent = capabilities.some(
+			(item) => item?.support === 'supported' && item.availability?.state === 'ready'
+		)
+			? page.dataset.description
+			: capability?.reason ||
+				capability?.availability?.reason ||
+				'Unavailable through this connection.';
 	}
 }
 
@@ -94,7 +168,7 @@ export function renderLocation() {
 			document.querySelector(`[data-view="${state.currentView}"]`).click();
 		}
 	});
-	for (const page of selected)
+	for (const page of selected.slice(0, -1))
 		items.push({ title: page.dataset.title, action: () => openDetail(page.id) });
 	items.forEach((item, index) => {
 		if (index) {
@@ -103,14 +177,10 @@ export function renderLocation() {
 			separator.setAttribute('aria-hidden', 'true');
 			location.append(separator);
 		}
-		const current = index === items.length - 1;
-		const element = document.createElement(current ? 'span' : 'button');
+		const element = document.createElement('button');
 		element.textContent = item.title;
-		if (current) element.setAttribute('aria-current', 'page');
-		else {
-			element.type = 'button';
-			element.addEventListener('click', item.action);
-		}
+		element.type = 'button';
+		element.addEventListener('click', item.action);
 		location.append(element);
 	});
 }

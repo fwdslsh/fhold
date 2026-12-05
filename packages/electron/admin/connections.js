@@ -1,6 +1,6 @@
 import { applyAppPermissions, copyAccessKey, updateAppPermissions } from './access.js';
 import { saveConfigAndOfferRestart } from './configuration.js';
-import { offerRestart } from './restart.js';
+import { render } from './snapshot.js';
 import { csv, isHealthy, isRunning, known } from './model.js';
 import { openDetail } from './navigation.js';
 import { policyLabels, state } from './state.js';
@@ -23,6 +23,10 @@ export function secretConfigured(snapshot, portal, name) {
 export function renderPortalSecrets(snapshot) {
 	for (const portal of ['discord', 'slack']) {
 		const ready = portalTokensReady(snapshot, portal);
+		if (!ready) {
+			const requirements = byId(`${portal}-tokens`).querySelector('details');
+			if (requirements) requirements.open = true;
+		}
 		setBadge(
 			byId(`${portal}-token-status`),
 			ready ? 'Saved' : known(snapshot.apps?.config) ? 'Not configured' : 'Not reported',
@@ -439,16 +443,7 @@ export function bindConnectionsEvents() {
 	for (const portal of ['discord', 'slack']) {
 		byId(`${portal}-permissions-form`).addEventListener('submit', async (event) => {
 			event.preventDefault();
-			if (state.operationInFlight || !state.currentConfig) return;
-			const config = structuredClone(state.currentConfig);
-			if (!applyAppPermissions(config, portal)) return;
-			const title = portal === 'discord' ? 'Discord' : 'Slack';
-			await saveConfigAndOfferRestart(
-				config,
-				`${portal}-permissions-form`,
-				`Saving ${title} permissions`,
-				`${title} permissions saved.`
-			);
+			byId(`${portal}-connections-form`).requestSubmit();
 		});
 		byId(`${portal}-connections-form`).addEventListener('submit', async (event) => {
 			event.preventDefault();
@@ -474,7 +469,7 @@ export function bindConnectionsEvents() {
 			const title = portal === 'discord' ? 'Discord' : 'Slack';
 			if (enabled && allowed.length === 0) {
 				showConnectionApp(portal);
-				openDetail(`${portal}-access-page`);
+				openDetail(`${portal}-tokens`);
 				byId(`${portal}-access-disclosure`).scrollIntoView({ block: 'nearest' });
 				notice(
 					`Add at least one allowed ${portal === 'discord' ? 'server, role or user' : 'channel or user'} before enabling ${title}.`,
@@ -499,18 +494,22 @@ export function bindConnectionsEvents() {
 				return;
 			}
 			const config = structuredClone(state.currentConfig);
+			if (!applyAppPermissions(config, portal)) return;
 			config.portals[portal] = {
 				...config.portals[portal],
 				enabled,
 				access
 			};
 			if (enabled) config.gateway.enabled = true;
-			await saveConfigAndOfferRestart(
+			const submittedPolicy = config.credentials[config.portals[portal].credential].policy;
+			const saved = await saveConfigAndOfferRestart(
 				config,
 				`${portal}-connections-form`,
-				`Saving ${title} access`,
-				`${title} access saved.`
+				`Saving ${title} configuration`,
+				`${title} configuration saved.`
 			);
+			if (saved && byId(`${portal}-permissions`).querySelector('input:checked')?.value === submittedPolicy)
+				setFormClean(`${portal}-permissions-form`);
 		});
 	}
 
@@ -610,7 +609,15 @@ export function bindConnectionsEvents() {
 				`${title} tokens saved privately.`,
 				{ statusTarget: byId(`${portal}-token-form`) }
 			);
-			if (result) await offerRestart(result);
+			if (result) {
+				render(result);
+				notice(
+					`${title} tokens saved privately. Finish availability, access and permissions below, then save the bot configuration.`,
+					'success',
+					{ statusTarget: byId(`${portal}-token-form`) }
+				);
+				byId(portal).focus();
+			}
 		});
 	}
 }

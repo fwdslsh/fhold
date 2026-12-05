@@ -9,7 +9,13 @@ import {
 	instancePresentation,
 	selectedLogOptions
 } from './instance-presentation.js';
-import { bindDetailNavigation, openDetail, resetDetails, renderLocation } from './navigation.js';
+import {
+	bindDetailNavigation,
+	openDetail,
+	resetDetails,
+	renderLocation,
+	rememberNavigation
+} from './navigation.js';
 
 export const byId = (id) => document.getElementById(id);
 
@@ -32,7 +38,12 @@ function actionStatus(source, value, tone) {
 	const owner =
 		source?.tagName === 'FORM'
 			? source
-			: source?.form || source?.closest?.('form') || source?.closest?.('[data-action-feedback]');
+			: source?.form ||
+				source?.closest?.('form') ||
+				source?.closest?.(
+					'[data-action-feedback], dialog, [data-detail-page], [data-view-panel]'
+				) ||
+				byId(`view-${state.currentView}`);
 	const button = source?.tagName === 'BUTTON' ? source : undefined;
 	if (!owner && !button) return;
 	let status = owner
@@ -62,11 +73,6 @@ function actionStatus(source, value, tone) {
 export function notice(value, tone = 'success', options = {}) {
 	const localStatus =
 		value || options.statusTarget ? actionStatus(options.statusTarget, value, tone) : undefined;
-	if (!value && !options.statusTarget)
-		for (const status of all('[data-action-status]')) {
-			status.hidden = true;
-			status.textContent = '';
-		}
 	const element = byId('notice');
 	const wizardStatus = !byId('install-section').hidden
 		? byId('install-status')
@@ -91,7 +97,9 @@ export function notice(value, tone = 'success', options = {}) {
 		wizardStatus.setAttribute('role', tone === 'error' ? 'alert' : 'status');
 	}
 	element.className = `notice ${tone}`;
-	element.hidden = !!wizardStatus || localVisible;
+	// An operation still belongs to its original task after navigation. Never
+	// promote its result into an unrelated page's global alert.
+	element.hidden = !!wizardStatus || !!localStatus;
 	if (tone === 'error') {
 		element.setAttribute('role', 'alert');
 		element.setAttribute('aria-live', 'assertive');
@@ -108,6 +116,7 @@ export function notice(value, tone = 'success', options = {}) {
 	}
 }
 
+let activeBusyRegion;
 export function setBusy(value) {
 	state.operationInFlight = value;
 	document.body.dataset.busy = String(value);
@@ -120,10 +129,19 @@ export function setBusy(value) {
 				: !byId('instance-welcome').hidden
 					? byId('instance-welcome')
 					: byId('main-content');
-	busyRegion?.setAttribute('aria-busy', String(value));
+	if (value) activeBusyRegion = busyRegion;
+	activeBusyRegion?.setAttribute('aria-busy', String(value));
+	if (!value) activeBusyRegion = undefined;
 	if (value) {
 		state.disabledButtons = all('button').map((button) => ({ button, disabled: button.disabled }));
-		for (const { button } of state.disabledButtons) button.disabled = true;
+		for (const { button } of state.disabledButtons) {
+			if (
+				!button.matches?.(
+					'[data-view], [data-view-target], [data-detail-target], .detail-back, #page-location button, [data-admin-settings]'
+				)
+			)
+				button.disabled = true;
+		}
 	} else {
 		for (const { button, disabled } of state.disabledButtons) button.disabled = disabled;
 		state.disabledButtons = [];
@@ -131,7 +149,7 @@ export function setBusy(value) {
 			renderInstallationReadiness(state.installationReadiness);
 		if (state.currentSnapshot) renderRuntimeControls(state.currentSnapshot);
 	}
-	byId('instance-picker').disabled = value;
+	byId('instance-picker').disabled = value || !!state.knowledgeOpening;
 }
 
 export async function operation(
@@ -226,7 +244,7 @@ export function showView(name, options = {}) {
 	if (!ready && name !== 'provider') return;
 	const enteringKnowledge = name === 'knowledge' && state.currentView !== name;
 	if (options.reset === true) resetDetails(byId(`view-${name}`));
-	if (state.currentView !== name && !byId('notice').className.includes('error')) notice('');
+	if (state.currentView !== name) byId('notice').hidden = true;
 	state.currentView = name;
 	document.body.dataset.activeView = name;
 	byId('knowledge-fields').hidden = name !== 'knowledge';
@@ -253,6 +271,7 @@ export function showView(name, options = {}) {
 	);
 	byId('view-description').hidden = !byId('view-description').textContent;
 	renderLocation();
+	if (options.history !== false) rememberNavigation();
 	if (options.focus === true) {
 		const view = byId(`view-${name}`);
 		const heading = [...view.querySelectorAll('h2[tabindex="-1"]')].find((node) =>
@@ -264,7 +283,31 @@ export function showView(name, options = {}) {
 	// Navigation opens native access once. Snapshot renders must not reload the
 	// browser or repeatedly retry a failed launch.
 	if (enteringKnowledge && instanceCapability('data.knowledgeUi').supported)
-		void operation('Opening AKM UI', () => state.api.openKnowledge(), '');
+		void openKnowledgeTask();
+}
+
+async function openKnowledgeTask() {
+	if (state.knowledgeOpening || !instanceCapability('data.knowledgeUi').supported) return;
+	state.knowledgeOpening = true;
+	byId('instance-picker').disabled = true;
+	const status = byId('knowledge-status');
+	status.hidden = false;
+	status.setAttribute('role', 'status');
+	setText('knowledge-message', 'Opening knowledge…');
+	byId('knowledge-retry').hidden = true;
+	byId('knowledge-viewport').hidden = true;
+	try {
+		await state.api.openKnowledge();
+		status.hidden = true;
+		byId('knowledge-viewport').hidden = false;
+	} catch (error) {
+		status.setAttribute('role', 'alert');
+		setText('knowledge-message', message(error));
+		byId('knowledge-retry').hidden = false;
+	} finally {
+		state.knowledgeOpening = false;
+		byId('instance-picker').disabled = state.operationInFlight;
+	}
 }
 
 export function showConnectionApp(name) {
@@ -273,8 +316,57 @@ export function showConnectionApp(name) {
 	openDetail(`${name}-connection`);
 }
 
+let logRead = 0;
+let loadedLogScope = '';
+let loadedLogTarget;
+async function loadRecentLogs() {
+	if (!instanceCapability('host.logs').supported) return;
+	const request = ++logRead;
+	const target = JSON.stringify(state.currentSnapshot?.identity.ref);
+	if (loadedLogTarget !== target) {
+		loadedLogScope = '';
+		byId('logs').value = '';
+		loadedLogTarget = target;
+	}
+	const options = selectedLogOptions() || {};
+	const scope = [options.type || 'Services', options.revision, options.container]
+		.filter(Boolean)
+		.join(' · ');
+	const button = byId('load-logs');
+	button.disabled = true;
+	const label = byId('logs-scope');
+	label.textContent = loadedLogScope
+		? `Refreshing… Previous output: ${loadedLogScope}`
+		: 'Loading logs…';
+	try {
+		const logs = await state.api.operation('host.logs', { tail: 250, ...options });
+		if (request !== logRead || target !== JSON.stringify(state.currentSnapshot?.identity.ref))
+			return;
+		byId('logs').value = logs || 'No recent log entries.';
+		loadedLogScope = `${scope} · ${new Date().toLocaleTimeString()}`;
+		label.textContent = loadedLogScope;
+		notice('', 'success', { statusTarget: button });
+	} catch (error) {
+		if (request !== logRead || target !== JSON.stringify(state.currentSnapshot?.identity.ref))
+			return;
+		label.textContent = loadedLogScope ? `Previous output: ${loadedLogScope}` : 'Logs unavailable.';
+		notice(message(error), 'error', { statusTarget: button, persist: true });
+	} finally {
+		if (request === logRead) button.disabled = false;
+	}
+}
+
 export function bindUiEvents() {
-	bindDetailNavigation();
+	// Fixed phone navigation grows with text zoom and translated/wrapped labels.
+	// Reserve its measured height so the final form action remains reachable.
+	if (typeof ResizeObserver !== 'undefined') {
+		new ResizeObserver(([entry]) => {
+			const height = Math.ceil(entry.target.getBoundingClientRect().height);
+			if (height) document.documentElement.style.setProperty('--primary-nav-height', `${height}px`);
+		}).observe(byId('primary-nav'));
+	}
+	bindDetailNavigation((name) => showView(name, { focus: true, history: false, reset: true }));
+	byId('knowledge-retry').addEventListener('click', () => void openKnowledgeTask());
 	byId('dismiss-notice').addEventListener('click', () => notice(''));
 
 	byId('retry-snapshot').addEventListener('click', () => {
@@ -297,17 +389,19 @@ export function bindUiEvents() {
 	}
 
 	for (const button of all('[data-view]')) {
-		button.addEventListener('click', () =>
+		button.addEventListener('click', () => {
+			if (button.dataset.view === 'provider')
+				document.dispatchEvent(new CustomEvent('provider-route', { detail: null }));
 			showView(button.dataset.view, {
 				focus: true,
-				reset: state.currentView === button.dataset.view
-			})
-		);
+				reset: true
+			});
+		});
 	}
 
 	for (const button of all('[data-view-target]')) {
 		button.addEventListener('click', () => {
-			showView(button.dataset.viewTarget, { focus: true });
+			showView(button.dataset.viewTarget, { focus: true, history: !button.dataset.sectionTarget });
 			const section = button.dataset.sectionTarget ? byId(button.dataset.sectionTarget) : null;
 			if (
 				section &&
@@ -318,12 +412,8 @@ export function bindUiEvents() {
 		});
 	}
 
-	byId('load-logs').addEventListener('click', async () => {
-		const logs = await operation(
-			'Loading recent logs',
-			() => state.api.operation('host.logs', { tail: 250, ...selectedLogOptions() }),
-			'Recent logs loaded.'
-		);
-		if (typeof logs === 'string') byId('logs').value = logs || 'No recent log entries.';
-	});
+	byId('load-logs').addEventListener('click', () => void loadRecentLogs());
+	byId('recent-logs').addEventListener('detail-open', () => void loadRecentLogs());
+	for (const id of ['log-source', 'log-revision', 'log-container'])
+		byId(id).addEventListener('change', () => void loadRecentLogs());
 }

@@ -28,6 +28,7 @@ export function createAdminState() {
 		providerTestTarget: null,
 		activeOAuth: null,
 		operationInFlight: false,
+		knowledgeOpening: false,
 		installConnection: null,
 		importContentAfterInstall: false,
 		installOptions: null,

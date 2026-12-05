@@ -84,11 +84,11 @@ does not resolve the underlying structure.
 
 ### Findings and resolution
 
-The findings below describe the audited starting point. The follow-up implements
-all eight; the current interface has 33 forms because independent save boundaries
-are now explicit, but shows fewer forms at once. More internal form elements are
-not more user steps: navigation exposes one relevant task rather than every
-configuration operation simultaneously.
+The findings below describe an earlier starting point. The December 4 end-to-end
+review found that these structural changes did not establish coherent task flows.
+Form counts and narrower screenshots are not acceptance evidence. See
+[the end-to-end corrections](admin-ux-task-corrections.md) for the subsequent
+behavior fixes and verification boundaries.
 
 | Priority | Location | Audited pattern | Direction for correction |
 | --- | --- | --- | --- |
@@ -184,14 +184,11 @@ The review uses the primary typography, button and WCAG references linked in
 are product choices, not claims that WCAG mandates a particular font size.
 No component framework, font dependency or parallel stylesheet was introduced.
 
-The actual renderer walkthrough checks computed field/button/header type and
-Cancel visibility at 320px and 390px, the narrow permissions dialog, and readable
-pending-restart notices. Existing text-resize, keyboard and layout checks remain.
-The preview walkthrough renders 28 Apps/System forms at both phone widths,
-plus library, model, host settings, setup and dialog states. Visual review caught
-crowded library actions and a cramped two-column pending notice that document
-scroll-width checks alone did not detect. The action row now sizes columns to
-labels, and the notice places its action below the text on phones.
+The earlier renderer walkthrough checked computed type, Cancel visibility and
+overflow at 320px and 390px, but wrongly accepted a global pending-Apply panel
+over unrelated tasks. The subsequent end-to-end corrections remove that panel
+and test task outcomes, navigation and partial failures. Existing text-resize,
+keyboard and layout checks remain; they cannot establish usability by themselves.
 
 These checks use synthetic native responses. They qualify interface behavior
 and presentation, not live provider authentication or a deployed instance.
