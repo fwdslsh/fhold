@@ -290,6 +290,42 @@ describe('Native provider manager settings', () => {
 		expect(native.modelRequests).toHaveLength(0);
 	});
 
+	it('edits connection details without choosing or changing any model', async () => {
+		const current = fixture();
+		const native = nativeFixture(current.home, current.configPath);
+		const result = await saveProviderEndpoint(
+			current.home,
+			{
+				provider: 'existing',
+				name: 'Updated connection',
+				url: 'http://192.0.2.21:8090/v1'
+			},
+			native
+		);
+		const config = readConfiguration(current.configPath);
+		expect((config.providers as typeof current.configuration.providers).existing.models).toEqual(
+			current.configuration.providers.existing.models
+		);
+		expect(config.model).toBe(current.configuration.model);
+		expect(config.small_model).toBe(current.configuration.small_model);
+		expect(result.write?.effective).toBe('verified');
+		expect(native.modelRequests).toHaveLength(0);
+		await expect(
+			saveProviderEndpoint(
+				current.home,
+				{
+					provider: 'new-endpoint',
+					name: 'New connection',
+					url: 'http://192.0.2.21:8090/v1'
+				},
+				native
+			)
+		).rejects.toThrow('Choose a model for the new connection.');
+		expect(
+			(readConfiguration(current.configPath).providers as Record<string, unknown>)['new-endpoint']
+		).toBeUndefined();
+	});
+
 	it('stores an optional endpoint key only through native auth, never inline in operator config', async () => {
 		const current = fixture();
 		const native = nativeFixture(current.home, current.configPath);

@@ -1,3 +1,4 @@
+import { resetDetails, renderNavigationCapabilities } from './navigation.js';
 import { renderCredentials, renderMappings } from './access.js';
 import { resetCustody } from './custody.js';
 import { renderConnectionKeys } from './keys.js';
@@ -8,7 +9,12 @@ import {
 	updateConditionalConnections,
 	updatePortalTokenFields
 } from './connections.js';
-import { loadProviders, renderReadiness, resetProviderState } from './providers.js';
+import {
+	loadProviders,
+	renderReadiness,
+	resetProviderState,
+	renderProviderAvailability
+} from './providers.js';
 import { known } from './model.js';
 import { renderPhase, renderServices } from './runtime.js';
 import { renderInstallationReadiness, renderInstancePicker } from './instances.js';
@@ -17,6 +23,7 @@ import { renderRecovery, updateRecoveryFields } from './recovery.js';
 import { state } from './state.js';
 import {
 	renderInstanceCapabilities,
+	instanceCapability,
 	renderInstanceDetails,
 	renderPlatformAccess
 } from './instance-presentation.js';
@@ -41,13 +48,22 @@ export function render(snapshot, options = {}) {
 	const phase = lifecycle(snapshot);
 	state.currentSnapshot = snapshot;
 	state.currentConfig = snapshot.docker?.config || null;
+	byId('assistant-edition').value = state.currentConfig
+		? (state.currentConfig.assistant.edition ?? 'aio')
+		: '';
 	if (!sameInstance) {
+		for (const view of document.querySelectorAll('[data-view-panel]')) resetDetails(view);
 		resetCustody();
 		state.dirtyForms.clear();
 		resetProviderState();
 		state.deploymentSettings = null;
 		byId('deployment-edit-form').hidden = true;
+		byId('scheduling-edit-form').hidden = true;
+		byId('workers-edit-form').hidden = true;
+		byId('keepalive-edit-form').hidden = true;
 		byId('runtime-recovery-details').value = 'No checkpoint operation has run for this instance.';
+		byId('recovery-maintenance-details').value =
+			'No maintenance operation has run for this instance.';
 		byId('runtime-recovery-connection-string').value = '';
 	}
 	state.renderingSnapshot = true;
@@ -67,9 +83,11 @@ export function render(snapshot, options = {}) {
 	renderInstancePicker(snapshot);
 	renderPhase(phase);
 	renderInstanceCapabilities(snapshot);
+	renderNavigationCapabilities(snapshot);
 	renderInstanceDetails(snapshot);
 	renderPlatformAccess(snapshot);
 	renderConnectionDetails(snapshot);
+	renderProviderAvailability(snapshot);
 	renderServices(snapshot);
 	renderRemoteStatus(snapshot);
 	// App policy is an independent provider-neutral observation. It must remain
@@ -80,7 +98,12 @@ export function render(snapshot, options = {}) {
 	renderConnectionKeys(snapshot);
 	renderPortalSecrets(snapshot);
 	const agentConnected = snapshot.agent?.access?.state === 'known';
-	if (agentConnected && !state.providersLoaded) queueMicrotask(() => void loadProviders(false));
+	if (
+		agentConnected &&
+		instanceCapability('agent.providers', snapshot).supported &&
+		!state.providersLoaded
+	)
+		queueMicrotask(() => void loadProviders(false));
 	renderNetworkDetails(snapshot);
 	renderRecovery(snapshot);
 	updateRecoveryFields();
@@ -105,7 +128,6 @@ export function render(snapshot, options = {}) {
 	byId('slack').checked = config.portals.slack.enabled;
 	byId('assistant-bind').value = config.assistant.bindAddress;
 	byId('assistant-port').value = String(config.assistant.port);
-	byId('assistant-edition').value = config.assistant.edition ?? 'aio';
 	byId('gateway-bind').value = config.gateway.bindAddress;
 	byId('gateway-port').value = String(config.gateway.port);
 	const discordAccess = config.portals.discord.access;

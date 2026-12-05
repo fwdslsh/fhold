@@ -111,8 +111,8 @@ async function keyboardNavigation(window: BrowserWindow): Promise<void> {
 	// Traverse from document start with actual keyboard events, not programmatic focus.
 	await waitForRenderer(
 		window,
-		"!document.querySelector('#mobile-navigation').open",
-		'collapsed narrow navigation',
+		"document.querySelector('#primary-nav').checkVisibility()",
+		'persistent narrow navigation',
 		10_000,
 		true
 	);
@@ -125,21 +125,9 @@ async function keyboardNavigation(window: BrowserWindow): Promise<void> {
 	await press('Tab');
 	assert(
 		await window.webContents.executeJavaScript(
-			"document.activeElement?.id === 'mobile-navigation-label'"
+			"document.activeElement?.matches('[data-admin-settings]')"
 		),
-		'Keyboard did not reach collapsed navigation after the skip link.'
-	);
-	await press('Return');
-	assert(
-		await window.webContents.executeJavaScript("document.querySelector('#mobile-navigation').open"),
-		'Enter did not expand navigation.'
-	);
-	await press('Space');
-	assert(
-		await window.webContents.executeJavaScript(
-			"!document.querySelector('#mobile-navigation').open"
-		),
-		'Space did not collapse navigation.'
+		'Keyboard did not reach Admin settings after the assistant picker.'
 	);
 	await press('Tab', ['shift']);
 	assert(
@@ -153,7 +141,6 @@ async function keyboardNavigation(window: BrowserWindow): Promise<void> {
 	);
 	await press('Tab');
 	await press('Tab');
-	await press('Return');
 	for (const view of ['overview', 'provider', 'knowledge', 'connections']) {
 		await press('Tab');
 		assert(
@@ -166,12 +153,13 @@ async function keyboardNavigation(window: BrowserWindow): Promise<void> {
 	await press('Return');
 	assert(
 		await window.webContents.executeJavaScript(
-			"!document.querySelector('#mobile-navigation').open && !document.querySelector('#view-connections').hidden && document.activeElement?.id === 'view-title'"
+			"document.querySelector('#primary-nav').checkVisibility() && !document.querySelector('#view-connections').hidden && document.activeElement?.id === 'view-title'"
 		),
-		'Selecting a page did not close navigation and focus its heading.'
+		'Selecting a page did not retain navigation and focus its heading.'
 	);
 	visualAudits.push({
-		keyboard: 'Tab, Shift+Tab, instance picker, Enter, Space, page selection',
+		keyboard:
+			'Tab, Shift+Tab, assistant picker, Admin settings, persistent navigation, Enter page selection',
 		passed: true
 	});
 }
@@ -200,19 +188,19 @@ async function welcomeKeyboardNavigation(window: BrowserWindow): Promise<void> {
 		await window.webContents.executeJavaScript(
 			"document.activeElement.matches('[data-admin-settings]')"
 		),
-		'Welcome settings was not keyboard reachable.'
+		'Settings was not reachable immediately after the skip link.'
 	);
 	await press('Tab');
 	assert(
-		await window.webContents.executeJavaScript("document.activeElement.id === 'connect-host'"),
-		'Location browsing did not follow Settings in the library keyboard order.'
+		await window.webContents.executeJavaScript("document.activeElement.id === 'instance-search'"),
+		'Search was not keyboard reachable.'
 	);
 	await press('Tab');
 	assert(
 		await window.webContents.executeJavaScript(
 			"document.activeElement.id === 'begin-new-instance'"
 		),
-		'New assistant did not follow location browsing in keyboard order.'
+		'New assistant did not follow the empty library search in keyboard order.'
 	);
 	await press('Tab');
 	assert(
@@ -228,6 +216,16 @@ async function welcomeKeyboardNavigation(window: BrowserWindow): Promise<void> {
 			"!document.querySelector('#install-section').hidden && document.activeElement.id === 'install-instance-name'"
 		),
 		'Setup did not reveal the one install form and move focus to its name.'
+	);
+	await waitForRenderer(
+		window,
+		"!document.querySelector('#install-host').disabled",
+		'setup host choices loaded'
+	);
+	await press('Tab', ['shift']);
+	assert(
+		await window.webContents.executeJavaScript("document.activeElement.id === 'install-host'"),
+		'Setup host was not keyboard reachable.'
 	);
 	await press('Tab', ['shift']);
 	assert(
@@ -329,7 +327,7 @@ async function waitForRenderer(
 		}
 		const state = (await window.webContents.executeJavaScript(`(async () => {
 			const notice = document.querySelector('#notice');
-			const inlineError = [...document.querySelectorAll('#install-status, #instance-import-status, #hosting-status')]
+			const inlineError = [...document.querySelectorAll('#install-status, #instance-import-status, #hosting-manager-status, [data-action-status]')]
 				.find(element => !element.hidden && element.getAttribute('role') === 'alert' && element.getBoundingClientRect().height > 0);
 			return {
 				ready: Boolean(await (${expression})),
@@ -345,8 +343,8 @@ async function waitForRenderer(
 		busy: document.body.dataset.busy,
 		services: [...document.querySelectorAll('#services .service')].map(row => row.textContent),
 		notice: document.querySelector('#notice-message')?.textContent,
-		hostingStatus: document.querySelector('#hosting-status')?.textContent,
-		importDisabled: document.querySelector('#hosting-import')?.disabled,
+		hostingStatus: document.querySelector('#hosting-manager-status')?.textContent,
+		importDisabled: document.querySelector('#begin-instance-import')?.disabled,
 		restoreSummary: document.querySelector('#restore-summary')?.textContent,
 		restoreDisabled: document.querySelector('#apply-restore')?.disabled
 	})`);
@@ -546,16 +544,8 @@ async function browseLocalInstances(window: BrowserWindow): Promise<void> {
 	await window.webContents.executeJavaScript("document.querySelector('#instance-picker').click()");
 	await waitForRenderer(
 		window,
-		"document.querySelector('[data-connection-id=local]')?.checkVisibility() && document.body.dataset.busy !== 'true'",
-		'local location card'
-	);
-	await window.webContents.executeJavaScript(
-		"document.querySelector('[data-connection-id=local]').click()"
-	);
-	await waitForRenderer(
-		window,
-		"!document.querySelector('#hosting-location-results').hidden && document.body.dataset.busy !== 'true' && !document.querySelector('#hosting-install').disabled",
-		'local assistant discovery'
+		"!document.querySelector('#instance-welcome').hidden && document.body.dataset.busy !== 'true' && !document.querySelector('#begin-new-instance').disabled",
+		'cross-host instance library'
 	);
 }
 
@@ -600,8 +590,9 @@ async function verifySidebar(window: BrowserWindow, outputDir: string): Promise<
 			const homeDir = snapshot.docker?.homeDir;
 			if (!homeDir) throw new Error('The selected local fixture has no managed home.');
 			const picker = document.querySelector('#instance-picker');
-			return picker.tagName === 'BUTTON' && picker.textContent === snapshot.identity.name &&
-				picker.getAttribute('aria-label') === 'Choose another assistant' && picker.getBoundingClientRect().height >= 40 &&
+			return picker.tagName === 'BUTTON' && picker.textContent === 'Assistants' &&
+				document.querySelector('#active-assistant-name').textContent === snapshot.identity.name &&
+				picker.title === 'Back to all assistants' && picker.getBoundingClientRect().height >= 40 &&
 				!document.querySelector('.sidebar-footer') && !document.querySelector('#refresh') &&
 				!document.querySelector('#selected-instance-path') &&
 				document.querySelector('#overview-home').textContent === homeDir &&
@@ -630,7 +621,7 @@ async function verifySidebar(window: BrowserWindow, outputDir: string): Promise<
 		assert(
 			await window.webContents.executeJavaScript(`(() => {
 			const picker = document.querySelector('#instance-picker');
-			return picker.textContent.length > 50 &&
+			return document.querySelector('#active-assistant-name').textContent.length > 50 &&
 				document.querySelector('.sidebar').scrollWidth <= document.querySelector('.sidebar').clientWidth + 1;
 		})()`),
 			'Long identity spilled out of the instance picker.'
@@ -663,9 +654,7 @@ async function verifySidebar(window: BrowserWindow, outputDir: string): Promise<
 		);
 		for (const zoom of [1, 2]) {
 			await sizeViewport(window, 640, 640, zoom);
-			await window.webContents.executeJavaScript(
-				"document.querySelector('#mobile-navigation').open=true; window.scrollTo(0,0)"
-			);
+			await window.webContents.executeJavaScript('window.scrollTo(0,0)');
 			assert(
 				await window.webContents.executeJavaScript(`(() => {
 				const visible = (element) => {
@@ -818,8 +807,22 @@ async function connectProviderUi(
 		if (![...select.options].some(option => option.value === ${JSON.stringify(model)})) throw new Error('Requested native eligible model was not available.');
 		select.value = ${JSON.stringify(model)};
 		select.dispatchEvent(new Event('change', {bubbles:true}));
-		document.querySelector('#test-provider').click();
 	})()`);
+	if (
+		await window.webContents.executeJavaScript(
+			"document.querySelector('#save-provider-endpoint').checkVisibility()"
+		)
+	) {
+		await window.webContents.executeJavaScript(
+			"document.querySelector('#save-provider-endpoint').click()"
+		);
+		await waitForRenderer(
+			window,
+			"document.body.dataset.busy !== 'true' && (await import('./state.js')).state.providerEditor?.saved === true && !document.querySelector('#test-provider').disabled",
+			'explicit endpoint save before response testing'
+		);
+	}
+	await window.webContents.executeJavaScript("document.querySelector('#test-provider').click()");
 	await waitForRenderer(
 		window,
 		"(await import('./state.js')).state.lastReadiness?.ok === true && !document.querySelector('#use-provider-model').hidden && document.body.dataset.busy !== 'true'",
@@ -867,7 +870,7 @@ async function connectProviderUi(
 async function connectFixtureAgent(window: BrowserWindow): Promise<void> {
 	await window.webContents.executeJavaScript(`(() => {
 		document.querySelector('[data-view=provider]').click();
-		if (!document.querySelector('#provider-agent-access').hidden)
+		if (!document.querySelector('#provider-connect-agent').hidden)
 			document.querySelector('#provider-connect-agent').click();
 	})()`);
 	await waitForRenderer(
@@ -1181,15 +1184,6 @@ async function run(): Promise<Record<string, unknown>> {
 				'Cancel reload completed',
 				10000
 			);
-			await window.webContents.executeJavaScript("document.querySelector('#connect-host').click()");
-			await waitForRenderer(
-				window,
-				"!!document.querySelector('[data-connection-id=local]')",
-				'local location card'
-			);
-			await window.webContents.executeJavaScript(
-				"document.querySelector('[data-connection-id=local]').click()"
-			);
 			await waitForRenderer(
 				window,
 				"!document.querySelector('#choose-instance').hidden && document.body.dataset.busy!=='true'",
@@ -1209,7 +1203,6 @@ async function run(): Promise<Record<string, unknown>> {
 				await window.webContents.executeJavaScript("document.body.dataset.phase === 'welcome'"),
 				'Cancelled folder selection left welcome.'
 			);
-			await window.webContents.executeJavaScript("document.querySelector('#hosting-back').click()");
 			await window.webContents.executeJavaScript(
 				"document.querySelector('#begin-new-instance').click(); document.querySelector('#install-advanced > summary').click()"
 			);
@@ -1235,15 +1228,6 @@ async function run(): Promise<Record<string, unknown>> {
 				"document.body.dataset.phase==='welcome' && document.body.dataset.busy!=='true'",
 				'Cancel reload completed',
 				10000
-			);
-			await window.webContents.executeJavaScript("document.querySelector('#connect-host').click()");
-			await waitForRenderer(
-				window,
-				"!!document.querySelector('[data-connection-id=local]')",
-				'local location card'
-			);
-			await window.webContents.executeJavaScript(
-				"document.querySelector('[data-connection-id=local]').click()"
 			);
 			await waitForRenderer(
 				window,
@@ -1275,7 +1259,6 @@ async function run(): Promise<Record<string, unknown>> {
 				true
 			);
 			assert(!existsSync(join(otherHome, 'state')), 'Opening an empty folder began installation.');
-			await window.webContents.executeJavaScript("document.querySelector('#hosting-back').click()");
 			await window.webContents.executeJavaScript(`(() => {
 				document.querySelector('#begin-new-instance').click();
 				document.querySelector('#install-home').value = ${JSON.stringify(incompatibleHome)};
@@ -1806,7 +1789,7 @@ async function run(): Promise<Record<string, unknown>> {
 			'native AKM recall stayed ready across recreation after explicit hook approval, without remote startup or vendor login'
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('#codex-connection > .detail-back').click()"
+			"document.querySelector('#page-location button').click()"
 		);
 		await window.webContents.executeJavaScript(
 			"document.querySelector('[data-view=overview]').click()"
@@ -1847,7 +1830,7 @@ async function run(): Promise<Record<string, unknown>> {
 			await window.webContents.executeJavaScript(`(() => {
 				const cards = [...document.querySelectorAll('#view-system > [data-detail-page]')];
 				const backup = document.querySelector('#backup-recovery');
-				return cards.map(card => card.id).join(',') === 'backup-recovery,deployment-settings,installation-details,recent-logs,connection-keys,custody-panel' &&
+				return cards.map(card => card.id).join(',') === 'runtime-services,backup-recovery,keepalive-settings,deployment-edition,deployment-image-settings,deployment-scheduling,deployment-workers,installation-details,recent-logs,custody-panel' &&
 					cards.every(card => card.hidden) &&
 					backup.querySelector('h2').textContent.startsWith('Backup and recovery') &&
 					backup.contains(document.querySelector('#import-export')) &&
@@ -1858,12 +1841,12 @@ async function run(): Promise<Record<string, unknown>> {
 		await assertRenderedFloor(window, 'System section order');
 		const systemScreenshot = await capture(window, outputDir, '04k-system.png');
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-detail-target=import-export]').click(); document.querySelector('#import-export').scrollIntoView({block:'start'})"
+			"document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-section-target=import-export]').click(); document.querySelector('#import-export').scrollIntoView({block:'start'})"
 		);
 		await assertRenderedFloor(window, 'import and export');
 		const backupScreenshot = await capture(window, outputDir, '04d-backup.png');
 		await window.webContents.executeJavaScript(
-			"document.querySelector('#import-export > .detail-back').click(); document.querySelector('[data-detail-target=installation-details]').click(); document.querySelector('#installation-details').scrollIntoView({block:'start'})"
+			"document.querySelector('[data-view=system]').click(); document.querySelector('[data-detail-target=installation-details]').click(); document.querySelector('#installation-details').scrollIntoView({block:'start'})"
 		);
 		await assertRenderedFloor(window, 'troubleshooting');
 		const troubleshootingScreenshot = await capture(window, outputDir, '04e-troubleshooting.png');
@@ -1975,14 +1958,17 @@ async function run(): Promise<Record<string, unknown>> {
 		const beforeDeferredSave = { id: await containerId(), settings: await runtimeSettings() };
 		const sizeBeforeSave = window.getSize();
 		// Advanced native settings are CLI-owned, not controls in the AI-account UI.
-		// The normal CLI creates pending intent; Admin owns the explicit apply action.
+		// The normal CLI creates pending intent; Overview Start/Restart explicitly activates it.
 		await configureFixtureAssistant(homeDir, ['--timezone', 'Europe/London']);
 		await window.webContents.executeJavaScript(
 			"(async () => { await (await import('./snapshot.js')).refresh(); })()"
 		);
+		await window.webContents.executeJavaScript(
+			"document.querySelector('[data-view=overview]').click()"
+		);
 		await waitForRenderer(
 			window,
-			`document.body.dataset.busy !== 'true' && !document.querySelector('#pending-restart').hidden &&
+			`document.body.dataset.busy !== 'true' && document.querySelector('#runtime-pending-note').checkVisibility() &&
 				(await import('./state.js')).state.currentConfig.assistant.timezone === 'Europe/London'`,
 			'CLI-generated pending intent visible in Admin without restarting'
 		);
@@ -1998,7 +1984,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await browseLocalInstances(window);
 		await waitForRenderer(
 			window,
-			"!document.querySelector('#open-hosting').hidden && document.body.dataset.busy!=='true'",
+			"!document.querySelector('#instance-welcome').hidden && document.body.dataset.busy!=='true'",
 			'browse instances with saved changes'
 		);
 		// Opening the same instance reloads the renderer; its old DOM already
@@ -2007,13 +1993,16 @@ async function run(): Promise<Record<string, unknown>> {
 			window.webContents.once('did-finish-load', () => resolve());
 		});
 		await window.webContents.executeJavaScript(
-			`[...document.querySelectorAll('#hosting-instance-list .instance-choice')].find(button => button.getAttribute('aria-label').endsWith(${JSON.stringify(` at ${homeDir}`)})).click()`
+			`[...document.querySelectorAll('#recent-instances .instance-choice')].find(button => button.dataset.instanceKey === ${JSON.stringify(homeDir)}).click()`
 		);
 		await reopenedPendingInstance;
 		await waitForRenderer(
 			window,
-			"document.body.dataset.phase === 'ready' && !document.querySelector('#pending-restart').hidden",
+			"document.body.dataset.phase === 'ready' && !document.querySelector('#runtime-pending-note').hidden",
 			'pending restart after reopening the instance'
+		);
+		await window.webContents.executeJavaScript(
+			"document.querySelector('[data-view=overview]').click()"
 		);
 		assert(
 			JSON.stringify(window.getSize()) === JSON.stringify(sizeBeforeSave),
@@ -2021,12 +2010,10 @@ async function run(): Promise<Record<string, unknown>> {
 		);
 		const pendingRestartScreenshot = await capture(window, outputDir, '04o-pending-restart.png');
 		confirmations.push(1);
-		await window.webContents.executeJavaScript(
-			"document.querySelector('#apply-pending-restart').click()"
-		);
+		await window.webContents.executeJavaScript("document.querySelector('#restart-stack').click()");
 		await waitForRenderer(
 			window,
-			"document.body.dataset.busy !== 'true' && document.querySelector('#pending-restart').hidden && document.querySelector('#notice-message').textContent === 'completed: Saved settings applied. Containers started or restarted.'",
+			"document.body.dataset.busy !== 'true' && document.querySelector('#runtime-pending-note').hidden && document.querySelector('.runtime-panel [data-action-status]')?.textContent === 'completed: Saved settings applied. Containers started or restarted.'",
 			'confirmed restart applies saved settings'
 		);
 		assert(
@@ -2078,7 +2065,7 @@ async function run(): Promise<Record<string, unknown>> {
 			'the explicit OpenCode password reveal'
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-detail-target=claude-connection]').click()"
+			"document.querySelector('[data-view=connections]').click(); document.querySelector('[data-detail-target=claude-connection]').click(); document.querySelector('[data-detail-target=claude-desktop-page]').click(); document.querySelector('#claude-credential').value=''; document.querySelector('#claude-credential').dispatchEvent(new Event('change',{bubbles:true}))"
 		);
 		await waitForRenderer(
 			window,
@@ -2135,12 +2122,15 @@ async function run(): Promise<Record<string, unknown>> {
 		const claudeScreenshot = await capture(window, outputDir, '04f-claude-desktop.png', true);
 		await openControlDisclosures(window, '#save-mcp-permissions');
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-detail-target=mcp-connection]').click(); document.querySelector('#mcp-permissions-form').requestSubmit()"
+			"document.querySelector('[data-view=connections]').click(); document.querySelector('[data-detail-target=mcp-connection]').click(); document.querySelector('#mcp-credential').value=''; document.querySelector('#mcp-credential').dispatchEvent(new Event('change',{bubbles:true})); document.querySelector('#mcp-permissions-form').requestSubmit()"
 		);
 		await waitForRenderer(
 			window,
 			"document.body.dataset.busy!=='true' && document.querySelector('#mcp-credential').value && !document.querySelector('#mcp-connect-details').hidden",
 			'explicit MCP connection creation'
+		);
+		await window.webContents.executeJavaScript(
+			"document.querySelector('[data-edit-client-permissions=mcp]').click()"
 		);
 		await assertRadioLabelClick(window, 'mcp-policy-chat');
 		await assertRadioLabelClick(window, 'mcp-policy-read');
@@ -2215,7 +2205,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await waitForRenderer(
 			window,
 			`document.querySelector('#notice-message')?.textContent === 'Save a Discord bot token before enabling Discord.' &&
-					document.querySelector('#discord-tokens')?.checkVisibility() === true &&
+					document.querySelector('#discord-connection')?.checkVisibility() === true &&
 					document.activeElement?.id === 'discord-bot-token'`,
 			'the Discord private-token guidance',
 			10_000,
@@ -2248,7 +2238,7 @@ async function run(): Promise<Record<string, unknown>> {
 		})()`);
 		await waitForRenderer(
 			window,
-			"document.body.dataset.busy!=='true' && !document.querySelector('#pending-restart').hidden",
+			"document.body.dataset.busy!=='true' && !document.querySelector('#runtime-pending-note').hidden && document.querySelector('#mcp-connections-form [data-action-status]')?.textContent.includes('unchanged')",
 			'MCP app save with restart postponed'
 		);
 		assert(
@@ -2267,11 +2257,11 @@ async function run(): Promise<Record<string, unknown>> {
 		);
 		confirmations.push(1);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('#apply-pending-restart').click()"
+			"document.querySelector('[data-view=overview]').click(); document.querySelector('#restart-stack').click()"
 		);
 		await waitForRenderer(
 			window,
-			`document.querySelector('#notice-message')?.textContent === 'completed: Saved settings applied. Containers started or restarted.' &&
+			`document.querySelector('.runtime-panel [data-action-status]')?.textContent === 'completed: Saved settings applied. Containers started or restarted.' &&
 					[...document.querySelectorAll('#services .service')].some((row) =>
 						row.querySelector('.service-name')?.textContent === 'Protected access' && row.textContent.includes('Running normally'))`,
 			'the Guardian to become healthy'
@@ -2530,7 +2520,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await browseLocalInstances(window);
 		await waitForRenderer(
 			window,
-			"!document.querySelector('#open-hosting').hidden && document.body.dataset.busy!=='true'",
+			"!document.querySelector('#instance-welcome').hidden && document.body.dataset.busy!=='true'",
 			'instance browsing from management'
 		);
 		assert(
@@ -2542,7 +2532,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await assertRenderedFloor(window, 'narrow recent-instance list');
 		window.setSize(managedWindowSize[0], managedWindowSize[1]);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('#hosting-install').click()"
+			"document.querySelector('#begin-new-instance').click()"
 		);
 		await waitForRenderer(
 			window,
@@ -2751,13 +2741,13 @@ async function run(): Promise<Record<string, unknown>> {
 		);
 		await browseLocalInstances(window);
 		await window.webContents.executeJavaScript(
-			`[...document.querySelectorAll('#hosting-instance-list .instance-choice')].find(button => button.getAttribute('aria-label').endsWith(${JSON.stringify(` at ${homeDir}`)})).click()`
+			`[...document.querySelectorAll('#recent-instances .instance-choice')].find(button => button.dataset.instanceKey === ${JSON.stringify(homeDir)}).click()`
 		);
 		assert(
 			(await adminSnapshot()).docker?.homeDir === otherHome,
 			'Cancelled picker switch changed the actual managed home.'
 		);
-		await window.webContents.executeJavaScript("document.querySelector('#hosting-back').click()");
+		await window.webContents.executeJavaScript("document.querySelector('#library-back').click()");
 		assert(
 			await window.webContents.executeJavaScript(
 				"document.querySelector('#assistant-bind').checkVisibility() && document.querySelector('#assistant-bind').value === '192.0.2.77'"
@@ -2772,7 +2762,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await browseLocalInstances(window);
 		await window.webContents.executeJavaScript(`(() => {
 			window.confirm = () => true;
-			const card = [...document.querySelectorAll('#hosting-instance-list .instance-choice')].find(button => button.getAttribute('aria-label').endsWith(${JSON.stringify(` at ${homeDir}`)}));
+			const card = [...document.querySelectorAll('#recent-instances .instance-choice')].find(button => button.dataset.instanceKey === ${JSON.stringify(homeDir)});
 			if (card?.querySelector('.instance-name')?.textContent !== ${JSON.stringify(projectName)})
 				throw new Error('Instance card lost the saved name.');
 			card.click();
@@ -2801,9 +2791,14 @@ async function run(): Promise<Record<string, unknown>> {
 		);
 		await window.webContents.executeJavaScript(`(() => {
 			document.querySelector('[data-view=system]').click();
-			document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-detail-target=runtime-recovery]').click();
+			document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-backup-target=runtime-recovery]').click();
 			document.querySelector('#runtime-recovery').scrollIntoView({block:'start'});
 		})()`);
+		await waitForRenderer(
+			window,
+			"document.body.dataset.busy !== 'true' && !document.querySelector('#runtime-recovery-enabled').disabled",
+			'initial recovery observation before editing'
+		);
 		await assertRenderedFloor(window, 'portable versus runtime recovery');
 		const runtimeRecoveryOffScreenshot = await capture(
 			window,
@@ -2819,6 +2814,8 @@ async function run(): Promise<Record<string, unknown>> {
 			document.querySelector('#runtime-recovery-directory').value = ${JSON.stringify(checkpointDirectory)};
 			document.querySelector('#runtime-recovery-paths').value = '/tmp/fhold-custom-client';
 			document.querySelector('#runtime-recovery-sqlite').value = '/tmp/fhold-custom-client/state.sqlite';
+			document.querySelector('#runtime-recovery-interval-unit').value = '1';
+			document.querySelector('#runtime-recovery-max-unsaved-unit').value = '1';
 			document.querySelector('#runtime-recovery-interval').value = '2';
 			document.querySelector('#runtime-recovery-max-unsaved').value = '120';
 			document.querySelector('#runtime-recovery-directory').dispatchEvent(new Event('input', {bubbles:true}));
@@ -2826,7 +2823,7 @@ async function run(): Promise<Record<string, unknown>> {
 		})()`);
 		await waitForRenderer(
 			window,
-			"document.body.dataset.busy !== 'true' && document.querySelector('#notice-message').textContent.startsWith('Checkpoint settings saved.') && !document.querySelector('#pending-restart').hidden",
+			"document.body.dataset.busy !== 'true' && document.querySelector('#runtime-recovery-form [data-action-status]')?.textContent.startsWith('Checkpoint settings saved.') && !document.querySelector('#runtime-pending-note').hidden",
 			'saved recovery settings without initializing or restarting'
 		);
 		assert(
@@ -2929,7 +2926,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await window.webContents.executeJavaScript("document.querySelector('#start-stack').click()");
 		await waitForRenderer(
 			window,
-			"document.body.dataset.busy !== 'true' && document.querySelector('#notice-message').textContent === 'completed: start' && document.querySelector('#pending-restart').hidden",
+			"document.body.dataset.busy !== 'true' && document.querySelector('.runtime-panel [data-action-status]')?.textContent.startsWith('completed:') && document.querySelector('#runtime-pending-note').hidden",
 			'starting initialized recovery with saved settings'
 		);
 		await window.webContents.executeJavaScript(
@@ -2963,7 +2960,7 @@ async function run(): Promise<Record<string, unknown>> {
 			'Admin did not display actual accepted publication.'
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-detail-target=runtime-recovery]').click(); document.querySelector('#runtime-recovery-enabled').focus()"
+			"document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-backup-target=runtime-recovery]').click(); document.querySelector('#runtime-recovery-enabled').focus()"
 		);
 		await assertRenderedFloor(window, 'running runtime recovery');
 		assert(
@@ -2979,18 +2976,18 @@ async function run(): Promise<Record<string, unknown>> {
 			true
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-detail-target=runtime-recovery]').click(); document.querySelector('#runtime-recovery-advanced').open = true; document.querySelector('#runtime-recovery-instance-id').focus()"
+			"document.querySelector('[data-detail-target=recovery-coverage]').click(); document.querySelector('#runtime-recovery-sqlite').focus()"
 		);
 		await assertRenderedFloor(window, 'additional runtime paths and SQLite coverage');
 		assert(
 			await window.webContents.executeJavaScript(
-				"document.querySelector('#runtime-recovery-advanced').open && document.querySelector('#runtime-recovery-sqlite').getBoundingClientRect().height > 0"
+				"document.querySelector('#recovery-coverage').checkVisibility() && document.querySelector('#runtime-recovery-sqlite').getBoundingClientRect().height > 0"
 			),
 			'Additional SQLite controls were not visible for their rendered audit.'
 		);
 		assert(
 			await window.webContents.executeJavaScript(
-				"document.querySelector('#runtime-recovery-interval').value === '2' && document.querySelector('#runtime-recovery-max-unsaved').value === '120'"
+				"Number(document.querySelector('#runtime-recovery-interval').value) * Number(document.querySelector('#runtime-recovery-interval-unit').value) === 2 && Number(document.querySelector('#runtime-recovery-max-unsaved').value) * Number(document.querySelector('#runtime-recovery-max-unsaved-unit').value) === 120"
 			),
 			'Keyboard traversal changed saved recovery timing fields.'
 		);
@@ -3007,8 +3004,8 @@ async function run(): Promise<Record<string, unknown>> {
 			const config = state.currentSnapshot.docker?.config;
 			if (!config) throw new Error('The selected fixture has no managed recovery configuration.');
 			return {
-			interval: document.querySelector('#runtime-recovery-interval').value,
-			maxUnsaved: document.querySelector('#runtime-recovery-max-unsaved').value,
+			interval: Number(document.querySelector('#runtime-recovery-interval').value) * Number(document.querySelector('#runtime-recovery-interval-unit').value),
+			maxUnsaved: Number(document.querySelector('#runtime-recovery-max-unsaved').value) * Number(document.querySelector('#runtime-recovery-max-unsaved-unit').value),
 			focus: document.activeElement?.id,
 			savedInterval: config.recovery.intervalSeconds,
 			savedMaxUnsaved: config.recovery.maxUnsavedSeconds,
@@ -3016,7 +3013,7 @@ async function run(): Promise<Record<string, unknown>> {
 			};
 		})()`);
 		assert(
-			narrowRecoveryFields.interval === '2' && narrowRecoveryFields.maxUnsaved === '120',
+			narrowRecoveryFields.interval === 2 && narrowRecoveryFields.maxUnsaved === 120,
 			`Recovery timing fields changed during narrow keyboard traversal: ${JSON.stringify(narrowRecoveryFields)}.`
 		);
 		const runtimeRecoveryNarrowScreenshot = await capture(
@@ -3027,7 +3024,7 @@ async function run(): Promise<Record<string, unknown>> {
 		);
 		await sizeViewport(window, recoveryViewport.width, recoveryViewport.height);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('#runtime-recovery-advanced').open = false"
+			"document.querySelector('#recovery-coverage [data-recovery-return]').click()"
 		);
 		const priorContainer = await containerId();
 		confirmations.push(1);
@@ -3118,7 +3115,7 @@ async function run(): Promise<Record<string, unknown>> {
 		const fullExport = join(outputDir, 'full-instance-export');
 		await window.webContents.executeJavaScript(`(() => {
 			document.querySelector('[data-view=system]').click();
-			document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-detail-target=import-export]').click();
+			document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-section-target=import-export]').click();
 			document.querySelector('#backup-scope').value='instance';
 			document.querySelector('#backup-scope').dispatchEvent(new Event('change'));
 			document.querySelector('#backup-destination').value=${JSON.stringify(fullExport)};
@@ -3147,7 +3144,7 @@ async function run(): Promise<Record<string, unknown>> {
 		const sourceIntent = readFileSync(join(homeDir, 'state/stack.json'));
 		const sourceKey = readFileSync(join(homeDir, 'state/secrets/fhold_opencode_password'));
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-view=system]').click(); document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-detail-target=import-export]').click()"
+			"document.querySelector('[data-view=system]').click(); document.querySelector('[data-detail-target=backup-recovery]').click(); document.querySelector('[data-section-target=import-export]').click()"
 		);
 		confirmations.push(0);
 		const cancelledExportPrompt = prompts.length + 1;
@@ -3187,11 +3184,11 @@ async function run(): Promise<Record<string, unknown>> {
 		await browseLocalInstances(window);
 		await waitForRenderer(
 			window,
-			"!document.querySelector('#open-hosting').hidden && document.body.dataset.busy!=='true' && document.querySelector('#hosting-import').checkVisibility() && !document.querySelector('#hosting-import').disabled",
+			"!document.querySelector('#instance-welcome').hidden && document.body.dataset.busy!=='true' && document.querySelector('#begin-instance-import').checkVisibility() && !document.querySelector('#begin-instance-import').disabled",
 			'local chooser ready to import'
 		);
 		await window.webContents.executeJavaScript(
-			"window.confirm = () => true; document.querySelector('#hosting-import').click()"
+			"window.confirm = () => true; document.querySelector('#begin-instance-import').click()"
 		);
 		await waitForRenderer(
 			window,
@@ -3538,14 +3535,37 @@ async function verifyReopenedLaunch(): Promise<Record<string, unknown>> {
 		await waitForLoad(window);
 		await waitForRenderer(
 			window,
+			"document.body.dataset.phase === 'welcome' && !document.querySelector('#instance-welcome').hidden",
+			'cross-host library on a new app launch'
+		);
+		assert(
+			await window.webContents.executeJavaScript(
+				'(async () => !(await window.fholdAdmin.welcome()).selectedInstance)()'
+			),
+			'Launch implicitly selected an instance.'
+		);
+		assert(
+			readFileSync(preferencesPath, 'utf8') === preferences,
+			'Library startup rewrote preferences.'
+		);
+		await waitForRenderer(
+			window,
+			`[...document.querySelectorAll('#recent-instances button')].some(button => button.dataset.homeDir === ${JSON.stringify(expectedHome)} && !button.disabled)`,
+			'saved instance card'
+		);
+		await window.webContents.executeJavaScript(
+			`[...document.querySelectorAll('#recent-instances button')].find(button => button.dataset.homeDir === ${JSON.stringify(expectedHome)}).click()`
+		);
+		await waitForRenderer(
+			window,
 			"document.body.dataset.phase === 'ready' && !document.querySelector('#app-shell').hidden",
-			'automatic instance reopening in a new Electron process'
+			'explicit instance opening from the library'
 		);
 		assert(
 			await window.webContents.executeJavaScript(
 				`document.querySelector('#instance-picker').tagName === 'BUTTON' && document.querySelector('#overview-home').textContent === ${JSON.stringify(expectedHome)}`
 			),
-			'A fresh app launch did not select the last-used instance.'
+			'Explicit Open did not select the requested instance.'
 		);
 		assert(
 			await window.webContents.executeJavaScript(
@@ -3559,14 +3579,14 @@ async function verifyReopenedLaunch(): Promise<Record<string, unknown>> {
 		);
 		assert(
 			services(await adminSnapshot()).length === 0,
-			'Automatically reopening the instance started a container.'
+			'Opening the instance started a container.'
 		);
 		const reopened = await capture(window, outputDir, '09-reopened-instance.png');
 		await browseLocalInstances(window);
 		await waitForRenderer(
 			window,
-			"!document.querySelector('#open-hosting').hidden && document.body.dataset.busy!=='true'",
-			'browse other instances after automatic reopening'
+			"!document.querySelector('#instance-welcome').hidden && document.body.dataset.busy!=='true'",
+			'browse other instances after explicit opening'
 		);
 		assert(
 			await window.webContents.executeJavaScript(
@@ -3574,7 +3594,7 @@ async function verifyReopenedLaunch(): Promise<Record<string, unknown>> {
 			),
 			'Browsing cleared the current instance before an explicit Open.'
 		);
-		await window.webContents.executeJavaScript("document.querySelector('#hosting-back').click()");
+		await window.webContents.executeJavaScript("document.querySelector('#library-back').click()");
 		assert(
 			await window.webContents.executeJavaScript(
 				"document.querySelector('#instance-welcome').hidden && !document.querySelector('#app-shell').hidden"
@@ -3591,21 +3611,21 @@ async function verifyReopenedLaunch(): Promise<Record<string, unknown>> {
 		assert(window.getSize().join('x') === size, 'Reopening or switching resized the window.');
 		assert(
 			readFileSync(preferencesPath, 'utf8') === preferences,
-			'Automatic reopening rewrote recent-instance preferences.'
+			'Library browsing rewrote recent-instance preferences.'
 		);
 		assert(
 			readFileSync(join(expectedHome, 'state', 'stack.json'), 'utf8') === intent,
-			'Automatic reopening changed instance intent.'
+			'Library browsing changed instance intent.'
 		);
 		const welcome = await capture(window, outputDir, '09a-manual-instance-selection.png');
 		progress(
-			'new process reopened the previous instance read-only; browsing/Back preserved it across renderer reload without resizing or container startup'
+			'new process opened the library; explicit selection and browsing/Back preserved drafts across renderer reload without resizing or container startup'
 		);
 		return {
 			ok: true,
 			instanceLaunchVerified: {
-				automaticReopen: true,
-				welcomeOnlyOnFirstOrManualLaunch: true,
+				libraryOnEveryLaunch: true,
+				explicitOpenOnly: true,
 				noHomeOrPreferenceWrites: true,
 				noContainerStartup: true,
 				subtitleRemoved: true,
@@ -3662,15 +3682,6 @@ async function verifyKnowledgeLaunch(): Promise<Record<string, unknown>> {
 			await window.webContents.reload();
 		} else {
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [homeDir] });
-			await window.webContents.executeJavaScript("document.querySelector('#connect-host').click()");
-			await waitForRenderer(
-				window,
-				"!!document.querySelector('[data-connection-id=local]')",
-				'local location card'
-			);
-			await window.webContents.executeJavaScript(
-				"document.querySelector('[data-connection-id=local]').click()"
-			);
 			await waitForRenderer(
 				window,
 				"!document.querySelector('#choose-instance').hidden && document.body.dataset.busy !== 'true'",
@@ -3770,7 +3781,7 @@ async function verifyKnowledgeLaunch(): Promise<Record<string, unknown>> {
 		);
 		assert(embedded.getVisible(), 'Embedded browser did not return after modal dismissal.');
 		await window.webContents.executeJavaScript(
-			"document.querySelector('.sidebar [data-admin-settings]').click(); window.fholdAdmin.syncKnowledge()"
+			"document.querySelector('#app-shell [data-admin-settings]').click(); window.fholdAdmin.syncKnowledge()"
 		);
 		assert(!embedded.getVisible(), 'Embedded browser covered Admin settings.');
 		await window.webContents.executeJavaScript(

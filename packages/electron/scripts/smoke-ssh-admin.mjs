@@ -110,27 +110,16 @@ try {
 	});
 	await wait(() => evaluate("document.body?.dataset.phase==='welcome'"), 'Welcome');
 	const geometry = await evaluate('({width:outerWidth,height:outerHeight})');
-	await evaluate("document.querySelector('#connect-host').click()");
 	await wait(
 		() =>
 			evaluate(
-				"document.querySelector('[data-connection-id=qa]')?.checkVisibility() && document.body.dataset.busy !== 'true'"
-			),
-		'computer picker'
-	);
-	await evaluate(
-		"document.querySelector('[data-connection-id=qa]').click()"
-	);
-	await wait(
-		() =>
-			evaluate(
-				`document.body.dataset.busy !== 'true' && [...document.querySelectorAll('#hosting-instance-list button')].some(button=>button.textContent.includes(${JSON.stringify(home)}))`
+				`document.body.dataset.busy !== 'true' && [...document.querySelectorAll('#recent-instances .instance-choice')].some(button=>button.dataset.instanceKey===${JSON.stringify(JSON.stringify(['ssh-docker','qa',home]))})`
 			),
 		'automatic discovery'
 	);
 	await shot('instances');
 	await evaluate(
-		`[...document.querySelectorAll('#hosting-instance-list button')].find(button=>button.textContent.includes(${JSON.stringify(home)})).click()`
+		`[...document.querySelectorAll('#recent-instances .instance-choice')].find(button=>button.dataset.instanceKey===${JSON.stringify(JSON.stringify(['ssh-docker','qa',home]))}).click()`
 	);
 	await wait(
 		() =>
@@ -156,7 +145,7 @@ try {
 		await shot(page);
 	}
 	await evaluate(
-		"document.querySelector('.sidebar [data-admin-settings]').click()"
+		"document.querySelector('#app-shell [data-admin-settings]').click()"
 	);
 	await wait(
 		() =>
@@ -170,23 +159,20 @@ try {
 		"document.querySelector('#admin-settings-back').click();document.querySelector('#instance-picker').click()"
 	);
 	await wait(
-		() =>
-			evaluate(
-				"document.querySelector('[data-connection-id=qa]')?.checkVisibility() && document.body.dataset.busy !== 'true'"
-			),
-		'reopened picker'
+		() => evaluate("!document.querySelector('#instance-welcome').hidden && document.body.dataset.busy !== 'true'"),
+		'reopened assistant library'
 	);
-	await evaluate(
-		"document.querySelector('[data-connection-id=qa]').click()"
-	);
+	await evaluate("document.querySelector('#begin-new-instance').click()");
 	await wait(
-		() =>
-			evaluate(
-				"document.body.dataset.busy !== 'true' && document.querySelector('#hosting-open-folder').checkVisibility()"
-			),
-		'remote folder action'
+		() => evaluate("!document.querySelector('#install-host').disabled && !!document.querySelector('#install-host option[value=qa]')"),
+		'setup host choices'
 	);
-	await evaluate("document.querySelector('#hosting-open-folder').click()");
+	await evaluate("const host=document.querySelector('#install-host');host.value='qa';host.dispatchEvent(new Event('change',{bubbles:true}));");
+	await wait(
+		() => evaluate("document.body.dataset.busy !== 'true' && document.querySelector('#install-host').value==='qa' && !document.querySelector('#install').disabled && document.querySelector('[data-setup-location]').textContent.includes('Test server')"),
+		'remote install wizard and background prerequisites'
+	);
+	await evaluate("document.querySelector('#install-advanced').open=true;document.querySelector('#install-browse').click()");
 	await wait(
 		() =>
 			evaluate(
@@ -204,14 +190,7 @@ try {
 		() => evaluate("!document.querySelector('#remote-directory-dialog').open"),
 		'folder cancellation'
 	);
-	await evaluate("document.querySelector('#hosting-install').click()");
-	await wait(
-		() =>
-			evaluate(
-				"!document.querySelector('#install-section').hidden && !document.querySelector('#install').disabled"
-			),
-		'remote install wizard and background prerequisites'
-	);
+	await evaluate("document.querySelector('#install-advanced').open=false");
 	await evaluate(
 		"const name=document.querySelector('#install-instance-name');name.value='ssh-install-qa';name.dispatchEvent(new Event('input',{bubbles:true}));"
 	);

@@ -1,6 +1,11 @@
 import { assistantImage, ASSISTANT_EDITIONS } from '../control-plane/assistant-editions.js';
 import { parseStackConfig, type StackConfig } from '../control-plane/stack-config.js';
-import { parseDeploymentPatch } from '../control-plane/provisioning-input.js';
+import { parseDeploymentPatch, mergeDeploymentDraft } from '../control-plane/provisioning-input.js';
+import {
+	KEEPALIVE_FIELDS,
+	keepaliveEnvironment,
+	parseKeepaliveSettings
+} from '../control-plane/keepalive-config.js';
 import {
 	invokeOperation,
 	supportedOperation,
@@ -31,8 +36,11 @@ function changedConfig(base: StackConfig, input: DeploymentPatch): StackConfig {
 		if (name !== 'assistant' && name !== 'guardian' && name !== 'portal')
 			throw new Error('Choose Assistant, Guardian or Portal.');
 		if (name === 'assistant') {
-			const edition = ASSISTANT_EDITIONS.find((edition) => patch.image!.startsWith(`${config.deployment.imageNamespace}/${assistantImage(edition)}:`));
-			if (edition === undefined) throw new Error('Choose a supported Assistant edition image in this instance namespace.');
+			const edition = ASSISTANT_EDITIONS.find((edition) =>
+				patch.image!.startsWith(`${config.deployment.imageNamespace}/${assistantImage(edition)}:`)
+			);
+			if (edition === undefined)
+				throw new Error('Choose a supported Assistant edition image in this instance namespace.');
 			config.assistant.edition = edition;
 		}
 		const prefix = `${config.deployment.imageNamespace}/${name === 'assistant' ? assistantImage(config.assistant.edition) : `fhold-${name}`}:`;
@@ -43,6 +51,14 @@ function changedConfig(base: StackConfig, input: DeploymentPatch): StackConfig {
 		config.deployment.images[name] = patch.image.slice(prefix.length);
 	}
 	for (const [key, value] of Object.entries(patch.environment || {})) {
+		if (Object.hasOwn(KEEPALIVE_FIELDS, key)) {
+			const field = KEEPALIVE_FIELDS[key as keyof typeof KEEPALIVE_FIELDS];
+			config.assistant.keepalive = parseKeepaliveSettings({
+				...config.assistant.keepalive,
+				[field]: value ?? (field === 'mode' ? 'off' : field === 'auth' ? 'none' : '')
+			});
+			continue;
+		}
 		if (!Object.hasOwn(environmentFields, key) || value === null)
 			throw new Error(
 				`This Docker editor cannot change ${key}. Use explicit instance configuration.`
@@ -81,6 +97,7 @@ export function dockerDeploymentOperations(
 				image: `${config.deployment.imageNamespace}/${name === 'assistant' ? assistantImage(config.assistant.edition) : `fhold-${name}`}:${tag}`
 			})),
 			environment: {
+				...keepaliveEnvironment(config.assistant.keepalive),
 				FH_TIMEZONE: config.assistant.timezone,
 				FH_CLAUDE_REMOTE: config.assistant.claudeRemote ? '1' : '0',
 				FH_CODEX_REMOTE: config.assistant.codexRemote ? '1' : '0',
@@ -101,14 +118,8 @@ export function dockerDeploymentOperations(
 		prepare: supportedOperation(async (input) => {
 			const patch = parseDeploymentPatch(input);
 			const previous = store.deployment(ref).draft;
-			const draft = {
-				...previous,
-				...patch,
-				...(patch.environment
-					? { environment: { ...previous?.environment, ...patch.environment } }
-					: {})
-			};
-			changedConfig(await current(), draft); // Validate without touching the instance or runtime.
+			const draft = mergeDeploymentDraft(previous, patch);
+			if (draft) changedConfig(await current(), draft); // Validate without touching the instance or runtime.
 			store.saveDeployment(ref, { draft });
 			return inspect();
 		}),

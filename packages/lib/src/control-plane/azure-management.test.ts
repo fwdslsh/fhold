@@ -42,6 +42,30 @@ const ref = {
 	connectionId: connection.id,
 	resourceId: azureInstallNames(connection, input).app
 };
+test('keep-alive mode patches preserve Azure scale, other containers and secret references', () => {
+	const source = document();
+	const before = structuredClone(source);
+	const patch = azureDeploymentPatch(source, {
+		environment: {
+			FH_KEEPALIVE_MODE: 'confirmed',
+			FH_KEEPALIVE_URL: 'https://assistant.example/api/info',
+			FH_KEEPALIVE_AUTH: 'opencode'
+		}
+	});
+	const template = azureObject(patch.template);
+	const containers = template.containers as typeof source.properties.template.containers;
+	expect(source).toEqual(before);
+	expect(template.scale).toEqual(before.properties.template.scale);
+	expect(containers.find((item) => item.name === 'assistant')?.env).toEqual([
+		...before.properties.template.containers.find((item) => item.name === 'assistant')!.env,
+		{ name: 'FH_KEEPALIVE_MODE', value: 'confirmed' },
+		{ name: 'FH_KEEPALIVE_URL', value: 'https://assistant.example/api/info' },
+		{ name: 'FH_KEEPALIVE_AUTH', value: 'opencode' }
+	]);
+	expect(containers.filter((item) => item.name !== 'assistant')).toEqual(
+		before.properties.template.containers.filter((item) => item.name !== 'assistant')
+	);
+});
 function preferences() {
 	const store = new HostingPreferencesStore(
 		join(mkdtempSync(join(tmpdir(), 'fhold-cloud-test-')), 'hosting.json')
@@ -137,6 +161,34 @@ function fixture(state = 'Running') {
 	return { store, calls, sdk, deployment, current: () => current };
 }
 const confirm = { confirmed: true };
+
+test('Azure keep-alive reversion removes only its pending changes, without deleting saved settings or secret references', async () => {
+	const f = fixture();
+	const original = structuredClone(f.current());
+	await invokeOperation(f.deployment.operations.prepare, {
+		image: 'custom/image:next',
+		environment: {
+			FH_KEEPALIVE_MODE: 'always',
+			FH_KEEPALIVE_URL: 'https://pending.example',
+			FH_TIMEZONE: 'UTC'
+		}
+	});
+	const reverted = await invokeOperation(f.deployment.operations.prepare, {
+		reset: { environment: ['FH_KEEPALIVE_MODE', 'FH_KEEPALIVE_URL', 'FH_KEEPALIVE_AUTH'] }
+	});
+	expect(reverted.pending).toEqual({
+		image: 'custom/image:next',
+		environment: { FH_TIMEZONE: 'UTC' }
+	});
+	expect(f.calls).toEqual([]);
+	expect(f.current()).toEqual(original);
+	await invokeOperation(f.deployment.operations.prepare, {
+		reset: { fields: ['image'], environment: ['FH_TIMEZONE'] }
+	});
+	expect((await f.deployment.inspect()).pending).toBeUndefined();
+	expect(f.calls).toEqual([]);
+	expect(f.current()).toEqual(original);
+});
 
 test('narrow updates preserve full native fields, containers, secret refs and custom tags without ownership gates', async () => {
 	const f = fixture();
@@ -517,9 +569,18 @@ test('templates use published runtime contract, secure parameters, private probe
 	expect(JSON.stringify(app)).not.toContain('FH_TIMEZONE');
 	expect(template.scale).toEqual({ minReplicas: 1, maxReplicas: 1 });
 	expect(template.terminationGracePeriodSeconds).toBe(360);
-	expect(app.parameters).toEqual({ password: { type: 'secureString' }, keyringPassword: { type: 'secureString' } });
-	expect(container.env).toContainEqual({ name: 'FH_KEYRING_PASSWORD_FILE', value: '/run/secrets/keyring-password' });
-	expect(azureObject(props.configuration).secrets).toContainEqual({ name: 'keyring-password', value: "[parameters('keyringPassword')]" });
+	expect(app.parameters).toEqual({
+		password: { type: 'secureString' },
+		keyringPassword: { type: 'secureString' }
+	});
+	expect(container.env).toContainEqual({
+		name: 'FH_KEYRING_PASSWORD_FILE',
+		value: '/run/secrets/keyring-password'
+	});
+	expect(azureObject(props.configuration).secrets).toContainEqual({
+		name: 'keyring-password',
+		value: "[parameters('keyringPassword')]"
+	});
 	expect(JSON.stringify(app)).not.toContain('EmptyDir');
 	expect(JSON.stringify(infrastructure)).toContain('/usr/local/bin/fhold-recovery');
 	expect(azureObject(azureObject(props.configuration).ingress).targetPort).toBe(4096);

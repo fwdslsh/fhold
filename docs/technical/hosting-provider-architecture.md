@@ -99,7 +99,7 @@ snapshot is carried separately as narrow deployment lifecycle capabilities; the
 renderer combines that observation with operation metadata for disabled-state
 display. CLI/Admin invocation still rechecks the authoritative target rather
 than treating an earlier observation as a preflight. Unsupported controls retain
-their position in the common Overview, Agent settings, Apps and System pages.
+their position in the common Overview, AI model, Apps and System pages.
 
 Passive inspection observes the hosting platform and already known facts. It
 does not contact OpenCode ingress, acquire a native setup process or wake an

@@ -18,6 +18,7 @@ import {
 import { FH_IMAGE_VERSIONS } from './release.js';
 import { assistantImage, isAssistantEdition, type AssistantEdition } from './assistant-editions.js';
 import { nativePreferencesFile } from './provider-files.js';
+import { parseKeepaliveSettings, keepaliveEnvironment, type KeepaliveSettings } from './keepalive-config.js';
 import { defaultRecoverySettings, parseRecoverySettings, recoveryDirectory, recoveryEnvironment, recoveryStopGrace, type RecoverySettings } from './recovery-config.js';
 
 export { stackConfigFile } from './foundation.js';
@@ -61,6 +62,7 @@ export type StackConfig = {
 		images: { assistant: string; guardian: string; portal: string };
 	};
 	assistant: {
+		keepalive?: KeepaliveSettings;
 		web?: AkmWebSettings;
 		edition?: AssistantEdition;
 		bindAddress: string;
@@ -359,6 +361,7 @@ export function parseStackConfig(value: unknown): StackConfigReadResult {
 			'portals'
 		]) ||
 		!hasOnlyKeys(assistant, [
+			'keepalive',
 			'web',
 			'edition',
 			'bindAddress',
@@ -431,6 +434,9 @@ export function parseStackConfig(value: unknown): StackConfigReadResult {
 
 	let recovery: RecoverySettings;
 	let web: AkmWebSettings | undefined;
+	let keepalive: KeepaliveSettings | undefined;
+	try { keepalive = parseKeepaliveSettings(assistant.keepalive); }
+	catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Invalid keep-alive settings.' }; }
 	try { web = parseAkmWebSettings(assistant.web); }
 	catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Invalid AKM Web settings.' }; }
 	if (web?.enabled && web.publish && (web.port === assistantPort || ((gateway.enabled || discord.enabled || slack.enabled) && web.port === gatewayPort)))
@@ -450,6 +456,7 @@ export function parseStackConfig(value: unknown): StackConfigReadResult {
 			}
 		},
 		assistant: {
+			...(keepalive ? { keepalive } : {}),
 			...(web ? { web } : {}),
 			...(assistant.edition === undefined ? {} : { edition: assistant.edition as AssistantEdition }),
 			bindAddress: assistant.bindAddress,
@@ -546,6 +553,7 @@ export function stackConfigEnv(config: StackConfig): Record<string, string> {
 		FH_CODEX_REMOTE: config.assistant.codexRemote ? '1' : '0',
 		FH_CODEX_SANDBOX: config.assistant.codexSandbox,
 		FH_CLAUDE_REMOTE: config.assistant.claudeRemote ? '1' : '0',
+		...keepaliveEnvironment(config.assistant.keepalive),
 		FH_GUARDIAN_BIND_ADDRESS: config.gateway.bindAddress,
 		FH_GUARDIAN_PORT: String(config.gateway.port),
 		DISCORD_ALLOWED_GUILDS: config.portals.discord.access.guilds.join(','),

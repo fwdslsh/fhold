@@ -1,0 +1,202 @@
+# Admin end-to-end task corrections
+
+December 4, 2026 — PR143. This supersedes the earlier claim that splitting forms
+and passing layout checks established a coherent UX. The review covered the
+assistant library, Settings, setup/import, all five management destinations,
+their detail forms and dialogs. The embedded AKM application's internals remain
+upstream-owned.
+
+## Shared behavior
+
+| Finding | Correction |
+| --- | --- |
+| Global Apply competed with every unrelated task | Removed the panel and event wiring. Saves retain their existing native interruption confirmation. Postponed settings appear in their editor and as service state on Overview; existing Start/Restart completes them later. |
+| Apply could include changes outside the current form without saying so | Native confirmation reads the current target and pending deployment scope, identifies affected containers and preference categories, and explicitly includes other saved startup settings. Arbitrary environment values and credentials are never printed. Mounted configuration has no individual change inventory; the confirmation says so. |
+| Loading disabled all navigation | Primary destinations, task navigation and Settings remain reachable. Instance switching and conflicting writes remain guarded. Knowledge launch and log reads use their own loading state. |
+| Feedback leaked into unrelated pages | Outcomes stay with the originating form, detail page or dialog, including after navigation. A failed confirmation is not overwritten with a success message. |
+| Browser Back did not retrace tasks | History records public view/detail/provider-stage identifiers only. Back/Forward restores task locations; no credentials or form values enter history or URLs. |
+| Tabs inconsistently restored or reset nested pages | Every primary tab opens its index. Drafts remain mounted; a suspended connection flow offers Resume. Explicit cancellation discards uncommitted input. |
+| Overview repeated primary navigation | Shows native model, app state and saved backup schedule. Lifecycle actions and versions live in System → Services; unknown observations remain unknown. |
+| Almost every element used the same bordered card | Assistant cards remain objects to browse. Task menus use compact rows; editors and Settings use open sections with shared gutters, typography and separators. |
+| Shared styles broke action grouping | Services retains one wrapping action row; saved-connection actions stay together. Clean deployment forms omit empty footers as well as their hidden buttons. |
+| Mobile checks accepted crowded, semantically conflicting screens | Removed the forced global-Apply-over-model fixture. Regressions exercise actual pending state, delayed reads, partial writes, navigation and completion. Shared headings/actions reflow consistently. |
+
+## Library, Settings and setup
+
+| Finding | Correction |
+| --- | --- |
+| Failed initial welcome left a blank window | Uses the existing visible opening-error surface and recovery controls. |
+| Unknown preferences could overwrite real settings with defaults | Independent section loading, explicit unknown state, disabled unknown controls and scoped retries. |
+| Import review lost the host | Host and destination remain in review/completion; native confirmation identifies the selected host and instance. |
+| Starting setup inconsistently discarded the selected task | Setup retains its origin and draft until actual submission. Cancel returns to the origin; accepted operations remain distinct from unsubmitted drafts. |
+| Azure options/review/results accumulated on one screen | Separate Configure, Review and Outcome states. Continuation inspects the accepted operation; duplicate submission cannot replay installation. |
+| Import mixed different transfer tasks | Choose the import task first, then expose its actual source/destination steps. |
+| Adding a host required abandoning setup | Contextual Add host opens the existing editor and returns to the initiating task. |
+| Host save followed by failed refresh looked unsaved | Preserve the accepted identity and distinguish follow-up connectivity failure. Restore keyboard focus only if the user has not moved elsewhere. |
+| Destructive removal competed with routine host-list actions | Edit and Check remain in the list; Remove lives inside the selected connection editor and keeps native confirmation. |
+
+## Model and Apps
+
+| Finding | Correction |
+| --- | --- |
+| Remote Disable was unreachable | Expose it from the observed saved startup preference, separately from runtime readiness. |
+| Existing client access disappeared after reload | Select existing named credentials and explicitly copy their keys through the existing native operation; no plaintext persistence. |
+| One failed progress read stranded remote setup | Continue observing the same native session. Cancellation failures stay in the modal and do not claim cancellation succeeded. |
+| Custom endpoint saving required a potentially paid test | Save connection and Test response have separate effects. Testing is optional and cannot silently save. |
+| Cancel implied undoing completed authentication | Acknowledged credential/OAuth/endpoint writes use Done; model selection remains a distinct uncommitted choice. |
+| Bot setup required repeated page hopping | One Configure task contains explicit private token storage, access and default permissions. Configuration saves once through the existing native boundary; per-person exceptions remain separate. |
+| OpenCode sign-in was dominated by a network save | Address and credentials stay on the connection page. Network access is a separate native detail task with its own configuration capability. |
+| Unsupported task cards led into dead ends | Entry descriptions use actual capabilities, including existing-access alternatives, while preserving useful read-only information. |
+| Credential/person creation acknowledgement disappeared when refresh failed | Retain the public identity before refreshing. Observation retry does not create a duplicate credential. |
+
+## System and Knowledge
+
+| Finding | Correction |
+| --- | --- |
+| Unsaved Cancel and saved-pending discard were conflated | Restore local draft baselines separately from discarding saved pending intent. Neither silently replaces newer edits. |
+| Backup initialization required stop/navigate/initialize/navigate/start | Stop, initialize/restore and Start are together, with the existing native confirmations and offline safety checks. |
+| Settings displaced observed protection status | Inspect status on entry and retain target/configuration-bound observations with their time; configuration alone is never proof of protection. |
+| Backup child pages said Done without saving | Coverage and expert pages submit the existing whole backup form with Save backup settings. Back preserves the draft; no extra write boundary is introduced. |
+| Backup goals added empty navigation levels | Back up, Restore and Transfer are section headings over their actual task rows on one screen. |
+| Checkpoint inspection demanded destinations first | Inspect source first; destinations are reviewed and rechecked before mutation. Offer Open restored assistant without starting it. |
+| Export warnings were buried in technical output | Actionable warnings appear in the result. |
+| Logs required manual initial loading and retained unexplained old output | Read automatically, omit unsupported filters, refresh on selection changes, and label retained output with its prior scope/time on failure. Discard cross-instance output. |
+| Rotation hid affected apps and lost successful-write acknowledgement | Show known usages and preserve replacement-key access after a failed status read; do not encourage another rotation. |
+| Private credential/task/approval paths were disconnected | Carry public credential identity into drafting; structured review preserves digest-bound approval. Revisions create new immutable tasks and leave prior grants explicit. |
+| Private-task screens had competing parent controls | Credential, draft and review pages reuse nested detail navigation. One parent return preserves nonsecret drafts and clears credential values. |
+| Knowledge used global failures and disappeared during unrelated work | Local loading/failure/reconnect state; no render retry loop. The native guest still hides for inactive views, Settings, modal dialogs and non-ready instances. |
+
+## Verification boundaries
+
+The browser suite exercises actual Admin HTML/CSS/modules with synthetic native
+responses. It covers phone and desktop navigation, keyboard focus, failed reads,
+acknowledged writes followed by refresh failures, postponed interruption,
+source/destination changes during confirmation, remote progress recovery and
+credential handling. Tests also retain native confirmation, concurrency and
+backup safety coverage. The focused System fixture isolates snapshot rendering;
+the existing integrated deployment/checkpoint/custody suites cover that boundary.
+
+Run `bun run --cwd packages/electron test:providers:browser` for the complete
+renderer suite. Repository typechecks, regression tests, lint, CLI build and Admin
+bundle remain required. Screenshots are reviewed as evidence of real task states,
+not as a substitute for interaction testing.
+
+This work does not certify live provider authentication, bot messaging, Azure
+provisioning, real backup restoration, desktop updater delivery or AKM's native
+guest on a production instance. Those services were not exercised or modified.
+The Scratch preview must be published and verified separately; local captures
+must not be described as the deployed preview.
+
+## Live preview follow-up
+
+The subsequent screen-by-screen review found that the earlier interactions were
+functional but still exposed too many internal choices. This follow-up:
+
+- Replaces plain ancestor text with one visible, outlined Back to parent control;
+  uses an icon-only Home action in the header. Editable task forms use Cancel,
+  completed credential writes use Done, and read-only task review uses Back.
+- Groups backup task rows under Back up, Restore and Transfer. Preparing a destination
+  is contextual to backup setup and is no longer offered as a restore operation.
+  Each offline operation retains its Stop–operation–Start sequence and native
+  confirmations. Status reports the observed successful backup time.
+- Shows saved bot credentials as saved, with explicit Replace actions. New bot
+  setup starts with credential entry, then configuration. MCP connection creation
+  and access details are directly on its page; service/network controls are
+  secondary. Saved permissions are summarized until Change permissions is chosen.
+- Saves existing endpoint connection details independently of model selection.
+  The native update omits the model patch, preserving all models and defaults;
+  new endpoints still require an initial model. No inference is run by saving.
+- Removes long resource paths from library cards unless needed to distinguish
+  duplicate names on one host. Full locations remain searchable and in details.
+  Deployment headings reflect whether availability controls are supported.
+- Keeps private credential safety information available, places the plaintext
+  storage warning at credential entry, and removes duplicate Back/Cancel actions.
+
+The Scratch fixture now permits synthetic Docker/Azure setup and continuation,
+so those forms can be reviewed without misleading Docker installation errors.
+It makes no real deployment or provider requests.
+
+## Shared styling correction
+
+The subsequent OpenCode screenshot exposed a gap in the review: successful task
+navigation and absence of overflow did not establish visual consistency.
+Computed layout confirmed zero spacing between the password field and actions,
+unwanted mobile section indentation, doubled field-grid spacing, and inconsistent
+utility/commit controls. Shared styles, not isolated screen margins, own the fix:
+
+- Parent grids now own spacing through shared field/form/section/action variables.
+  Removed external form/grid margins and context overrides that added them back.
+- Sections, host editors and disclosures retain their parent's horizontal gutter.
+- Commit footers use one component; utility rows use another. Wrapped footer
+  buttons stretch equally, and Copy operations use one secondary treatment.
+- The header uses an accessible home icon without redundant text; Overview uses
+  its distinct dashboard icon. Password actions use their field's context.
+- Previously layoutless structural groups use the shared stack component.
+
+Browser regressions measure actual field-to-action spacing, nested alignment and
+consistent utility treatment at desktop/mobile widths. Visual review compares
+the affected forms side by side; task suites still verify their native boundaries.
+
+## Task and configuration review — December 5
+
+An independent walkthrough rejected the published preview despite the earlier
+layout checks. It reproduced shell-history failures and found configuration
+semantics the previous review had missed. This pass corrects those causes:
+
+- History restores the visible assistant, library or settings surface, not a
+  hidden detail behind it. Setup cancellation restores its native target before
+  returning; history contains route identity, never form values or credentials.
+- Bot admission and shared credential permissions use one form and native save.
+  Populated allowlists intersect; IDs within each list are alternatives; blocked
+  users always lose. Person mappings select a credential only after admission.
+  Shared policy changes identify their actual cross-app scope. Rotation belongs
+  with saved connections, and each credential action uses its own capability.
+- Docker Update no longer parses the release cohort label as an image candidate.
+  The native updater refreshes managed files and preserves custom pins. Only
+  explicit host-provided image candidates get target-version text.
+- Overview identifies the assistant in its header once, groups service actions,
+  omits its unrelated backup shortcut and keeps paths in installation details.
+  The library has one heading/search field; counts remain announced accessibly.
+- Success feedback expires at its actual local owner. Replacing it with an error
+  cancels that timer. Success no longer pulls the viewport away from its task.
+- Clean deployment editors omit unsaved-edit controls; pending saved changes
+  retain their distinct discard action. Backup package terminology matches
+  export/import, and recovery status names the relevant next action.
+
+The new portal test saves renderer input through `saveStackIntent` into a
+disposable installation, reads the emitted environment, and runs actual Portal
+admission checks. It verifies list combinations, blocked precedence, direct
+messages and preservation of shared identities, keys and person mappings. This
+does not claim a live Discord/Slack API or real-host deployment qualification.
+The browser walkthrough remains synthetic; native confirmation and recovery
+contracts are preserved rather than exercised on live assistants.
+
+## Remaining CI dependency-audit blocker
+
+The source-quality run for `549447d` passed package tests, typechecks, lint,
+builds, shell checks and Compose validation. Its audit failed on three findings
+not covered by the existing exceptions:
+
+- [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f): cross-spawn, high.
+- [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g): glob, moderate.
+- [GHSA-9239-v992-p74f](https://github.com/advisories/GHSA-9239-v992-p74f): tar, high.
+
+The installed OpenCode utility package pins cross-spawn `7.0.6` and glob `13.0.5`;
+node-gyp requests tar `^7.5.4`. This UI change does not override those dependency
+contracts or add exceptions. Dependency resolution remains a merge/release
+blocker, separate from the completed renderer corrections. Evidence:
+[source-quality run](https://github.com/fwdslsh/fhold/actions/runs/47470607892).
+
+### Overview purpose correction
+
+Overview now summarizes the selected assistant's native model, app state and saved
+backup schedule. It reuses existing observations and makes no new host, agent or
+model calls. Unknown observations stay unknown; configured backups are not labeled
+as successful recovery coverage. Concrete service warnings and pending changes
+appear before the normal summary.
+
+Service versions and lifecycle controls now live at System → Services. Native
+start/restart/stop/update confirmations and pending-change handling are retained.
+Model and app rows lead to the existing task editors. The independent mobile and
+desktop review covered the composition and these task transitions, rather than
+using passing overflow checks as evidence of usefulness.

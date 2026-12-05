@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { all, byId, message, notice, operation, setBadge, setBusy } from './ui.js';
+import { all, byId, message, operation, setBadge, setBusy } from './ui.js';
 import { refresh } from './snapshot.js';
 import { offerRestart } from './restart.js';
 
@@ -15,6 +15,7 @@ let connectionOnly = false;
 let recallOnly = false;
 let recallReview;
 let reviewRequest = 0;
+let progressRequest = 0;
 
 function renderSandboxHelp() {
 	byId('remote-sandbox-help').textContent =
@@ -43,7 +44,8 @@ function renderRecallStatus(review, error) {
 			? 'AKM hooks need approval or are partly disabled. Review to enable complete automatic recall.'
 			: review?.status === 'ready'
 				? 'Native approval was verified in this explicit review. Review again after a restart or hook changes.'
-				: 'Review AKM hooks here; no Codex command is needed. Start Assistant to check approval.');
+				: '');
+	byId('codex-recall-guidance').hidden = !byId('codex-recall-guidance').textContent;
 }
 
 export function renderRemoteStatus(snapshot) {
@@ -53,14 +55,24 @@ export function renderRemoteStatus(snapshot) {
 	const remote = snapshot.operations?.['agent.remote'];
 	const available = remote?.support === 'supported' && remote.availability?.state === 'ready';
 	for (const name of ['claude', 'codex']) {
+		const enabled = snapshot.docker?.config?.assistant?.[`${name}Remote`];
 		setBadge(
 			byId(`${name}-remote-status`),
-			available ? 'Verify availability during setup' : 'Unavailable for this instance',
+			!available
+				? 'Unavailable for this instance'
+				: enabled === true
+					? 'Startup enabled'
+					: enabled === false
+						? 'Startup disabled'
+						: 'Startup setting not reported',
 			'neutral'
 		);
 		for (const button of all(`[data-remote-connect="${name}"]`))
 			button.disabled = state.operationInFlight || !available;
-		for (const button of all(`[data-remote-disable="${name}"]`)) button.hidden = true;
+		for (const button of all(`[data-remote-disable="${name}"]`)) {
+			button.hidden = !available || enabled !== true;
+			button.disabled = state.operationInFlight || !available;
+		}
 	}
 }
 
@@ -121,6 +133,24 @@ export function remoteStageText(progress) {
 	);
 }
 
+function scheduleProgress(delay = 1000) {
+	clearTimeout(timer);
+	if (!running || !byId('remote-dialog').open) return;
+	const request = ++progressRequest;
+	timer = setTimeout(async () => {
+		try {
+			const progress = await state.api.operation('agent.remote', { action: 'progress', tool });
+			if (request !== progressRequest || !byId('remote-dialog').open) return;
+			showProgress(progress);
+		} catch (error) {
+			if (request !== progressRequest || !byId('remote-dialog').open) return;
+			byId('remote-stage').textContent =
+				`Could not read setup progress. Setup may still be running; checking again. ${message(error)}`;
+			scheduleProgress(3000);
+		}
+	}, delay);
+}
+
 function showProgress(progress) {
 	running = progress.running;
 	byId('remote-stage').textContent = remoteStageText(progress);
@@ -138,8 +168,13 @@ function showProgress(progress) {
 		progress.stage === 'trust-and-consent'
 			? 'Read the native prompts before answering. fhold will not approve workspace trust or remote access for you.'
 			: progress.stage === 'sign-in'
-				? 'Complete sign-in in the browser. If Claude asks for a code, paste it below. Codex device codes are entered in the browser.'
-				: 'Keep connection details private. Startup alone does not confirm that your client is connected.';
+				? tool === 'claude'
+					? 'Sign in in your browser. Paste a code below only if Claude requests one.'
+					: 'Enter the Codex device code in your browser.'
+				: progress.stage === 'connection' || progress.enabled
+					? 'Keep pairing codes and links private.'
+					: '';
+	byId('remote-guidance').hidden = !byId('remote-guidance').textContent;
 	const step = ['starting', 'sandbox', 'container-isolation'].includes(progress.stage)
 		? 'access'
 		: ['sign-in', 'account', 'trust-and-consent'].includes(progress.stage)
@@ -165,14 +200,7 @@ function showProgress(progress) {
 		byId('remote-answer').value = '';
 		void refresh();
 	} else {
-		timer = setTimeout(async () => {
-			try {
-				showProgress(await state.api.operation('agent.remote', { action: 'progress', tool }));
-			} catch (error) {
-				byId('remote-stage').textContent =
-					message(error); /* Keep Cancel available; never report success. */
-			}
-		}, 1000);
+		scheduleProgress();
 	}
 }
 
@@ -229,6 +257,7 @@ export function bindRemoteEvents() {
 				: connectionOnly
 					? 'Use these details in a supported client. Do not share pairing codes or links.'
 					: 'Sign in through your browser, then approve any account or workspace prompts yourself.';
+			byId('remote-guidance').hidden = false;
 			for (const item of all('[data-remote-step]'))
 				item.setAttribute(
 					'aria-current',
@@ -348,6 +377,7 @@ export function bindRemoteEvents() {
 		}
 	});
 	const cancel = async () => {
+		progressRequest++;
 		if (starting) {
 			if (!pendingStart) return;
 			byId('remote-cancel').disabled = true;
@@ -356,7 +386,7 @@ export function bindRemoteEvents() {
 			try {
 				await state.api.operation('agent.remote', { action: 'cancel', tool });
 			} catch (error) {
-				notice(message(error), 'error', { persist: true });
+				byId('remote-stage').textContent = `Cancellation was not confirmed. ${message(error)}`;
 			} finally {
 				byId('remote-cancel').disabled = false;
 			}
@@ -370,7 +400,9 @@ export function bindRemoteEvents() {
 			try {
 				showProgress(await state.api.operation('agent.remote', { action: 'cancel', tool }));
 			} catch (error) {
-				notice(message(error), 'error', { persist: true });
+				byId('remote-stage').textContent =
+					`Cancellation was not confirmed. Setup may still be running; checking again. ${message(error)}`;
+				scheduleProgress();
 			} finally {
 				byId('remote-cancel').disabled = false;
 			}

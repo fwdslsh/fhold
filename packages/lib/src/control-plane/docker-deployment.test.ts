@@ -80,6 +80,59 @@ function fixture(kind: 'local-docker' | 'ssh-docker') {
 }
 
 for (const kind of ['local-docker', 'ssh-docker'] as const) {
+	test(`${kind}: reverting keep-alive pending values preserves another editor's draft and leaves the runtime alone`, async () => {
+		const f = fixture(kind);
+		f.config().assistant.keepalive = {
+			mode: 'confirmed',
+			url: 'https://original.example/api/info',
+			auth: 'opencode'
+		};
+		const original = structuredClone(f.config());
+		await invokeOperation(f.operations.prepare, {
+			environment: {
+				FH_KEEPALIVE_MODE: 'always',
+				FH_KEEPALIVE_URL: 'https://pending.example/api/info',
+				FH_CLAUDE_REMOTE: '0'
+			}
+		});
+		const reverted = await invokeOperation(f.operations.prepare, {
+			reset: { environment: ['FH_KEEPALIVE_MODE', 'FH_KEEPALIVE_URL', 'FH_KEEPALIVE_AUTH'] }
+		});
+		expect(reverted.pending).toEqual({ environment: { FH_CLAUDE_REMOTE: '0' } });
+		expect(f.calls).toEqual([]);
+		expect(f.config()).toEqual(original);
+		await invokeOperation(f.operations.apply, undefined, { confirmed: true });
+		expect(f.config().assistant.keepalive).toEqual(original.assistant.keepalive);
+		expect(f.config().assistant.claudeRemote).toBe(false);
+		expect((await invokeOperation(f.operations.inspect, undefined)).pending).toBeUndefined();
+	});
+	test(`${kind}: keep-alive mode drafts preserve the target, credentials and unrelated settings until explicit apply`, async () => {
+		const f = fixture(kind);
+		f.config().assistant.keepalive = {
+			mode: 'confirmed',
+			url: 'https://assistant.example/api/info',
+			auth: 'opencode'
+		};
+		const before = structuredClone(f.config());
+		await invokeOperation(f.operations.prepare, {
+			environment: { FH_KEEPALIVE_MODE: 'aggressive' }
+		});
+		expect(f.calls).toEqual([]);
+		expect(f.config()).toEqual(before);
+		expect(
+			(await invokeOperation(f.operations.inspect, undefined)).environment.FH_KEEPALIVE_MODE
+		).toBe('confirmed');
+		await expect(invokeOperation(f.operations.apply, undefined)).rejects.toThrow('Confirm');
+		await invokeOperation(f.operations.apply, undefined, { confirmed: true });
+		expect(f.config()).toEqual({
+			...before,
+			assistant: {
+				...before.assistant,
+				keepalive: { ...before.assistant.keepalive, mode: 'aggressive' }
+			}
+		});
+		expect(f.calls).toEqual(['save', 'restart']);
+	});
 	test(`${kind}: shared deployment settings stage, survive reopening, and apply only after confirmation`, async () => {
 		const f = fixture(kind);
 		const settings = await invokeOperation(f.operations.inspect, undefined);
@@ -119,6 +172,10 @@ for (const kind of ['local-docker', 'ssh-docker'] as const) {
 test('Docker draft validation does not change the instance; unsupported controls never silently succeed', async () => {
 	const f = fixture('local-docker');
 	for (const patch of [
+		{ environment: { FH_KEEPALIVE_MODE: 'activity' } },
+		{ environment: { FH_KEEPALIVE_MODE: 'passive' } },
+		{ environment: { FH_KEEPALIVE_URL: 'https://user:password@example.com' } },
+		{ environment: { FH_KEEPALIVE_AUTH: 'secret-key' } },
 		{ environment: { TZ: 'UTC' } },
 		{ environment: { FH_TIMEZONE: 'not/a/zone' } },
 		{ environment: { FH_CLAUDE_REMOTE: 'maybe' } },

@@ -1,0 +1,483 @@
+/* Shared workspace and task-index composition. No native feature behavior. */
+.app-shell {
+	display: grid;
+	grid-template-columns: 200px minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
+	min-height: 100vh;
+}
+
+.app-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-md);
+	grid-column: 1 / -1;
+	padding: var(--space-control) var(--page-gutter);
+	border-bottom: 1px solid var(--border-soft);
+	background: var(--surface-muted);
+}
+
+.sidebar {
+	min-width: 0;
+	position: sticky;
+	top: 0;
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	max-height: 100dvh;
+	padding: 24px 16px 16px;
+	border-right: 1px solid var(--border-soft);
+	background: var(--surface-muted);
+	overflow-y: auto;
+}
+
+.sidebar-alerts {
+	margin-top: auto;
+}
+
+.sidebar-alerts:has(.notice:not([hidden])) {
+	padding-top: 24px;
+}
+
+#notification-area {
+	display: grid;
+	gap: 12px;
+}
+
+#notification-area .notice {
+	margin: 0;
+}
+
+.sidebar-alerts .notice {
+	gap: 8px;
+	padding: 10px;
+	font-size: var(--text-label);
+	font-weight: var(--weight-normal);
+}
+
+#notification-area p,
+#notice-message {
+	overflow-wrap: anywhere;
+}
+
+#setup-alerts:has(.notice:not([hidden])) {
+	margin-bottom: 24px;
+}
+
+#primary-nav {
+	gap: 4px;
+}
+#mobile-navigation {
+	min-width: 0;
+}
+
+#primary-nav:not([hidden]) {
+	display: grid;
+}
+
+:where(#mobile-navigation) > summary {
+	display: none;
+}
+
+.nav-item {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 12px;
+	width: 100%;
+	min-height: var(--control-height);
+	padding: 10px 12px;
+	border-color: transparent;
+	background: transparent;
+	color: var(--ink-soft);
+	font-size: var(--text-body);
+	font-weight: var(--weight-medium);
+	text-align: left;
+}
+
+.nav-item:hover:not(:disabled) {
+	border-color: transparent;
+	background: transparent;
+	color: var(--ink);
+}
+
+.nav-item[aria-current="page"],
+.nav-item[aria-current="page"]:hover:not(:disabled) {
+	border-color: transparent;
+	border-inline-start-color: var(--accent);
+	background: var(--accent-soft);
+	color: var(--ink);
+	font-weight: var(--weight-emphasis);
+}
+.nav-item[aria-current="page"] .icon {
+	color: var(--accent);
+}
+
+.disclosure > summary span {
+	color: var(--ink-soft);
+	font-size: var(--text-caption);
+	font-weight: var(--weight-medium);
+}
+
+.workspace {
+	min-width: 0;
+	padding-bottom: 48px;
+}
+
+.page-header,
+#main-content {
+	width: calc(100% - 2 * var(--page-gutter));
+	margin-inline: var(--page-gutter);
+	text-align: start;
+}
+
+.page-header {
+	padding: var(--space-xl) 0 var(--space-lg);
+}
+
+.page-header h1 {
+	margin: 0 0 8px;
+	font-family: inherit;
+	font-size: var(--text-title);
+	line-height: 1.12;
+	letter-spacing: -0.025em;
+	font-weight: var(--weight-emphasis);
+}
+
+.page-description,
+.section-intro {
+	max-width: 62ch;
+	margin: 0;
+	color: var(--ink-soft);
+	line-height: 1.6;
+}
+
+.view-panel {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-lg);
+}
+
+.panel,
+.settings-section {
+	display: grid;
+	align-content: start;
+	gap: var(--section-gap);
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	padding: 0;
+}
+
+.panel > h2,
+.section-heading h2 {
+	margin: 4px 0 0;
+	font-family: inherit;
+	font-size: var(--text-section);
+	line-height: 1.25;
+	letter-spacing: -0.015em;
+}
+
+.section-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-lg);
+	margin-bottom: 0;
+}
+
+.navigation-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+	gap: 0 var(--space-xl);
+}
+.navigation-group-title {
+	margin: 0 0 var(--space-sm);
+	font-size: var(--text-section);
+	font-weight: var(--weight-emphasis);
+	color: var(--ink);
+}
+.task-group {
+	min-inline-size: 0;
+	padding-block: var(--space-sm) var(--space-lg);
+}
+.task-group-items {
+	display: grid;
+	align-content: start;
+}
+.task-group-items > .navigation-card {
+	min-height: 64px;
+}
+.navigation-group-title:first-child {
+	margin-top: 0;
+}
+.navigation-card {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-content: center;
+	gap: var(--space-xs) var(--space-md);
+	min-width: 0;
+	min-height: 76px;
+	padding: var(--space-md) var(--space-control);
+	border: 0;
+	border-bottom: 1px solid var(--border-soft);
+	border-radius: var(--control-radius);
+	background: transparent;
+	color: var(--ink);
+	text-align: start;
+	white-space: normal;
+}
+.navigation-card strong {
+	font-size: var(--text-body);
+	font-weight: var(--weight-emphasis);
+}
+[data-detail-page] [data-navigation-index] > .navigation-card {
+	min-height: 72px;
+}
+:is([data-app-summary].detail-list, [data-app-summary] .detail-list) > div {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: var(--space-md);
+	padding-block: var(--space-sm);
+}
+:is([data-app-summary].detail-list, [data-app-summary] .detail-list) dd {
+	text-align: end;
+}
+.navigation-card > span {
+	grid-column: 1;
+	font-weight: var(--weight-normal);
+	font-size: var(--text-caption);
+	line-height: var(--leading-body);
+	color: var(--ink-soft);
+}
+.navigation-card::after {
+	content: "›";
+	grid-column: 2;
+	grid-row: 1 / 3;
+	align-self: center;
+	color: var(--ink-soft);
+	font-size: var(--text-section);
+}
+.navigation-card:hover:not(:disabled) {
+	border-color: var(--border-soft);
+	background: var(--surface);
+}
+
+[data-navigation-index]:empty {
+	display: none;
+}
+
+.backup-overview {
+	max-inline-size: var(--editor-width);
+	padding: var(--space-lg);
+	border-inline-start: 3px solid var(--accent);
+	background: var(--surface-muted);
+}
+.backup-status-heading {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--space-md);
+}
+.backup-overview .detail-list > div {
+	grid-template-columns: 6rem minmax(0, 1fr);
+	gap: var(--space-md);
+	align-items: baseline;
+}
+#view-system > [data-navigation-index] {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (min-width: 701px) and (max-width: 1200px) {
+	#view-system > [data-navigation-index] {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	#view-system > [data-navigation-index] > .task-group:first-child {
+		grid-row: span 2;
+	}
+}
+@media (max-width: 700px) {
+	#view-system > [data-navigation-index] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+.automatic-backup-observation {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+.backup-overview .inline-status {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+.backup-overview .inline-status.error {
+	padding: var(--space-md);
+	background: var(--danger-soft);
+}
+.task-section {
+	max-inline-size: var(--editor-width);
+	padding-block-start: var(--space-lg);
+	border-block-start: 1px solid var(--border-soft);
+}
+.task-section h3 {
+	font-size: var(--text-section);
+}
+@media (max-width: 520px) {
+	.backup-overview {
+		padding: var(--space-md);
+	}
+}
+
+/* Primary destinations stay reachable on phones instead of disappearing into
+   a disclosure. Reuse the same nav and current-page state on every viewport. */
+.assistant-switcher {
+	width: min(480px, 100%);
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	min-width: 0;
+}
+#active-assistant-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+#instance-picker {
+	flex-shrink: 0;
+}
+.page-location:not([hidden]) {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--space-sm);
+	margin: var(--space-md) var(--page-gutter);
+	color: var(--ink-soft);
+	font-size: var(--text-body);
+}
+.page-location button {
+	min-height: var(--control-height);
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 14px;
+	font-size: inherit;
+	text-align: left;
+}
+.workspace:has(#page-location:not([hidden])) [data-detail-page] > .detail-back {
+	display: none;
+}
+.nav-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+}
+.workspace:has(#provider-editor:not([hidden])) #instance-page-header {
+	display: none;
+}
+@media (max-width: 900px) {
+	.app-shell { display: block; }
+	.app-header {
+		position: sticky;
+		top: 0;
+		z-index: 20;
+		padding: 8px 16px;
+		gap: 8px;
+	}
+	.assistant-switcher {
+		gap: 12px;
+	}
+	#active-assistant-name {
+		font-size: var(--text-body);
+	}
+	.sidebar {
+		padding: 0;
+		border: 0;
+		display: block;
+		position: static;
+		height: auto;
+		max-height: none;
+		overflow: visible;
+	}
+	.sidebar-alerts:not([hidden]) {
+		margin-inline: 16px;
+	}
+	#primary-nav:not([hidden]) {
+		position: fixed;
+		inset: auto 0 0;
+		z-index: 30;
+		display: grid;
+		grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 0;
+		padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+		background: var(--surface-muted);
+		border-top: 1px solid var(--border-soft);
+	}
+	#primary-nav .nav-item {
+		flex-direction: column;
+		justify-content: center;
+		gap: 4px;
+		min-width: 0;
+		min-height: 60px;
+		padding: 0;
+		text-align: center;
+		font-size: var(--text-nav);
+		line-height: 1.25;
+		border-radius: var(--control-radius);
+	}
+	#primary-nav .nav-item,
+	#primary-nav .nav-item[aria-current="page"] {
+		border: 0;
+		background: transparent;
+		font-weight: var(--weight-medium);
+	}
+	#primary-nav .nav-item > span:not(.nav-icon) {
+		min-width: 0;
+		max-width: 100%;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	#primary-nav .nav-icon {
+		width: 48px;
+		height: 30px;
+		border-radius: 18px;
+	}
+	#primary-nav .nav-item[aria-current="page"] .nav-icon {
+		background: var(--accent-soft);
+		color: var(--accent);
+	}
+	#primary-nav .nav-item[aria-current="page"] {
+		color: var(--accent);
+	}
+	#primary-nav .nav-item:hover:not(:disabled) .nav-icon {
+		background: var(--surface-raised);
+	}
+	#primary-nav .nav-item:focus-visible {
+		outline-offset: -2px;
+	}
+	#primary-nav .icon {
+		width: 20px;
+		height: 20px;
+		flex: 0 0 20px;
+	}
+	.workspace {
+		padding-bottom: calc(var(--primary-nav-height, 73px) + 16px);
+	}
+	body[data-active-view="knowledge"] .workspace {
+		padding-bottom: var(--primary-nav-height, 73px);
+	}
+	body[data-active-view="knowledge"] .sidebar {
+		overflow: visible;
+	}
+	.page-location:not([hidden]) {
+		margin: 12px 16px;
+		scroll-margin-top: 72px;
+	}
+	[data-detail-page],
+	#provider-editor {
+		scroll-margin-top: 72px;
+	}
+}
+

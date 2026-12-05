@@ -73,6 +73,11 @@ export type DeploymentOutcome = {
 };
 /** A narrow user-requested patch, never a replacement cloud template. No secrets. */
 export type DeploymentPatch = {
+	/** Remove only these pending edits before applying this patch; never resets deployed values. */
+	reset?: {
+		fields?: Array<'container' | 'image' | 'availability' | 'cpu' | 'memory' | 'recovery'>;
+		environment?: string[];
+	};
 	/** Image/resources target only; native preferences and recovery always address the Assistant. */
 	container?: string;
 	image?: string;

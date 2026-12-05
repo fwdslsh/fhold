@@ -4,8 +4,18 @@ import { renderRuntimeControls } from './runtime.js';
 import { refresh, render } from './snapshot.js';
 import { managedFormIds, state, viewMeta } from './state.js';
 import { renderInstallationReadiness } from './instances.js';
-import { instanceCapability, instancePresentation, selectedLogOptions } from './instance-presentation.js';
-import { bindDetailNavigation, openDetail, resetDetails } from './navigation.js';
+import {
+	instanceCapability,
+	instancePresentation,
+	selectedLogOptions
+} from './instance-presentation.js';
+import {
+	bindDetailNavigation,
+	openDetail,
+	resetDetails,
+	renderLocation,
+	rememberNavigation
+} from './navigation.js';
 
 export const byId = (id) => document.getElementById(id);
 
@@ -24,7 +34,48 @@ export function setBadge(element, text, tone = 'neutral') {
 	element.className = `status-badge ${tone}`;
 }
 
+const statusTimers = new WeakMap();
+
+function actionStatus(source, value, tone) {
+	const owner =
+		source?.tagName === 'FORM'
+			? source
+			: source?.form ||
+				source?.closest?.('form') ||
+				source?.closest?.(
+					'[data-action-feedback], dialog, [data-detail-page], [data-view-panel]'
+				) ||
+				byId(`view-${state.currentView}`);
+	const button = source?.tagName === 'BUTTON' ? source : undefined;
+	if (!owner && !button) return;
+	let status = owner
+		? [...owner.children].find((element) => element.hasAttribute('data-action-status'))
+		: button.nextElementSibling?.hasAttribute('data-action-status')
+			? button.nextElementSibling
+			: undefined;
+	if (!status && !value) return;
+	if (!status) {
+		status = document.createElement('p');
+		status.setAttribute('data-action-status', '');
+		if (owner) owner.append(status);
+		else button.insertAdjacentElement('afterend', status);
+	}
+	status.className = `action-status ${tone}`;
+	clearTimeout(statusTimers.get(status));
+	status.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+	status.setAttribute('aria-live', tone === 'error' ? 'assertive' : 'polite');
+	status.hidden = !value;
+	status.textContent = value;
+	// Keep the outcome at its action, not in the unrelated mobile sidebar.
+	// Do not move keyboard focus or scroll for background/progress messages.
+	if (value && tone === 'error' && status.getClientRects().length)
+		status.scrollIntoView({ block: 'nearest' });
+	return status;
+}
+
 export function notice(value, tone = 'success', options = {}) {
+	const localStatus =
+		value || options.statusTarget ? actionStatus(options.statusTarget, value, tone) : undefined;
 	const element = byId('notice');
 	const wizardStatus = !byId('install-section').hidden
 		? byId('install-status')
@@ -39,14 +90,19 @@ export function notice(value, tone = 'success', options = {}) {
 		return;
 	}
 	setText('notice-message', value);
-	if (wizardStatus) {
+	const localVisible = Boolean(
+		localStatus && !localStatus.hidden && localStatus.getClientRects().length
+	);
+	if (wizardStatus && !localVisible) {
 		wizardStatus.textContent = value;
 		wizardStatus.hidden = false;
 		wizardStatus.className = `help-text${tone === 'error' ? ' danger-text' : ''}`;
 		wizardStatus.setAttribute('role', tone === 'error' ? 'alert' : 'status');
 	}
 	element.className = `notice ${tone}`;
-	element.hidden = !!wizardStatus;
+	// An operation still belongs to its original task after navigation. Never
+	// promote its result into an unrelated page's global alert.
+	element.hidden = !!wizardStatus || !!localStatus;
 	if (tone === 'error') {
 		element.setAttribute('role', 'alert');
 		element.setAttribute('aria-live', 'assertive');
@@ -57,12 +113,20 @@ export function notice(value, tone = 'success', options = {}) {
 		setText('notice-icon', tone === 'success' ? '✓' : '●');
 	}
 	if (tone === 'success' && options.persist !== true) {
+		if (localStatus)
+			statusTimers.set(
+				localStatus,
+				setTimeout(() => {
+					localStatus.hidden = true;
+				}, 3500)
+			);
 		state.noticeTimer = setTimeout(() => {
 			element.hidden = true;
 		}, 3500);
 	}
 }
 
+let activeBusyRegion;
 export function setBusy(value) {
 	state.operationInFlight = value;
 	document.body.dataset.busy = String(value);
@@ -75,10 +139,19 @@ export function setBusy(value) {
 				: !byId('instance-welcome').hidden
 					? byId('instance-welcome')
 					: byId('main-content');
-	busyRegion?.setAttribute('aria-busy', String(value));
+	if (value) activeBusyRegion = busyRegion;
+	activeBusyRegion?.setAttribute('aria-busy', String(value));
+	if (!value) activeBusyRegion = undefined;
 	if (value) {
 		state.disabledButtons = all('button').map((button) => ({ button, disabled: button.disabled }));
-		for (const { button } of state.disabledButtons) button.disabled = true;
+		for (const { button } of state.disabledButtons) {
+			if (
+				!button.matches?.(
+					'[data-view], [data-view-target], [data-detail-target], .detail-back, #page-location button, [data-admin-settings]'
+				)
+			)
+				button.disabled = true;
+		}
 	} else {
 		for (const { button, disabled } of state.disabledButtons) button.disabled = disabled;
 		state.disabledButtons = [];
@@ -86,28 +159,33 @@ export function setBusy(value) {
 			renderInstallationReadiness(state.installationReadiness);
 		if (state.currentSnapshot) renderRuntimeControls(state.currentSnapshot);
 	}
-	byId('instance-picker').disabled = value;
+	byId('instance-picker').disabled = value || !!state.knowledgeOpening;
 }
 
-export async function operation(progress, action, success = `${progress} complete.`) {
+export async function operation(
+	progress,
+	action,
+	success = `${progress} complete.`,
+	{ quiet = false, statusTarget = document.activeElement } = {}
+) {
 	if (state.operationInFlight) return undefined;
 	setBusy(true);
-	notice(`${progress}…`, 'progress', { persist: true });
+	if (!quiet) notice(`${progress}…`, 'progress', { persist: true, statusTarget });
 	try {
 		const result = await action();
 		if (readinessResult(result)) {
 			state.lastReadiness = result;
 			renderReadiness(result);
 			if (!result.ok) {
-				notice('');
+				if (!quiet) notice('', 'success', { statusTarget });
 				return undefined;
 			}
 		}
 		if (result?.identity && result?.operations) render(result);
-		notice(success, 'success');
+		if (!quiet) notice(success, 'success', { statusTarget });
 		return result;
 	} catch (error) {
-		notice(message(error), 'error', { persist: true });
+		if (!quiet) notice(message(error), 'error', { persist: true, statusTarget });
 		return undefined;
 	} finally {
 		setBusy(false);
@@ -160,6 +238,7 @@ export function restoreDirtyForms(drafts) {
 
 export function setFormClean(id) {
 	state.dirtyForms.delete(id);
+	byId(id).dataset.dirty = 'false';
 }
 
 export function setSkipTarget(id) {
@@ -175,9 +254,8 @@ export function showView(name, options = {}) {
 	const ready = lifecycle === 'ready' || lifecycle === 'deployed';
 	if (!ready && name !== 'provider') return;
 	const enteringKnowledge = name === 'knowledge' && state.currentView !== name;
-	if (state.currentView !== name || options.focus === true)
-		resetDetails(byId(`view-${name}`));
-	if (state.currentView !== name && !byId('notice').className.includes('error')) notice('');
+	if (options.reset === true) resetDetails(byId(`view-${name}`));
+	if (state.currentView !== name) byId('notice').hidden = true;
 	state.currentView = name;
 	document.body.dataset.activeView = name;
 	byId('knowledge-fields').hidden = name !== 'knowledge';
@@ -191,11 +269,10 @@ export function showView(name, options = {}) {
 	byId('instance-page-header').hidden = overview;
 	if (overview) {
 		const instance = instancePresentation(state.currentSnapshot);
-		setText('overview-name', instance.name);
+		setText('overview-name', 'Overview');
 		setText('overview-location', instance.location);
+		byId('overview-location').hidden = instance.location === instance.path;
 	}
-	setText('mobile-navigation-label', `Navigation · ${meta.title}`);
-	if (window.matchMedia?.('(max-width: 700px)').matches) byId('mobile-navigation').open = false;
 	setText('view-kicker', lifecycle === 'setup-incomplete' ? 'SETUP IN PROGRESS' : meta.kicker);
 	setText('view-title', lifecycle === 'setup-incomplete' ? 'Connect your AI' : meta.title);
 	setText(
@@ -204,11 +281,45 @@ export function showView(name, options = {}) {
 			? 'Choose a provider and verify that your agent can respond.'
 			: meta.description
 	);
-	if (options.focus === true) byId(overview ? 'overview-name' : 'view-title').focus();
+	byId('view-description').hidden = !byId('view-description').textContent;
+	renderLocation();
+	if (options.history !== false) rememberNavigation();
+	if (options.focus === true) {
+		const view = byId(`view-${name}`);
+		const heading = [...view.querySelectorAll('h2[tabindex="-1"]')].find((node) =>
+			node.checkVisibility?.()
+		);
+		(heading || byId(overview ? 'overview-name' : 'view-title')).focus();
+		byId('app-shell').scrollIntoView({ block: 'start' });
+	}
 	// Navigation opens native access once. Snapshot renders must not reload the
 	// browser or repeatedly retry a failed launch.
 	if (enteringKnowledge && instanceCapability('data.knowledgeUi').supported)
-		void operation('Opening AKM UI', () => state.api.openKnowledge(), '');
+		void openKnowledgeTask();
+}
+
+async function openKnowledgeTask() {
+	if (state.knowledgeOpening || !instanceCapability('data.knowledgeUi').supported) return;
+	state.knowledgeOpening = true;
+	byId('instance-picker').disabled = true;
+	const status = byId('knowledge-status');
+	status.hidden = false;
+	status.setAttribute('role', 'status');
+	setText('knowledge-message', 'Opening knowledge…');
+	byId('knowledge-retry').hidden = true;
+	byId('knowledge-viewport').hidden = true;
+	try {
+		await state.api.openKnowledge();
+		status.hidden = true;
+		byId('knowledge-viewport').hidden = false;
+	} catch (error) {
+		status.setAttribute('role', 'alert');
+		setText('knowledge-message', message(error));
+		byId('knowledge-retry').hidden = false;
+	} finally {
+		state.knowledgeOpening = false;
+		byId('instance-picker').disabled = state.operationInFlight;
+	}
 }
 
 export function showConnectionApp(name) {
@@ -217,16 +328,57 @@ export function showConnectionApp(name) {
 	openDetail(`${name}-connection`);
 }
 
-export function bindUiEvents() {
-	bindDetailNavigation();
-	const narrow = window.matchMedia?.('(max-width: 700px)');
-	if (narrow) {
-		const update = () => {
-			byId('mobile-navigation').open = !narrow.matches;
-		};
-		update();
-		narrow.addEventListener('change', update);
+let logRead = 0;
+let loadedLogScope = '';
+let loadedLogTarget;
+async function loadRecentLogs() {
+	if (!instanceCapability('host.logs').supported) return;
+	const request = ++logRead;
+	const target = JSON.stringify(state.currentSnapshot?.identity.ref);
+	if (loadedLogTarget !== target) {
+		loadedLogScope = '';
+		byId('logs').value = '';
+		loadedLogTarget = target;
 	}
+	const options = selectedLogOptions() || {};
+	const scope = [options.type || 'Services', options.revision, options.container]
+		.filter(Boolean)
+		.join(' · ');
+	const button = byId('load-logs');
+	button.disabled = true;
+	const label = byId('logs-scope');
+	label.textContent = loadedLogScope
+		? `Refreshing… Previous output: ${loadedLogScope}`
+		: 'Loading logs…';
+	try {
+		const logs = await state.api.operation('host.logs', { tail: 250, ...options });
+		if (request !== logRead || target !== JSON.stringify(state.currentSnapshot?.identity.ref))
+			return;
+		byId('logs').value = logs || 'No recent log entries.';
+		loadedLogScope = `${scope} · ${new Date().toLocaleTimeString()}`;
+		label.textContent = loadedLogScope;
+		notice('', 'success', { statusTarget: button });
+	} catch (error) {
+		if (request !== logRead || target !== JSON.stringify(state.currentSnapshot?.identity.ref))
+			return;
+		label.textContent = loadedLogScope ? `Previous output: ${loadedLogScope}` : 'Logs unavailable.';
+		notice(message(error), 'error', { statusTarget: button, persist: true });
+	} finally {
+		if (request === logRead) button.disabled = false;
+	}
+}
+
+export function bindUiEvents() {
+	// Fixed phone navigation grows with text zoom and translated/wrapped labels.
+	// Reserve its measured height so the final form action remains reachable.
+	if (typeof ResizeObserver !== 'undefined') {
+		new ResizeObserver(([entry]) => {
+			const height = Math.ceil(entry.target.getBoundingClientRect().height);
+			if (height) document.documentElement.style.setProperty('--primary-nav-height', `${height}px`);
+		}).observe(byId('primary-nav'));
+	}
+	bindDetailNavigation((name) => showView(name, { focus: true, history: false, reset: true }));
+	byId('knowledge-retry').addEventListener('click', () => void openKnowledgeTask());
 	byId('dismiss-notice').addEventListener('click', () => notice(''));
 
 	byId('retry-snapshot').addEventListener('click', () => {
@@ -241,33 +393,49 @@ export function bindUiEvents() {
 	});
 
 	for (const formId of managedFormIds) {
+		byId(formId).dataset.dirty = String(state.dirtyForms.has(formId));
 		for (const eventName of ['input', 'change']) {
 			byId(formId).addEventListener(eventName, () => {
-				if (!state.renderingSnapshot) state.dirtyForms.add(formId);
+				if (!state.renderingSnapshot) {
+					state.dirtyForms.add(formId);
+					byId(formId).dataset.dirty = 'true';
+				}
 			});
 		}
 	}
 
 	for (const button of all('[data-view]')) {
-		button.addEventListener('click', () => showView(button.dataset.view, { focus: true }));
+		button.addEventListener('click', () => {
+			if (button.dataset.view === 'provider')
+				document.dispatchEvent(new CustomEvent('provider-route', { detail: null }));
+			showView(button.dataset.view, {
+				focus: true,
+				reset: true
+			});
+		});
 	}
 
 	for (const button of all('[data-view-target]')) {
 		button.addEventListener('click', () => {
-			showView(button.dataset.viewTarget, { focus: true });
+			if (button.dataset.viewTarget === 'provider')
+				document.dispatchEvent(new CustomEvent('provider-route', { detail: null }));
+			showView(button.dataset.viewTarget, {
+				focus: true,
+				reset: true,
+				history: !button.dataset.sectionTarget
+			});
 			const section = button.dataset.sectionTarget ? byId(button.dataset.sectionTarget) : null;
-			if (section && section.closest('[data-view-panel]')?.dataset.viewPanel === state.currentView) {
+			if (
+				section &&
+				section.closest('[data-view-panel]')?.dataset.viewPanel === state.currentView
+			) {
 				openDetail(section.id);
 			}
 		});
 	}
 
-	byId('load-logs').addEventListener('click', async () => {
-		const logs = await operation(
-			'Loading recent logs',
-			() => state.api.operation('host.logs', { tail: 250, ...selectedLogOptions() }),
-			'Recent logs loaded.'
-		);
-		if (typeof logs === 'string') byId('logs').value = logs || 'No recent log entries.';
-	});
+	byId('load-logs').addEventListener('click', () => void loadRecentLogs());
+	byId('recent-logs').addEventListener('detail-open', () => void loadRecentLogs());
+	for (const id of ['log-source', 'log-revision', 'log-container'])
+		byId(id).addEventListener('change', () => void loadRecentLogs());
 }

@@ -17,27 +17,55 @@ rules to the entire screen and to empty, busy, disabled, error and success state
   control sizing. fhold does not install Carbon or copy its enterprise patterns.
 - The scale, density, colors and layout below are fhold design conventions,
   not WCAG requirements. The AA target-size minimum is 24px with defined
-  exceptions, not 44px. fhold uses 40px ordinary desktop controls and 44px for
-  coarse pointers. Native checkbox/radio marks stay small inside labeled targets.
+  exceptions, not 44px. fhold uses at least 44px controls at every pointer size. Native checkbox/radio marks stay small inside labeled targets.
+
+- [GOV.UK typography](https://design-system.service.gov.uk/styles/type-scale/)
+  informs a small scale assigned by content role, expressed in relative units.
+  Its exact sizes are not copied: fhold uses the role sizes below.
+- [GOV.UK button guidance](https://design-system.service.gov.uk/components/button/)
+  informs one main action and clearly identifiable secondary actions.
+  Cancel is an outlined secondary button with normal text contrast and a visible
+  boundary; do not reduce its size or opacity to make the primary action stand out.
 
 ## One visual source
 
 [`design-tokens.css`](../../packages/electron/admin/design-tokens.css) owns the
 palette, typography, spacing, control height, corners and motion. The existing
-[`admin.css`](../../packages/electron/admin/admin.css) owns components and page
-composition. Do not add a parallel token JSON, theme service, component runtime,
+[`admin.css`](../../packages/electron/admin/admin.css) imports the shared owners:
+`foundation.css` for element defaults, typography, focus and buttons;
+`forms.css` for field groups and editor anatomy; and `layout.css` for the
+workspace, responsive navigation and task collections. Its remaining rules are
+feature compositions. Change a component in its owner instead of appending a
+second global rule to a feature stylesheet. Do not add a parallel token JSON, theme service, component runtime,
 icon package or per-screen palette. Instrument Sans and its OFL license ship
 locally; there is no remote font dependency.
+
+Layout containers own spacing. `form-stack`, `field-grid`, capability fieldsets
+and app content use the shared `--form-gap`; pages/cards use `--section-gap`;
+labels use `--field-gap`. These components have no external top margins.
+Do not add descendant rules such as `.some-page .form-stack { margin: ... }`.
+Give a structural group the existing layout class instead. The page/card owns
+horizontal padding; ordinary sections, editors and disclosures stay aligned with
+it on mobile as well as desktop. Section separators add only vertical spacing.
+
+Use `form-actions` for every commit footer, and `button-row` for adjacent
+utilities. Footers share alignment, gap and stretch behavior so wrapped labels
+do not leave mismatched button heights. Copy and other operations use secondary
+buttons consistently; ordinary navigation text is not an operation affordance.
+Home and Settings are icon buttons with accessible names and tooltips. Do not
+repeat “Assistants” beside the home icon or use that same icon for Overview.
 
 | Role | Treatment |
 | --- | --- |
 | Page identity | 28px / 600, one visible primary heading |
-| Section | 16px / 600; dialog or model emphasis may use 20px |
-| Body and actions | 14px / 400 or 500, 1.5 line height |
-| Field label and helper | 13px, label 500, helper 400 |
-| Metadata | 12px; never use it for the main instruction |
+| Task/editor heading | 24px / 600 |
+| Selected model | 32px / 600; the model itself supplies the identity |
+| Section | 20px / 600; compact field-group headings use 16px / 600 |
+| Body, field labels and actions | 16px / 400 or 500, 1.5 line height |
+| Supporting text and metadata | 14px / 400; never substitute for a field label or action |
+| Mobile navigation labels | 12px paired with icons, inside targets at least 44px high |
 | Spacing | 4, 8, 12, 16, 24, 32, 48, 64px relationship scale |
-| Corners | 4px controls, 8px modal/editor surfaces; no decorative capsules |
+| Corners | 4px controls, 8px assistant cards and dialogs; no decorative capsules |
 | Color | Neutral graphite surfaces; green for the main action and positive state |
 | Icons | 16px / 1.5px outline, optional and subordinate to a text label |
 
@@ -50,14 +78,14 @@ instructions and editable prose do not.
 
 | Component | Rule |
 | --- | --- |
-| Button | Primary for the main action; outlined secondary or padded ghost for supporting actions. Related actions share size and 8px spacing. Never render adjacent action words with no hit-area padding. |
-| Field | Persistent visible label, full-width control within its form, helper below, common height with its adjacent button. A placeholder is not a label. |
+| Button | Primary for the main action; outlined secondary or padded ghost for supporting actions. Related actions share 16px type, at least 44px height and 8px spacing. Cancel and Done use the outlined secondary treatment. Never render adjacent action words with no hit-area padding. |
+| Field | Persistent visible label, full-width control within its form, helper only where a choice needs context, common height with its adjacent button. A placeholder is not a label. Show invalid styling after interaction or submission, never because an untouched required field is empty. |
 | Checkbox/radio | 16px native mark and a generous clickable label. Never turn ordinary options into oversized colored switches or policy cards. |
 | Navigation | Same icon/text alignment and neutral selected surface; `aria-current` identifies the active page. The agent picker has no brand mark or path. |
-| Detail navigation | Apps and System cards navigate to one editor, replacing the index. Back returns to the originating card and restores focus. Form drafts survive navigation and snapshot refreshes. Backup categories use the same flow. |
+| Detail navigation | Compact rows open tasks; optional section headings group related destinations without adding another navigation level. One outlined “Back to [parent]” control returns to its parent; primary tabs open their index. Never present navigation as unadorned status text. Form drafts survive navigation and snapshot refreshes. History contains public location identifiers, never form values or secrets. |
 | Disclosure | Reserve for optional technical output or advanced parameters. Do not use expanding cards or nested accordions as primary navigation. |
 | Status | Concise text, optionally a small decorative dot. Running is not authenticated or paired. Color alone never carries meaning. |
-| Feedback | Shared bordered notice/callout, contextual error and next action. Keep pending restart in the sidebar and preserve explicit restart confirmation. |
+| Feedback | Show outcomes within the initiating task, including after navigation. Preserve drafts on failure and acknowledged writes when a later read fails. Never show a global Apply panel. Complete a save through its existing native interruption confirmation; explain all pending scope there. Postponed startup settings remain visible in their editor and as service state in System. |
 | Dialog | Named native dialog, bounded width/height, ordinary form components and separated footer. Cancel precedes the final primary action. Escape and native focus containment remain available. |
 | Data row | Align service / observed image / status on desktop; wrap metadata under identity at narrow sizes. Never substitute desired state for observed state. |
 | Provider choice | Compact name/description list control, not a repeated promotional tile. Choosing a service must not change the active model. |
@@ -72,45 +100,149 @@ context; active work must never appear completed optimistically.
 
 Use the available workspace width with consistent page gutters and left-aligned
 headers. Keep reading measures on explanatory text, not a centered width cap on
-the whole screen. The assistant library uses cards for recent assistants, locations,
-creation and import. The sidebar assistant button opens that browsing flow without
+the whole screen. The assistant library uses cards for assistants across locations,
+with compact New, Import and Open folder actions above the list. The header assistant button opens that browsing flow without
 discarding drafts; only selecting another assistant asks to discard unsaved work.
+This includes authored task scripts; credential values must never become persisted drafts.
 
-Every selected instance uses the same navigation: Overview, Agent settings,
+Keep task editors left-aligned on a 44rem maximum form rail inside the full-width
+workspace. Collection lists, service tables and Knowledge retain the available
+width. A narrow section must not inherit a desktop multi-column form simply
+because the viewport is wide. Keep task editors on the page surface. Do not enclose every page, field group and
+navigation destination in another bordered panel. Use spacing and section rules
+to establish hierarchy; reserve distinct surfaces for assistant cards, dialogs and
+meaningful status. Apps, System and Settings share these components and gutters.
+Empty action footers disappear along with their controls. Short related fields
+may share a desktop row, stacking in their reading order on phones.
+
+Use one visible page heading: an editor replaces the card index heading, with a
+parent destination to return. Admin settings uses a labeled gear button in the header
+at every screen size. Do not repeat the task description at each nesting level.
+Prefer clear control names to paragraphs explaining how to use controls. Retain
+brief consequences for cost, credential access, destructive operations and
+irreversible choices. Keep optional technical detail out of the primary task flow.
+
+Every selected instance uses the same navigation: Overview, AI model,
 Knowledge, Apps and System. Knowledge retains its native embedded AKM browser,
 header and full-height layout. Card styles belong to management content, not
 the embedded browser or its shell. Hosting providers never replace the navigation or page layout.
+On phones, the five destinations stay visible in a bottom navigation bar. Every
+tab selection opens its task index. Unsubmitted drafts remain available; a suspended
+model connection flow exposes Resume connection setup. Browser Back retraces task
+locations. The model editor has an explicit Cancel action for uncommitted changes.
+A compact header names the assistant and offers an icon-only home destination, without
+a Back arrow. Back moves within a task and preserves its draft. Cancel closes an
+unsubmitted editor or ends an in-progress operation; it is never hidden in a
+breadcrumb. Once authentication or another native write completes, use Done rather
+than implying Cancel can undo it. Done also closes autosaved Admin settings. Destination links are named
+for where they go, rather than implying cancellation.
+Nested tasks show one explicit parent return control. Changing an existing model uses a connection
+selector on the model screen, rather than restarting the add-connection wizard.
 The renderer maps the selected snapshot into one presentation contract; it does
-not branch on provider names. A missing management capability disables the existing
-section's native fieldset and explains why immediately above it. The navigation card
+not branch on provider names. An unavailable management capability replaces its
+form with one concise reason. Keep its controls disabled and mounted so drafts
+survive recovery, but do not display a wall of unusable fields. The navigation card
 remains usable so users can discover the feature and its limitation. Unavailable
 does not mean unconfigured, disabled at runtime, or signed out. Never carry a
 previous instance's credentials, settings or readiness into an uninspectable target.
-Lifecycle and image-update buttons remain in their ordinary positions, disabled
-with a reason when unsupported. A platform status is not native-agent readiness.
+Unsupported lifecycle and image-update actions are omitted. Temporarily unavailable
+actions remain disabled with one concise explanation. Image updates show an
+explicit native target beside service versions; missing candidates produce no
+placeholder action. A platform status is not native-agent readiness.
 Logs and installation details remain under System, not on a separate cloud page.
 
-- **Assistant library:** stable location/task rail and named recent/discovered
-  cards with locations. Empty recents do not mean no instances exist. New/import are separate.
-- **Overview:** named assistant, observed status/location/path, one OpenCode
-  action and one service card. Update/version information stays together.
-  Task cards lead to models, apps and directly to Backup and recovery without
-  executing an operation.
-- **Agent settings:** current model first; native service/model editing uses
-  the same fields, list choices and action hierarchy. Never imply saved sign-in
-  proves readiness.
+- **Assistant library:** full-width searchable cards across all connected hosts,
+  with host and location on each card. No home navigation rail or global refresh
+  action. Failed discovery explains incomplete results and offers a scoped retry.
+  The selected assistant picker belongs in the workspace header. There is no
+  host browser. New/import select a destination host inside their own forms;
+  saved host connections are managed in Admin settings.
+  Show paths on library cards only to disambiguate duplicate names on the same host. Keep full locations searchable and available in instance details.
+  New, Import and Open folder share one row with columns sized to their labels, including on narrow
+  screens; accessible names retain their full purpose. Paths are
+  bounded to two visual lines, with full values preserved for search and access.
+- **Overview:** answer what the assistant uses and whether anything needs attention.
+  Show its observed running state and chat action, native default model, enabled
+  apps with observed process status, and saved backup schedule. Unknown observations
+  stay unknown. A running container is not proof of model readiness; an enabled
+  backup schedule is not proof of a successful backup. Reuse existing observations;
+  do not add background probes, paid tests, or lifecycle operations.
+  Errors and unapplied service settings link to their owning task. Do not repeat
+  the assistant name, paths, image table, or a catalog of navigation cards.
+- **System → Services:** owns start, restart, stop and update, observed service
+  versions and service warnings. Preserve native confirmations and custom image
+  pins. Docker's cohort label is not an exact update target. Detailed lifecycle
+  work must remain reachable without crowding the assistant's Overview.
+- **AI model:** the selected model and provider with one Change model action, followed
+  by Connections with Add and Edit. The editor replaces both sections; destructive
+  connection actions belong inside Edit. One centralized loading/access/error state
+  replaces the entire form when settings cannot be read. Unknown inventory is never
+  presented as an empty configuration. Preserve drafts across transient failures;
+  restore focus to the action that opened the editor. Use concise status results
+  rather than tutorial text, while retaining usage-cost and security consequences.
+  Never imply saved sign-in proves readiness. Optional paid testing belongs in
+  the model chooser; initial setup also exposes verification before finishing.
+  Editing an existing endpoint saves its name, address or key directly without entering model selection or changing its models/default. New endpoints still require an initial model.
+- **Knowledge:** AKM owns its embedded settings, including its library and its
+  own model connections. These do not configure OpenCode's conversational
+  model. Do not duplicate AKM settings or imply that these separate native
+  configurations are synchronized.
 - **Apps:** one inventory ordered OpenCode, Claude, Codex, Discord, Slack, MCP.
-  Each card opens a dedicated page with a Back to Apps action. Settings and
-  permissions stay visible with the app instead of requiring nested expansion.
-- **System:** Backup and recovery comes first, followed by deployment,
-  installation, logs, key maintenance and experimental private task access.
-  Each card explains its purpose before opening. Common automatic backup settings do
+  Entries show observed native status and open their task directly, with Apps as
+  the return destination. Configured bots open their configuration without a
+  summary page and another Edit action. Client apps show useful access details. Credential replacement,
+  permissions and network administration are focused editing tasks, not a stack
+  of simultaneously open forms. New bot configuration starts with credential entry;
+  configured bots show saved credentials with an explicit Replace action. Access
+  and default permissions share one configuration form and save. Show native
+  allowlists together: populated lists intersect, IDs within one list are
+  alternatives, blocked users always lose, and all-empty grants nobody. Name
+  the shared credential before changing its policy; a bot is not an independent
+  permission boundary. Per-person mappings select credentials after admission,
+  not grant admission. Keep rotation with saved connections in Apps.
+  Per-person exceptions remain a separate task. Use the existing navigate-and-return pattern;
+  do not replace stacked forms with nested expanding sections.
+- **System:** group actual tasks under Run, Protect and Diagnose. Services,
+  backups and images show existing native observations in their task entries;
+  no background inspection is added just to populate a menu. Scheduling, tools
+  and workers open directly, without a Deployment menu. Backup recovery starts
+  with observed protection and saved destination/schedule, with a primary action
+  appropriate to that state. Restore and transfer are secondary tasks below.
+  Preparing a new destination is contextual to automatic backup setup, not a restore option.
+  Each task row briefly explains its purpose before opening. Common automatic backup settings do
   not ask users to classify a container as ephemeral. Manual export actions
   remain inside the hub with accurate coverage and
   stopped-writer/sensitive-data consequences. Instructions must name
   actual current controls, not retired Welcome/import toggles.
-- **Admin Settings:** separate cards for host connections, application-menu
+  Keep-alive is a focused sibling editor with its own save/discard actions;
+  show the known selected mode and its consequence, reveal connection fields
+  only when relevant, and preserve inactive saved values. System exposes
+  tools, images/availability, scheduling and workers as separate editors;
+  each save owns only its fields. Display known saved/pending values in controls,
+  not a “Keep current” selection with the real value in another paragraph.
+  Automatic backup coverage and expert parameters use focused child pages
+  within the existing native save boundary. Save commits that shared form from
+  any child page; Back preserves the draft. Do not label unsaved navigation Done.
+  Friendly duration units must retain
+  exact native seconds. Never rebase a dirty draft's conflict-check baseline
+  merely because a background read observed newer settings.
+  Shared draft preparation replaces only an editor's explicit owned fields.
+  Refresh and Back preserve unsaved input, including edits made during a read;
+  apply rereads saved settings without replacing the operation outcome.
+  Backup health is inspected on entry. Each offline operation keeps its Stop, action and Start
+  together and requires explicit native confirmation. Inspect checkpoint sources
+  before asking for destinations; offer opening the restored assistant without starting it.
+- **Admin Settings:** open sections for host connections, application-menu
   installation and desktop updates, with bounded editors and preference rows.
+  Channel and automatic-update preferences save on change, with one adjacent
+  result. Failed saves restore confirmed values. Do not require a Save button
+  for these two preferences or display a disabled updater action when native
+  updates are unsupported.
+  Failed reads disable only their unknown section and offer a scoped retry; never
+  write fallback preferences as though they were read from the user.
+  Editing a host replaces its list and unrelated settings; Cancel returns focus
+  to the originating action. Do not insert another bordered editor inside a list.
+  Remove belongs in the connection editor, away from routine list actions.
   The page explains its Admin-wide scope; assistant settings stay in the workspace.
 - **Setup/import:** stable top anchor, compact task identity, one step at a
   time, a visible exit and shared field/action components. Do not restore the
@@ -126,6 +258,11 @@ fix widths that force horizontal document scrolling. Reduced motion suppresses
 non-essential animation; it does not hide busy or focus states.
 
 ## Verification
+
+Review every form and state in [the coverage checklist](../operations/admin-ux-coverage.md).
+Checking one representative card or passing accessibility automation does not
+qualify its other forms. Review field order, task identity, action grouping and
+actual screen composition, including long content and unsupported connections.
 
 The real Chromium walkthrough in `admin-providers-browser.test.ts` renders the
 actual modules/CSS, records screenshots and axe findings, traverses controls with

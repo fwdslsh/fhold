@@ -1,6 +1,7 @@
 import { state } from './state.js';
+import { rememberNavigation } from './navigation.js';
 import { all, byId, message, setSkipTarget, setText } from './ui.js';
-import { loadHostingConnections } from './hosting.js';
+import { loadHostingConnections, beginHostConnection, showHostingLoadError } from './hosting.js';
 
 const appSurfaces = [
 	'loading-state',
@@ -16,9 +17,66 @@ let previousSkip;
 let preferencesDirty = false;
 let updateAction = false;
 let desktopAction = false;
+let preferencesKnown = false;
+let preferencesRead;
+let returnAction;
+
+function preferencesUnavailable(error) {
+	preferencesKnown = false;
+	if (!state.appSettingsSnapshot) {
+		byId('admin-update-channel').value = '';
+		byId('admin-update-automatic').indeterminate = true;
+	}
+	for (const id of [
+		'admin-update-channel',
+		'admin-update-automatic',
+		'admin-update-check',
+		'admin-update-download',
+		'admin-update-install'
+	])
+		byId(id).disabled = true;
+	byId('admin-settings-retry').hidden = !error;
+	settingsMessage(
+		error
+			? `Update preferences could not be read. ${message(error)}`
+			: 'Loading update preferences…',
+		!!error
+	);
+}
+
+async function loadPreferences() {
+	if (preferencesRead) return preferencesRead;
+	const previous = state.appSettingsSnapshot;
+	preferencesUnavailable();
+	preferencesRead = (async () => {
+		try {
+			renderAdminSettings(await state.api.appSettings());
+		} catch (error) {
+			// A newer native update event may have supplied a valid snapshot.
+			if (state.appSettingsSnapshot === previous) preferencesUnavailable(error);
+		} finally {
+			preferencesRead = undefined;
+		}
+	})();
+	return preferencesRead;
+}
+
+async function loadDesktop() {
+	try {
+		renderDesktop(await state.api.desktopStatus());
+		byId('admin-desktop-retry').hidden = true;
+	} catch (error) {
+		byId('admin-desktop-section').hidden = false;
+		byId('admin-desktop-install').hidden = true;
+		byId('admin-desktop-retry').hidden = false;
+		setText('admin-desktop-status', `Menu status could not be read. ${message(error)}`);
+		byId('admin-desktop-status').setAttribute('role', 'alert');
+	}
+}
 
 function renderDesktop(status) {
 	byId('admin-desktop-section').hidden = !status.supported;
+	byId('admin-desktop-install').hidden = !status.supported;
 	byId('admin-desktop-status').setAttribute('role', 'status');
 	setText('admin-desktop-path', status.appImage);
 	setText(
@@ -27,9 +85,9 @@ function renderDesktop(status) {
 			? `The menu copy may be newer. Replace it only if you want to use this running version (${status.version}).`
 			: status.installed
 				? status.runningInstalledCopy
-					? 'Installed. Menu launches and automatic updates use this copy.'
-					: 'Installed. Open Admin from the application menu next time.'
-				: 'Adds the fhold icon and a launcher for your user account.'
+					? 'Installed.'
+					: 'Installed. You’re running a different app copy.'
+				: 'Not installed in your application menu.'
 	);
 	setText(
 		'admin-desktop-install',
@@ -47,9 +105,21 @@ export function settingsMessage(value, error = false) {
 	element.hidden = !value;
 	element.className = `help-text${error ? ' danger-text' : ''}`;
 	element.setAttribute('role', error ? 'alert' : 'status');
+	if (value) byId('admin-update-status').hidden = true;
 }
 
 export function renderAdminSettings(snapshot) {
+	const wasUnknown = !preferencesKnown;
+	preferencesKnown = true;
+	byId('admin-update-automatic').indeterminate = false;
+	byId('admin-settings-retry').hidden = true;
+	if (wasUnknown) settingsMessage('');
+	const previous = state.appSettingsSnapshot?.update;
+	if (
+		previous &&
+		(previous.phase !== snapshot.update.phase || previous.error !== snapshot.update.error)
+	)
+		settingsMessage('');
 	state.appSettingsSnapshot = snapshot;
 	const { settings, update } = snapshot;
 	if (!preferencesDirty) {
@@ -60,18 +130,20 @@ export function renderAdminSettings(snapshot) {
 	setText(
 		'admin-update-channel-help',
 		{
-			stable: 'Stable releases only. Switching channels never downgrades Admin.',
-			beta: 'Beta and stable releases. Preview builds may have unfinished features.',
-			alpha: 'Alpha, beta and stable releases. For testing the newest experimental builds.'
+			stable: '',
+			beta: 'Includes beta releases, which may have unfinished features.',
+			alpha: 'Includes experimental alpha and beta releases.'
 		}[byId('admin-update-channel').value]
 	);
+	byId('admin-update-channel-help').hidden = !byId('admin-update-channel-help').textContent;
 	const busy = updateAction || ['checking', 'downloading', 'installing'].includes(update.phase);
 	byId('admin-desktop-install').disabled =
 		desktopAction || ['ready', 'installing'].includes(update.phase);
 	byId('admin-desktop-update-notice').hidden = !['ready', 'installing'].includes(update.phase);
-	for (const id of ['admin-update-channel', 'admin-update-automatic', 'admin-updates-save'])
-		byId(id).disabled = busy;
+	for (const id of ['admin-update-channel', 'admin-update-automatic']) byId(id).disabled = busy;
 	byId('admin-update-check').disabled = busy || !update.supported || update.phase === 'ready';
+	byId('admin-update-check').hidden =
+		!update.supported || ['available', 'ready', 'downloading', 'installing'].includes(update.phase);
 	byId('admin-update-download').hidden = update.phase !== 'available';
 	byId('admin-update-download').disabled = busy;
 	byId('admin-update-install').hidden = update.phase !== 'ready';
@@ -83,7 +155,7 @@ export function renderAdminSettings(snapshot) {
 		{
 			idle: update.checkedAt
 				? `No newer update found on the ${settings.updates.channel} channel.`
-				: 'Updates have not been checked yet.',
+				: '',
 			checking: `Checking the ${settings.updates.channel} channel…`,
 			available: `Admin ${update.availableVersion} is available.`,
 			downloading: `Downloading Admin ${update.availableVersion}…`,
@@ -91,6 +163,7 @@ export function renderAdminSettings(snapshot) {
 			installing: 'Restarting Admin to install its update…'
 		}[update.phase];
 	status.className = `help-text${update.error ? ' danger-text' : ''}`;
+	status.hidden = !status.textContent || !byId('admin-settings-message').hidden;
 	status.setAttribute('role', update.error ? 'alert' : 'status');
 	const progress = byId('admin-update-progress');
 	progress.hidden = update.phase !== 'downloading';
@@ -100,36 +173,31 @@ export function renderAdminSettings(snapshot) {
 	if (snapshot.settingsError) settingsMessage(snapshot.settingsError, true);
 }
 
-export async function openAdminSettings(section) {
-	if (state.operationInFlight) return;
+export async function openAdminSettings(section, { onClose } = {}) {
 	if (!state.adminSettingsOpen) {
 		returnFocus = document.activeElement;
 		returnScroll = { left: window.scrollX, top: window.scrollY };
 		previousSkip = byId('skip-link').getAttribute('href');
 	}
 	state.adminSettingsOpen = true;
+	if (onClose) returnAction = onClose;
 	document.body.dataset.adminSettings = 'true';
 	byId('admin-settings').hidden = false;
 	for (const id of appSurfaces) byId(id).inert = true;
 	setSkipTarget('admin-settings');
 	byId('admin-settings-title').focus();
+	rememberNavigation();
 	settingsMessage('');
-	try {
-		const [snapshot, desktop] = await Promise.all([
-			state.api.appSettings(),
-			state.api.desktopStatus(),
-			loadHostingConnections()
-		]);
-		renderAdminSettings(snapshot);
-		renderDesktop(desktop);
-		if (section === 'connections') byId('hosting-manager').scrollIntoView({ block: 'start' });
-	} catch (error) {
-		settingsMessage(message(error), true);
-	}
+	if (section === 'connections') byId('hosting-manager').scrollIntoView({ block: 'start' });
+	if (section === 'add-host') beginHostConnection();
+	await Promise.allSettled([
+		loadPreferences(),
+		loadDesktop(),
+		loadHostingConnections().catch(showHostingLoadError)
+	]);
 }
 
 export function closeAdminSettings(options = {}) {
-	if (state.operationInFlight) return;
 	state.adminSettingsOpen = false;
 	delete document.body.dataset.adminSettings;
 	byId('admin-settings').hidden = true;
@@ -138,8 +206,12 @@ export function closeAdminSettings(options = {}) {
 	if (options.restore !== false) {
 		returnFocus?.focus();
 		if (returnScroll) window.scrollTo?.(returnScroll);
-		byId('open-hosting').dispatchEvent(new Event('hosting-refresh'));
+		byId('instance-welcome').dispatchEvent(new Event('library-refresh'));
 	}
+	const callback = returnAction;
+	returnAction = undefined;
+	if (callback) void callback();
+	rememberNavigation();
 }
 
 async function updateOperation(action) {
@@ -159,6 +231,9 @@ async function updateOperation(action) {
 }
 
 export function bindAdminSettingsEvents() {
+	preferencesUnavailable();
+	byId('admin-settings-retry').addEventListener('click', () => void loadPreferences());
+	byId('admin-desktop-retry').addEventListener('click', () => void loadDesktop());
 	byId('admin-desktop-install').addEventListener('click', async () => {
 		if (desktopAction) return;
 		desktopAction = true;
@@ -177,42 +252,42 @@ export function bindAdminSettingsEvents() {
 	for (const button of all('[data-admin-settings]'))
 		button.addEventListener('click', () => void openAdminSettings());
 	byId('admin-settings-back').addEventListener('click', closeAdminSettings);
-	byId('admin-updates-form').addEventListener('input', () => {
+	const savePreferences = () => {
+		if (updateAction || !preferencesKnown) return;
 		preferencesDirty = true;
-	});
-	byId('admin-update-channel').addEventListener('change', () => {
-		preferencesDirty = true;
-		if (state.appSettingsSnapshot) renderAdminSettings(state.appSettingsSnapshot);
-	});
-	byId('admin-updates-form').addEventListener('submit', (event) => {
-		event.preventDefault();
 		void updateOperation(async () => {
-			const snapshot = await state.api.saveAppSettings({
-				updates: {
-					channel: byId('admin-update-channel').value,
-					automatic: byId('admin-update-automatic').checked
-				}
-			});
+			let snapshot;
+			try {
+				snapshot = await state.api.saveAppSettings({
+					updates: {
+						channel: byId('admin-update-channel').value,
+						automatic: byId('admin-update-automatic').checked
+					}
+				});
+			} catch (error) {
+				preferencesDirty = false;
+				throw error;
+			}
 			preferencesDirty = false;
-			settingsMessage('Admin preferences saved.');
+			settingsMessage('Saved.');
 			return snapshot;
 		});
+	};
+	for (const id of ['admin-update-channel', 'admin-update-automatic'])
+		byId(id).addEventListener('change', savePreferences);
+	byId('admin-updates-form').addEventListener('submit', (event) => {
+		event.preventDefault();
+		savePreferences();
 	});
-	byId('admin-update-check').addEventListener(
-		'click',
-		() => void updateOperation(() => state.api.checkAppUpdate())
-	);
-	byId('admin-update-download').addEventListener(
-		'click',
-		() => void updateOperation(() => state.api.downloadAppUpdate())
-	);
-	byId('admin-update-install').addEventListener(
-		'click',
-		() => void updateOperation(() => state.api.installAppUpdate())
-	);
+	byId('admin-update-check').addEventListener('click', () => {
+		if (preferencesKnown) void updateOperation(() => state.api.checkAppUpdate());
+	});
+	byId('admin-update-download').addEventListener('click', () => {
+		if (preferencesKnown) void updateOperation(() => state.api.downloadAppUpdate());
+	});
+	byId('admin-update-install').addEventListener('click', () => {
+		if (preferencesKnown) void updateOperation(() => state.api.installAppUpdate());
+	});
 	state.api.onAppUpdate?.(renderAdminSettings);
-	void state.api
-		.appSettings?.()
-		.then(renderAdminSettings)
-		.catch((error) => settingsMessage(message(error), true));
+	void loadPreferences();
 }

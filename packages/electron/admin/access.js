@@ -1,7 +1,8 @@
 import { offerRestart } from './restart.js';
 import { render } from './snapshot.js';
 import { policyLabels, state } from './state.js';
-import { all, byId, notice, operation, setFormClean, setText } from './ui.js';
+import { all, byId, notice, operation, setFormClean, setOptions, setText } from './ui.js';
+import { instanceCapability } from './instance-presentation.js';
 
 const portals = ['discord', 'slack'];
 const clients = ['claude', 'mcp'];
@@ -28,11 +29,12 @@ function selectedPolicy(app) {
 }
 
 function choosePolicy(app, policy) {
+	for (const choice of all(`input[name="${app}-policy"]`)) choice.checked = false;
 	const input = byId(`${app}-policy-${policy}`);
 	if (input) input.checked = true;
 }
 
-function usages(username) {
+export function usages(username) {
 	const snapshot = state.currentSnapshot;
 	const config = appConfig(snapshot);
 	const uses = [];
@@ -45,6 +47,10 @@ function usages(username) {
 	return uses;
 }
 
+function summarizeUses(uses) {
+	return uses.slice(0, 3).join(', ') + (uses.length > 3 ? ` and ${uses.length - 3} more` : '');
+}
+
 function confirmPolicy(username, previous, policy, subject = `saved access “${username}”`) {
 	if (previous === policy) return true;
 	const full =
@@ -55,7 +61,7 @@ function confirmPolicy(username, previous, policy, subject = `saved access “${
 		return policy !== 'full' || window.confirm(`Allow Full access for ${subject}?${full}`);
 	const known = usages(username);
 	return window.confirm(
-		`Change ${subject} to ${policyLabels[policy]}? This also changes everyone using the same access.${known.length ? ` Known uses: ${known.join(', ')}.` : ''} Other apps may also use it; fhold cannot detect them. Existing conversations are preserved.${full}`
+		`Change ${subject} to ${policyLabels[policy]}? This also changes everyone using the same access.${known.length ? ` Known uses: ${summarizeUses(known)}.` : ''} Other apps may also use it; fhold cannot detect them. Existing conversations are preserved.${full}`
 	);
 }
 
@@ -70,21 +76,61 @@ export function updateAppPermissions(app) {
 	const username = byId(`${app}-credential`).value;
 	const configuration = appConfig(state.currentSnapshot);
 	const saved = configuration.credentials?.[username]?.policy;
+	const fields = clients.includes(app)
+		? byId(app === 'mcp' ? 'mcp-fields' : 'claude-desktop-fields')
+		: undefined;
+	if (fields) {
+		fields.dataset.instanceFeature = saved
+			? 'apps.credentials.updatePolicy'
+			: 'apps.credentials.create';
+		const capability = instanceCapability(fields.dataset.instanceFeature);
+		fields.disabled = !capability.supported;
+		fields.hidden = !capability.supported;
+		fields.setAttribute('aria-disabled', String(!capability.supported));
+		const note = byId(`${fields.id}-unavailable`);
+		note.hidden = capability.supported;
+		note.textContent = capability.supported ? '' : capability.reason;
+	}
 	const policy = selectedPolicy(app) || saved || 'read';
 	const changed =
 		saved &&
 		(saved !== policy ||
 			(portals.includes(app) && configuration.portalMappings?.[app]?.default !== username));
+	const otherUses = portals.includes(app)
+		? usages(username).filter((use) => use !== `${appLabels[app]} bot`)
+		: [];
 	setText(
 		`${app}-policy-help`,
-		saved
-			? `${changed ? (portals.includes(app) ? `Unsaved permissions · save ${appLabels[app]} settings` : 'Save permissions before connecting') : `Saved: ${policyLabels[saved]}`}.`
-			: 'Choose permissions for a new connection. To change an existing connection, use Advanced access below.'
+		portals.includes(app)
+			? `Shared access: ${username || 'unavailable'}.${otherUses.length ? ` Also used by ${summarizeUses(otherUses)}.` : ''} Permission changes affect every use.`
+			: saved
+				? `${changed ? 'Save permissions before connecting' : `Saved: ${policyLabels[saved]}`}.`
+				: 'Choose an existing connection, or create a separate connection with its own key.'
 	);
-	const details = byId(`${app}-connect-details`);
+	const details = clients.includes(app) ? byId(`${app}-connect-details`) : undefined;
 	if (details) details.hidden = !saved || saved !== policy;
-	if (clients.includes(app))
+	if (app === 'mcp') {
+		const summary = byId('mcp-access-summary');
+		summary.hidden = !!saved && saved === policy;
+		summary.textContent = saved
+			? 'Save the changed permissions before copying access.'
+			: 'Create an app connection below, then copy its address and key into your app.';
+	}
+	if (clients.includes(app)) {
 		setText(`save-${app}-permissions`, saved ? 'Save permissions' : 'Create connection');
+		const form = byId(`${app}-permissions-form`);
+		const editing =
+			!saved ||
+			changed ||
+			form.dataset.editing === 'true' ||
+			byId(`${app}-credential`).dataset.needsRefresh === 'true';
+		form.hidden = !editing;
+		byId(`${app}-saved-permissions`).hidden = editing;
+		setText(`${app}-saved-policy`, saved ? `Permissions: ${policyLabels[saved]}` : '');
+		const edit = byId(`${app}-saved-permissions`).querySelector('button');
+		edit.hidden = !instanceCapability('apps.credentials.updatePolicy').supported;
+		form.querySelector('[data-cancel-client-permissions]').hidden = !saved;
+	}
 }
 
 export function applyAppPermissions(config, app) {
@@ -106,7 +152,7 @@ export function applyAppPermissions(config, app) {
 			username,
 			config.credentials[username].policy,
 			policy,
-			`${appLabels[app]} permissions`
+			`shared access “${username}” used by ${appLabels[app]}`
 		)
 	)
 		return false;
@@ -131,6 +177,14 @@ export async function copyAccessKey(username) {
 export function renderCredentials(snapshot) {
 	const config = appConfig(snapshot);
 	const choices = credentialOptions(snapshot);
+	for (const button of all('[data-new-saved-access]'))
+		button.hidden = !instanceCapability('apps.credentials.create', snapshot).supported;
+	const unavailable = snapshot.apps?.config?.state !== 'known';
+	byId('access-fields-unavailable').hidden = !unavailable;
+	setText(
+		'access-fields-unavailable',
+		unavailable ? snapshot.apps?.config?.reason || 'Saved connections could not be loaded.' : ''
+	);
 	const list = byId('saved-access');
 	list.replaceChildren();
 	for (const choice of choices) {
@@ -144,16 +198,33 @@ export function renderCredentials(snapshot) {
 		button.textContent = 'Manage';
 		button.dataset.manageSavedAccess = choice.value;
 		button.setAttribute('aria-label', `Manage saved access ${choice.value}`);
-		row.append(label, button);
+		button.hidden = !instanceCapability('apps.credentials.updatePolicy', snapshot).supported;
+		const copy = document.createElement('button');
+		copy.type = 'button';
+		copy.className = 'secondary';
+		copy.textContent = 'Copy key';
+		copy.dataset.copySavedAccess = choice.value;
+		copy.setAttribute('aria-label', `Copy key for ${choice.value}`);
+		copy.hidden = !instanceCapability('apps.credentials.revealKey', snapshot).supported;
+		row.append(label, button, copy);
 		list.append(row);
+	}
+	if (!choices.length && !unavailable) {
+		const empty = document.createElement('p');
+		empty.textContent = 'No saved connections.';
+		list.append(empty);
 	}
 	for (const app of [...portals, ...clients]) {
 		const field = byId(`${app}-credential`);
-		const dirty =
-			state.dirtyForms.has(`${app}-connections-form`) ||
-			state.dirtyForms.has(`${app}-permissions-form`);
+		const dirty = state.dirtyForms.has(
+			`${app}-${portals.includes(app) ? 'connections' : 'permissions'}-form`
+		);
 		const selected =
 			portals.includes(app) && !dirty ? config.portalMappings?.[app]?.default : field.value;
+		if (clients.includes(app)) {
+			setOptions(field, [{ value: '', label: 'New separate connection' }, ...choices]);
+			delete field.dataset.needsRefresh;
+		}
 		field.value = selected && Object.hasOwn(config.credentials, selected) ? selected : '';
 		if (portals.includes(app) && !dirty) choosePolicy(app, config.credentials[selected]?.policy);
 		if (clients.includes(app) && !dirty)
@@ -171,7 +242,7 @@ export function renderMappings(snapshot) {
 			const row = document.createElement('div');
 			row.className = 'mapping-row';
 			const label = document.createElement('span');
-			label.textContent = `User ${userId} · ${policyLabels[config.credentials[username]?.policy] || 'Unavailable'}`;
+			label.textContent = `User ${userId} · ${username} · ${policyLabels[config.credentials[username]?.policy] || 'Unavailable'}`;
 			row.append(label);
 			const actions = document.createElement('div');
 			actions.className = 'button-row compact mapping-actions';
@@ -210,6 +281,8 @@ function openEditor({ username, portal, userId } = {}) {
 		focus: document.activeElement
 	};
 	byId('permissions-form').reset();
+	notice('', 'success', { statusTarget: byId('permissions-form') });
+	setText('cancel-permissions', 'Cancel');
 	byId('person-id-field').hidden = !portal;
 	byId('person-id').required = Boolean(portal);
 	byId('person-id').pattern = portal === 'discord' ? '[0-9]{5,32}' : '[UW][A-Z0-9]{2,31}';
@@ -223,12 +296,11 @@ function openEditor({ username, portal, userId } = {}) {
 	byId('saved-access-name-field').hidden = Boolean(username) || Boolean(portal);
 	byId('saved-access-name').required = !username && !portal;
 	byId('saved-access-name').value = '';
+	byId('saved-access-name').readOnly = false;
 	setText(
 		'permissions-heading',
 		portal
-			? userId
-				? `Permissions for user ${userId}`
-				: 'Permissions for a person'
+			? `${appLabels[portal]} permissions`
 			: username
 				? `Permissions for ${username}`
 				: 'New saved access'
@@ -242,7 +314,7 @@ function openEditor({ username, portal, userId } = {}) {
 	setText(
 		'permissions-impact',
 		username
-			? `These permissions apply to everyone using the same access.${usages(username).length ? ` Known uses: ${usages(username).join(', ')}.` : ''} External apps may not be listed. Existing conversations are preserved.`
+			? `These permissions apply to everyone using the same access.${usages(username).length ? ` Known uses: ${summarizeUses(usages(username))}.` : ''} External apps may not be listed. Existing conversations are preserved.`
 			: portal
 				? 'This person will have separate conversations from the bot’s shared access.'
 				: 'Separate access is created only when you save.'
@@ -265,6 +337,19 @@ function openEditor({ username, portal, userId } = {}) {
 async function saveEditor() {
 	if (!editor || state.operationInFlight || !byId('permissions-form').reportValidity()) return;
 	const draft = editor;
+	byId('permissions-error').hidden = true;
+	if (draft.needsRefresh) {
+		const fresh = await operation(
+			'Refreshing saved permissions',
+			() => state.api.snapshot(),
+			undefined,
+			{ statusTarget: byId('permissions-form') }
+		);
+		if (!fresh) return;
+		draft.baseline = structuredClone(appConfig(fresh));
+		draft.needsRefresh = false;
+		render(fresh);
+	}
 	const policy = document.querySelector('input[name="dialog-policy"]:checked').value;
 	const userId = draft.portal ? draft.pendingUserId || byId('person-id').value.trim() : undefined;
 	if (
@@ -283,7 +368,7 @@ async function saveEditor() {
 		byId('person-id').readOnly = true;
 		byId(`dialog-policy-${appConfig(state.currentSnapshot).credentials[username].policy}`).checked =
 			true;
-		setText('permissions-heading', `Permissions for user ${userId}`);
+		setText('permissions-heading', `${appLabels[draft.portal]} permissions`);
 		setText(
 			'permissions-impact',
 			'Changing these permissions affects every app or person using this access. Existing conversations are preserved.'
@@ -331,18 +416,40 @@ async function saveEditor() {
 						policy,
 						previousPolicy: draft.baseline.credentials[username].policy
 					});
-					saved = await state.api.snapshot();
+					draft.needsRefresh = true;
+					setText('cancel-permissions', 'Done');
+					try {
+						saved = await state.api.snapshot();
+					} catch {
+						throw new Error(
+							'Permissions were saved, but their status could not be refreshed. Save again to refresh the saved connection.'
+						);
+					}
+					draft.needsRefresh = false;
 					draft.baseline = structuredClone(appConfig(saved));
 					render(saved);
 				} else {
 					await state.api.operation('apps.credentials.create', { username, policy });
-					saved = await state.api.snapshot();
 					draft.username = username;
-					draft.baseline = structuredClone(appConfig(saved));
+					draft.needsRefresh = true;
+					setText('cancel-permissions', 'Done');
+					if (!draft.portal) {
+						byId('saved-access-name').readOnly = true;
+						setText('permissions-heading', `Permissions for ${username}`);
+					}
 					if (draft.portal) {
 						draft.pendingUserId = userId;
 						byId('person-id').readOnly = true;
 					}
+					try {
+						saved = await state.api.snapshot();
+					} catch {
+						throw new Error(
+							`Connection “${username}” was created, but its status could not be refreshed. Save again to refresh the existing connection and finish; it will not create another.`
+						);
+					}
+					draft.needsRefresh = false;
+					draft.baseline = structuredClone(appConfig(saved));
 					render(saved);
 				}
 				if (draft.portal && !draft.userId) {
@@ -352,34 +459,58 @@ async function saveEditor() {
 							userId,
 							username
 						});
+						draft.userId = userId;
 						saved = await state.api.snapshot();
 					} catch (error) {
 						throw new Error(
-							`Permissions are saved, but were not assigned to user ${userId}. Retry to assign the saved permissions. ${error instanceof Error ? error.message : String(error)}`
+							`${draft.userId ? 'Permissions were assigned, but status could not be refreshed.' : `Permissions are saved, but were not assigned to user ${userId}. Save again to assign the saved permissions.`} ${error instanceof Error ? error.message : String(error)}`
 						);
 					}
 				}
 				return saved;
 			},
-			'Permissions saved.'
+			'Permissions saved.',
+			{ statusTarget: byId('permissions-form') }
 		);
 	} finally {
 		for (const { input, disabled } of controls) input.disabled = disabled;
 		byId('permissions-dialog').setAttribute('aria-busy', 'false');
 	}
-	if (!result) {
-		setText('permissions-error', byId('notice-message').textContent);
-		byId('permissions-error').hidden = false;
-		return;
-	}
+	if (!result) return;
 	byId('permissions-dialog').close();
 	await offerRestart(result);
 }
 
 async function saveClient(app) {
 	if (state.operationInFlight || state.currentSnapshot?.apps?.config?.state !== 'known') return;
+	const field = byId(`${app}-credential`);
+	if (field.dataset.needsRefresh) {
+		const fresh = await operation(
+			'Refreshing saved connection',
+			() => state.api.snapshot(),
+			undefined,
+			{ statusTarget: byId(`${app}-permissions-form`) }
+		);
+		if (!fresh) return;
+		render(fresh);
+	}
 	const baseline = structuredClone(appConfig(state.currentSnapshot));
 	let username = byId(`${app}-credential`).value;
+	if (username && !baseline.credentials[username]) {
+		notice(
+			'This saved connection is no longer available. Reopen the assistant before saving permissions.',
+			'error',
+			{ statusTarget: byId(`${app}-permissions-form`) }
+		);
+		return;
+	}
+	const capability = instanceCapability(
+		username ? 'apps.credentials.updatePolicy' : 'apps.credentials.create'
+	);
+	if (!capability.supported) {
+		notice(capability.reason, 'error', { statusTarget: byId(`${app}-permissions-form`) });
+		return;
+	}
 	const policy = selectedPolicy(app);
 	if (!['chat', 'read', 'full'].includes(policy)) return;
 	if (
@@ -391,9 +522,10 @@ async function saveClient(app) {
 		)
 	)
 		return;
-	const controls = [...byId(`${app}-permissions-form`).querySelectorAll('input, select')].map(
-		(input) => ({ input, disabled: input.disabled })
-	);
+	const controls = [
+		field,
+		...byId(`${app}-permissions-form`).querySelectorAll('input, select')
+	].map((input) => ({ input, disabled: input.disabled }));
 	for (const { input } of controls) input.disabled = true;
 	let result;
 	try {
@@ -410,33 +542,80 @@ async function saveClient(app) {
 				} else {
 					username = uniqueName(app === 'claude' ? 'claude-desktop' : 'mcp-app');
 					await state.api.operation('apps.credentials.create', { username, policy });
+					const option = document.createElement('option');
+					option.value = username;
+					option.textContent = username;
+					field.append(option);
 				}
-				saved = await state.api.snapshot();
+				field.value = username;
+				field.dataset.needsRefresh = 'true';
+				try {
+					saved = await state.api.snapshot();
+				} catch {
+					throw new Error(
+						`Connection “${username}” was saved, but its status could not be refreshed. Save again to refresh this connection; it will not create another.`
+					);
+				}
 				setFormClean(`${app}-permissions-form`);
+				delete byId(`${app}-permissions-form`).dataset.editing;
 				render(saved);
 				byId(`${app}-credential`).value = username;
 				choosePolicy(app, policy);
 				updateAppPermissions(app);
 				return saved;
 			},
-			'Permissions saved. Complete setup in your app.'
+			'Permissions saved. Complete setup in your app.',
+			{ statusTarget: byId(`${app}-connection-feedback`) }
 		);
 	} finally {
 		for (const { input, disabled } of controls) input.disabled = disabled;
 	}
-	if (result) await offerRestart(result);
+	if (result) await offerRestart(result, byId(`${app}-connection-feedback`));
 }
 
 export function bindAccessEvents() {
+	for (const button of all('[data-edit-client-permissions]'))
+		button.addEventListener('click', () => {
+			const app = button.dataset.editClientPermissions;
+			byId(`${app}-permissions-form`).dataset.editing = 'true';
+			updateAppPermissions(app);
+			byId(`${app}-permissions`).querySelector('input:checked')?.focus();
+		});
+	for (const button of all('[data-cancel-client-permissions]'))
+		button.addEventListener('click', () => {
+			const app = button.dataset.cancelClientPermissions;
+			choosePolicy(
+				app,
+				appConfig(state.currentSnapshot).credentials[byId(`${app}-credential`).value]?.policy
+			);
+			delete byId(`${app}-permissions-form`).dataset.editing;
+			setFormClean(`${app}-permissions-form`);
+			updateAppPermissions(app);
+			byId(`${app}-saved-permissions`).querySelector('button').focus();
+		});
 	for (const app of [...portals, ...clients]) {
 		byId(`${app}-permissions`).addEventListener('change', () => updateAppPermissions(app));
 	}
-	for (const app of clients)
+	for (const app of clients) {
+		byId(`${app}-credential`).addEventListener('change', () => {
+			delete byId(`${app}-permissions-form`).dataset.editing;
+			notice('', 'success', { statusTarget: byId(`${app}-connection-feedback`) });
+			choosePolicy(
+				app,
+				appConfig(state.currentSnapshot).credentials[byId(`${app}-credential`).value]?.policy ||
+					'read'
+			);
+			setFormClean(`${app}-permissions-form`);
+			updateAppPermissions(app);
+		});
 		byId(`${app}-permissions-form`).addEventListener('submit', (event) => {
 			event.preventDefault();
 			void saveClient(app);
 		});
+	}
 	byId('saved-access').addEventListener('click', (event) => {
+		const copy = event.target.closest('[data-copy-saved-access]');
+		if (copy) return void copyAccessKey(copy.dataset.copySavedAccess);
 		const button = event.target.closest('[data-manage-saved-access]');
 		if (button) openEditor({ username: button.dataset.manageSavedAccess });
 	});

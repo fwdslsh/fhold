@@ -77,7 +77,7 @@ export type ProviderEndpointInput = {
 	provider: string;
 	name: string;
 	url: string;
-	model: string;
+	model?: string;
 	key?: string;
 };
 type Options = NativeAgentRequestOptions;
@@ -345,7 +345,7 @@ export async function saveProviderEndpoint(
 ): Promise<ProviderSettings> {
 	const home = port(target);
 	const provider = id(input.provider);
-	const model = modelId(input.model);
+	const model = input.model === undefined ? undefined : modelId(input.model);
 	const url = endpointUrl(input.url);
 	if (!input.name.trim() || input.name.length > 128 || invalidCharacters(input.name))
 		throw new Error('Enter a service name of up to 128 characters.');
@@ -361,6 +361,7 @@ export async function saveProviderEndpoint(
 				'This service is controlled by release-managed system/assistant/opencode.json. For a deliberate policy override, supply an operator-owned native settings mount through config/stack/custom.compose.yml; maintain it separately from release updates.'
 			);
 		const existing = [...users].reverse().find((file) => definition(file, provider));
+		if (!existing && !model) throw new Error('Choose a model for the new connection.');
 		const native = (await home.agent.listProviders(options)).find((item) => item.id === provider);
 		if (
 			(native && !existing) ||
@@ -371,19 +372,25 @@ export async function saveProviderEndpoint(
 			);
 		const global = await home.readPreferences();
 		const effective = await home.agent.readConfig(options);
-		const previous = record(record(record(effective.providers)?.[provider])?.models)?.[model];
+		const previous = model
+			? record(record(record(effective.providers)?.[provider])?.models)?.[model]
+			: undefined;
 		const patch = {
 			providers: {
 				[provider]: {
 					name: input.name.trim(),
 					package: '@opencode/ai/providers/openai-compatible',
 					settings: { baseURL: url },
-					models: {
-						[model]: record(previous) ?? {
-							name: model,
-							capabilities: { tools: true, input: ['text'], output: ['text'] }
-						}
-					}
+					...(model
+						? {
+								models: {
+									[model]: record(previous) ?? {
+										name: model,
+										capabilities: { tools: true, input: ['text'], output: ['text'] }
+									}
+								}
+							}
+						: {})
 				}
 			},
 			...activation(global, provider, true)
@@ -396,7 +403,7 @@ export async function saveProviderEndpoint(
 				const effective = record(record(value.providers)?.[provider]);
 				return (
 					record(effective?.settings)?.baseURL === url &&
-					Boolean(record(effective?.models)?.[model]) &&
+					(!model || Boolean(record(effective?.models)?.[model])) &&
 					providerPolicies(value)
 						.slice()
 						.reverse()
