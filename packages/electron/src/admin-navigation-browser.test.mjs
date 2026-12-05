@@ -130,6 +130,28 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 			});
 		});
 		expect(await page.locator('#overview-app-slack').isVisible()).toBe(false);
+		await page.evaluate(async () => {
+			const { renderConnectionStatus } = await import('./connections.js');
+			const value = structuredClone(window.qa.snapshot);
+			value.apps.connections = {
+				state: 'known',
+				value: { opencode: { url: 'http://assistant.example' } }
+			};
+			value.services = { state: 'known', value: [{ name: 'assistant', state: 'stopped' }] };
+			renderConnectionStatus(value);
+		});
+		expect(await page.locator('#overview-opencode-link').isVisible()).toBe(false);
+		await page.evaluate(async () => {
+			const { renderConnectionStatus } = await import('./connections.js');
+			const value = structuredClone(window.qa.snapshot);
+			value.apps.connections = {
+				state: 'known',
+				value: { opencode: { url: 'http://assistant.example' } }
+			};
+			value.services = { state: 'known', value: [{ name: 'assistant', state: 'running' }] };
+			renderConnectionStatus(value);
+		});
+		expect(await page.locator('#overview-opencode-link').isVisible()).toBe(true);
 
 		await page.locator('.overview-services-link').click();
 		expect(await page.locator('#runtime-services').isVisible()).toBe(true);

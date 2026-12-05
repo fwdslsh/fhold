@@ -61,6 +61,7 @@ function portalTokensReady(snapshot, portal) {
 }
 
 export function renderConnectionStatus(snapshot) {
+	renderOverviewChatLink(snapshot);
 	const unavailable = snapshot.services?.state === 'unavailable';
 	const services = known(snapshot.services) || [];
 	const config = snapshot.docker?.config;
@@ -291,6 +292,20 @@ export function renderConnectionDetails(snapshot) {
 	updateGuardianGuide();
 }
 
+// A saved URL survives stopping the runtime. Keep the Overview action tied
+// to observed state, including status-only refreshes, without probing the URL.
+function renderOverviewChatLink(snapshot) {
+	const url =
+		known(snapshot.apps?.connections)?.opencode?.url || known(snapshot.deployment)?.clientUrl || '';
+	const browser = snapshot.operations?.['agent.browserLink'];
+	const canOpen = browser?.support === 'supported' && browser.availability?.state === 'ready';
+	const assistant = known(snapshot.services)?.find((service) => service.name === 'assistant');
+	const stopped = ['exited', 'stopped'].includes(assistant?.state?.toLowerCase());
+	const link = byId('overview-opencode-link');
+	link.setAttribute('href', url || '#');
+	link.hidden = stopped || (!url && !canOpen);
+}
+
 export function renderNetworkDetails(snapshot) {
 	const links = known(snapshot.apps?.connections);
 	const deployment = known(snapshot.deployment);
@@ -305,19 +320,11 @@ export function renderNetworkDetails(snapshot) {
 			healthUrl = url.toString();
 		} catch {}
 	}
-	for (const id of ['assistant-url-detail', 'overview-opencode-link']) {
-		const link = byId(id);
-		if (id === 'assistant-url-detail') link.textContent = assistantUrl;
-		link.setAttribute('href', assistantUrl || 'about:blank');
-		link.hidden = !assistantUrl;
-	}
-	const browser = snapshot.operations?.['agent.browserLink'];
-	const canOpen = browser?.support === 'supported' && browser.availability?.state === 'ready';
-	const open = byId('overview-opencode-link');
-	if (!assistantUrl && canOpen) {
-		open.hidden = false;
-		open.setAttribute('href', '#');
-	}
+	const detail = byId('assistant-url-detail');
+	detail.textContent = assistantUrl;
+	detail.setAttribute('href', assistantUrl || 'about:blank');
+	detail.hidden = !assistantUrl;
+	renderOverviewChatLink(snapshot);
 	setText('guardian-health-url-detail', healthUrl);
 	for (const button of all('[data-copy-field="guardian-health-url-detail"]'))
 		button.disabled = !healthUrl || state.operationInFlight;
