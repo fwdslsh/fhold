@@ -32,6 +32,13 @@
 	--space-xl: 32px;
 	--space-section: 48px;
 	--space-page: 64px;
+	--field-gap: var(--space-sm);
+	--form-gap: var(--space-md);
+	--section-gap: var(--space-lg);
+	--panel-padding: var(--space-lg);
+	--action-gap: var(--space-sm);
+	--control-padding-block: var(--space-sm);
+	--control-padding-inline: var(--space-control);
 	--control-height: 44px;
 	--control-radius: 4px;
 	--panel-radius: 8px;
@@ -63,4 +70,10 @@
 	--ease-feedback: cubic-bezier(0.22, 1, 0.36, 1);
 	background: var(--canvas);
 	color: var(--ink);
+}
+
+@media (max-width: 700px) {
+	:root {
+		--panel-padding: var(--space-md);
+	}
 }

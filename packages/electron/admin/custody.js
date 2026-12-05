@@ -186,7 +186,7 @@ export function bindCustodyEvents() {
 			}
 			showPage('list');
 		});
-		form.querySelector('.button-row').prepend(cancel);
+		form.querySelector('.form-actions').prepend(cancel);
 	}
 	byId('custody-use-credential').addEventListener('click', () => {
 		if (!savedCredential || state.operationInFlight) return;

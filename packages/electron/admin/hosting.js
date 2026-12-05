@@ -279,7 +279,7 @@ function renderConnectionList() {
 		]) {
 			const button = document.createElement('button');
 			button.type = 'button';
-			button.className = 'text-button';
+			button.className = label === 'Remove' ? 'secondary danger' : 'secondary';
 			button.textContent = label;
 			button.setAttribute('aria-label', `${label} ${connection.label}`);
 			if (label === 'Edit') button.dataset.editConnection = connection.id;

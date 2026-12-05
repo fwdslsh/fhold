@@ -118,6 +118,12 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 			});
 		}
 		await page.locator('#runtime-recovery-directory').fill('/unsaved');
+		expect(await page.locator('.recovery-save-actions').evaluate((row) => {
+			const heights = [...row.querySelectorAll('button')]
+				.filter((button) => button.checkVisibility())
+				.map((button) => button.getBoundingClientRect().height);
+			return Math.max(...heights) - Math.min(...heights);
+		})).toBeLessThan(1);
 		await page.locator('#cancel-recovery-edits').click();
 		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe('/backup');
 		await open('recovery-maintenance');

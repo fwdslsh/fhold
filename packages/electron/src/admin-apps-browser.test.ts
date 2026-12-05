@@ -27,7 +27,7 @@ import {openDetail} from './navigation.js';
 const known=value=>({state:'known',value:structuredClone(value),observedAt:'2026-12-04T00:00:00Z'});
 const ready={support:'supported',availability:{state:'ready'}};
 const config=${JSON.stringify(config)};
-const operations=Object.fromEntries(['docker.saveConfig','apps.portal.saveToken','apps.portal.mapUser','apps.credentials.create','apps.credentials.updatePolicy','apps.credentials.revealKey','host.restart'].map(name=>[name,ready]));
+const operations=Object.fromEntries(['agent.connect','docker.saveConfig','apps.portal.saveToken','apps.portal.mapUser','apps.credentials.create','apps.credentials.updatePolicy','apps.credentials.revealKey','host.restart'].map(name=>[name,ready]));
 const secrets={discord:{discord_bot_token:true},slack:{slack_bot_token:true,slack_app_token:true}};
 const qa=window.qa={ready:false,config,saves:[],calls:[],confirmations:[],state,open:openDetail,operations,secrets,failed:false};
 const snapshot=()=>({identity:{ref:{kind:'local-docker',homeDir:'/synthetic-apps'},name:'Sample assistant',location:'/synthetic-apps'},lifecycle:known('ready'),deployment:known({warnings:[]}),services:known([{name:'assistant',state:'running',health:'healthy',running:true}]),operations,pendingChanges:known({pending:false}),agent:{access:{state:'not-inspected',reason:'Synthetic test'}},apps:{config:known({credentials:config.credentials,portalMappings:Object.fromEntries(['discord','slack'].map(portal=>[portal,{default:config.portals[portal].credential,users:{}}])),portalSecrets:secrets}),connections:known({mcp:{url:'http://127.0.0.1:8787/mcp'}}),status:known({})},docker:{homeDir:'/synthetic-apps',configPath:'/synthetic-apps/state/stack.json',config:structuredClone(config)}});
@@ -85,6 +85,35 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			});
 		};
 		const summary = page.locator('#discord-connection [data-app-summary]');
+		// Shared form geometry: utilities do not touch fields; nested sections
+		// keep their parent's gutter on desktop and phones.
+		for (const width of [1280, 390]) {
+			await page.setViewportSize({ width, height: 900 });
+			await open('opencode-connection');
+			const layout = await page.evaluate(() => {
+				const field = document.querySelector('#direct-password')!;
+				const utility = document.querySelector('#load-direct-password')!;
+				const network = document.querySelector('#assistant-bind')!;
+				const copy = document.querySelector('[data-copy-field="direct-username"]')!;
+				const copyPassword = document.querySelector('#copy-direct-password')!;
+				return {
+					gap: utility.getBoundingClientRect().top - field.getBoundingClientRect().bottom,
+					indent: network.getBoundingClientRect().left - field.getBoundingClientRect().left,
+					copyStyle: [copy, copyPassword].map((button) => {
+						const style = getComputedStyle(button);
+						return [style.fontSize, style.color, style.borderColor, style.backgroundColor];
+					}),
+					formTopMargin: getComputedStyle(document.querySelector('#opencode-network-form > .field-grid')!).marginTop
+				};
+			});
+			expect(layout.gap).toBeGreaterThanOrEqual(8);
+			expect(layout.gap).toBeLessThanOrEqual(16);
+			expect(Math.abs(layout.indent)).toBeLessThan(1);
+			expect(layout.copyStyle[0]).toEqual(layout.copyStyle[1]);
+			expect(layout.formTopMargin).toBe('0px');
+		}
+		await page.setViewportSize({ width: 1280, height: 900 });
+		await open('discord-connection');
 		expect(await summary.isVisible()).toBe(true);
 		expect(await page.locator('#discord-enabled-summary').innerText()).toBe('Enabled');
 		expect(await page.locator('#discord-token-status').innerText()).toBe('Saved');

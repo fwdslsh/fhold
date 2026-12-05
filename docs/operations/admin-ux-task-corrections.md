@@ -110,6 +110,27 @@ The Scratch fixture now permits synthetic Docker/Azure setup and continuation,
 so those forms can be reviewed without misleading Docker installation errors.
 It makes no real deployment or provider requests.
 
+## Shared styling correction
+
+The subsequent OpenCode screenshot exposed a gap in the review: successful task
+navigation and absence of overflow did not establish visual consistency.
+Computed layout confirmed zero spacing between the password field and actions,
+unwanted mobile section indentation, doubled field-grid spacing, and inconsistent
+utility/commit controls. Shared styles, not isolated screen margins, own the fix:
+
+- Parent grids now own spacing through shared field/form/section/action variables.
+  Removed external form/grid margins and context overrides that added them back.
+- Sections, host editors and disclosures retain their parent's horizontal gutter.
+- Commit footers use one component; utility rows use another. Wrapped footer
+  buttons stretch equally, and Copy operations use one secondary treatment.
+- The header uses an accessible home icon without redundant text; Overview uses
+  its distinct dashboard icon. Password actions use their field's context.
+- Previously layoutless structural groups use the shared stack component.
+
+Browser regressions measure actual field-to-action spacing, nested alignment and
+consistent utility treatment at desktop/mobile widths. Visual review compares
+the affected forms side by side; task suites still verify their native boundaries.
+
 ## Remaining CI dependency-audit blocker
 
 The source-quality run for `549447d` passed package tests, typechecks, lint,

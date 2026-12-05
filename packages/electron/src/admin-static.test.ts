@@ -2401,7 +2401,7 @@ describe('Admin instance picker and automatic status', () => {
 		expect(sidebar).not.toContain('id="instance-picker"');
 		const headerStart = html.indexOf('<header class="app-header"');
 		expect(html.slice(headerStart, html.indexOf('</header>', headerStart))).toContain(
-			'>Assistants</span></button>'
+			'aria-label="All assistants"'
 		);
 		for (const removed of [
 			'sidebar-footer',

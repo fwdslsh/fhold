@@ -426,7 +426,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		expect(await evaluate("document.querySelector('.sidebar .brand-mark')")).toBeNull();
 		expect(
 			await evaluate(
-				"!!document.querySelector('.app-header #instance-picker') && !document.querySelector('.sidebar #instance-picker') && document.querySelector('#active-assistant-name').checkVisibility() && document.querySelector('#instance-picker').textContent.includes('Assistants')"
+				"!!document.querySelector('.app-header #instance-picker') && !document.querySelector('.sidebar #instance-picker') && document.querySelector('#active-assistant-name').checkVisibility() && document.querySelector('#instance-picker').getAttribute('aria-label') === 'All assistants' && document.querySelector('#instance-picker').textContent.trim() === ''"
 			)
 		).toBe(true);
 		await evaluate(

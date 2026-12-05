@@ -36,6 +36,21 @@ composition. Do not add a parallel token JSON, theme service, component runtime,
 icon package or per-screen palette. Instrument Sans and its OFL license ship
 locally; there is no remote font dependency.
 
+Layout containers own spacing. `form-stack`, `field-grid`, capability fieldsets
+and app content use the shared `--form-gap`; pages/cards use `--section-gap`;
+labels use `--field-gap`. These components have no external top margins.
+Do not add descendant rules such as `.some-page .form-stack { margin: ... }`.
+Give a structural group the existing layout class instead. The page/card owns
+horizontal padding; ordinary sections, editors and disclosures stay aligned with
+it on mobile as well as desktop. Section separators add only vertical spacing.
+
+Use `form-actions` for every commit footer, and `button-row` for adjacent
+utilities. Footers share alignment, gap and stretch behavior so wrapped labels
+do not leave mismatched button heights. Copy and other operations use secondary
+buttons consistently; ordinary navigation text is not an operation affordance.
+Home and Settings are icon buttons with accessible names and tooltips. Do not
+repeat “Assistants” beside the home icon or use that same icon for Overview.
+
 | Role | Treatment |
 | --- | --- |
 | Page identity | 28px / 600, one visible primary heading |
@@ -100,7 +115,7 @@ On phones, the five destinations stay visible in a bottom navigation bar. Every
 tab selection opens its task index. Unsubmitted drafts remain available; a suspended
 model connection flow exposes Resume connection setup. Browser Back retraces task
 locations. The model editor has an explicit Cancel action for uncommitted changes.
-A compact header names the assistant and offers an Assistants destination, without
+A compact header names the assistant and offers an icon-only home destination, without
 a Back arrow. Back moves within a task and preserves its draft. Cancel closes an
 unsubmitted editor or ends an in-progress operation; it is never hidden in a
 breadcrumb. Once authentication or another native write completes, use Done rather
