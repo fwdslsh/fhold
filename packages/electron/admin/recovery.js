@@ -57,6 +57,7 @@ async function inspectProtection() {
 			checked: new Date().toLocaleTimeString()
 		};
 		renderRecoveryStatus(result);
+		updateRecoveryFields();
 	}
 }
 const durations = {
@@ -112,10 +113,24 @@ export function updateRecoveryFields() {
 	const stopped = services?.every((service) =>
 		['exited', 'dead', 'stopped'].includes(service.state?.toLowerCase())
 	);
-	byId('recovery-stop').hidden = stopped || !instanceCapability('host.stop', snapshot).supported;
-	byId('recovery-start').hidden = !stopped || !instanceCapability('host.start', snapshot).supported;
-	byId('recovery-stop').disabled = state.operationInFlight;
-	byId('recovery-start').disabled = state.operationInFlight;
+	for (const prefix of ['recovery', 'initialize']) {
+		byId(`${prefix}-stop`).hidden = stopped || !instanceCapability('host.stop', snapshot).supported;
+		byId(`${prefix}-start`).hidden =
+			!stopped || !instanceCapability('host.start', snapshot).supported;
+		byId(`${prefix}-stop`).disabled = state.operationInFlight;
+		byId(`${prefix}-start`).disabled = state.operationInFlight;
+	}
+	const publication =
+		observedStatus?.key === recoveryIdentity(snapshot) && observedStatus.value.state === 'ready'
+			? observedStatus.value.lastPublishedAt
+			: null;
+	const verifiedDestination = Boolean(
+		publication && Number.isFinite(new Date(publication).getTime())
+	);
+	byId('prepare-backup-destination').hidden =
+		!saved || !recoveryOperation('initialize') || verifiedDestination;
+	byId('prepare-backup-help').hidden = byId('prepare-backup-destination').hidden;
+	byId('prepare-backup-destination').disabled = state.operationInFlight;
 	const editable = Boolean(known(state.currentSnapshot?.data?.recovery)?.digest);
 	const canSave = recoveryOperation('save');
 	byId('recovery-fields').hidden =
@@ -153,24 +168,21 @@ export function updateRecoveryFields() {
 	byId('restore-runtime-recovery').disabled =
 		!saved || !stopped || state.operationInFlight || !recoveryOperation('restore');
 	byId('inspect-recovery').disabled = state.operationInFlight || !recoveryOperation('inspect');
-	byId('check-recovery-status').disabled =
-		!saved || state.operationInFlight || !recoveryOperation('status');
-	const offlineSupported = ['initialize', 'restore'].some(recoveryOperation);
-	byId('recovery-maintenance-fields').hidden = !offlineSupported;
-	byId(id('offline-availability')).textContent = [
-		...new Set(
-			[
-				!stopped
-					? 'Stop the instance and wait for completion before initializing or restoring offline.'
-					: '',
-				...['initialize', 'restore'].map((action) => {
-					const capability = instanceCapability(`data.recovery.${action}`, snapshot);
-					return capability.supported ? '' : capability.reason;
-				})
-			].filter(Boolean)
-		)
-	].join(' ');
-	byId(id('offline-availability')).hidden = !byId(id('offline-availability')).textContent;
+	for (const [action, fields, availability] of [
+		['restore', 'recovery-maintenance-fields', id('offline-availability')],
+		['initialize', 'recovery-initialize-fields', 'initialize-availability']
+	]) {
+		const capability = instanceCapability(`data.recovery.${action}`, snapshot);
+		byId(fields).hidden = !capability.supported;
+		byId(availability).textContent = !capability.supported
+			? capability.reason
+			: !saved
+				? 'Save and enable backup settings first.'
+				: !stopped
+					? 'Stop the assistant and wait for completion first.'
+					: '';
+		byId(availability).hidden = !byId(availability).textContent;
+	}
 	updateCheckpointPackageActions();
 }
 
@@ -286,15 +298,18 @@ export function renderRecoveryStatus(status) {
 			status.failure ||
 			'The last checkpoint is overdue. Recovery will retry without stopping your agent. Check the backup destination and instance logs.';
 	} else if (status.state === 'ready') {
-		title.textContent = 'Checkpoint accepted.';
-		detail.textContent = `Last publication: ${new Date(status.lastPublishedAt).toLocaleString()}. This is same-instance recovery, not a portable archive.`;
+		const published = status.lastPublishedAt ? new Date(status.lastPublishedAt) : null;
+		title.textContent =
+			published && Number.isFinite(published.getTime())
+				? `Last successful backup: ${published.toLocaleString()}.`
+				: 'Backup available; saved time not reported.';
 	} else {
 		title.textContent =
 			status.state === 'stopped'
 				? 'Instance is stopped.'
 				: status.state === 'not-ready'
 					? 'Recovery needs attention.'
-					: 'Recovery configured; checkpoint not checked.';
+					: 'Backup status not checked.';
 		detail.textContent =
 			status.failure ||
 			status.detail ||
@@ -302,7 +317,8 @@ export function renderRecoveryStatus(status) {
 				? 'Initialize only a new namespace, or validate an existing one, then start the instance.'
 				: 'Save does not create a checkpoint. Apply settings and check the running recovery worker.');
 	}
-	panel.append(title, detail);
+	panel.append(title);
+	if (detail.textContent) panel.append(detail);
 	if (observedStatus?.value === status) {
 		const checked = document.createElement('small');
 		checked.textContent = `Checked at ${observedStatus.checked}.`;
@@ -319,6 +335,9 @@ export function bindRecoveryEvents() {
 	for (const page of ['backup-recovery', 'runtime-recovery'])
 		byId(page).addEventListener('detail-open', () => void inspectProtection());
 	byId('refresh-backup-health').addEventListener('click', () => void inspectProtection());
+	byId('prepare-backup-destination').addEventListener('click', () =>
+		openDetail('recovery-initialize')
+	);
 	byId('cancel-recovery-edits').addEventListener('click', () => {
 		if (state.operationInFlight) return;
 		setFormClean(id('form'));
@@ -327,16 +346,17 @@ export function bindRecoveryEvents() {
 			statusTarget: byId(id('form'))
 		});
 	});
-	for (const action of ['stop', 'start'])
-		byId(`recovery-${action}`).addEventListener('click', async () => {
-			if (
-				await requestStackAction(
-					`host.${action}`,
-					byId(action === 'stop' ? 'recovery-lifecycle' : 'recovery-finish')
+	for (const prefix of ['recovery', 'initialize'])
+		for (const action of ['stop', 'start'])
+			byId(`${prefix}-${action}`).addEventListener('click', async () => {
+				if (
+					await requestStackAction(
+						`host.${action}`,
+						byId(`${prefix}-${action === 'stop' ? 'lifecycle' : 'finish'}`)
+					)
 				)
-			)
-				await inspectProtection();
-		});
+					await inspectProtection();
+			});
 	for (const suffix of Object.keys(durations))
 		byId(id(`${suffix}-unit`)).addEventListener('change', updateRecoveryFields);
 	for (const button of all('[data-recovery-return]'))
@@ -414,7 +434,7 @@ export function bindRecoveryEvents() {
 						{ statusTarget: byId(id('credential-form')) }
 					);
 					byId(id('connection-string')).focus();
-				} else if (!state.dirtyForms.has(id('form'))) openDetail('recovery-maintenance');
+				} else if (!state.dirtyForms.has(id('form'))) openDetail('recovery-initialize');
 			} else await offerRestart(saved);
 		}
 		updateRecoveryFields();
@@ -441,13 +461,12 @@ export function bindRecoveryEvents() {
 		);
 		if (saved) {
 			render(saved);
-			if (initializationPending) openDetail('recovery-maintenance');
+			if (initializationPending) openDetail('recovery-initialize');
 			else await offerRestart(saved);
 		}
 		updateRecoveryFields();
 	});
 	for (const [control, operationKey, action] of [
-		['check-recovery-status', 'data.recovery.status', 'status'],
 		['inspect-recovery', 'data.recovery.inspect', 'inspect'],
 		['initialize-recovery', 'data.recovery.initialize', 'init'],
 		['restore-runtime-recovery', 'data.recovery.restore', 'restore']
@@ -463,6 +482,7 @@ export function bindRecoveryEvents() {
 			)
 				return;
 			let inspectedSnapshot;
+			let inspectedStatus;
 			let confirmed = false;
 			if (action === 'init' || action === 'restore') {
 				setBusy(true);
@@ -477,16 +497,24 @@ export function bindRecoveryEvents() {
 				if (!confirmed) return;
 			}
 			const result = await operation(
-				action === 'status'
-					? 'Checking recovery checkpoint'
-					: action === 'inspect'
-						? 'Inspecting saved recovery coverage'
-						: action === 'init'
-							? 'Initializing new recovery destination'
-							: 'Validating offline recovery',
+				action === 'inspect'
+					? 'Refreshing backup status'
+					: action === 'init'
+						? 'Initializing new recovery destination'
+						: 'Validating offline recovery',
 				async () => {
 					const value = await state.api.operation(operationKey, undefined, { confirmed });
-					if (action === 'inspect') inspectedSnapshot = await state.api.snapshot();
+					if (action === 'inspect') {
+						inspectedSnapshot = await state.api.snapshot();
+						if (
+							instanceCapability('data.recovery.status', inspectedSnapshot).supported &&
+							(
+								known(inspectedSnapshot.data?.recovery)?.settings ||
+								inspectedSnapshot.docker?.config?.recovery
+							)?.enabled
+						)
+							inspectedStatus = await state.api.operation('data.recovery.status');
+					}
 					return value;
 				},
 				action === 'init'
@@ -502,15 +530,19 @@ export function bindRecoveryEvents() {
 				render(inspectedSnapshot);
 			}
 			byId(
-				action === 'init' || action === 'restore' ? 'recovery-maintenance-details' : id('details')
+				action === 'init'
+					? 'recovery-initialize-details'
+					: action === 'restore'
+						? 'recovery-maintenance-details'
+						: id('details')
 			).value = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
-			if (action === 'status') {
+			if (inspectedStatus) {
 				observedStatus = {
 					key: recoveryIdentity(),
-					value: result,
+					value: inspectedStatus,
 					checked: new Date().toLocaleTimeString()
 				};
-				renderRecoveryStatus(result);
+				renderRecoveryStatus(inspectedStatus);
 			}
 			updateRecoveryFields();
 		});

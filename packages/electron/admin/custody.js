@@ -27,7 +27,7 @@ function showPage(page, { focus = true } = {}) {
 		task: 'New task draft',
 		review: review?.name ? `Review ${review.name}` : 'Review task access'
 	}[page];
-	byId('custody-back').hidden = page === 'list';
+	byId('custody-back').hidden = page !== 'review';
 	const parentBack = byId('custody-panel').querySelector(':scope > .detail-back');
 	if (parentBack) parentBack.hidden = page !== 'list';
 	byId('custody-load-actions').hidden = page !== 'list';
@@ -174,6 +174,7 @@ export function bindCustodyEvents() {
 		const form = byId(`custody-${kind}-form`);
 		const cancel = document.createElement('button');
 		cancel.type = 'button';
+		cancel.id = `custody-${kind}-cancel`;
 		cancel.className = 'secondary';
 		cancel.textContent = 'Cancel';
 		cancel.addEventListener('click', () => {
@@ -230,7 +231,11 @@ export function bindCustodyEvents() {
 				clearTask();
 				revisionFrom = undefined;
 			}
-			if (page === 'secret') byId('custody-use-credential').hidden = true;
+			if (page === 'secret') {
+				byId('custody-use-credential').hidden = true;
+				savedCredential = undefined;
+				byId('custody-secret-cancel').textContent = 'Cancel';
+			}
 			showPage(page);
 		});
 	byId('custody-approve').disabled = true;
@@ -250,6 +255,7 @@ export function bindCustodyEvents() {
 		try {
 			if (await invoke(input, true, { statusTarget: event.currentTarget })) {
 				savedCredential = input.name;
+				byId('custody-secret-cancel').textContent = 'Done';
 				byId('custody-use-credential').hidden = false;
 			}
 		} finally {

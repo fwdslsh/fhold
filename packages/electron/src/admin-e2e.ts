@@ -621,7 +621,7 @@ async function verifySidebar(window: BrowserWindow, outputDir: string): Promise<
 		assert(
 			await window.webContents.executeJavaScript(`(() => {
 			const picker = document.querySelector('#instance-picker');
-			return picker.textContent.length > 50 &&
+			return document.querySelector('#active-assistant-name').textContent.length > 50 &&
 				document.querySelector('.sidebar').scrollWidth <= document.querySelector('.sidebar').clientWidth + 1;
 		})()`),
 			'Long identity spilled out of the instance picker.'
@@ -1789,7 +1789,7 @@ async function run(): Promise<Record<string, unknown>> {
 			'native AKM recall stayed ready across recreation after explicit hook approval, without remote startup or vendor login'
 		);
 		await window.webContents.executeJavaScript(
-			"[...document.querySelectorAll('#page-location button')].find(button => button.textContent === 'Apps').click()"
+			"document.querySelector('#page-location button').click()"
 		);
 		await window.webContents.executeJavaScript(
 			"document.querySelector('[data-view=overview]').click()"
@@ -1846,7 +1846,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await assertRenderedFloor(window, 'import and export');
 		const backupScreenshot = await capture(window, outputDir, '04d-backup.png');
 		await window.webContents.executeJavaScript(
-			"[...document.querySelectorAll('#page-location button')].find(button => button.textContent === 'System').click(); document.querySelector('[data-detail-target=installation-details]').click(); document.querySelector('#installation-details').scrollIntoView({block:'start'})"
+			"document.querySelector('[data-view=system]').click(); document.querySelector('[data-detail-target=installation-details]').click(); document.querySelector('#installation-details').scrollIntoView({block:'start'})"
 		);
 		await assertRenderedFloor(window, 'troubleshooting');
 		const troubleshootingScreenshot = await capture(window, outputDir, '04e-troubleshooting.png');
@@ -2065,7 +2065,7 @@ async function run(): Promise<Record<string, unknown>> {
 			'the explicit OpenCode password reveal'
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-detail-target=claude-connection]').click()"
+			"document.querySelector('[data-view=connections]').click(); document.querySelector('[data-detail-target=claude-connection]').click(); document.querySelector('[data-detail-target=claude-desktop-page]').click(); document.querySelector('#claude-credential').value=''; document.querySelector('#claude-credential').dispatchEvent(new Event('change',{bubbles:true}))"
 		);
 		await waitForRenderer(
 			window,
@@ -2122,12 +2122,15 @@ async function run(): Promise<Record<string, unknown>> {
 		const claudeScreenshot = await capture(window, outputDir, '04f-claude-desktop.png', true);
 		await openControlDisclosures(window, '#save-mcp-permissions');
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-detail-target=mcp-connection]').click(); document.querySelector('#mcp-permissions-form').requestSubmit()"
+			"document.querySelector('[data-view=connections]').click(); document.querySelector('[data-detail-target=mcp-connection]').click(); document.querySelector('#mcp-credential').value=''; document.querySelector('#mcp-credential').dispatchEvent(new Event('change',{bubbles:true})); document.querySelector('#mcp-permissions-form').requestSubmit()"
 		);
 		await waitForRenderer(
 			window,
 			"document.body.dataset.busy!=='true' && document.querySelector('#mcp-credential').value && !document.querySelector('#mcp-connect-details').hidden",
 			'explicit MCP connection creation'
+		);
+		await window.webContents.executeJavaScript(
+			"document.querySelector('[data-edit-client-permissions=mcp]').click()"
 		);
 		await assertRadioLabelClick(window, 'mcp-policy-chat');
 		await assertRadioLabelClick(window, 'mcp-policy-read');

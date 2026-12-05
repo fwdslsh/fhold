@@ -1272,9 +1272,9 @@ describe('Admin static security boundary', () => {
 		await cancelSetupTask();
 	});
 	it('explains portable content versus same-instance runtime recovery and keeps storage credentials out of saved settings', () => {
-		expect(html).toContain('Create a recovery copy');
+		expect(html).toContain('Save a backup copy');
 		expect(html).toContain('Restore into a new home');
-		expect(html).toContain('Transfer selected content or an instance');
+		expect(html).toContain('Move or export');
 		expect(html).toContain('Backup and recovery');
 		expect(html).toContain('Automatic backups');
 		expect(html).not.toContain('Ephemeral container support');
@@ -2401,7 +2401,7 @@ describe('Admin instance picker and automatic status', () => {
 		expect(sidebar).not.toContain('id="instance-picker"');
 		const headerStart = html.indexOf('<header class="app-header"');
 		expect(html.slice(headerStart, html.indexOf('</header>', headerStart))).toContain(
-			'>Assistants</button>'
+			'>Assistants</span></button>'
 		);
 		for (const removed of [
 			'sidebar-footer',
@@ -3299,7 +3299,6 @@ describe('Admin runtime recovery controls', () => {
 		};
 		renderRecovery(snapshot);
 		expect(control('save-recovery-settings').disabled).toBe(false);
-		expect(control('check-recovery-status').disabled).toBe(false);
 		expect(control('inspect-recovery').disabled).toBe(false);
 		expect(control('initialize-recovery').disabled).toBe(true);
 		expect(control('restore-runtime-recovery').disabled).toBe(false);
@@ -3346,7 +3345,6 @@ describe('Admin runtime recovery controls', () => {
 		render(snapshot);
 		expect(control('runtime-recovery-directory').value).toBe('/recovery/my-agent');
 		expect(control('initialize-recovery').disabled).toBe(false);
-		expect(control('check-recovery-status').disabled).toBe(false);
 		expect(control('inspect-recovery').disabled).toBe(false);
 		expect(control('restore-runtime-recovery').disabled).toBe(true);
 		expect(control('runtime-recovery-offline-availability').textContent).toContain('offline Job');
@@ -3385,7 +3383,8 @@ describe('Admin runtime recovery controls', () => {
 				'data.recovery.inspect': async () => {
 					actions.push('inspect');
 					return '{"selection":{"paths":[]}}';
-				}
+				},
+				'data.recovery.status': async () => ({ state: 'stopped' })
 			})
 		};
 		bindRecoveryEvents();
@@ -3580,7 +3579,17 @@ describe('Admin runtime recovery controls', () => {
 		renderRecoveryStatus({ state: 'stopped' });
 		expect(control('runtime-recovery-status').children[0].textContent).toContain('stopped');
 		renderRecoveryStatus({ state: 'ready', lastPublishedAt: Date.now() });
-		expect(control('runtime-recovery-status').children[0].textContent).toBe('Checkpoint accepted.');
+		expect(control('runtime-recovery-status').children[0].textContent).toContain(
+			'Last successful backup:'
+		);
+		renderRecoveryStatus({ state: 'ready' });
+		expect(control('runtime-recovery-status').children[0].textContent).toContain(
+			'saved time not reported'
+		);
+		renderRecoveryStatus({ state: 'ready', lastPublishedAt: 'not-a-date' });
+		expect(control('runtime-recovery-status').children[0].textContent).not.toContain(
+			'Invalid Date'
+		);
 	});
 	it('shows backup failures or overdue checkpoints without reporting a stopped agent or accepted checkpoint', () => {
 		fixture();

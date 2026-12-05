@@ -101,11 +101,24 @@ export function updateAppPermissions(app) {
 		const summary = byId('mcp-access-summary');
 		summary.hidden = !!saved && saved === policy;
 		summary.textContent = saved
-			? 'Permissions have unsaved changes. Save or restore them in Connection permissions before copying access.'
-			: 'Create a connection in Connection permissions to get an address and private access key.';
+			? 'Save the changed permissions before copying access.'
+			: 'Create an app connection below, then copy its address and key into your app.';
 	}
-	if (clients.includes(app))
+	if (clients.includes(app)) {
 		setText(`save-${app}-permissions`, saved ? 'Save permissions' : 'Create connection');
+		const form = byId(`${app}-permissions-form`);
+		const editing =
+			!saved ||
+			changed ||
+			form.dataset.editing === 'true' ||
+			byId(`${app}-credential`).dataset.needsRefresh === 'true';
+		form.hidden = !editing;
+		byId(`${app}-saved-permissions`).hidden = editing;
+		setText(`${app}-saved-policy`, saved ? `Permissions: ${policyLabels[saved]}` : '');
+		const edit = byId(`${app}-saved-permissions`).querySelector('button');
+		edit.hidden = !instanceCapability('apps.credentials.updatePolicy').supported;
+		form.querySelector('[data-cancel-client-permissions]').hidden = !saved;
+	}
 }
 
 export function applyAppPermissions(config, app) {
@@ -516,6 +529,7 @@ async function saveClient(app) {
 					);
 				}
 				setFormClean(`${app}-permissions-form`);
+				delete byId(`${app}-permissions-form`).dataset.editing;
 				render(saved);
 				byId(`${app}-credential`).value = username;
 				choosePolicy(app, policy);
@@ -523,20 +537,41 @@ async function saveClient(app) {
 				return saved;
 			},
 			'Permissions saved. Complete setup in your app.',
-			{ statusTarget: byId(`${app}-permissions-form`) }
+			{ statusTarget: byId(`${app}-connection-feedback`) }
 		);
 	} finally {
 		for (const { input, disabled } of controls) input.disabled = disabled;
 	}
-	if (result) await offerRestart(result, byId(`${app}-permissions-form`));
+	if (result) await offerRestart(result, byId(`${app}-connection-feedback`));
 }
 
 export function bindAccessEvents() {
+	for (const button of all('[data-edit-client-permissions]'))
+		button.addEventListener('click', () => {
+			const app = button.dataset.editClientPermissions;
+			byId(`${app}-permissions-form`).dataset.editing = 'true';
+			updateAppPermissions(app);
+			byId(`${app}-permissions`).querySelector('input:checked')?.focus();
+		});
+	for (const button of all('[data-cancel-client-permissions]'))
+		button.addEventListener('click', () => {
+			const app = button.dataset.cancelClientPermissions;
+			choosePolicy(
+				app,
+				appConfig(state.currentSnapshot).credentials[byId(`${app}-credential`).value]?.policy
+			);
+			delete byId(`${app}-permissions-form`).dataset.editing;
+			setFormClean(`${app}-permissions-form`);
+			updateAppPermissions(app);
+			byId(`${app}-saved-permissions`).querySelector('button').focus();
+		});
 	for (const app of [...portals, ...clients]) {
 		byId(`${app}-permissions`).addEventListener('change', () => updateAppPermissions(app));
 	}
 	for (const app of clients) {
 		byId(`${app}-credential`).addEventListener('change', () => {
+			delete byId(`${app}-permissions-form`).dataset.editing;
+			notice('', 'success', { statusTarget: byId(`${app}-connection-feedback`) });
 			choosePolicy(
 				app,
 				appConfig(state.currentSnapshot).credentials[byId(`${app}-credential`).value]?.policy ||

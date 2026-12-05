@@ -113,7 +113,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		await page.locator('#save-claude-permissions').click();
 		await idle();
 		expect(await page.locator('#claude-credential').inputValue()).toBe('claude-desktop');
-		expect(await page.locator('#claude-permissions-form').innerText()).toContain('was saved');
+		expect(await page.locator('#claude-connection-feedback').innerText()).toContain('was saved');
 		await page.evaluate(() => {
 			const q = (window as unknown as QaWindow).qa;
 			q.failSnapshot = false;
@@ -134,9 +134,25 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		).toBe(1);
 		await page.reload();
 		await page.waitForFunction(() => (window as unknown as QaWindow).qa?.ready);
-		await open('mcp-permissions-page');
+		await open('mcp-connection');
 		await page.locator('#mcp-credential').selectOption('existing-desktop');
+		expect(await page.locator('#mcp-permissions-form').isVisible()).toBe(false);
+		await page.locator('[data-edit-client-permissions="mcp"]').click();
 		expect(await page.locator('#save-mcp-permissions').innerText()).toBe('Save permissions');
+		await page.locator('[data-cancel-client-permissions="mcp"]').click();
+		expect(await page.locator('#mcp-permissions-form').isVisible()).toBe(false);
+		await page.evaluate(() => {
+			(window as unknown as QaWindow).qa.config.gateway.enabled = false;
+			(window as unknown as QaWindow).qa.refresh();
+		});
+		await page.locator('[data-enable-gateway="mcp"]').click();
+		await idle();
+		expect(await page.locator('#mcp-connection-feedback').innerText()).toContain('MCP access saved');
+		expect(await page.locator('#mcp-connection-feedback').isVisible()).toBe(true);
+		await page.evaluate(() => {
+			(window as unknown as QaWindow).qa.saves.length = 0;
+			(window as unknown as QaWindow).qa.confirmations.length = 0;
+		});
 		await open('advanced-access');
 		await page.locator('[data-new-saved-access]').click();
 		await page.locator('#saved-access-name').fill('new-person-access');
@@ -185,15 +201,28 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 			2
 		);
 		await page.locator('[data-detail-target="discord-tokens"]').click();
+		expect(await page.locator('#discord-configuration').isVisible()).toBe(false);
 		await page.locator('#discord-bot-token').fill('synthetic-bot-token');
 		await page.locator('#discord-token-form button[type=submit]').click();
 		await idle();
 		expect(await page.locator('#discord-bot-token').inputValue()).toBe('');
+		expect(await page.locator('#discord-token-editor').isVisible()).toBe(false);
+		expect(await page.locator('#discord-configuration').isVisible()).toBe(true);
+		await page.locator('[data-edit-portal-token="discord"]').click();
+		await page.locator('#discord-bot-token').fill('discard-this-token');
+		await page.locator('[data-cancel-portal-token="discord"]').click();
+		expect(await page.locator('#discord-bot-token').inputValue()).toBe('');
+		expect(await page.locator('#discord-configuration').isVisible()).toBe(true);
 		expect(await page.evaluate(() => (window as unknown as QaWindow).qa.confirmations.length)).toBe(
 			0
 		);
 		await page.locator('#discord').check();
+		await page.locator('[data-portal-restrictions="discord"]').click();
 		await page.locator('#discord-users').fill('12345');
+		expect(await page.locator('#discord-permissions-page').isVisible()).toBe(false);
+		await page.locator('[data-portal-restrictions-done="discord"]').click();
+		expect(await page.locator('#discord-restrictions-summary').innerText()).toContain('1 allowed user');
+		expect(await page.evaluate(() => (window as unknown as QaWindow).qa.saves.length)).toBe(0);
 		await page.locator('#discord-policy-chat').check();
 		await page.locator('button[form="discord-connections-form"]').click();
 		await idle();

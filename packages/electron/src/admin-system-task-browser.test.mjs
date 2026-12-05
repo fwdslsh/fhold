@@ -32,7 +32,7 @@ window.qa.calls.push({name,input:input?.action==='set-secret'?{action:input.acti
 if(name==='host.deployment.inspect')return structuredClone(deployment);
 if(name==='host.deployment.prepare'){for(const key of input.reset?.environment||[])delete deployment.pending.environment[key];Object.assign(deployment.pending.environment,input.environment);return structuredClone(deployment);}
 if(name==='data.recovery.inspect')return snapshot.data.recovery.value;
-if(name==='data.recovery.status')return {state:'ready',durable:true,lastPublishedAt:1733313600000};
+if(name==='data.recovery.status')return window.qa.unknownBackup?{state:'stopped'}:{state:'ready',durable:true,lastPublishedAt:1733313600000};
 if(name==='data.recovery.package')return {instanceId:'synthetic',createdAt:1733313600000,previewDigest:'source-digest',files:3,totalBytes:100,selection:{paths:[],sqlite:[]},warnings:[],restored:input.operation==='import'};
 if(name==='data.backup')return {files:['one'],warnings:['External mounted drive is not included.']};
 if(name==='agent.custody'){
@@ -82,7 +82,24 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 			await page.waitForFunction('!window.qa.state.operationInFlight');
 		};
 		await open('backup-recovery');
-		expect(await page.locator('#backup-health').textContent()).toContain('Checkpoint accepted');
+		expect(await page.locator('#backup-health').textContent()).toContain('Last successful backup:');
+		expect(
+			await page
+				.locator('#backup-recovery > [data-navigation] > [data-navigation-index] button strong')
+				.allTextContents()
+		).toEqual(['Back up', 'Restore', 'Move or export']);
+		await open('backup-actions');
+		expect(
+			await page
+				.locator('#backup-actions > [data-navigation] > [data-navigation-index] button strong')
+				.allTextContents()
+		).toEqual(['Automatic backups', 'Save a backup copy']);
+		await open('restore-actions');
+		expect(
+			await page
+				.locator('#restore-actions > [data-navigation] > [data-navigation-index] button strong')
+				.allTextContents()
+		).toEqual(['Restore this assistant', 'Restore into a new home']);
 		expect(
 			await page.locator('#backup-recovery [data-detail-target="checkpoint-packages"]').count()
 		).toBe(1);
@@ -90,11 +107,27 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		expect(await page.locator('#backup-health').textContent()).toContain('Checked at');
 		expect(await page.evaluate(() => window.qa.calls.filter((c) => c.lifecycle))).toEqual([]);
 		await open('runtime-recovery');
+		expect(await page.locator('#prepare-backup-destination').isVisible()).toBe(false);
+		expect(await page.locator('#prepare-backup-help').isVisible()).toBe(false);
+		expect(await page.locator('#check-recovery-status').count()).toBe(0);
+		if (process.env.FH_ADMIN_SYSTEM_CAPTURE) {
+			mkdirSync(process.env.FH_ADMIN_SYSTEM_CAPTURE, { recursive: true });
+			await page.screenshot({
+				path: join(process.env.FH_ADMIN_SYSTEM_CAPTURE, 'automatic-backups-healthy-390.png'),
+				fullPage: true
+			});
+		}
 		await page.locator('#runtime-recovery-directory').fill('/unsaved');
 		await page.locator('#cancel-recovery-edits').click();
 		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe('/backup');
 		await open('recovery-maintenance');
 		expect(await page.locator('#recovery-stop').isVisible()).toBe(true);
+		expect(await page.locator('#initialize-recovery').isVisible()).toBe(false);
+		if (process.env.FH_ADMIN_SYSTEM_CAPTURE)
+			await page.screenshot({
+				path: join(process.env.FH_ADMIN_SYSTEM_CAPTURE, 'restore-running-390.png'),
+				fullPage: true
+			});
 		expect(await page.locator('#initialize-recovery').isDisabled()).toBe(true);
 		await page.evaluate(() => (window.qa.confirm = false));
 		await page.locator('#recovery-stop').click();
@@ -106,6 +139,21 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		});
 		expect(await page.locator('#recovery-start').isVisible()).toBe(true);
 		expect(await page.locator('#initialize-recovery').isEnabled()).toBe(true);
+		await page.evaluate(() => {
+			window.qa.unknownBackup = true;
+			window.qa.snapshot.data.recovery.value.settings.destination = 'file:///new-destination';
+			window.qa.snapshot.data.recovery.value.digest = 'new-destination-digest';
+			window.qa.render(window.qa.snapshot);
+		});
+		await open('runtime-recovery');
+		expect(await page.locator('#prepare-backup-help').textContent()).toContain(
+			'only if it is new and unused'
+		);
+		await page.locator('#prepare-backup-destination').click();
+		expect(await page.locator('#recovery-initialize').isVisible()).toBe(true);
+		expect(await page.locator('#initialize-start').isVisible()).toBe(true);
+		expect(await page.locator('#restore-runtime-recovery').isVisible()).toBe(false);
+		expect(await page.locator('[data-detail-target="recovery-initialize"]').count()).toBe(0);
 		await open('checkpoint-import-page');
 		await page.locator('#checkpoint-source').fill('/package');
 		await page.locator('#preview-checkpoint').click();
@@ -170,7 +218,7 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		expect(await page.locator('body').textContent()).not.toContain('synthetic-canary');
 		await page.locator('#custody-use-credential').click();
 		expect(await page.locator('#custody-task-credential').inputValue()).toBe('service');
-		await page.locator('#custody-back').click();
+		await page.locator('#custody-task-cancel').click();
 		await page.locator('#custody-task-list button[aria-label="Review probe"]').click();
 		await page.locator('#custody-revise').click();
 		expect(await page.locator('#custody-panel [data-action-status]').count()).toBe(0);
@@ -189,8 +237,17 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		await page.setViewportSize({ width: 320, height: 740 });
 		const captureDir = process.env.FH_ADMIN_SYSTEM_CAPTURE;
 		if (captureDir) mkdirSync(captureDir, { recursive: true });
+		if (captureDir) {
+			await page.setViewportSize({ width: 1280, height: 900 });
+			await open('backup-recovery');
+			await page.screenshot({ path: join(captureDir, 'backup-goals-desktop.png'), fullPage: true });
+			await page.setViewportSize({ width: 320, height: 740 });
+		}
 		for (const id of [
 			'backup-recovery',
+			'backup-actions',
+			'restore-actions',
+			'recovery-initialize',
 			'runtime-recovery',
 			'recovery-coverage',
 			'recovery-expert',

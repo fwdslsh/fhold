@@ -204,6 +204,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				'host.start': { support: 'supported', availability: { state: 'ready' } },
 				'host.stop': { support: 'supported', availability: { state: 'ready' } },
 				'host.restart': { support: 'supported', availability: { state: 'ready' } },
+				'docker.saveConfig': { support: 'supported', availability: { state: 'ready' } },
 				'data.backup': { support: 'supported', availability: { state: 'ready' } },
 				'data.restoreData': { support: 'supported', availability: { state: 'ready' } },
 				'data.restoreInstance': { support: 'supported', availability: { state: 'ready' } },
@@ -237,7 +238,10 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 						discord: { default: config.portals.discord.credential, users: {} },
 						slack: { default: config.portals.slack.credential, users: {} }
 					},
-					portalSecrets: {}
+					portalSecrets: {
+						discord: { discord_bot_token: true },
+						slack: { slack_bot_token: true, slack_app_token: true }
+					}
 				}),
 				connections: { state: 'not-inspected', reason: 'fixture' },
 				status: { state: 'not-inspected', reason: 'fixture' }
@@ -286,7 +290,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		};
 		const pointerClick = async (selector: string) => {
 			const point = (await evaluate(
-				`(()=>{const target=document.querySelector(${JSON.stringify(selector)});target.scrollIntoView({block:'center'});const r=target.getBoundingClientRect();if(!r.width||!r.height)throw Error('Pointer target is not rendered');return {x:r.left+r.width/2,y:r.top+r.height/2};})()`
+				`(()=>{const selector=${JSON.stringify(selector)};const target=document.querySelector(selector);target.scrollIntoView({block:'center'});const r=target.getBoundingClientRect();if(!r.width||!r.height){let p=target;const hidden=[];while(p){if(p.hidden||getComputedStyle(p).display==='none')hidden.push(p.id||p.tagName);p=p.parentElement;}throw Error('Pointer target is not rendered: '+selector+'; hidden ancestors: '+hidden.join(', '));}return {x:r.left+r.width/2,y:r.top+r.height/2};})()`
 			)) as { x: number; y: number };
 			await command('Input.dispatchMouseEvent', {
 				type: 'mousePressed',
@@ -521,7 +525,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 						)
 					).toBe(true);
 					await capture(`app-claude-${method}-desktop.png`);
-					await evaluate("[...document.querySelectorAll('#page-location button')].find(b=>b.textContent==='Claude').click()");
+					await evaluate("document.querySelector('#page-location button').click()");
 					expect(await evaluate("document.activeElement === document.querySelector('#claude-connection > h2')")).toBe(true);
 				}
 			}
@@ -546,10 +550,13 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			)
 		).toBe(0);
 		await pointerClick('[data-detail-target="discord-tokens"]');
+		await pointerClick('[data-portal-restrictions="discord"]');
 		await value('#discord-users', '123456789');
-		await evaluate("[...document.querySelectorAll('#page-location button')].find(b=>b.textContent==='Discord').click()");
+		await evaluate("document.querySelector('#page-location button').click()");
+		await evaluate("document.querySelector('#page-location button').click()");
 		await evaluate("document.querySelector('[data-detail-target=discord-tokens]').focus()");
 		await keypress('Enter', 'Enter', 13);
+		await pointerClick('[data-portal-restrictions="discord"]');
 		expect(await evaluate("document.querySelector('#discord-users').value")).toBe('123456789');
 		await evaluate("import('./snapshot.js').then(({render})=>render(window.overviewQa))");
 		expect(await evaluate("document.querySelector('#discord-access-page').hidden")).toBe(false);
@@ -2121,7 +2128,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				}
 			});
 			expect(await evaluate('window.cloudDraftQa.confirmations')).toEqual(['apply']);
-			await evaluate("[...document.querySelectorAll('#page-location button')].find(b=>b.textContent==='Deployment').click()");
+			await evaluate("document.querySelector('#page-location button').click()");
 			await click('[data-detail-target="deployment-workers"]');
 			await value('#deployment-claude', '0');
 			await click('#workers-edit-form button[type="submit"]');
@@ -2189,10 +2196,10 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await evaluate("document.querySelector('#runtime-recovery-credential-status').textContent")
 		).toContain('no Blob credential');
 		expect(await evaluate("document.querySelector('#transfer-fields').disabled")).toBe(true);
-		await click('#check-recovery-status');
+		await click('#inspect-recovery');
 		expect(
 			await evaluate("document.querySelector('#runtime-recovery-status').textContent")
-		).toContain('Checkpoint accepted.');
+		).toContain('Last successful backup:');
 		await value('#runtime-recovery-directory', '/recovery/100% complete/日本語');
 		await value('#runtime-recovery-interval-unit', '1');
 		await value('#runtime-recovery-interval', '90');

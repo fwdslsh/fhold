@@ -49,6 +49,16 @@ bindUiEvents();render(snapshot);showView('system');qa.ready=true;
 		await page.waitForFunction('window.qa?.ready');
 		await page.locator('[data-detail-target="keepalive-settings"]').click();
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(true);
+		expect(
+			await page.getByRole('button', { name: 'Back to System', exact: true }).isVisible()
+		).toBe(true);
+		expect(await page.locator('#page-location button').count()).toBe(1);
+		expect(
+			await page.locator('#page-location button').evaluate((button) => {
+				const style = getComputedStyle(button);
+				return parseFloat(style.borderTopWidth) >= 1 && button.getBoundingClientRect().height >= 44;
+			})
+		).toBe(true);
 		await page.goBack();
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(false);
 		await page.goForward();

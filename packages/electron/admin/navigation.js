@@ -93,7 +93,7 @@ export function bindDetailNavigation(showView) {
 			description.textContent = page.dataset.description;
 			button.append(title, description);
 			button.addEventListener('click', () => openDetail(page.id));
-			index.append(button);
+			if (!page.hasAttribute('data-navigation-hidden')) index.append(button);
 			const back = document.createElement('button');
 			back.type = 'button';
 			back.className = 'text-button detail-back';
@@ -102,7 +102,8 @@ export function bindDetailNavigation(showView) {
 				display(scope, null);
 				renderLocation();
 				rememberNavigation();
-				button.focus();
+				if (button.isConnected) button.focus();
+				else scope.closest('[data-detail-page]')?.querySelector('h2')?.focus();
 			});
 			page.prepend(back);
 		}
@@ -149,7 +150,7 @@ export function renderNavigationCapabilities(snapshot) {
 	}
 }
 
-// A small breadcrumb uses the existing screen actions; it never changes an
+// One explicit parent destination uses the existing screen actions; it never changes an
 // instance, saves a form, or encodes credentials/drafts into a URL.
 export function renderLocation() {
 	const location = document.getElementById('page-location');
@@ -170,17 +171,16 @@ export function renderLocation() {
 	});
 	for (const page of selected.slice(0, -1))
 		items.push({ title: page.dataset.title, action: () => openDetail(page.id) });
-	items.forEach((item, index) => {
-		if (index) {
-			const separator = document.createElement('span');
-			separator.textContent = '/';
-			separator.setAttribute('aria-hidden', 'true');
-			location.append(separator);
-		}
-		const element = document.createElement('button');
-		element.textContent = item.title;
-		element.type = 'button';
-		element.addEventListener('click', item.action);
-		location.append(element);
-	});
+	const parent = items.at(-1);
+	const element = document.createElement('button');
+	element.className = 'secondary';
+	element.type = 'button';
+	const arrow = document.createElement('span');
+	arrow.textContent = '←';
+	arrow.setAttribute('aria-hidden', 'true');
+	const label = document.createElement('span');
+	label.textContent = `Back to ${parent.title}`;
+	element.append(arrow, label);
+	element.addEventListener('click', parent.action);
+	location.append(element);
 }

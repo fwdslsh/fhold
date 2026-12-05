@@ -487,6 +487,38 @@ describe('Model-first provider manager', () => {
 		expect(state.providerCurrentModel).toEqual(effective.currentModel);
 		expect(state.providerLoadPromise).toBeUndefined();
 	});
+	it('saves existing connection details without visiting model selection or requesting inference', async () => {
+		const saved = {
+			...settings(),
+			providers: [
+				...settings().providers,
+				account('existing', {
+					endpoint: { editable: true, name: 'Existing', url: 'http://192.0.2.1:8080/v1' }
+				})
+			]
+		};
+		renderProviders(saved);
+		openProviderEditor('edit', 'existing');
+		control('provider-base-url').value = 'http://192.0.2.2:8080/v1';
+		fire('provider-base-url', 'input');
+		let payload;
+		operations['agent.saveEndpoint'] = async (input) => {
+			payload = input;
+			return saved;
+		};
+		fire('save-provider-details');
+		await settled();
+		expect(payload).toEqual({
+			provider: 'existing',
+			name: 'Existing',
+			url: 'http://192.0.2.2:8080/v1'
+		});
+		expect(state.providerEditor.stage).toBe('details');
+		expect(state.providerEditor.saved).toBe(true);
+		expect(state.providerCurrentModel).toEqual(settings().currentModel);
+		expect(control('provider-editor-message').textContent).toContain('default model is unchanged');
+	});
+
 	it('saves an endpoint independently of optional inference and labels completion honestly', async () => {
 		openProviderEditor('add');
 		shortcuts

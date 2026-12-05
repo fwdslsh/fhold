@@ -81,7 +81,36 @@ guest on a production instance. Those services were not exercised or modified.
 The Scratch preview must be published and verified separately; local captures
 must not be described as the deployed preview.
 
-## CI dependency-audit blocker
+## Live preview follow-up
+
+The subsequent screen-by-screen review found that the earlier interactions were
+functional but still exposed too many internal choices. This follow-up:
+
+- Replaces plain ancestor text with one visible, outlined Back to parent control;
+  makes Assistants a distinct header action. Editable task forms use Cancel,
+  completed credential writes use Done, and read-only task review uses Back.
+- Groups backups by Back up, Restore, and Move or export. Preparing a destination
+  is contextual to backup setup and is no longer offered as a restore operation.
+  Each offline operation retains its Stop–operation–Start sequence and native
+  confirmations. Status reports the observed successful backup time.
+- Shows saved bot credentials as saved, with explicit Replace actions. New bot
+  setup starts with credential entry, then configuration. MCP connection creation
+  and access details are directly on its page; service/network controls are
+  secondary. Saved permissions are summarized until Change permissions is chosen.
+- Saves existing endpoint connection details independently of model selection.
+  The native update omits the model patch, preserving all models and defaults;
+  new endpoints still require an initial model. No inference is run by saving.
+- Removes long resource paths from library cards unless needed to distinguish
+  duplicate names on one host. Full locations remain searchable and in details.
+  Deployment headings reflect whether availability controls are supported.
+- Keeps private credential safety information available, places the plaintext
+  storage warning at credential entry, and removes duplicate Back/Cancel actions.
+
+The Scratch fixture now permits synthetic Docker/Azure setup and continuation,
+so those forms can be reviewed without misleading Docker installation errors.
+It makes no real deployment or provider requests.
+
+## Remaining CI dependency-audit blocker
 
 The source-quality run for `549447d` passed package tests, typechecks, lint,
 builds, shell checks and Compose validation. Its audit failed on three findings

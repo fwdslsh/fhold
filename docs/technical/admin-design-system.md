@@ -62,7 +62,7 @@ instructions and editable prose do not.
 | Field | Persistent visible label, full-width control within its form, helper only where a choice needs context, common height with its adjacent button. A placeholder is not a label. Show invalid styling after interaction or submission, never because an untouched required field is empty. |
 | Checkbox/radio | 16px native mark and a generous clickable label. Never turn ordinary options into oversized colored switches or policy cards. |
 | Navigation | Same icon/text alignment and neutral selected surface; `aria-current` identifies the active page. The agent picker has no brand mark or path. |
-| Detail navigation | Cards open a task. Clickable ancestors and browser Back return through it; primary tabs always open their index. Form drafts survive navigation and snapshot refreshes. History contains public location identifiers, never form values or secrets. |
+| Detail navigation | Cards open a task. One outlined “Back to [parent]” control returns to its parent; primary tabs open their index. Never present navigation as unadorned status text. Form drafts survive navigation and snapshot refreshes. History contains public location identifiers, never form values or secrets. |
 | Disclosure | Reserve for optional technical output or advanced parameters. Do not use expanding cards or nested accordions as primary navigation. |
 | Status | Concise text, optionally a small decorative dot. Running is not authenticated or paired. Color alone never carries meaning. |
 | Feedback | Show outcomes within the initiating task, including after navigation. Preserve drafts on failure and acknowledged writes when a later read fails. Never show a global Apply panel. Complete a save through its existing native interruption confirmation; explain all pending scope there. Postponed startup settings remain visible in their editor and as service state on Overview. |
@@ -106,7 +106,7 @@ unsubmitted editor or ends an in-progress operation; it is never hidden in a
 breadcrumb. Once authentication or another native write completes, use Done rather
 than implying Cancel can undo it. Done also closes autosaved Admin settings. Destination links are named
 for where they go, rather than implying cancellation.
-Nested tasks show clickable ancestors. Changing an existing model uses a connection
+Nested tasks show one explicit parent return control. Changing an existing model uses a connection
 selector on the model screen, rather than restarting the add-connection wizard.
 The renderer maps the selected snapshot into one presentation contract; it does
 not branch on provider names. An unavailable management capability replaces its
@@ -127,6 +127,7 @@ Logs and installation details remain under System, not on a separate cloud page.
   The selected assistant picker belongs in the workspace header. There is no
   host browser. New/import select a destination host inside their own forms;
   saved host connections are managed in Admin settings.
+  Show paths on library cards only to disambiguate duplicate names on the same host. Keep full locations searchable and available in instance details.
   New, Import and Open folder share one row with columns sized to their labels, including on narrow
   screens; accessible names retain their full purpose. Paths are
   bounded to two visual lines, with full values preserved for search and access.
@@ -142,6 +143,7 @@ Logs and installation details remain under System, not on a separate cloud page.
   restore focus to the action that opened the editor. Use concise status results
   rather than tutorial text, while retaining usage-cost and security consequences.
   Never imply saved sign-in proves readiness.
+  Editing an existing endpoint saves its name, address or key directly without entering model selection or changing its models/default. New endpoints still require an initial model.
 - **Knowledge:** AKM owns its embedded settings, including its library and its
   own model connections. These do not configure OpenCode's conversational
   model. Do not duplicate AKM settings or imply that these separate native
@@ -150,12 +152,15 @@ Logs and installation details remain under System, not on a separate cloud page.
   Each card opens a dedicated page with Apps as a clickable ancestor. Start with the
   connection's status and useful access details. Credential replacement,
   permissions and network administration are focused editing tasks, not a stack
-  of simultaneously open forms. Bot Configure keeps token entry, access and default
-  permissions together, with explicit token storage separate from configuration
-  saving; per-person exceptions remain a separate task. Use the existing navigate-and-return pattern;
+  of simultaneously open forms. New bot configuration starts with credential entry;
+  configured bots show saved credentials with an explicit Replace action. Access
+  and default permissions share one configuration save; optional restrictions
+  preserve that save boundary. Per-person exceptions remain a separate task. Use the existing navigate-and-return pattern;
   do not replace stacked forms with nested expanding sections.
 - **System:** Backup and recovery comes first, followed by Keep-alive, deployment,
   installation, logs, key maintenance and experimental private task access.
+  Backup actions start with three goals: Back up, Restore, and Move or export.
+  Preparing a new destination is contextual to automatic backup setup, not a restore option.
   Each card explains its purpose before opening. Common automatic backup settings do
   not ask users to classify a container as ephemeral. Manual export actions
   remain inside the hub with accurate coverage and
@@ -174,8 +179,8 @@ Logs and installation details remain under System, not on a separate cloud page.
   Shared draft preparation replaces only an editor's explicit owned fields.
   Refresh and Back preserve unsaved input, including edits made during a read;
   apply rereads saved settings without replacing the operation outcome.
-  Backup health is inspected on entry. Offline Stop, initialize/restore and Start
-  stay together and require explicit native confirmation. Inspect checkpoint sources
+  Backup health is inspected on entry. Each offline operation keeps its Stop, action and Start
+  together and requires explicit native confirmation. Inspect checkpoint sources
   before asking for destinations; offer opening the restored assistant without starting it.
 - **Admin Settings:** separate cards for host connections, application-menu
   installation and desktop updates, with bounded editors and preference rows.

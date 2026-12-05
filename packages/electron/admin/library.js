@@ -50,10 +50,16 @@ export function renderInstanceLibrary() {
 		card.dataset.instanceKey = targetKey(target);
 		card.title = targetLocation(target);
 		card.disabled = !target.available;
+		const duplicateName = [...entries.values()].some(
+			(other) =>
+				other !== target &&
+				other.name === target.name &&
+				(other.kind === 'local' ? 'local' : other.ref.connectionId) === id
+		);
 		for (const [className, text] of [
 			['instance-name', target.name],
 			['instance-host', host],
-			['instance-path', targetLocation(target)],
+			['instance-path', duplicateName ? targetLocation(target) : ''],
 			[
 				'instance-meta',
 				!target.available

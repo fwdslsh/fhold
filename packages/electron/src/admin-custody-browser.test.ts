@@ -87,21 +87,22 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 			'synthetic-renderer-canary'
 		);
 		const script = '#!/bin/sh\nprintf "synthetic task\\n"\n';
-		await page.locator('#custody-back').click();
+		expect(await page.locator('#custody-back').isHidden()).toBe(true);
+		expect(await page.locator('#custody-secret-cancel').textContent()).toBe('Done');
+		await page.locator('#custody-secret-cancel').click();
+		await page.locator('#custody-add-credential').click();
+		await page.locator('#custody-secret-value').fill('unsaved-secret-canary');
+		expect(await page.evaluate('JSON.stringify(window.qa.drafts())')).not.toContain(
+			'unsaved-secret-canary'
+		);
+		await page.locator('#custody-secret-cancel').click();
+		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
 		await page.locator('#custody-add-task').click();
 		await page.locator('#custody-task-name').fill('check-service');
 		await page.locator('#custody-task-credential').fill('service');
 		await page.locator('#custody-task-script').fill(script);
-		await page.locator('#custody-back').click();
-		await page.locator('#custody-add-credential').click();
-		await page.locator('#custody-secret-value').fill('unsaved-secret-canary');
-		expect(await page.evaluate('window.qa.state.dirtyForms.has("custody-task-form")')).toBe(true);
-		expect(await page.evaluate('JSON.stringify(window.qa.drafts())')).not.toContain(
-			'unsaved-secret-canary'
-		);
-		await page.locator('#custody-back').click();
-		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
-		await page.locator('#custody-add-task').click();
+		expect(await page.locator('#custody-back').isHidden()).toBe(true);
+		expect(await page.locator('#custody-task-cancel').isVisible()).toBe(true);
 		await page.locator('#instance-picker').click();
 		await page.locator('#library-back').click();
 		expect(await page.locator('#custody-task-script').inputValue()).toBe(script);
@@ -176,9 +177,12 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		});
 		await page.locator('#custody-add-credential').click();
 		await page.locator('#custody-secret-value').fill('synthetic-failure-canary');
+		await page.locator('#custody-secret-name').fill('service');
 		await page.locator('#custody-secret-form button[type=submit]').click();
 		await page.waitForFunction(() =>
-			document.getElementById('notice-message')?.textContent?.includes('operation failed')
+			document
+				.querySelector('#custody-secret-form [data-action-status]')
+				?.textContent?.includes('operation failed')
 		);
 		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
 		expect(await page.locator('body').innerText()).not.toContain('synthetic-failure-canary');

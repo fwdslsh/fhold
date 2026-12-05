@@ -384,6 +384,7 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 			state.api.snapshot = async () => structuredClone(qa.snapshot);
 			state.api.operation = async (name, input) => {
 				qa.calls.push({ name, input });
+				if (name === 'data.recovery.status') return { state: 'stopped' };
 				if (name === 'data.recovery.inspect') {
 					if (qa.failInspect) throw Error('Synthetic coverage read failed');
 					if (qa.waitInspect) await new Promise((resolve) => (qa.releaseInspect = resolve));

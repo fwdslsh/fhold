@@ -477,6 +477,12 @@ function updateModelControls() {
 	text('test-provider', 'Test response');
 	text('provider-test-cost', 'Optional. Testing sends a real request and may incur usage charges.');
 	hide('save-provider-endpoint', !editor?.endpoint || editor.saved);
+	hide('save-provider-details', !editor?.endpoint || editor.kind !== 'edit');
+	byId('save-provider-details').disabled = disabled || editor?.saved;
+	text(
+		'save-provider-details',
+		providerById(editor?.provider)?.disabled ? 'Save & re-enable connection' : 'Save connection'
+	);
 	if (byId('save-provider-endpoint')) byId('save-provider-endpoint').disabled = disabled || !model;
 	text(
 		'save-provider-endpoint',
@@ -563,7 +569,8 @@ export function renderProviderMethod() {
 		!endpoint && !(provider?.authenticated || provider?.connected || provider?.configured)
 	);
 	text('provider-details-next', endpoint ? 'Choose model' : 'Use saved connection');
-	byId('provider-details-next').className = endpoint ? 'primary' : 'secondary';
+	byId('provider-details-next').className =
+		endpoint && editor.kind !== 'edit' ? 'primary' : 'secondary';
 	hide(
 		'provider-details-actions',
 		Boolean(state.activeOAuth) || (!endpoint && !method && byId('provider-details-next').hidden)
@@ -1113,17 +1120,17 @@ async function loadModels() {
 	renderModels();
 }
 
-async function saveEndpoint() {
+async function saveEndpoint({ detailsOnly = false } = {}) {
 	const editor = state.providerEditor;
 	if (!editor?.endpoint || editor.saved || state.operationInFlight) return;
 	const provider = selectedId();
 	const model = selectedModel();
-	if (!model) return;
+	if (!model && !detailsOnly) return;
 	const payload = {
 		provider,
 		name: field('provider-endpoint-name').trim(),
 		url: field('provider-base-url').trim(),
-		model,
+		...(!detailsOnly ? { model } : {}),
 		...(field('provider-endpoint-key') ? { key: field('provider-endpoint-key') } : {})
 	};
 	const request = captureRequest();
@@ -1151,7 +1158,9 @@ async function saveEndpoint() {
 			state.dirtyForms.delete('provider-form');
 			text(
 				'provider-editor-message',
-				'Connection saved. Choose Use model to set the default, or optionally test a response.'
+				detailsOnly
+					? 'Connection saved. Your default model is unchanged.'
+					: 'Connection saved. Choose Use model to set the default, or optionally test a response.'
 			);
 			updateModelControls();
 			return settings;
@@ -1311,7 +1320,9 @@ export function bindProvidersEvents() {
 		event.preventDefault();
 		if (state.operationInFlight || state.activeOAuth || state.providerEditor?.stage !== 'details')
 			return;
-		if (state.providerEditor.endpoint) byId('provider-details-next').click();
+		if (state.providerEditor.endpoint && state.providerEditor.kind === 'edit')
+			void saveEndpoint({ detailsOnly: true });
+		else if (state.providerEditor.endpoint) byId('provider-details-next').click();
 		else if (selectedProviderMethod()?.type === 'oauth') byId('start-provider-oauth').click();
 		else if (selectedProviderMethod()?.type === 'api') void saveKey();
 	});
@@ -1375,6 +1386,7 @@ export function bindProvidersEvents() {
 	});
 	on('test-provider', 'click', () => void testSelectedModel());
 	on('save-provider-endpoint', 'click', () => void saveEndpoint());
+	on('save-provider-details', 'click', () => void saveEndpoint({ detailsOnly: true }));
 	on('test-current-model', 'click', () => {
 		const current = state.providerCurrentModel;
 		if (!current || state.operationInFlight || state.activeOAuth) return;

@@ -148,7 +148,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		);
 		await page
 			.locator('#page-location')
-			.getByRole('button', { name: 'System', exact: true })
+			.getByRole('button', { name: 'Back to System', exact: true })
 			.click();
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(false);
 		await page.locator('[data-detail-target="keepalive-settings"]').click();
@@ -201,7 +201,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		expect(await page.locator('#deployment-keepalive-current').textContent()).toContain(
 			'confirmed'
 		);
-		expect(await page.locator('#keepalive-pending').textContent()).toContain('not applied');
+		expect(await page.locator('#keepalive-pending').textContent()).toContain('not active');
 		failed = false;
 		await page.locator('#start-stack').click();
 		await idle();

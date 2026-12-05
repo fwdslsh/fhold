@@ -23,9 +23,27 @@ export function secretConfigured(snapshot, portal, name) {
 export function renderPortalSecrets(snapshot) {
 	for (const portal of ['discord', 'slack']) {
 		const ready = portalTokensReady(snapshot, portal);
-		if (!ready) {
-			const requirements = byId(`${portal}-tokens`).querySelector('details');
-			if (requirements) requirements.open = true;
+		const tokenEditor = byId(`${portal}-token-editor`);
+		const target = JSON.stringify(snapshot.identity?.ref);
+		if (tokenEditor.dataset.target !== target) {
+			delete tokenEditor.dataset.editing;
+			tokenEditor.dataset.target = target;
+		}
+		const editing = !ready || tokenEditor.dataset.editing === 'true';
+		tokenEditor.hidden = !editing;
+		byId(`${portal}-saved-token`).hidden = editing;
+		byId(`${portal}-configuration`).hidden = editing;
+		byId(`${portal}-tokens`).querySelector('[data-cancel-portal-token]').hidden = !ready;
+		const entry = document.querySelector(`[data-detail-target="${portal}-tokens"]`);
+		if (
+			entry &&
+			known(snapshot.apps?.config) &&
+			snapshot.operations?.['docker.saveConfig']?.availability?.state === 'ready'
+		) {
+			entry.querySelector('strong').textContent = ready ? 'Edit bot settings' : 'Set up bot';
+			entry.querySelector('span').textContent = ready
+				? 'Choose who can chat and what the bot can do.'
+				: 'Add credentials, then choose who can use the bot.';
 		}
 		setBadge(
 			byId(`${portal}-token-status`),
@@ -154,6 +172,9 @@ export function updateGuardianGuide() {
 					: 'MCP access is enabled in settings. Your instance must be running to connect.'
 				: 'MCP access is disabled.';
 	setText('claude-guardian-help', guide);
+	byId('claude-service-setup').hidden = saved && !pending;
+	setText('mcp-service-guide', guide);
+	byId('mcp-service-setup').hidden = saved && !pending;
 	setText('mcp-guardian-help', selected !== saved || pending ? guide : '');
 	byId('mcp-guardian-help').hidden = !byId('mcp-guardian-help').textContent;
 	for (const button of all('[data-enable-gateway]')) button.hidden = saved;
@@ -162,6 +183,20 @@ export function updateGuardianGuide() {
 export function updateConditionalConnections() {
 	updateGuardianGuide();
 	for (const app of ['claude', 'mcp', 'discord', 'slack']) updateAppPermissions(app);
+	for (const portal of ['discord', 'slack']) {
+		const kinds = portal === 'discord'
+			? [['guilds', 'server'], ['roles', 'role'], ['users', 'user']]
+			: [['channels', 'channel'], ['users', 'user']];
+		const selected = kinds.map(([key, label]) => [csv(byId(`${portal}-${key}`).value).length, label]);
+		const blocked = csv(byId(`${portal}-blocked-users`).value).length;
+		const summary = selected.filter(([count]) => count).map(([count, label]) =>
+			`${count} allowed ${label}${count === 1 ? '' : 's'}`
+		);
+		if (blocked) summary.push(`${blocked} blocked user${blocked === 1 ? '' : 's'}`);
+		setText(`${portal}-restrictions-summary`, selected.some(([count]) => count)
+			? summary.join(' · ')
+			: `Nobody allowed. Add a ${portal === 'discord' ? 'server' : 'channel'} or choose specific people in Access restrictions.`);
+	}
 }
 
 export function updatePortalTokenFields() {
@@ -190,6 +225,8 @@ export function updatePortalTokenFields() {
 export function showPortalTokenForm(portal, field = `${portal}-bot-token`) {
 	showConnectionApp(portal);
 	openDetail(`${portal}-tokens`);
+	byId(`${portal}-token-editor`).dataset.editing = 'true';
+	renderPortalSecrets(state.currentSnapshot);
 	updatePortalTokenFields();
 	byId(`${portal}-token-form`).scrollIntoView({ block: 'nearest' });
 	queueMicrotask(() => byId(field).focus());
@@ -300,7 +337,7 @@ export function renderNetworkDetails(snapshot) {
 		button.disabled = !healthUrl || state.operationInFlight;
 	setText(
 		'guardian-api-status',
-		links?.mcp?.url ? '' : 'Enable MCP access in Availability to use these endpoints.'
+		links?.mcp?.url ? '' : 'Enable MCP access in Service settings to use these endpoints.'
 	);
 	byId('guardian-api-status').hidden = !byId('guardian-api-status').textContent;
 }
@@ -356,6 +393,29 @@ export async function loadDirectPassword(copyOnly) {
 }
 
 export function bindConnectionsEvents() {
+	for (const portal of ['discord', 'slack'])
+		byId(`${portal}-connections-form`).addEventListener('input', updateConditionalConnections);
+	for (const button of all('[data-portal-restrictions]'))
+		button.addEventListener('click', () => openDetail(`${button.dataset.portalRestrictions}-access-disclosure`));
+	for (const button of all('[data-portal-restrictions-done]'))
+		button.addEventListener('click', () => {
+			const portal = button.dataset.portalRestrictionsDone;
+			byId(`${portal}-access-disclosure`).querySelector('.detail-back').click();
+			updateConditionalConnections();
+			byId(`${portal}-connections-form`).querySelector('[data-portal-restrictions]').focus();
+		});
+	for (const button of all('[data-edit-portal-token]'))
+		button.addEventListener('click', () => showPortalTokenForm(button.dataset.editPortalToken));
+	for (const button of all('[data-cancel-portal-token]'))
+		button.addEventListener('click', () => {
+			const portal = button.dataset.cancelPortalToken;
+			byId(`${portal}-token-form`).reset();
+			notice('', 'success', { statusTarget: byId(`${portal}-token-form`) });
+			setFormClean(`${portal}-token-form`);
+			delete byId(`${portal}-token-editor`).dataset.editing;
+			renderPortalSecrets(state.currentSnapshot);
+			byId(`${portal}-saved-token`).querySelector('button').focus();
+		});
 	for (const id of ['gateway', 'discord', 'slack'])
 		byId(id).addEventListener('change', updateConditionalConnections);
 
@@ -406,11 +466,13 @@ export function bindConnectionsEvents() {
 			byId('gateway').checked = true;
 			state.dirtyForms.add('mcp-connections-form');
 			updateConditionalConnections();
+			const app = button.dataset.enableGateway === 'mcp' ? 'MCP' : 'Claude Desktop';
 			await saveConfigAndOfferRestart(
 				config,
 				'mcp-connections-form',
-				'Enabling Claude Desktop access',
-				'Claude Desktop access saved.'
+				`Enabling ${app} access`,
+				`${app} access saved.`,
+				byId(`${button.dataset.enableGateway === 'mcp' ? 'mcp' : 'claude'}-connection-feedback`)
 			);
 		});
 	}
@@ -469,7 +531,7 @@ export function bindConnectionsEvents() {
 			const title = portal === 'discord' ? 'Discord' : 'Slack';
 			if (enabled && allowed.length === 0) {
 				showConnectionApp(portal);
-				openDetail(`${portal}-tokens`);
+				openDetail(`${portal}-access-disclosure`);
 				byId(`${portal}-access-disclosure`).scrollIntoView({ block: 'nearest' });
 				notice(
 					`Add at least one allowed ${portal === 'discord' ? 'server, role or user' : 'channel or user'} before enabling ${title}.`,
@@ -539,7 +601,7 @@ export function bindConnectionsEvents() {
 				configuration?.state !== 'known' ||
 				configuration.value.credentials[username]?.policy !== policy
 			) {
-				if (client === 'mcp') openDetail('mcp-permissions-page');
+				if (client === 'mcp') openDetail('mcp-connection');
 				notice('Save permissions before connecting this app.', 'error', {
 					statusTarget: byId(`${client}-permissions-form`)
 				});
@@ -597,7 +659,10 @@ export function bindConnectionsEvents() {
 					const appUnchanged = portal !== 'slack' || byId('slack-app-token').value === appToken;
 					if (botUnchanged) byId(`${portal}-bot-token`).value = '';
 					if (portal === 'slack' && appUnchanged) byId('slack-app-token').value = '';
-					if (botUnchanged && appUnchanged) setFormClean(`${portal}-token-form`);
+					if (botUnchanged && appUnchanged) {
+						setFormClean(`${portal}-token-form`);
+						delete byId(`${portal}-token-editor`).dataset.editing;
+					}
 					try {
 						return await state.api.snapshot();
 					} catch {
@@ -611,10 +676,11 @@ export function bindConnectionsEvents() {
 			);
 			if (result) {
 				render(result);
+				if (!byId(`${portal}-token-editor`).dataset.editing) openDetail(`${portal}-tokens`);
 				notice(
-					`${title} tokens saved privately. Finish availability, access and permissions below, then save the bot configuration.`,
+					`${title} credentials saved. Choose who can use the bot, then save its configuration.`,
 					'success',
-					{ statusTarget: byId(`${portal}-token-form`) }
+					{ statusTarget: byId(`${portal}-configuration`) }
 				);
 				byId(portal).focus();
 			}

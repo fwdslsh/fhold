@@ -230,7 +230,7 @@
               <button class="task-link" type="button" data-install-option="mounts"><span><strong>Shared folders</strong><span class="help-text">Optional existing environment storage</span></span><span aria-hidden="true">→</span></button>
               <button class="task-link" type="button" data-install-option="runtime"><span><strong>Runtime</strong><span class="help-text">Image, compute and timezone</span></span><span aria-hidden="true">→</span></button>
             </nav>
-            <button id="install-options-back" class="text-button detail-back" type="button" hidden>Back to setup</button>
+            <button id="install-options-back" class="secondary detail-back" type="button" hidden>← Back to setup</button>
             <section data-install-panel="resources" class="form-stack" hidden aria-labelledby="install-resources-title">
               <h2 id="install-resources-title" tabindex="-1">Resources</h2>
               <label class="field" for="install-region"><span>Azure region</span><input id="install-region" required disabled autocomplete="off" /></label>
@@ -289,7 +289,7 @@
 
     <main id="instance-import-section" class="welcome-shell" tabindex="-1" hidden>
       <section class="welcome-card wizard-card" aria-labelledby="instance-import-title">
-        <button id="instance-restore-back" class="text-button detail-back" type="button" hidden>Back to import</button>
+        <button id="instance-restore-back" class="secondary detail-back" type="button" hidden>← Back to import</button>
         <div class="wizard-navigation">
           <h1 id="instance-import-title" class="wizard-title">Import assistant</h1>
           <button id="instance-import-cancel" class="secondary" type="button">Cancel</button>
@@ -372,7 +372,7 @@
     <div id="app-shell" class="app-shell" hidden>
       <header class="app-header">
         <div class="assistant-switcher">
-          <button id="instance-picker" class="text-button" type="button">Assistants</button>
+          <button id="instance-picker" class="secondary" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-home"/></svg><span>Assistants</span></button>
           <strong id="active-assistant-name">Loading…</strong>
         </div>
         <button class="admin-settings-button" type="button" data-admin-settings aria-label="Admin settings" title="Admin settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span data-admin-update-badge class="admin-update-badge" hidden><span class="sr-only">Update ready</span></span></button>
@@ -414,7 +414,7 @@
       </aside>
 
       <div class="workspace">
-        <nav id="page-location" class="page-location" aria-label="Current location" hidden></nav>
+        <nav id="page-location" class="page-location" aria-label="Return to parent page" hidden></nav>
         <div class="setup-only wizard-navigation wizard-exit" hidden>
           <button class="text-button" type="button" data-instance-switch title="Leave setup; your installed agent keeps running.">Finish later</button>
         </div>
@@ -578,6 +578,7 @@
                       <details id="provider-endpoint-advanced" class="disclosure"><summary>Connection ID</summary><label id="provider-endpoint-id-field" class="field" for="provider-endpoint-id"><span>OpenCode connection ID</span><input id="provider-endpoint-id" autocomplete="off" spellcheck="false" aria-describedby="provider-endpoint-id-help" /></label><p id="provider-endpoint-id-help" class="help-text">Cannot be changed after creation.</p></details>
                     </div>
                     <div id="provider-details-actions" class="form-actions provider-details-actions">
+                      <button id="save-provider-details" class="primary" type="button" hidden>Save connection</button>
                       <button id="provider-details-next" class="secondary" type="button" hidden>Use saved connection</button>
                       <button id="provider-key-submit" class="primary" type="submit" hidden>Save key &amp; choose model</button>
                       <button id="start-provider-oauth" class="primary" type="button" hidden>Sign in</button>
@@ -617,7 +618,7 @@
               <p class="help-text">Transfer reviewed files from another assistant before finishing this setup.</p>
             </section>
             <section id="portable-restore-page" class="editor-page" tabindex="-1" aria-labelledby="portable-restore-title" hidden>
-              <button id="portable-restore-back" class="text-button detail-back" type="button">Back to setup</button>
+              <button id="portable-restore-back" class="secondary detail-back" type="button">← Back to setup</button>
               <h2 id="portable-restore-title" tabindex="-1">Import selected content</h2>
               <form id="restore-form" class="form-stack">
                 <div id="restore-choices" class="form-stack">
@@ -689,7 +690,10 @@
                 <div id="claude-fields" data-navigation="Claude">
                 <section id="claude-desktop-page" class="editor-section connection-method" data-detail-page data-task-capability="apps.credentials.create apps.credentials.revealKey" data-title="Claude Desktop" data-description="Connect the desktop app with scoped Guardian permissions." hidden>
                   <h2 tabindex="-1">Claude Desktop</h2>
+                  <div id="claude-service-setup" class="inline-status neutral"><p id="claude-guardian-help">MCP access is disabled.</p><button class="secondary" type="button" data-enable-gateway>Enable app access</button></div>
                   <label class="field" for="claude-credential"><span>Connection</span><select id="claude-credential"><option value="">New separate connection</option></select></label>
+                  <div id="claude-connection-feedback" data-action-feedback></div>
+                  <div id="claude-saved-permissions" class="connection-choice" hidden><span id="claude-saved-policy"></span><button class="secondary" type="button" data-edit-client-permissions="claude">Change permissions</button></div>
                   <p id="claude-desktop-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="claude-desktop-fields" class="capability-fields" aria-describedby="claude-desktop-fields-unavailable" aria-label="Claude Desktop permissions">
                   <form id="claude-permissions-form" class="form-stack" data-managed-form>
@@ -699,18 +703,16 @@
                       <label class="permission-option"><input id="claude-policy-full" name="claude-policy" type="radio" value="full" /><span><strong>Full access</strong><small>Use tools, change files and carry out tasks within your agent’s existing permissions.</small></span></label>
                     </fieldset>
                     <p id="claude-policy-help" class="help-text" role="status"></p>
-                    <div class="button-row compact"><button id="save-claude-permissions" class="primary" type="submit">Create connection</button></div>
+                    <div class="button-row compact"><button class="secondary" type="button" data-cancel-client-permissions="claude" hidden>Cancel</button><button id="save-claude-permissions" class="primary" type="submit">Create connection</button></div>
                   </form>
                   </fieldset>
-                  <ol class="numbered-steps">
-                    <li><div><strong>Enable access</strong><p id="claude-guardian-help">MCP access is disabled.</p><button class="secondary" type="button" data-enable-gateway>Enable access for Claude Desktop</button></div></li>
-                    <li><div><strong>Install the desktop extension</strong><p id="claude-extension-help" class="help-text">Download the matching extension, then install it in Claude Desktop.</p><a id="claude-extension-download" class="endpoint-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Download desktop extension</a><button class="text-button" type="button" data-copy-field="claude-extension-help">Copy instructions</button></div></li>
-                    <li id="claude-connect-details" hidden><div><strong>Connect to this instance</strong>
+                  <section id="claude-connect-details" class="editor-section" hidden>
+                      <h3>Connect Claude Desktop</h3>
+                      <p id="claude-extension-help" class="help-text">Install the desktop extension, then enter this address and access key.</p><a id="claude-extension-download" class="endpoint-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Download desktop extension</a><button class="text-button" type="button" data-copy-field="claude-extension-help">Copy instructions</button>
                       <dl class="connection-values"><div><dt>Local address</dt><dd><code id="claude-url">Loading…</code><button class="text-button" type="button" data-copy-field="claude-url">Copy</button></dd></div></dl>
                       <button class="secondary" type="button" data-copy-client-key="claude">Copy access key</button>
                       <p class="help-text">Use this key in the desktop extension. Keep it private.</p>
-                    </div></li>
-                  </ol>
+                  </section>
                 </section>
                 <section id="claude-remote-page" class="editor-section connection-method" data-detail-page data-task-capability="agent.remote" data-title="Remote connection · Experimental" data-description="Use Claude Code remotely with its native account and permissions." hidden>
                   <h2 tabindex="-1" class="section-heading"><span>Remote connection</span><span class="card-label">Experimental</span></h2>
@@ -752,40 +754,45 @@
                   <div><dt>Allowed access</dt><dd id="discord-access-summary">Not reported</dd></div>
                   <div><dt>Default permissions</dt><dd id="discord-permissions-summary">Not reported</dd></div>
                 </dl>
-                <section id="discord-tokens" class="editor-page" data-detail-page data-task-capability="docker.saveConfig" data-title="Configure bot" data-description="Set up credentials, allowed people and bot permissions." hidden>
+                <section id="discord-tokens" class="editor-page" data-detail-page data-task-capability="docker.saveConfig" data-title="Configure Discord" data-description="Set up credentials, allowed people and bot permissions." hidden>
                   <h2 tabindex="-1">Configure Discord</h2>
-                  <p class="help-text">Save private credentials first, then save the bot configuration below. Credentials are kept even if you leave before completing setup.</p>
+                  <div id="discord-saved-token" class="connection-choice" hidden><span>Bot token saved privately</span><button class="secondary" type="button" data-edit-portal-token="discord">Replace token</button></div>
+                  <div id="discord-token-editor">
                 <p id="discord-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="discord-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="discord-fields-unavailable" aria-label="Discord token settings">
                   <details class="disclosure"><summary>Discord setup requirements</summary><ol><li>Create an application and bot in the Discord Developer Portal.</li><li>Enable <strong>Message Content Intent</strong>.</li><li>Invite the bot with View Channels, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads, and Add Reactions.</li></ol><button class="text-button" type="button" data-external-url="https://discord.com/developers/applications">Open Discord Developer Portal</button></details>
                   <form id="discord-token-form" class="form-stack" data-managed-form>
                     <label class="field" for="discord-bot-token"><span id="discord-bot-token-label">Discord bot token</span><input id="discord-bot-token" type="password" autocomplete="off" /></label>
                     <p id="discord-token-help" class="help-text">Stored privately. Leave a configured token blank to keep it.</p>
-                    <div class="button-row compact"><button class="primary" type="submit">Save token</button></div>
+                    <div class="button-row compact"><button class="secondary" type="button" data-cancel-portal-token="discord" hidden>Cancel</button><button class="primary" type="submit">Save and continue</button></div>
                   </form>
                 </fieldset>
+                </div>
+                <div id="discord-configuration">
                 <section id="discord-access-page" class="editor-section">
-                  <h3>Availability and access</h3>
                   <p id="discord-access-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="discord-access-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="discord-access-fields-unavailable">
-                <form id="discord-connections-form" class="form-stack" data-managed-form>
+                <form id="discord-connections-form" class="form-stack" data-managed-form data-navigation="Discord settings">
+                  <div class="form-stack" data-task-summary>
                   <label class="switch"><input id="discord" type="checkbox" /><span>Enable Discord</span></label>
-                  <section id="discord-access-disclosure" class="editor-section">
-                    <h3>Who can use the bot</h3>
-                    <p class="help-text">No access is allowed until at least one ID is added.</p>
-                    <div class="field-grid two-column disclosure-body"><label class="field" for="discord-guilds"><span>Allowed server IDs</span><input id="discord-guilds" autocomplete="off" placeholder="123456789012345678" /></label><label class="field" for="discord-roles"><span>Allowed role IDs</span><input id="discord-roles" autocomplete="off" /></label><label class="field" for="discord-users"><span>Allowed user IDs</span><input id="discord-users" autocomplete="off" /></label><label class="field" for="discord-blocked-users"><span>Blocked user IDs</span><input id="discord-blocked-users" autocomplete="off" /></label></div>
-                    <p class="help-text">Separate IDs with commas. Every filled allowed list must match; blocked users are always denied.</p>
+                    <label class="field" for="discord-guilds"><span>Allowed server IDs</span><input id="discord-guilds" autocomplete="off" placeholder="123456789012345678" /></label>
+                    <div class="connection-choice"><p id="discord-restrictions-summary" class="help-text" role="status"></p><button class="secondary" type="button" data-portal-restrictions="discord">Access restrictions</button></div>
+                  </div>
+                  <section id="discord-access-disclosure" class="editor-page" data-detail-page data-navigation-hidden data-title="Access restrictions" hidden>
+                    <h2 tabindex="-1">Discord access restrictions</h2>
+                    <p class="help-text">Separate IDs with commas. A person must match each filled list, including the server list. Blocked users are always denied.</p>
+                    <div class="form-stack"><label class="field" for="discord-roles"><span>Allowed role IDs</span><input id="discord-roles" autocomplete="off" /></label><label class="field" for="discord-users"><span>Allowed user IDs</span><input id="discord-users" autocomplete="off" /></label><label class="field" for="discord-blocked-users"><span>Blocked user IDs</span><input id="discord-blocked-users" autocomplete="off" /></label></div>
+                    <div class="form-actions"><button class="primary" type="button" data-portal-restrictions-done="discord">Done</button></div>
                   </section>
                 </form>
                   </fieldset>
                 </section>
                 <section id="discord-permissions-page" class="editor-section">
-                  <h3>Default permissions</h3>
                   <p id="discord-policy-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="discord-policy-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="discord-policy-fields-unavailable">
                 <form id="discord-permissions-form" class="form-stack" data-managed-form>
                   <input id="discord-credential" type="hidden" />
-                  <fieldset id="discord-permissions" class="permission-options"><legend>What can Discord do?</legend>
+                  <fieldset id="discord-permissions" class="permission-options compact-permissions"><legend>What can Discord do?</legend>
                     <label class="permission-option"><input id="discord-policy-chat" name="discord-policy" type="radio" value="chat" /><span><strong>Chat only</strong><small>Chat without tools or file access.</small></span></label>
                     <label class="permission-option"><input id="discord-policy-read" name="discord-policy" type="radio" value="read" checked /><span><strong>Read files</strong><small>Chat and read non-sensitive workspace files. Cannot change files or run commands.</small></span></label>
                     <label class="permission-option"><input id="discord-policy-full" name="discord-policy" type="radio" value="full" /><span><strong>Full access</strong><small>Use tools, change files and carry out tasks within your agent’s existing permissions.</small></span></label>
@@ -795,6 +802,7 @@
                 </form>
                   </fieldset>
                 </section>
+                </div>
                 </section>
                 <section id="discord-user-access" class="editor-page" data-detail-page data-task-capability="apps.portal.mapUser" data-title="Per-person permissions" data-description="Review exceptions to the bot’s default permissions." hidden>
                   <h2 tabindex="-1">Discord per-person permissions</h2>
@@ -817,9 +825,10 @@
                   <div><dt>Allowed access</dt><dd id="slack-access-summary">Not reported</dd></div>
                   <div><dt>Default permissions</dt><dd id="slack-permissions-summary">Not reported</dd></div>
                 </dl>
-                <section id="slack-tokens" class="editor-page" data-detail-page data-task-capability="docker.saveConfig" data-title="Configure bot" data-description="Set up credentials, allowed people and bot permissions." hidden>
+                <section id="slack-tokens" class="editor-page" data-detail-page data-task-capability="docker.saveConfig" data-title="Configure Slack" data-description="Set up credentials, allowed people and bot permissions." hidden>
                   <h2 tabindex="-1">Configure Slack</h2>
-                  <p class="help-text">Save private credentials first, then save the bot configuration below. Credentials are kept even if you leave before completing setup.</p>
+                  <div id="slack-saved-token" class="connection-choice" hidden><span>Bot and app tokens saved privately</span><button class="secondary" type="button" data-edit-portal-token="slack">Replace tokens</button></div>
+                  <div id="slack-token-editor">
                 <p id="slack-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="slack-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="slack-fields-unavailable" aria-label="Slack token settings">
                   <details class="disclosure"><summary>Slack setup requirements</summary><ol><li>Create a Slack app, enable Socket Mode, and create an app-level token with <code>connections:write</code>.</li><li>Grant the bot <code>app_mentions:read</code>, <code>chat:write</code>, and the history scopes your channels need. Add <code>reactions:write</code> for tool reactions.</li><li>Subscribe to <code>app_mention</code> and the message events those channels need.</li><li>Enable Interactivity &amp; Shortcuts for question, approval and Stop buttons. Socket Mode needs no public Request URL.</li><li>Install or reinstall the app to obtain its bot token.</li></ol><button class="text-button" type="button" data-external-url="https://api.slack.com/apps">Open Slack app setup</button></details>
@@ -827,31 +836,35 @@
                     <label class="field" for="slack-bot-token"><span id="slack-bot-token-label">Slack bot token</span><input id="slack-bot-token" type="password" autocomplete="off" /></label>
                     <label class="field" for="slack-app-token"><span id="slack-app-token-label">Slack app token</span><input id="slack-app-token" type="password" autocomplete="off" /></label>
                     <p id="slack-token-help" class="help-text">Stored privately. Leave a configured token blank to keep it.</p>
-                    <div class="button-row compact"><button class="primary" type="submit">Save tokens</button></div>
+                    <div class="button-row compact"><button class="secondary" type="button" data-cancel-portal-token="slack" hidden>Cancel</button><button class="primary" type="submit">Save and continue</button></div>
                   </form>
                 </fieldset>
+                </div>
+                <div id="slack-configuration">
                 <section id="slack-access-page" class="editor-section">
-                  <h3>Availability and access</h3>
                   <p id="slack-access-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="slack-access-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="slack-access-fields-unavailable">
-                <form id="slack-connections-form" class="form-stack" data-managed-form>
+                <form id="slack-connections-form" class="form-stack" data-managed-form data-navigation="Slack settings">
+                  <div class="form-stack" data-task-summary>
                   <label class="switch"><input id="slack" type="checkbox" /><span>Enable Slack</span></label>
-                  <section id="slack-access-disclosure" class="editor-section">
-                    <h3>Who can use the bot</h3>
-                    <p class="help-text">No access is allowed until at least one ID is added.</p>
-                    <div class="field-grid two-column disclosure-body"><label class="field" for="slack-channels"><span>Allowed channel IDs</span><input id="slack-channels" autocomplete="off" placeholder="C012ABCDEF" /></label><label class="field" for="slack-users"><span>Allowed user IDs</span><input id="slack-users" autocomplete="off" placeholder="U012ABCDEF" /></label><label class="field" for="slack-blocked-users"><span>Blocked user IDs</span><input id="slack-blocked-users" autocomplete="off" /></label></div>
-                    <p class="help-text">Separate IDs with commas. Every filled allowed list must match; blocked users are always denied.</p>
+                    <label class="field" for="slack-channels"><span>Allowed channel IDs</span><input id="slack-channels" autocomplete="off" placeholder="C012ABCDEF" /></label>
+                    <div class="connection-choice"><p id="slack-restrictions-summary" class="help-text" role="status"></p><button class="secondary" type="button" data-portal-restrictions="slack">Access restrictions</button></div>
+                  </div>
+                  <section id="slack-access-disclosure" class="editor-page" data-detail-page data-navigation-hidden data-title="Access restrictions" hidden>
+                    <h2 tabindex="-1">Slack access restrictions</h2>
+                    <p class="help-text">Separate IDs with commas. Allowed users must also match the channel list when one is set. Blocked users are always denied.</p>
+                    <div class="form-stack"><label class="field" for="slack-users"><span>Allowed user IDs</span><input id="slack-users" autocomplete="off" placeholder="U012ABCDEF" /></label><label class="field" for="slack-blocked-users"><span>Blocked user IDs</span><input id="slack-blocked-users" autocomplete="off" /></label></div>
+                    <div class="form-actions"><button class="primary" type="button" data-portal-restrictions-done="slack">Done</button></div>
                   </section>
                 </form>
                   </fieldset>
                 </section>
                 <section id="slack-permissions-page" class="editor-section">
-                  <h3>Default permissions</h3>
                   <p id="slack-policy-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="slack-policy-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="slack-policy-fields-unavailable">
                 <form id="slack-permissions-form" class="form-stack" data-managed-form>
                   <input id="slack-credential" type="hidden" />
-                  <fieldset id="slack-permissions" class="permission-options"><legend>What can Slack do?</legend>
+                  <fieldset id="slack-permissions" class="permission-options compact-permissions"><legend>What can Slack do?</legend>
                     <label class="permission-option"><input id="slack-policy-chat" name="slack-policy" type="radio" value="chat" /><span><strong>Chat only</strong><small>Chat without tools or file access.</small></span></label>
                     <label class="permission-option"><input id="slack-policy-read" name="slack-policy" type="radio" value="read" checked /><span><strong>Read files</strong><small>Chat and read non-sensitive workspace files. Cannot change files or run commands.</small></span></label>
                     <label class="permission-option"><input id="slack-policy-full" name="slack-policy" type="radio" value="full" /><span><strong>Full access</strong><small>Use tools, change files and carry out tasks within your agent’s existing permissions.</small></span></label>
@@ -861,6 +874,7 @@
                 </form>
                   </fieldset>
                 </section>
+                </div>
                 </section>
                 <section id="slack-user-access" class="editor-page" data-detail-page data-task-capability="apps.portal.mapUser" data-title="Per-person permissions" data-description="Review exceptions to the bot’s default permissions." hidden>
                   <h2 tabindex="-1">Slack per-person permissions</h2>
@@ -878,6 +892,7 @@
               <h2 tabindex="-1"><span>MCP</span><span id="mcp-connection-status" class="status-badge neutral">Not checked</span></h2>
               <div class="app-connection-body" data-navigation="MCP">
                 <div data-app-summary>
+                  <div id="mcp-service-setup" class="inline-status neutral"><p id="mcp-service-guide">Enable app access to accept MCP connections.</p><button class="secondary" type="button" data-enable-gateway="mcp">Enable app access</button></div>
                   <p id="mcp-access-summary" role="status">Create a connection to get an address and private access key.</p>
                 <section id="mcp-connect-details" hidden aria-labelledby="mcp-connect-heading">
                   <h3 id="mcp-connect-heading">Add the server to your app</h3>
@@ -900,22 +915,11 @@
                   <button class="secondary" type="button" data-copy-client-key="mcp">Copy access key</button>
                   <p class="help-text">Use this key as the app’s bearer token. Keep it private.</p>
                 </section>
-                </div>
-                <section id="mcp-availability-page" class="editor-page" data-detail-page data-task-capability="docker.saveConfig" data-title="Availability" data-description="Enable or disable the shared MCP service." hidden>
-                  <h2 tabindex="-1">MCP availability</h2>
-                  <p id="mcp-availability-fields-unavailable" class="capability-note" hidden></p>
-                  <fieldset id="mcp-availability-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="mcp-availability-fields-unavailable">
-                <form id="mcp-connections-form" class="form-stack" data-managed-form>
-                  <label class="check-row"><input id="gateway" type="checkbox" /><span>Enable MCP access</span></label>
-                  <p class="help-text">Discord and Slack require this shared service. Disable those bots before turning it off.</p>
-                  <div class="button-row compact"><button class="primary" type="submit">Save availability</button></div>
-                </form>
-                <p id="mcp-guardian-help" class="help-text">MCP access is disabled.</p>
-                  </fieldset>
-                </section>
-                <section id="mcp-permissions-page" class="editor-page" data-detail-page data-task-capability="apps.credentials.create apps.credentials.revealKey" data-title="Connections" data-description="Select a saved connection or create separate access." hidden>
-                  <h2 tabindex="-1">MCP connection permissions</h2>
+                <section id="mcp-permissions-page" class="editor-section">
+                  <h3>App connection</h3>
                   <label class="field" for="mcp-credential"><span>Connection</span><select id="mcp-credential"><option value="">New separate connection</option></select></label>
+                  <div id="mcp-connection-feedback" data-action-feedback></div>
+                  <div id="mcp-saved-permissions" class="connection-choice" hidden><span id="mcp-saved-policy"></span><button class="secondary" type="button" data-edit-client-permissions="mcp">Change permissions</button></div>
                 <p id="mcp-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="mcp-fields" class="capability-fields" data-instance-feature="apps.credentials.create" aria-describedby="mcp-fields-unavailable" aria-label="MCP connection settings">
                 <form id="mcp-permissions-form" class="form-stack" data-managed-form>
@@ -945,9 +949,22 @@
                   </fieldset>
                   <p id="mcp-policy-help" class="help-text" role="status">
                   </p>
-                  <div class="button-row compact"><button id="save-mcp-permissions" class="primary" type="submit">Create connection</button></div>
+                  <div class="button-row compact"><button class="secondary" type="button" data-cancel-client-permissions="mcp" hidden>Cancel</button><button id="save-mcp-permissions" class="primary" type="submit">Create connection</button></div>
                 </form>
                 </fieldset>
+                </section>
+                </div>
+                <section id="mcp-availability-page" class="editor-page" data-detail-page data-task-capability="docker.saveConfig" data-title="Service settings" data-description="Enable or disable MCP access for apps and bots." hidden>
+                  <h2 tabindex="-1">MCP service settings</h2>
+                  <p id="mcp-availability-fields-unavailable" class="capability-note" hidden></p>
+                  <fieldset id="mcp-availability-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="mcp-availability-fields-unavailable">
+                <form id="mcp-connections-form" class="form-stack" data-managed-form>
+                  <label class="check-row"><input id="gateway" type="checkbox" /><span>Enable MCP access</span></label>
+                  <p class="help-text">Discord and Slack require this shared service. Disable those bots before turning it off.</p>
+                  <div class="button-row compact"><button class="primary" type="submit">Save service settings</button></div>
+                </form>
+                <p id="mcp-guardian-help" class="help-text">MCP access is disabled.</p>
+                  </fieldset>
                 </section>
                 <section id="mcp-network-page" class="editor-page" data-detail-page data-task-capability="docker.saveConfig" data-title="Network" data-description="Change the bind address and port or inspect the health endpoint." hidden>
                   <h2 tabindex="-1">MCP network</h2>
@@ -983,6 +1000,9 @@
               <h2 tabindex="-1">Backup and recovery</h2>
               <div data-navigation="Backup and recovery">
               <div data-task-summary data-action-feedback><div id="backup-health" class="inline-status neutral" role="status"></div><button id="refresh-backup-health" class="text-button" type="button">Refresh backup status</button></div>
+              <section id="backup-actions" class="editor-page" data-detail-page data-title="Back up" data-description="Set up automatic backups or save a recovery package." hidden>
+                <h2 tabindex="-1">Back up</h2>
+                <div data-navigation="Back up">
               <section id="runtime-recovery" class="editor-page" data-detail-page data-title="Automatic backups" data-description="Choose where and how often the Assistant is backed up." hidden>
                 <h2 tabindex="-1">Automatic backups</h2>
                 <p id="recovery-fields-unavailable" class="capability-note" hidden></p>
@@ -1048,22 +1068,51 @@
                   <div class="form-actions"><button id="save-recovery-credential" class="primary" type="submit">Save storage credential</button></div>
                 </form>
                 <div class="form-stack" data-task-summary>
-                  <div class="button-row compact"><button id="check-recovery-status" class="secondary" type="button">Check backup status</button><button id="inspect-recovery" class="secondary" type="button">Refresh coverage</button></div>
+                  <div class="button-row compact"><button id="inspect-recovery" class="secondary" type="button">Refresh backup status</button><button id="prepare-backup-destination" class="secondary" type="button" aria-describedby="prepare-backup-help" hidden>Prepare backup destination</button></div>
+                  <p id="prepare-backup-help" class="help-text" hidden>Destination not verified. Prepare it only if it is new and unused; start the assistant to resume existing backups.</p>
                   <details class="disclosure technical-disclosure"><summary>Private checkpoint details</summary><textarea id="runtime-recovery-details" class="technical-output log-output" readonly spellcheck="false" aria-label="Private checkpoint status and selected container paths">No checkpoint operation has run.</textarea></details>
                 </div>
                 </fieldset>
               </section>
-              <section id="recovery-maintenance" class="editor-page" data-detail-page data-title="Restore or initialize" data-description="Restore the same stopped instance or initialize a new backup destination." hidden>
-                <h2 tabindex="-1">Restore or initialize</h2>
+              <section id="checkpoint-packages" class="editor-page" data-detail-page data-title="Save a backup copy" data-description="Save a private recovery package from the latest backup or current state." hidden>
+                <h2 tabindex="-1">Save a backup copy</h2>
+                <p id="checkpoint-fields-unavailable" class="capability-note" hidden></p>
+                <fieldset id="checkpoint-fields" class="capability-fields" data-instance-feature="data.recovery.package" aria-describedby="checkpoint-fields-unavailable" aria-label="Assistant checkpoint export and import">
+                  <p class="help-text">Exports the latest accepted backup, or captures one if backups are off. Includes credentials and task state; keep it private.</p>
+                  <form id="checkpoint-export-form" class="form-stack">
+                    <label class="field" for="checkpoint-export-directory"><span>Export directory on the instance host</span><span class="input-action"><input id="checkpoint-export-directory" autocomplete="off" required /><button id="choose-checkpoint-export" type="button" class="secondary">Choose folder</button></span></label>
+                    <div class="button-row compact"><button id="export-checkpoint" class="primary" type="submit">Save backup copy</button></div>
+                  </form>
+                  <section id="checkpoint-export-summary" class="editor-section" aria-live="polite" hidden></section>
+                  <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="checkpoint-export-result" class="technical-output" readonly spellcheck="false" aria-label="Checkpoint export result">No export has run.</textarea></details>
+                </fieldset>
+              </section>
+              <section id="recovery-initialize" class="editor-page" data-detail-page data-navigation-hidden data-title="Prepare backup destination" data-description="Initialize a newly saved, unused destination." hidden>
+                <h2 tabindex="-1">Prepare backup destination</h2>
+                <p class="help-text">For a new, unused destination only. Never initialize over existing backups; start the assistant to resume them instead.</p>
+                <div id="initialize-lifecycle" class="button-row compact" data-action-feedback><button id="initialize-stop" class="secondary" type="button" hidden>Stop this assistant</button></div>
+                <p id="initialize-availability" class="capability-note" role="status"></p>
+                <div id="recovery-initialize-fields" class="form-stack">
+                  <div class="button-row compact"><button id="initialize-recovery" class="primary" type="button" disabled>Initialize new destination</button></div>
+                  <p class="help-text">After initialization, start the assistant to create its first backup.</p>
+                  <div id="initialize-finish" class="button-row compact" data-action-feedback><button id="initialize-start" class="secondary" type="button" hidden>Start this assistant</button></div>
+                  <details class="disclosure technical-disclosure"><summary>Operation details</summary><textarea id="recovery-initialize-details" class="technical-output" readonly spellcheck="false" aria-label="Backup destination initialization result">No operation has run.</textarea></details>
+                </div>
+              </section>
+                </div>
+              </section>
+              <section id="restore-actions" class="editor-page" data-detail-page data-title="Restore" data-description="Recover this assistant or restore a backup into a new home." hidden>
+                <h2 tabindex="-1">Restore</h2>
+                <div data-navigation="Restore">
+              <section id="recovery-maintenance" class="editor-page" data-detail-page data-title="Restore this assistant" data-description="Recover missing local state from its existing backup." hidden>
+                <h2 tabindex="-1">Restore this assistant</h2>
                 <div id="recovery-lifecycle" class="button-row compact" data-action-feedback><button id="recovery-stop" class="secondary" type="button" hidden>Stop this assistant</button></div>
                 <p id="runtime-recovery-offline-availability" class="capability-note" role="status"></p>
                 <div id="recovery-maintenance-fields" class="form-stack">
-                  <p id="runtime-recovery-offline-help" class="help-text">Save backup settings and stop the instance first. Restore preserves surviving local data and leaves containers stopped. Never run another copy with the same recovery identity.</p>
-                  <section class="editor-section"><h3>Restore this instance</h3><p>Validate the existing backup and restore missing local state. Normal startup also restores automatically before writers run.</p><div class="button-row compact"><button id="restore-runtime-recovery" class="primary" type="button" disabled>Validate and restore</button></div></section>
-                  <section class="editor-section"><h3>New backup destination</h3><p>Initialize only an unused destination, once. Then start this instance to create its first backup. Never initialize over existing checkpoints.</p><div class="button-row compact"><button id="initialize-recovery" class="secondary" type="button" disabled>Initialize new destination</button></div></section>
-                  <p class="help-text">Admin never takes over another writer’s lock. Keep the original disk and backups until recovery is verified.</p>
-                  <div id="recovery-finish" class="button-row compact" data-action-feedback><button id="recovery-start" class="primary" type="button" hidden>Start this assistant</button></div>
-                  <details class="disclosure technical-disclosure"><summary>Operation details</summary><textarea id="recovery-maintenance-details" class="technical-output" readonly spellcheck="false" aria-label="Offline recovery result">No operation has run.</textarea></details>
+                  <p id="runtime-recovery-offline-help" class="help-text">Restores missing state, preserves surviving local data and leaves the assistant stopped. Never run another copy with the same recovery identity.</p>
+                  <div class="button-row compact"><button id="restore-runtime-recovery" class="primary" type="button" disabled>Validate and restore</button></div>
+                  <div id="recovery-finish" class="button-row compact" data-action-feedback><button id="recovery-start" class="secondary" type="button" hidden>Start this assistant</button></div>
+                  <details class="disclosure technical-disclosure"><summary>Operation details</summary><p>Normal startup also restores automatically before writers run. Admin never takes over another writer’s lock. Keep the original disk and backups until recovery is verified.</p><textarea id="recovery-maintenance-details" class="technical-output" readonly spellcheck="false" aria-label="Offline recovery result">No operation has run.</textarea></details>
                 </div>
               </section>
               <section id="checkpoint-import-page" class="editor-page" data-detail-page data-title="Restore into a new home" data-description="Import an Assistant backup package into an empty home." hidden>
@@ -1085,21 +1134,10 @@
                   <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="checkpoint-package-result" class="technical-output" readonly spellcheck="false" aria-label="Checkpoint backup preview and result">No checkpoint package operation has run.</textarea></details>
                 </fieldset>
               </section>
-              <section id="checkpoint-packages" class="editor-page" data-detail-page data-title="Create a recovery copy" data-description="Save an Assistant backup with conversations, sign-ins and task state." hidden>
-                <h2 tabindex="-1">Create a recovery copy</h2>
-                <p id="checkpoint-fields-unavailable" class="capability-note" hidden></p>
-                <fieldset id="checkpoint-fields" class="capability-fields" data-instance-feature="data.recovery.package" aria-describedby="checkpoint-fields-unavailable" aria-label="Assistant checkpoint export and import">
-                  <p class="help-text">Exports the latest accepted backup, or captures one if backups are off. Includes credentials and task state; keep it private.</p>
-                  <form id="checkpoint-export-form" class="form-stack">
-                    <label class="field" for="checkpoint-export-directory"><span>Export directory on the instance host</span><span class="input-action"><input id="checkpoint-export-directory" autocomplete="off" required /><button id="choose-checkpoint-export" type="button" class="secondary">Choose folder</button></span></label>
-                    <div class="button-row compact"><button id="export-checkpoint" class="primary" type="submit">Export backup</button></div>
-                  </form>
-                  <section id="checkpoint-export-summary" class="editor-section" aria-live="polite" hidden></section>
-                  <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="checkpoint-export-result" class="technical-output" readonly spellcheck="false" aria-label="Checkpoint export result">No export has run.</textarea></details>
-                </fieldset>
+                </div>
               </section>
-              <section id="import-export" class="editor-page" data-detail-page data-title="Transfer selected content or an instance" data-description="Export reviewed files for fresh setup, or move a whole stopped instance." hidden>
-                <h2 tabindex="-1" id="backup-heading">Transfer content or an instance</h2>
+              <section id="import-export" class="editor-page" data-detail-page data-title="Move or export" data-description="Export reviewed files for fresh setup, or move a whole stopped instance." hidden>
+                <h2 tabindex="-1" id="backup-heading">Move or export</h2>
                 <p id="transfer-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="transfer-fields" class="capability-fields" data-instance-feature="data.backup" aria-describedby="transfer-fields-unavailable" aria-label="Instance export">
                 <form id="backup-form" class="form-stack">
@@ -1233,22 +1271,22 @@
               </fieldset>
             </section>
             <section id="custody-panel" class="panel" data-detail-page data-title="Private task access · Experimental" data-description="Review specific tasks that may use separately stored credentials." hidden>
-              <button id="custody-back" class="text-button" type="button" hidden>Back to tasks</button>
+              <button id="custody-back" class="secondary" type="button" hidden>← Back to tasks</button>
               <h2 id="custody-heading" tabindex="-1">Private task access · Experimental</h2>
-              <p id="custody-risk" class="help-text">Requires the credential custody overlay; this experimental feature may change. Credentials are plaintext in a private volume outside fhold backups. Host administrators and approved scripts can read them. Approval permits repeated use.</p>
-              <div id="custody-load-actions" class="button-row compact"><button id="custody-load" class="secondary" type="button">Load tasks</button></div>
+              <details id="custody-risk" class="disclosure"><summary>Credential storage and access</summary><p>Requires the credential custody overlay; this experimental feature may change. Credentials are plaintext in a private volume outside fhold backups. Host administrators and approved scripts can read them. Approval permits repeated use.</p></details>
+              <div id="custody-load-actions" class="button-row compact"><button id="custody-load" class="secondary" type="button">Refresh tasks</button></div>
               <p id="custody-status" role="status">Load private task access to inspect this instance.</p>
               <div id="custody-forms" class="form-stack" hidden>
                 <section id="custody-task-inventory" class="form-stack" data-custody-page="list">
                   <div class="button-row compact"><button id="custody-add-task" class="primary" type="button">New task</button><button id="custody-add-credential" class="secondary" type="button">Add credential</button></div>
-                  <h3>Admin-created tasks</h3>
-                  <p class="help-text">Manual tasks and grants are not managed in this list.</p>
+                  <h3>Tasks created in Admin</h3>
                   <div id="custody-task-list" class="button-row compact"></div>
                 </section>
                 <form id="custody-secret-form" class="form-stack" autocomplete="off" data-custody-page="secret" hidden>
                   <label class="field" for="custody-secret-name"><span>Credential name</span><input id="custody-secret-name" required pattern="[a-z][a-z0-9-]{0,47}" maxlength="48" placeholder="my-service"></label>
                   <label class="field" for="custody-secret-value"><span>Credential value</span><input id="custody-secret-value" type="password" autocomplete="new-password" required maxlength="16384" spellcheck="false" placeholder="Enter the credential privately"></label>
                   <p class="help-text">Values are cleared on submission and cannot be revealed here. Replacing a credential updates every task that uses its name.</p>
+                  <p class="help-text">Stored as plaintext in the private volume, outside assistant backups. Host administrators and approved scripts can read this credential.</p>
                   <div class="button-row compact"><button class="primary" type="submit">Save credential</button></div>
                   <button id="custody-use-credential" class="secondary" type="button" hidden>Create a task using this credential</button>
                 </form>

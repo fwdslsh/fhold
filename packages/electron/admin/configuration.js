@@ -133,6 +133,16 @@ function renderDeploymentSettings(settings) {
 		(!settings.availability ? 'Availability controls are not available for this instance.' : '');
 	byId('deployment-availability').disabled = Boolean(availabilityReason);
 	byId('deployment-availability-field').hidden = Boolean(availabilityReason);
+	const imageTitle = availabilityReason ? 'Container images' : 'Images and availability';
+	byId('deployment-image-settings').dataset.title = imageTitle;
+	byId('deployment-image-settings').querySelector('h2').textContent = imageTitle;
+	const imageCard = document.querySelector('[data-detail-target="deployment-image-settings"]');
+	if (imageCard) {
+		imageCard.querySelector('strong').textContent = imageTitle;
+		imageCard.querySelector('span').textContent = availabilityReason
+			? 'Choose the image used by each container.'
+			: 'Choose container images and when this assistant runs.';
+	}
 	byId('deployment-availability-help').textContent = availabilityReason;
 	byId('deployment-image').value =
 		settings.pending?.image ||
@@ -241,7 +251,13 @@ function renderKeepaliveHelp() {
 		Boolean(mode) && mode !== 'off' && !byId('deployment-keepalive-url').disabled;
 }
 
-export async function saveConfigAndOfferRestart(config, formId, progress, success) {
+export async function saveConfigAndOfferRestart(
+	config,
+	formId,
+	progress,
+	success,
+	statusTarget = byId(formId)
+) {
 	const submitted = JSON.stringify(formDraft(byId(formId)));
 	const saved = await operation(
 		progress,
@@ -252,9 +268,9 @@ export async function saveConfigAndOfferRestart(config, formId, progress, succes
 			return saved;
 		},
 		success,
-		{ statusTarget: byId(formId) }
+		{ statusTarget }
 	);
-	if (saved) await offerRestart(saved, byId(formId));
+	if (saved) await offerRestart(saved, statusTarget);
 	return saved;
 }
 
