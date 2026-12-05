@@ -183,6 +183,10 @@ function showProgress(progress) {
 	for (const item of all('[data-remote-step]'))
 		item.setAttribute('aria-current', item.dataset.remoteStep === step ? 'step' : 'false');
 	byId('remote-begin').hidden = running || progress.enabled;
+	if (!running && progress.enabled) {
+		for (const id of ['remote-trust-field', 'remote-recall-field', 'remote-advanced'])
+			byId(id).hidden = true;
+	}
 	byId('remote-output').value = progress.output;
 	if (answering || progress.enabled || progress.error || progress.stage === 'connection')
 		byId('remote-output-details').open = true;

@@ -1,5 +1,5 @@
 import { state } from './state.js';
-import { rememberNavigation } from './navigation.js';
+import { rememberNavigation, navigationOrigin, returnToNavigation } from './navigation.js';
 import { all, byId, message, setSkipTarget, setText } from './ui.js';
 import { loadHostingConnections, beginHostConnection, showHostingLoadError } from './hosting.js';
 
@@ -20,6 +20,7 @@ let desktopAction = false;
 let preferencesKnown = false;
 let preferencesRead;
 let returnAction;
+let origin;
 
 function preferencesUnavailable(error) {
 	preferencesKnown = false;
@@ -175,6 +176,7 @@ export function renderAdminSettings(snapshot) {
 
 export async function openAdminSettings(section, { onClose } = {}) {
 	if (!state.adminSettingsOpen) {
+		origin = navigationOrigin();
 		returnFocus = document.activeElement;
 		returnScroll = { left: window.scrollX, top: window.scrollY };
 		previousSkip = byId('skip-link').getAttribute('href');
@@ -211,7 +213,7 @@ export function closeAdminSettings(options = {}) {
 	const callback = returnAction;
 	returnAction = undefined;
 	if (callback) void callback();
-	rememberNavigation();
+	if (options.restore === false || !returnToNavigation(origin, returnFocus)) rememberNavigation();
 }
 
 async function updateOperation(action) {

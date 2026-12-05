@@ -83,19 +83,20 @@ export function renderRuntimeControls(snapshot) {
 	const observed = snapshot.services?.state === 'known';
 	setText(
 		'system-services-summary',
-		observed
-			? view.services.length
-				? `${view.services.filter(isRunning).length} of ${view.services.length} services running.`
-				: 'No services reported.'
-			: view.serviceReason
+		(snapshot.pendingChanges?.state === 'known' && snapshot.pendingChanges.value.pending
+			? 'Saved changes to apply. '
+			: '') +
+			(observed
+				? view.services.length
+					? `${view.services.filter(isRunning).length} of ${view.services.length} services running.`
+					: 'No services reported.'
+				: view.serviceReason)
 	);
 	setText(
 		'system-deployment-summary',
-		snapshot.pendingChanges?.state === 'known'
-			? snapshot.pendingChanges.value.pending
-				? 'Saved changes are waiting to apply.'
-				: 'No saved changes waiting to apply.'
-			: snapshot.pendingChanges?.reason || 'Saved changes have not been inspected.'
+		assistant?.image
+			? `Assistant: ${serviceImageDetails(assistant.image).value}`
+			: 'Choose images and host availability.'
 	);
 	const stopped =
 		observed &&
@@ -367,8 +368,6 @@ export function bindRuntimeEvents() {
 					);
 				await prepareInstallTarget();
 				const snapshot = await state.api.snapshot();
-				state.currentSnapshot = snapshot;
-				state.currentConfig = snapshot.docker?.config || null;
 				const config = snapshot.docker?.config;
 				if (!config)
 					throw new Error('The selected instance does not expose local installation settings.');

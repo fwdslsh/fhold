@@ -123,16 +123,24 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		await page.locator('[data-view="connections"]:visible').first().click();
 		const discordEntry = page.locator('[data-detail-target="discord-connection"]');
 		expect(await discordEntry.innerText()).toContain('Enabled · runtime not reported');
-		expect(await page.locator('[data-detail-target="mcp-connection"]').innerText()).toContain('Access enabled');
-		await page.evaluate("window.qa.services.push({name:'discord',state:'running',health:'healthy'});window.qa.refresh()");
+		expect(await page.locator('[data-detail-target="mcp-connection"]').innerText()).toContain(
+			'Access enabled'
+		);
+		await page.evaluate(
+			"window.qa.services.push({name:'discord',state:'running',health:'healthy'});window.qa.refresh()"
+		);
 		expect(await discordEntry.innerText()).toContain('Running');
-		await page.evaluate("window.qa.servicesUnavailable=true;window.qa.refresh()");
+		await page.evaluate('window.qa.servicesUnavailable=true;window.qa.refresh()');
 		expect(await discordEntry.innerText()).toContain('Status unavailable');
 		expect(await discordEntry.innerText()).not.toContain('Running');
-		await page.evaluate("window.qa.servicesUnavailable=false;window.qa.services.pop();window.qa.refresh()");
+		await page.evaluate(
+			'window.qa.servicesUnavailable=false;window.qa.services.pop();window.qa.refresh()'
+		);
 		await discordEntry.click();
 		expect(await summary.isVisible()).toBe(true);
-		expect(await page.locator('#discord-connection-status').innerText()).toBe('Enabled · runtime not reported');
+		expect(await page.locator('#discord-connection-status').innerText()).toBe(
+			'Enabled · runtime not reported'
+		);
 		expect(await page.locator('#discord-connection form:visible').count()).toBe(1);
 		expect(
 			await summary.evaluate((el) => el.nextElementSibling?.hasAttribute('data-navigation-index'))
@@ -162,9 +170,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			.locator('#page-location button')
 			.filter({ hasText: /Back to Apps$/ })
 			.click();
-		expect(
-			await page.locator('[data-detail-target="discord-connection"]').isVisible()
-		).toBe(true);
+		expect(await page.locator('[data-detail-target="discord-connection"]').isVisible()).toBe(true);
 		await page.locator('[data-detail-target="discord-connection"]').click();
 		expect(await summary.isVisible()).toBe(true);
 		await page.locator('#discord-users').fill('12345,67890');
@@ -256,7 +262,8 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		await page.locator('#cancel-permissions').click();
 		for (const width of [390, 320]) {
 			await page.setViewportSize({ width, height: 844 });
-			await open('slack-connection');
+			await page.locator('[data-view="connections"]').click();
+			await page.locator('[data-detail-target="slack-connection"]').click();
 			expect(await page.locator('#slack-connections-form').isVisible()).toBe(true);
 			await screenshot('slack-overview-' + width);
 			await page.locator('#slack-users').fill('U12345,U67890');

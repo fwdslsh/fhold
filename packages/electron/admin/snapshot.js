@@ -43,7 +43,7 @@ const instanceKey = (snapshot) => JSON.stringify(snapshot?.identity?.ref || null
 
 export function render(snapshot, options = {}) {
 	const previous = state.currentSnapshot;
-	const sameInstance = !previous || instanceKey(previous) === instanceKey(snapshot);
+	const sameInstance = instanceKey(previous) === instanceKey(snapshot);
 	const drafts = options.preserveDirty === false || !sameInstance ? {} : captureDirtyForms();
 	const phase = lifecycle(snapshot);
 	state.currentSnapshot = snapshot;
@@ -52,10 +52,13 @@ export function render(snapshot, options = {}) {
 		? (state.currentConfig.assistant.edition ?? 'aio')
 		: '';
 	if (!sameInstance) {
+		state.currentView = phase === 'ready' || phase === 'deployed' ? 'overview' : 'provider';
 		for (const view of document.querySelectorAll('[data-view-panel]')) resetDetails(view);
 		resetCustody();
 		state.dirtyForms.clear();
-		resetProviderState();
+		// Fresh setup has already cleared the previous provider state at submission.
+		// Preserve its explicit Connect/Verify phase across the first target render.
+		if (previous) resetProviderState();
 		state.deploymentSettings = null;
 		byId('deployment-edit-form').hidden = true;
 		byId('scheduling-edit-form').hidden = true;

@@ -57,6 +57,7 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 	});
 	try {
 		const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+		page.setDefaultTimeout(6000);
 		const errors = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		await page.goto(`http://127.0.0.1:${server.port}`);
@@ -157,9 +158,26 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		});
 		expect(await page.locator('#overview-opencode-link').isVisible()).toBe(true);
 
+		// The same detail returns to its actual origin, on desktop and phone. Back
+		// consumes history instead of adding another copy of the parent destination.
+		for (const width of [1280, 390]) {
+			await page.setViewportSize({ width, height: 844 });
+			await page.locator('[data-view="overview"]').click();
+			await page.locator('.overview-backups button').click();
+			await page.getByRole('button', { name: 'Back to Overview', exact: true }).click();
+			await page.waitForFunction(() => !document.querySelector('#view-overview').hidden);
+			await page.locator('[data-view="system"]').click();
+			await page.locator('[data-detail-target="backup-recovery"]').click();
+			await page.getByRole('button', { name: 'Back to System', exact: true }).click();
+			await page.waitForFunction(() => document.querySelector('#backup-recovery').hidden);
+			await page.goBack();
+			await page.waitForFunction(() => !document.querySelector('#view-overview').hidden);
+		}
 		await page.locator('.overview-services-link').click();
 		expect(await page.locator('#runtime-services').isVisible()).toBe(true);
-		await page.getByRole('button', { name: 'Back to System', exact: true }).click();
+		await page.getByRole('button', { name: 'Back to Overview', exact: true }).click();
+		await page.waitForFunction(() => !document.querySelector('#view-overview').hidden);
+		await page.locator('[data-view="system"]').click();
 		await page.locator('[data-detail-target="keepalive-settings"]').click();
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(true);
 		expect(
@@ -169,7 +187,7 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		expect(
 			await page.locator('#page-location button').evaluate((button) => {
 				const style = getComputedStyle(button);
-				return parseFloat(style.borderTopWidth) >= 1 && button.getBoundingClientRect().height >= 44;
+				return style.display !== 'none' && button.getBoundingClientRect().height >= 44;
 			})
 		).toBe(true);
 		await page.goBack();
@@ -232,6 +250,7 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		await page.goForward();
 		await page.waitForFunction(() => !document.querySelector('#instance-welcome').hidden);
 		await page.locator('#library-back').click();
+		await page.waitForFunction(() => document.querySelector('#instance-welcome').hidden);
 		expect(await page.evaluate(() => document.body.dataset.phase)).toBe('ready');
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(true);
 		await page.locator('#app-shell [data-admin-settings]').click();
@@ -281,6 +300,7 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 			{ restore: { kind: 'local', homeDir: '/synthetic-navigation' } }
 		]);
 		await page.locator('#library-back').click();
+		await page.waitForFunction(() => document.querySelector('#instance-welcome').hidden);
 		await page.locator('[data-view="connections"]').click();
 		await page.locator('[data-view="system"]').click();
 		expect(await page.locator('#keepalive-settings').isVisible()).toBe(false);

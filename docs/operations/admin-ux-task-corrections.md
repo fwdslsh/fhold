@@ -92,7 +92,7 @@ must not be described as the deployed preview.
 The subsequent screen-by-screen review found that the earlier interactions were
 functional but still exposed too many internal choices. This follow-up:
 
-- Replaces plain ancestor text with one visible, outlined Back to parent control;
+- Replaces plain ancestor text with one visible Back control following the actual entry path;
   uses an icon-only Home action in the header. Editable task forms use Cancel,
   completed credential writes use Done, and read-only task review uses Back.
 - Groups backup task rows under Back up, Restore and Transfer. Preparing a destination
@@ -200,3 +200,36 @@ start/restart/stop/update confirmations and pending-change handling are retained
 Model and app rows lead to the existing task editors. The independent mobile and
 desktop review covered the composition and these task transitions, rather than
 using passing overflow checks as evidence of usefulness.
+
+## Fresh independent journey review — December 5
+
+A fresh reviewer exercised the live Scratch application on desktop and phone,
+using rendered controls and browser history. The review found defects missed by
+the earlier renderer checks. This follow-up fixes:
+
+- Back returns to the actual origin of a detail. Model/setup Cancel and Settings
+  Done unwind their task instead of adding a duplicate return page. Opening the
+  model chooser from Overview creates one destination. Library return uses the
+  same history behavior; re-entering it after reload refreshes discovery.
+- New-instance installation leaves snapshot transitions to the shared renderer,
+  clearing the previous instance's detail pages and selecting its actual setup
+  or Overview state. Preparation no longer bypasses that transition.
+- Postponed app changes offer a scoped Review and apply link to Services. Pending
+  state appears on Services rather than Images. Navigation performs no lifecycle
+  mutation; native apply/start/restart confirmation remains required.
+- Server addresses must be HTTP(S) URLs before advancing, discovering models or
+  saving. Invalid addresses remain visible and focused. Connection save reports
+  one result. New connection terminology is consistent across its task.
+- Apps has Clients, Bots and Connections groups. Shared headings remain visible
+  when a model editor is mounted in another view. Normal backup/MCP status and
+  Back links use open layouts, and Keep-alive drops its redundant fieldset box.
+- Token editing hides unrelated per-person navigation. Successful remote setup
+  hides completed consent/recall/isolation inputs; consent itself is unchanged.
+
+The reviewer covered every Apps and System destination, local and Azure setup,
+imports, settings, model setup, task approval and alternate entry/return paths.
+Knowledge and unavailable external operations remain explicitly unqualified in
+the synthetic preview. These findings do not establish live provider, bot, cloud
+or restore readiness. The remote-startup contradiction was a preview adapter
+that failed to retain the synthetic result; the product already rereads native
+status. The adapter now mirrors that saved preference.

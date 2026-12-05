@@ -147,7 +147,9 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		});
 		await page.locator('[data-enable-gateway="mcp"]').click();
 		await idle();
-		expect(await page.locator('#mcp-connection-feedback').innerText()).toContain('MCP access saved');
+		expect(await page.locator('#mcp-connection-feedback').innerText()).toContain(
+			'MCP access saved'
+		);
 		expect(await page.locator('#mcp-connection-feedback').isVisible()).toBe(true);
 		await page.evaluate(() => {
 			(window as unknown as QaWindow).qa.saves.length = 0;
@@ -156,7 +158,11 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		await open('advanced-access');
 		await page.locator('[data-detail-target="connection-keys"]').click();
 		expect(await page.locator('#view-connections #connection-keys').isVisible()).toBe(true);
-		await page.locator('#page-location button').filter({ hasText: /Back to Saved connections$/ }).click();
+		await page
+			.locator('#page-location button')
+			.filter({ hasText: /Back to Saved connections$/ })
+			.click();
+		await page.locator('#saved-access').waitFor({ state: 'visible' });
 		expect(await page.locator('#saved-access').isVisible()).toBe(true);
 		await page.locator('[data-new-saved-access]').click();
 		await page.locator('#saved-access-name').fill('new-person-access');
@@ -170,7 +176,9 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		expect(await page.locator('#permissions-error').isVisible()).toBe(false);
 		const permissionFailure = page.locator('#permissions-form > [data-action-status]');
 		expect(await permissionFailure.getAttribute('role')).toBe('alert');
-		expect(await permissionFailure.innerText()).toContain('was created, but its status could not be refreshed');
+		expect(await permissionFailure.innerText()).toContain(
+			'was created, but its status could not be refreshed'
+		);
 		expect(await page.locator('#permissions-dialog [role="alert"]:visible').count()).toBe(1);
 		expect(await page.locator('#saved-access-name').inputValue()).toBe('new-person-access');
 		await page.evaluate(() => {
@@ -237,14 +245,22 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 			})
 		).toBe('chat');
 		await page.locator('#discord-policy-read').check();
-		await page.evaluate('window.qa.saveGate = new Promise(resolve => window.qa.finishSave = resolve); undefined');
+		await page.evaluate(
+			'window.qa.saveGate = new Promise(resolve => window.qa.finishSave = resolve); undefined'
+		);
 		await page.locator('button[form="discord-connections-form"]').click();
 		await page.locator('#discord-policy-chat').check();
 		await page.evaluate('window.qa.finishSave()');
 		await idle();
 		expect(await page.locator('#discord-policy-chat').isChecked()).toBe(true);
-		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-connections-form")')).toBe(true);
-		expect(await page.evaluate('window.qa.config.credentials[window.qa.config.portals.discord.credential].policy')).toBe('read');
+		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-connections-form")')).toBe(
+			true
+		);
+		expect(
+			await page.evaluate(
+				'window.qa.config.credentials[window.qa.config.portals.discord.credential].policy'
+			)
+		).toBe('read');
 		await open('claude-remote-page');
 		expect(await page.locator('[data-remote-disable="claude"]').isVisible()).toBe(true);
 		await page.locator('[data-remote-disable="claude"]').click();

@@ -303,13 +303,13 @@ function openEditor({ username, portal, userId } = {}) {
 			? `${appLabels[portal]} permissions`
 			: username
 				? `Permissions for ${username}`
-				: 'New saved access'
+				: 'New connection'
 	);
 	setText(
 		'permissions-guidance',
 		portal
 			? `They must also be allowed to use the ${appLabels[portal]} bot. This changes permissions, not the allowed people.`
-			: 'Saved access can be reused by apps. Its permissions apply to every use.'
+			: 'Apps sharing this connection share its permissions.'
 	);
 	setText(
 		'permissions-impact',
@@ -319,8 +319,11 @@ function openEditor({ username, portal, userId } = {}) {
 				? 'This person will have separate conversations from the bot’s shared access.'
 				: 'Separate access is created only when you save.'
 	);
-	byId('permissions-impact').hidden = false;
-	setText('save-permissions', portal ? 'Save person permissions' : 'Save permissions');
+	byId('permissions-impact').hidden = !username && !portal;
+	setText(
+		'save-permissions',
+		portal ? 'Save person permissions' : username ? 'Save permissions' : 'Create connection'
+	);
 	byId(
 		`dialog-policy-${username ? appConfig(state.currentSnapshot).credentials[username].policy : portal ? 'chat' : 'read'}`
 	).checked = true;

@@ -277,3 +277,11 @@ does not establish good visual hierarchy or successful live management. IPC is
 synthetic in this walkthrough; native AppImage startup and real SSH/Azure/provider
 readiness are separate qualifications. Build and smoke the final AppImage, and
 keep its exact commit identity with the rendered evidence.
+
+Task return follows the actual entry path. A detail opened from Overview returns
+to Overview; the same detail opened from a hub returns to that hub. Cancel exits
+the whole uncommitted task. Native browser history stores public route identifiers
+only, and explicit return controls consume that history rather than adding another
+parent entry. New instances reset detail navigation. Keep normal status compact;
+use open grouped rows for task menus and reserve enclosed surfaces for inputs,
+dialogs and warnings that need attention.

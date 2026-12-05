@@ -1,12 +1,16 @@
 import { isRunning, known } from './model.js';
 import { refresh, render } from './snapshot.js';
 import { state } from './state.js';
-import { byId, message, notice, operation, setBusy, setText } from './ui.js';
+import { byId, message, notice, operation, setBusy, setText, showView } from './ui.js';
+import { openDetail } from './navigation.js';
 import { instanceCapability } from './instance-presentation.js';
 import { deploymentOutcomeNotice, loadDeploymentSettings } from './configuration.js';
 
 export function renderRestartStatus(snapshot) {
 	const pending = known(snapshot.pendingChanges);
+	if (!pending?.pending)
+		for (const status of document.querySelectorAll('[data-pending-service-action]'))
+			status.hidden = true;
 	// This is service state, not a second Save button on every unrelated task.
 	byId('runtime-pending-note').hidden = !pending?.pending;
 	setText(
@@ -86,10 +90,22 @@ export async function offerRestart(
 		setBusy(false);
 	}
 	if (!confirmed) {
-		notice('Saved. The running services are unchanged.', 'success', {
+		const status = notice('Saved for the next start or restart.', 'warning', {
 			persist: true,
 			statusTarget
 		});
+		if (status) {
+			status.dataset.pendingServiceAction = '';
+			const review = document.createElement('button');
+			review.type = 'button';
+			review.className = 'text-button inline-action';
+			review.textContent = 'Review and apply';
+			review.addEventListener('click', () => {
+				showView('system', { reset: true, history: false });
+				openDetail('runtime-services');
+			});
+			status.append(review);
+		}
 		return;
 	}
 	const result = await operation(

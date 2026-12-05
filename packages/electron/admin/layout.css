@@ -221,7 +221,7 @@
 	padding: var(--space-md) var(--space-control);
 	border: 0;
 	border-bottom: 1px solid var(--border-soft);
-	border-radius: var(--control-radius);
+	border-radius: 0;
 	background: transparent;
 	color: var(--ink);
 	text-align: start;
@@ -268,9 +268,7 @@
 
 .backup-overview {
 	max-inline-size: var(--editor-width);
-	padding: var(--space-lg);
-	border-inline-start: 3px solid var(--accent);
-	background: var(--surface-muted);
+	padding: 0;
 }
 .backup-status-heading {
 	display: grid;
@@ -283,11 +281,11 @@
 	gap: var(--space-md);
 	align-items: baseline;
 }
-#view-system > [data-navigation-index] {
+:is(#view-system, #view-connections) > [data-navigation-index] {
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 @media (min-width: 701px) and (max-width: 1200px) {
-	#view-system > [data-navigation-index] {
+	:is(#view-system, #view-connections) > [data-navigation-index] {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 	#view-system > [data-navigation-index] > .task-group:first-child {
@@ -295,7 +293,7 @@
 	}
 }
 @media (max-width: 700px) {
-	#view-system > [data-navigation-index] {
+	:is(#view-system, #view-connections) > [data-navigation-index] {
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
@@ -305,7 +303,8 @@
 	border: 0;
 	background: transparent;
 }
-.backup-overview .inline-status {
+.backup-overview .inline-status,
+.automatic-backup-observation .inline-status:not(.error) {
 	margin: 0;
 	padding: 0;
 	border: 0;
@@ -322,11 +321,6 @@
 }
 .task-section h3 {
 	font-size: var(--text-section);
-}
-@media (max-width: 520px) {
-	.backup-overview {
-		padding: var(--space-md);
-	}
 }
 
 /* Primary destinations stay reachable on phones instead of disappearing into
@@ -361,9 +355,19 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
-	padding: 8px 14px;
+	padding: var(--space-sm) 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: var(--ink-soft);
 	font-size: inherit;
 	text-align: left;
+}
+.page-location button:hover:not(:disabled) {
+	color: var(--ink);
+	background: transparent;
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
 }
 .workspace:has(#page-location:not([hidden])) [data-detail-page] > .detail-back {
 	display: none;
@@ -374,7 +378,7 @@
 	justify-content: center;
 	flex: none;
 }
-.workspace:has(#provider-editor:not([hidden])) #instance-page-header {
+body[data-active-view="provider"] .workspace:has(#provider-editor:not([hidden])) #instance-page-header {
 	display: none;
 }
 @media (max-width: 900px) {

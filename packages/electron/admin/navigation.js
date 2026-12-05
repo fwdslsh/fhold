@@ -1,7 +1,33 @@
 import { state, viewMeta } from './state.js';
 
 let restoringHistory = false;
+let returnFocus;
 const instanceKey = () => JSON.stringify(state.currentSnapshot?.identity?.ref || null);
+
+// A task's origin is a position in the existing browser history, not another
+// router or a copy of its form. Only public navigation metadata is recorded.
+export function navigationOrigin() {
+	const entry = globalThis.history?.state;
+	return Number.isInteger(entry?.fholdIndex)
+		? { instance: instanceKey(), index: entry.fholdIndex }
+		: undefined;
+}
+
+export function returnToNavigation(origin, focus) {
+	const entry = globalThis.history?.state;
+	if (
+		restoringHistory ||
+		state.operationInFlight ||
+		!origin ||
+		origin.instance !== instanceKey() ||
+		!Number.isInteger(entry?.fholdIndex) ||
+		origin.index >= entry.fholdIndex
+	)
+		return false;
+	returnFocus = focus;
+	history.go(origin.index - entry.fholdIndex);
+	return true;
+}
 
 export function rememberNavigation() {
 	if (restoringHistory || !globalThis.history) return;
@@ -31,14 +57,34 @@ export function rememberNavigation() {
 		...(state.adminSettingsOpen ? { settings: true } : {}),
 		...(setup ? { setup } : {}),
 		...(editor
-			? { providerEditor: { kind: editor.kind, provider: editor.provider, stage: editor.stage } }
+			? {
+					providerEditor: {
+						kind: editor.kind,
+						provider: editor.provider,
+						stage: editor.stage,
+						origin: editor.navigationOrigin
+					}
+				}
 			: {})
 	};
 	const key = JSON.stringify(route);
 	if (key === JSON.stringify(history.state?.fholdNavigation)) return;
-	if (!history.state?.fholdNavigation || history.state.fholdNavigation.instance !== route.instance)
-		history.replaceState({ fholdNavigation: route }, '');
-	else history.pushState({ fholdNavigation: route }, '');
+	const previous = history.state;
+	if (
+		!previous?.fholdNavigation ||
+		(previous.fholdNavigation.instance !== route.instance && !previous.fholdNavigation.library)
+	)
+		history.replaceState({ fholdNavigation: route, fholdIndex: 0 }, '');
+	else
+		history.pushState(
+			{
+				fholdNavigation: route,
+				fholdPrevious: previous.fholdNavigation,
+				fholdIndex: (previous.fholdIndex || 0) + 1
+			},
+			''
+		);
+	renderLocation();
 }
 
 // Local view navigation: keep the existing form nodes (and unsaved drafts)
@@ -144,7 +190,8 @@ export function bindDetailNavigation(showView) {
 	}
 	window.addEventListener('popstate', async (event) => {
 		const route = event.state?.fholdNavigation;
-		if (!route || route.instance !== instanceKey() || !viewMeta[route.view]) return;
+		if (!route || (route.instance !== instanceKey() && !route.library) || !viewMeta[route.view])
+			return;
 		// Browser navigation uses the same cancellation boundary as the visible controls.
 		// A native action or unconfirmed cancellation must keep its owning screen visible.
 		if (state.operationInFlight) {
@@ -171,9 +218,8 @@ export function bindDetailNavigation(showView) {
 		}
 		restoringHistory = true;
 		try {
-			const { restoreInstanceSurface, cancelSetupTask, openNewInstanceTask } = await import(
-				'./instances.js'
-			);
+			const { restoreInstanceSurface, showInstanceLibrary, cancelSetupTask, openNewInstanceTask } =
+				await import('./instances.js');
 			const { openAdminSettings, closeAdminSettings } = await import('./settings.js');
 			if (JSON.stringify(event.state) !== JSON.stringify(history.state)) return;
 			const currentSetup = !document.getElementById('install-section').hidden
@@ -192,8 +238,11 @@ export function bindDetailNavigation(showView) {
 			}
 			if (JSON.stringify(event.state) !== JSON.stringify(history.state)) return;
 			if (state.adminSettingsOpen) closeAdminSettings({ restore: false });
-			if (!route.setup || currentSetup !== route.setup)
-				restoreInstanceSurface(Boolean(route.library || route.setup), { focus: false });
+			if (route.library) {
+				await showInstanceLibrary();
+				if (JSON.stringify(event.state) !== JSON.stringify(history.state)) return;
+			} else if (!route.setup || currentSetup !== route.setup)
+				restoreInstanceSurface(Boolean(route.setup), { focus: false });
 			if (route.setup && currentSetup !== route.setup) {
 				const opened =
 					route.setup === 'install'
@@ -221,6 +270,8 @@ export function bindDetailNavigation(showView) {
 			else if (route.library) document.getElementById('instance-library-title').focus();
 		} finally {
 			restoringHistory = false;
+			if (returnFocus?.isConnected && returnFocus.checkVisibility?.()) returnFocus.focus();
+			returnFocus = undefined;
 		}
 	});
 }
@@ -244,8 +295,8 @@ export function renderNavigationCapabilities(snapshot) {
 	}
 }
 
-// One explicit parent destination uses the existing screen actions; it never changes an
-// instance, saves a form, or encodes credentials/drafts into a URL.
+// Back retraces the actual entry path, with the structural parent as fallback.
+// It never changes an instance, saves a form, or records credentials/drafts.
 export function renderLocation() {
 	const location = document.getElementById('page-location');
 	if (!location) return;
@@ -266,6 +317,17 @@ export function renderLocation() {
 	for (const page of selected.slice(0, -1))
 		items.push({ title: page.dataset.title, action: () => openDetail(page.id) });
 	const parent = items.at(-1);
+	const previous = globalThis.history?.state?.fholdPrevious;
+	const canReturn = previous?.instance === instanceKey() && history.state.fholdIndex > 0;
+	const previousTitle = previous?.settings
+		? 'Admin settings'
+		: previous?.library
+			? 'Assistants'
+			: previous?.providerEditor
+				? 'Model settings'
+				: previous?.detail
+					? document.getElementById(previous.detail)?.dataset.title
+					: viewMeta[previous?.view]?.title;
 	const element = document.createElement('button');
 	element.className = 'secondary';
 	element.type = 'button';
@@ -273,8 +335,14 @@ export function renderLocation() {
 	arrow.textContent = '←';
 	arrow.setAttribute('aria-hidden', 'true');
 	const label = document.createElement('span');
-	label.textContent = `Back to ${parent.title}`;
+	label.textContent = `Back to ${canReturn && previousTitle ? previousTitle : parent.title}`;
 	element.append(arrow, label);
-	element.addEventListener('click', parent.action);
+	element.addEventListener('click', () => {
+		if (
+			!canReturn ||
+			!returnToNavigation({ instance: instanceKey(), index: history.state.fholdIndex - 1 })
+		)
+			parent.action();
+	});
 	location.append(element);
 }

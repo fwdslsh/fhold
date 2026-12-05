@@ -1,5 +1,10 @@
 import { renderOverview } from './overview.js';
-import { rememberNavigation, renderLocation } from './navigation.js';
+import {
+	rememberNavigation,
+	renderLocation,
+	navigationOrigin,
+	returnToNavigation
+} from './navigation.js';
 import { promptVisible } from './model.js';
 import { instanceCapability } from './instance-presentation.js';
 import { refresh } from './snapshot.js';
@@ -357,11 +362,15 @@ function renderCurrentModel() {
 	text('change-provider-model', current ? 'Change model' : 'Choose model');
 	// Initial setup needs an explicit verification before finishing. For an
 	// already configured assistant, testing belongs to the model chooser.
-	hide('test-current-model', !current || !(
-		state.awaitingSetupFinish ||
-		(state.currentSnapshot?.lifecycle?.state === 'known' &&
-		 state.currentSnapshot.lifecycle.value === 'setup-incomplete')
-	));
+	hide(
+		'test-current-model',
+		!current ||
+			!(
+				state.awaitingSetupFinish ||
+				(state.currentSnapshot?.lifecycle?.state === 'known' &&
+					state.currentSnapshot.lifecycle.value === 'setup-incomplete')
+			)
+	);
 	if (state.providerConfigurationIssue)
 		setStatus(
 			'provider-default-status',
@@ -837,6 +846,7 @@ function renderModels() {
 
 export function closeProviderEditor({ focus = true, preserveTest = false } = {}) {
 	const returnTarget = state.providerEditor?.returnTarget;
+	const origin = state.providerEditor?.navigationOrigin;
 	state.providerEpoch += 1;
 	resetOAuthAttempt();
 	state.providerEditor = null;
@@ -861,7 +871,6 @@ export function closeProviderEditor({ focus = true, preserveTest = false } = {})
 	renderCurrentModel();
 	renderLocation();
 	if (focus) {
-		rememberNavigation();
 		const target = returnTarget?.provider
 			? all('[data-provider-id]').find(
 					(button) =>
@@ -869,13 +878,17 @@ export function closeProviderEditor({ focus = true, preserveTest = false } = {})
 						button.dataset.providerAction === 'edit'
 				)
 			: byId(returnTarget?.id || 'change-provider-model');
-		(target || byId('add-provider-service'))?.focus();
+		if (!returnToNavigation(origin, target || byId('add-provider-service'))) {
+			rememberNavigation();
+			(target || byId('add-provider-service'))?.focus();
+		}
 	}
 }
 
-export function openProviderEditor(kind = 'add', id = '') {
+export function openProviderEditor(kind = 'add', id = '', options = {}) {
 	if (state.operationInFlight) return;
 	if (state.providerEditor?.suspended && kind === 'add' && !id) {
+		state.providerEditor.navigationOrigin = options.origin || navigationOrigin();
 		state.providerEditor.suspended = false;
 		renderProviderAvailability();
 		showEditorStage(state.providerEditor.stage);
@@ -899,16 +912,23 @@ export function openProviderEditor(kind = 'add', id = '') {
 		state.providerLoadError
 	)
 		return;
+	const origin =
+		options.origin ||
+		(!state.providerEditor?.suspended && state.providerEditor?.navigationOrigin) ||
+		navigationOrigin();
+	const returnTarget = !state.providerEditor?.suspended && state.providerEditor?.returnTarget;
 	closeProviderEditor({ focus: false });
 	notice('', 'success', { statusTarget: byId('view-provider') });
 	notice('', 'success', { statusTarget: byId('provider-form') });
 	const provider = providerById(id);
 	state.providerEditor = {
 		kind,
+		navigationOrigin: origin,
 		returnTarget:
-			kind === 'edit'
+			returnTarget ||
+			(kind === 'edit'
 				? { provider: id }
-				: { id: kind === 'add' ? 'add-provider-service' : 'change-provider-model' },
+				: { id: kind === 'add' ? 'add-provider-service' : 'change-provider-model' }),
 		provider: id,
 		endpoint: Boolean(provider?.endpoint?.editable),
 		saved: !provider?.disabled,
@@ -1099,6 +1119,24 @@ async function saveKey() {
 	showEditorStage('model');
 }
 
+function validateEndpoint() {
+	const address = byId('provider-base-url');
+	let valid = false;
+	try {
+		valid = ['http:', 'https:'].includes(new URL(address.value.trim()).protocol);
+	} catch {}
+	if (!valid) {
+		showEditorStage('details');
+		notice('Enter a valid http:// or https:// server address.', 'error', {
+			persist: true,
+			statusTarget: byId('provider-form')
+		});
+		address.focus();
+		return false;
+	}
+	return true;
+}
+
 async function loadModels() {
 	const editor = state.providerEditor;
 	if (!editor?.endpoint) {
@@ -1106,6 +1144,7 @@ async function loadModels() {
 		renderModels();
 		return;
 	}
+	if (!validateEndpoint()) return;
 	const url = field('provider-base-url').trim();
 	const key = field('provider-endpoint-key');
 	if (!url) {
@@ -1132,6 +1171,7 @@ async function loadModels() {
 async function saveEndpoint({ detailsOnly = false } = {}) {
 	const editor = state.providerEditor;
 	if (!editor?.endpoint || editor.saved || state.operationInFlight) return;
+	if (!validateEndpoint()) return;
 	const provider = selectedId();
 	const model = selectedModel();
 	if (!model && !detailsOnly) return;
@@ -1174,7 +1214,7 @@ async function saveEndpoint({ detailsOnly = false } = {}) {
 			updateModelControls();
 			return settings;
 		},
-		'Connection saved. No response test was run.'
+		undefined
 	);
 }
 
@@ -1241,7 +1281,7 @@ export function bindProvidersEvents() {
 			state.providerEditor.kind !== route.kind ||
 			(route.kind !== 'add' && state.providerEditor.provider !== route.provider)
 		) {
-			openProviderEditor(route.kind, route.provider);
+			openProviderEditor(route.kind, route.provider, { origin: route.origin });
 		}
 		if (
 			state.providerEditor?.kind === route.kind &&
@@ -1256,9 +1296,12 @@ export function bindProvidersEvents() {
 	on('load-providers', 'click', () => void loadProviders(true, true));
 	on('provider-retry-load', 'click', () => void loadProviders(true, true));
 	on('add-provider-service', 'click', () => openProviderEditor('add'));
-	on('overview-model-action', 'click', () =>
-		openProviderEditor('change', state.providerCurrentModel?.provider || '')
-	);
+	on('overview-model-action', 'click', () => {
+		showView('provider', { history: false, reset: true });
+		openProviderEditor('change', state.providerCurrentModel?.provider || '');
+		if (state.providerEditor) state.providerEditor.returnTarget = { id: 'overview-model-action' };
+		else rememberNavigation();
+	});
 	on('change-provider-model', 'click', () =>
 		openProviderEditor('change', state.providerCurrentModel?.provider || '')
 	);
@@ -1353,6 +1396,7 @@ export function bindProvidersEvents() {
 				});
 				return;
 			}
+			if (!validateEndpoint()) return;
 			state.providerEditor.provider = provider;
 		}
 		showEditorStage('model');

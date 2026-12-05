@@ -551,6 +551,9 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 					).toBe(true);
 					await capture(`app-claude-${method}-desktop.png`);
 					await evaluate("document.querySelector('#page-location button').click()");
+					await waitRenderer(
+						"document.activeElement === document.querySelector('#claude-connection > h2')"
+					);
 					expect(
 						await evaluate(
 							"document.activeElement === document.querySelector('#claude-connection > h2')"
@@ -580,6 +583,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		).toBe(0);
 		await value('#discord-users', '123456789');
 		await evaluate("document.querySelector('#page-location button').click()");
+		await waitRenderer("document.querySelector('#view-connections > nav').checkVisibility()");
 		await evaluate("document.querySelector('[data-detail-target=discord-connection]').focus()");
 		await keypress('Enter', 'Enter', 13);
 		expect(await evaluate("document.querySelector('#discord-users').value")).toBe('123456789');
@@ -612,6 +616,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await capture('system-backup-entry.png');
 		await evaluate("document.querySelector('#page-location button').focus()");
 		await keypress('Enter', 'Enter', 13);
+		await waitRenderer("document.querySelector('#backup-recovery').hidden");
 		expect(await evaluate("!document.querySelector('#backup-recovery').hidden")).toBe(false);
 		for (const view of ['overview', 'provider', 'connections', 'system']) {
 			await command('Emulation.setEmulatedMedia', {
@@ -725,7 +730,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		await keypress('Escape', 'Escape', 27);
 		expect(await evaluate("document.querySelector('#remote-directory-dialog').open")).toBe(false);
 		await evaluate(`(async()=>{const {state}=await import('./state.js');const {render}=await import('./snapshot.js');
-			state.currentView='provider';render(${JSON.stringify(snapshot)},{preserveDirty:false});})()`);
+			render(${JSON.stringify(snapshot)},{preserveDirty:false});(await import('./ui.js')).showView('provider');})()`);
 		expect(await evaluate("document.querySelector('#provider-default-service').textContent")).toBe(
 			'current-service'
 		);
@@ -738,6 +743,12 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		);
 		expect(await count('test')).toBe(0);
 		await capture('model-current-unverified.png');
+		await pointerClick('[data-view="overview"]');
+		await pointerClick('#overview-model-action');
+		await pointerClick('#cancel-provider-editor');
+		await waitRenderer("document.querySelector('#view-overview').checkVisibility()");
+		await pointerClick('[data-view="provider"]');
+
 		await evaluate(
 			"window.providerQa.providers.renderProviders({providers:[],inventoryUnavailable:true,configurationIssue:'Preferences were saved, but the current inventory could not be read.',write:{saved:true,effective:'unconfirmed'}})"
 		);
@@ -870,6 +881,10 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await click(`[data-provider-shortcut="${preset}"]`);
 			expect(await evaluate("document.querySelector('#provider-base-url').value")).toBe('');
 			await value('#provider-endpoint-name', `QA ${preset}`);
+			await value('#provider-base-url', 'not a url');
+			await click('#provider-details-next');
+			expect(await evaluate('window.providerQa.state.providerEditor.stage')).toBe('details');
+			expect(await evaluate('document.activeElement.id')).toBe('provider-base-url');
 			await value('#provider-base-url', 'http://localhost:1234/v1');
 			expect(
 				await evaluate("document.querySelector('#provider-local-url-help').checkVisibility()")
@@ -1135,6 +1150,9 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				true
 			);
 			await pointerClick('[data-view="connections"]');
+			expect(
+				await evaluate("document.querySelector('#instance-page-header').checkVisibility()")
+			).toBe(true);
 			expect(
 				await evaluate("document.querySelector('#discord-connection').checkVisibility()")
 			).toBe(false);
@@ -2138,7 +2156,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 			await evaluate(
 				"document.querySelector('#keepalive-edit-form [data-action-status]').textContent"
 			)
-		).toContain('running services are unchanged');
+		).toContain('Saved for the next start or restart.');
 		await evaluate('window.scrollTo(0,0)');
 		await capture('aca-pending-apply-later-desktop.png');
 		await command('Emulation.setDeviceMetricsOverride', {
@@ -2163,7 +2181,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				window.cloudDraftQa.prepared=[];window.cloudDraftQa.confirmations=[];
 				window.cloudDraftQa.settings={containers:[{name:'assistant',image:'fwdslsh/fhold-assistant:0.4.1001'}],environment:{FH_TIMEZONE:'America/Chicago',FH_CLAUDE_REMOTE:'1',FH_CODEX_REMOTE:'1'},unavailable:{availability:'Automatic scale-to-zero is not available on this host. Use Start and Stop.',FH_SCHEDULER_ENABLED:'Scheduling overrides are configured in this instance’s custom Compose file.'}};
 				window.cloudAccessQa={...window.cloudAccessQa,identity:{name:'Test assistant',location:'/synthetic/instance',ref:{kind:${JSON.stringify(kind)},connectionId:'synthetic',homeDir:'/synthetic/instance',remoteHome:'/synthetic/instance'}}};
-				render(window.cloudAccessQa);window.openAdminDetail('deployment-image-settings');
+				render(window.cloudAccessQa);(await import('./ui.js')).showView('system');window.openAdminDetail('deployment-image-settings');
 			})()`);
 			await click('#load-deployment-settings');
 			await click('#page-location button');
@@ -2196,7 +2214,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 				await evaluate(
 					"document.querySelector('#workers-edit-form [data-action-status]').textContent"
 				)
-			).toContain('running services are unchanged');
+			).toContain('Saved for the next start or restart.');
 			await capture(`${kind}-deployment-settings-desktop.png`);
 			await command('Emulation.setDeviceMetricsOverride', {
 				width: 320,

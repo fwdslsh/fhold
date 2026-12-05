@@ -61,6 +61,7 @@ function actionStatus(source, value, tone) {
 		else button.insertAdjacentElement('afterend', status);
 	}
 	status.className = `action-status ${tone}`;
+	delete status.dataset.pendingServiceAction;
 	clearTimeout(statusTimers.get(status));
 	status.setAttribute('role', tone === 'error' ? 'alert' : 'status');
 	status.setAttribute('aria-live', tone === 'error' ? 'assertive' : 'polite');
@@ -124,6 +125,7 @@ export function notice(value, tone = 'success', options = {}) {
 			element.hidden = true;
 		}, 3500);
 	}
+	return localStatus;
 }
 
 let activeBusyRegion;

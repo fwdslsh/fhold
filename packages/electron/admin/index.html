@@ -463,7 +463,7 @@
                 <strong id="overview-model-name" class="provider-default-model">Loading…</strong>
                 <span id="overview-model-provider" class="help-text"></span>
                 <p id="overview-model-issue" class="help-text" hidden></p>
-                <button id="overview-model-action" class="secondary" type="button" data-view-target="provider">Model settings</button>
+                <button id="overview-model-action" class="secondary" type="button">Model settings</button>
               </div>
               <div class="overview-apps">
                 <div class="section-heading"><h2>Apps</h2><button class="secondary" type="button" data-view-target="connections">Manage</button></div>
@@ -654,7 +654,7 @@
           </section>
 
           <section id="view-connections" class="view-panel ready-only" data-view-panel="connections" hidden aria-labelledby="view-title" data-navigation="Apps">
-            <section id="opencode-connection" class="editor-page connection-app" data-connection-app="opencode" data-detail-page data-title="OpenCode" data-description="Status not reported" hidden>
+            <section id="opencode-connection" data-navigation-group="Clients" class="editor-page connection-app" data-connection-app="opencode" data-detail-page data-title="OpenCode" data-description="Status not reported" hidden>
               <h2 tabindex="-1"><span>OpenCode</span><span id="opencode-connection-status" class="status-badge neutral">Not checked</span></h2>
               <div class="app-connection-body" data-navigation="OpenCode">
                 <div class="form-stack" data-app-summary>
@@ -689,7 +689,7 @@
                 </section>
               </div>
             </section>
-            <section id="claude-connection" class="editor-page connection-app" data-connection-app="claude" data-detail-page data-title="Claude" data-description="Status not reported" hidden>
+            <section id="claude-connection" data-navigation-group="Clients" class="editor-page connection-app" data-connection-app="claude" data-detail-page data-title="Claude" data-description="Status not reported" hidden>
               <h2 tabindex="-1">Claude</h2>
               <div class="app-connection-body">
                 <div id="claude-fields" class="form-stack" data-navigation="Claude">
@@ -732,7 +732,7 @@
               </div>
             </section>
 
-            <section id="codex-connection" class="editor-page connection-app" data-connection-app="codex" data-detail-page data-task-capability="agent.remote" data-title="Codex" data-description="Status not reported" hidden>
+            <section id="codex-connection" data-navigation-group="Clients" class="editor-page connection-app" data-connection-app="codex" data-detail-page data-task-capability="agent.remote" data-title="Codex" data-description="Status not reported" hidden>
               <h2 tabindex="-1" class="section-heading"><span>Codex</span><span class="card-label">Experimental</span></h2>
               <div class="app-connection-body">
                 <p id="codex-fields-unavailable" class="capability-note" hidden></p>
@@ -750,11 +750,11 @@
               </div>
             </section>
 
-            <section id="discord-connection" class="editor-page connection-app" data-connection-app="discord" data-detail-page data-title="Discord" data-description="Status not reported" hidden>
+            <section id="discord-connection" data-navigation-group="Bots" class="editor-page connection-app" data-connection-app="discord" data-detail-page data-title="Discord" data-description="Status not reported" hidden>
               <h2 tabindex="-1"><span>Discord</span><span id="discord-connection-status" class="status-badge neutral">Not configured</span></h2>
               <div class="app-connection-body" data-navigation="Discord">
                 <div data-app-summary class="form-stack">
-                  <div id="discord-token-editor">
+                  <div id="discord-token-editor" class="portal-token-editor">
                 <p id="discord-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="discord-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="discord-fields-unavailable" aria-label="Discord token settings">
                   <details class="disclosure"><summary>Discord setup requirements</summary><ol><li>Create an application and bot in the Discord Developer Portal.</li><li>Enable <strong>Message Content Intent</strong>.</li><li>Invite the bot with View Channels, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads, and Add Reactions.</li></ol><button class="text-button" type="button" data-external-url="https://discord.com/developers/applications">Open Discord Developer Portal</button></details>
@@ -812,11 +812,11 @@
               </div>
             </section>
 
-            <section id="slack-connection" class="editor-page connection-app" data-connection-app="slack" data-detail-page data-title="Slack" data-description="Status not reported" hidden>
+            <section id="slack-connection" data-navigation-group="Bots" class="editor-page connection-app" data-connection-app="slack" data-detail-page data-title="Slack" data-description="Status not reported" hidden>
               <h2 tabindex="-1"><span>Slack</span><span id="slack-connection-status" class="status-badge neutral">Not configured</span></h2>
               <div class="app-connection-body" data-navigation="Slack">
                 <div data-app-summary class="form-stack">
-                  <div id="slack-token-editor">
+                  <div id="slack-token-editor" class="portal-token-editor">
                 <p id="slack-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="slack-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="slack-fields-unavailable" aria-label="Slack token settings">
                   <details class="disclosure"><summary>Slack setup requirements</summary><ol><li>Create a Slack app, enable Socket Mode, and create an app-level token with <code>connections:write</code>.</li><li>Grant the bot <code>app_mentions:read</code>, <code>chat:write</code>, and the history scopes your channels need. Add <code>reactions:write</code> for tool reactions.</li><li>Subscribe to <code>app_mention</code> and the message events those channels need.</li><li>Enable Interactivity &amp; Shortcuts for question, approval and Stop buttons. Socket Mode needs no public Request URL.</li><li>Install or reinstall the app to obtain its bot token.</li></ol><button class="text-button" type="button" data-external-url="https://api.slack.com/apps">Open Slack app setup</button></details>
@@ -874,15 +874,15 @@
               </div>
             </section>
 
-            <section id="mcp-connection" class="editor-page connection-app" data-connection-app="mcp" data-detail-page data-title="MCP" data-description="Status not reported" hidden>
+            <section id="mcp-connection" data-navigation-group="Connections" class="editor-page connection-app" data-connection-app="mcp" data-detail-page data-title="MCP" data-description="Status not reported" hidden>
               <h2 tabindex="-1"><span>MCP</span><span id="mcp-connection-status" class="status-badge neutral">Not checked</span></h2>
               <div class="app-connection-body" data-navigation="MCP">
                 <div class="form-stack" data-app-summary>
-                  <div id="mcp-service-setup" class="inline-status neutral"><p id="mcp-service-guide">Enable app access to accept MCP connections.</p><button class="secondary" type="button" data-enable-gateway="mcp">Enable app access</button></div>
+                  <div id="mcp-service-setup" class="service-setup"><p id="mcp-service-guide">Enable app access to accept MCP connections.</p><button class="secondary" type="button" data-enable-gateway="mcp">Enable app access</button></div>
                   <p id="mcp-access-summary" role="status">Create a connection to get an address and private access key.</p>
                 <section id="mcp-connect-details" class="form-stack" hidden aria-labelledby="mcp-connect-heading">
                   <h3 id="mcp-connect-heading">Add the server to your app</h3>
-                  <p class="help-text">Apply saved MCP settings before connecting. Select Streamable HTTP in your app.</p>
+                  <p class="help-text">Select Streamable HTTP in your app.</p>
                   <dl class="connection-values">
                     <div>
                       <dt>Server address</dt>
@@ -970,7 +970,7 @@
                 </section>
               </div>
             </section>
-            <section id="advanced-access" class="editor-page" data-detail-page data-title="Saved connections" data-description="Manage shared permissions and access keys." hidden>
+            <section id="advanced-access" data-navigation-group="Connections" class="editor-page" data-detail-page data-title="Saved connections" data-description="Manage shared permissions and access keys." hidden>
               <h2 tabindex="-1">Saved connections</h2>
               <div class="form-stack" data-navigation="Saved connections">
               <div data-task-summary>
@@ -978,7 +978,7 @@
               <fieldset id="access-fields" class="capability-fields" aria-describedby="access-fields-unavailable" aria-label="Saved app connections">
               <p class="help-text">Permission changes affect every app sharing a connection, including unlisted apps. OpenCode and remote Claude/Codex use their own permissions.</p>
               <div id="saved-access" class="saved-access-list"></div>
-              <div class="button-row compact"><button class="primary" type="button" data-new-saved-access>Create separate access</button></div>
+              <div class="button-row compact"><button class="primary" type="button" data-new-saved-access>New connection</button></div>
               </fieldset>
               </div>
             <section id="connection-keys" class="panel" data-detail-page data-title="Connection keys" data-description="Replace an exposed key and reconnect the apps that use it." hidden>
@@ -1328,7 +1328,7 @@
           <input id="person-id" autocomplete="off" />
         </label>
         <label id="saved-access-name-field" class="field" for="saved-access-name" hidden>
-          <span>Access label</span>
+          <span>Connection name</span>
           <input id="saved-access-name" autocomplete="off" spellcheck="false" maxlength="64" pattern="[a-z][a-z0-9._\-]{0,63}" />
           <span class="help-text">Start with a lowercase letter; use lowercase letters, numbers, dots, underscores or hyphens.</span>
         </label>

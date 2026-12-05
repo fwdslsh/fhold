@@ -133,6 +133,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		expect(await page.locator('#page-location button').count()).toBe(1);
 		await page.locator('#instance-picker').click();
 		await page.locator('#library-back').click();
+		await page.waitForFunction(() => document.querySelector('#instance-welcome').hidden);
 		expect(await page.locator('#custody-task-script').inputValue()).toBe(script);
 		acceptDialog = false;
 		await page.evaluate('window.qa.switch()');
@@ -177,6 +178,8 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		).toBe('check-service');
 		await page.setViewportSize({ width: 1100, height: 900 });
 		await page.locator('#page-location button').click();
+		await page.locator('#custody-task-form').waitFor({ state: 'visible' });
+		await page.locator('#page-location button').click();
 		await page.getByRole('button', { name: 'Review probe' }).click();
 		expect(await page.locator('#custody-task-inventory').isHidden()).toBe(true);
 		expect(await page.locator('#custody-task-form').isHidden()).toBe(true);
@@ -194,19 +197,19 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 				document.querySelector('#custody-task-inventory').checkVisibility() &&
 				!(window as any).qa.state.operationInFlight
 		);
-		await page.goBack();
+		await page.goForward();
 		await page.waitForFunction(
 			() =>
 				document.querySelector('#custody-review-panel').checkVisibility() &&
-				document.querySelector('#custody-review-heading').textContent === 'Review probe'
+				document.querySelector('#custody-review-heading').textContent === 'Review second'
 		);
 		expect(
 			await page.evaluate(
 				() => (window as any).qa.calls.filter((call: any) => call.action === 'review').at(-1).name
 			)
-		).toBe('probe');
+		).toBe('second');
 		const savedHistory = await page.evaluate(() => history.state.fholdNavigation);
-		expect(savedHistory.custodyReview).toBe('probe');
+		expect(savedHistory.custodyReview).toBe('second');
 		expect(Object.keys(savedHistory).sort()).toEqual([
 			'custodyReview',
 			'detail',
@@ -215,15 +218,15 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		]);
 		// A failed different-task read leaves no stale task actionable and the error stays visible.
 		await page.evaluate(() => {
-			(window as any).qa.failedReview = 'second';
+			(window as any).qa.failedReview = 'probe';
 		});
-		await page.goForward();
+		await page.goBack();
 		await page.waitForFunction(
 			() =>
 				document.querySelector('#custody-task-inventory').checkVisibility() &&
 				!(window as any).qa.state.operationInFlight
 		);
-		await page.goForward();
+		await page.getByRole('button', { name: 'Review probe', exact: true }).click();
 		await page.waitForFunction(() =>
 			document
 				.querySelector('#custody-task-inventory [data-action-status]')
@@ -241,12 +244,27 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.waitForFunction(() =>
 			document.querySelector('#custody-review-panel').checkVisibility()
 		);
+		// Visit another task via the hub, then restore the earlier review through history.
+		await page.locator('[data-view="system"]').click();
+		await page.locator('[data-detail-target="custody-panel"]').click();
+		await page.getByRole('button', { name: 'Review second', exact: true }).click();
+		await page.waitForFunction(
+			() => document.querySelector('#custody-review-heading').textContent === 'Review second'
+		);
 		// A late read cannot reopen its task after the user leaves the screen.
 		await page.evaluate(() => {
 			(window as any).qa.reviewGate = new Promise((resolve) => {
 				(window as any).qa.finishReview = resolve;
 			});
 		});
+		await page.goBack();
+		await page.waitForFunction(() =>
+			document.querySelector('#custody-task-inventory').checkVisibility()
+		);
+		await page.goBack();
+		await page.waitForFunction(() =>
+			document.querySelector('#view-system > nav').checkVisibility()
+		);
 		await page.goBack();
 		await page.waitForFunction(() => (window as any).qa.state.operationInFlight);
 		await page.locator('[data-view="overview"]').click();

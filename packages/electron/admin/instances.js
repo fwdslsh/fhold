@@ -6,7 +6,7 @@ import { chooseManagedDirectory } from './directories.js';
 import { resetProviderState } from './providers.js';
 import { renderInstallPlacement } from './provisioning.js';
 import { loadInstanceLibrary, renderInstanceLibrary } from './library.js';
-import { rememberNavigation } from './navigation.js';
+import { rememberNavigation, navigationOrigin, returnToNavigation } from './navigation.js';
 import { renderPhase } from './runtime.js';
 
 let setupOrigin;
@@ -27,6 +27,7 @@ export async function beginSetupTask() {
 		return false;
 	if (!setupOrigin)
 		setupOrigin = {
+			navigation: navigationOrigin(),
 			snapshot: state.currentSnapshot,
 			surface: !byId('instance-welcome').hidden ? 'instance-welcome' : 'app-shell',
 			phase: document.body.dataset.phase,
@@ -66,6 +67,7 @@ export async function cancelSetupTask({ ifActiveOnly = false, confirmDiscard = f
 		)
 	)
 		return false;
+	let canceled = false;
 	setBusy(true);
 	try {
 		if (origin.targetChanged) {
@@ -96,7 +98,7 @@ export async function cancelSetupTask({ ifActiveOnly = false, confirmDiscard = f
 		document.body.dataset.phase = origin.phase;
 		setSkipTarget(origin.surface === 'app-shell' ? 'main-content' : origin.surface);
 		origin.focus?.focus();
-		rememberNavigation();
+		canceled = true;
 		return true;
 	} catch (error) {
 		notice(
@@ -107,6 +109,7 @@ export async function cancelSetupTask({ ifActiveOnly = false, confirmDiscard = f
 		return false;
 	} finally {
 		setBusy(false);
+		if (canceled && !returnToNavigation(origin.navigation, origin.focus)) rememberNavigation();
 	}
 }
 
@@ -347,9 +350,8 @@ export function bindInstanceEvents() {
 				if (setupOrigin) setupOrigin.dirty = true;
 			});
 	for (const id of ['begin-new-instance', 'begin-portable-import'])
-		byId(id).addEventListener(
-			'click',
-			() => openNewInstanceTask({ importContent: id === 'begin-portable-import' })
+		byId(id).addEventListener('click', () =>
+			openNewInstanceTask({ importContent: id === 'begin-portable-import' })
 		);
 	for (const id of ['install-cancel', 'instance-import-cancel'])
 		byId(id).addEventListener('click', () => void cancelSetupTask());
@@ -383,6 +385,17 @@ export function bindInstanceEvents() {
 	});
 	byId('instance-search').addEventListener('input', renderInstanceLibrary);
 	byId('library-back').addEventListener('click', () => {
+		const entry = globalThis.history?.state;
+		const origin = navigationOrigin();
+		if (
+			origin &&
+			!entry.fholdPrevious?.library &&
+			!entry.fholdPrevious?.setup &&
+			!entry.fholdPrevious?.settings &&
+			entry.fholdPrevious?.instance === origin.instance &&
+			returnToNavigation({ ...origin, index: origin.index - 1 }, byId('instance-picker'))
+		)
+			return;
 		restoreInstanceSurface(false);
 	});
 	byId('install-instance-name').addEventListener('input', suggestInstanceHome);

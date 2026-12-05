@@ -1566,6 +1566,7 @@ describe('Admin static security boundary', () => {
 				return normalizedSnapshot({ config });
 			}
 		};
+		state.currentView = 'system';
 		control('install-home').value = ' /chosen/new-instance ';
 		control('install-section').hidden = false;
 		bindRuntimeEvents();
@@ -1577,6 +1578,7 @@ describe('Admin static security boundary', () => {
 			name: 'personal-agent'
 		});
 		expect(installs).toBe(1);
+		expect(state.currentView).toBe('overview');
 		expect(reloads).toBe(0);
 		expect(state.operationInFlight).toBe(false);
 	});
@@ -3064,6 +3066,7 @@ describe('Admin instance picker and automatic status', () => {
 	});
 	it('retains loaded provider UI on same-instance status renders and resets it after a target change', () => {
 		const snapshot = runtimeSnapshot();
+		render(snapshot);
 		state.providersLoaded = true;
 		control('provider-default-service').textContent = 'Saved provider';
 		control('provider-default-model').textContent = 'saved/model';
@@ -3303,8 +3306,10 @@ describe('Admin runtime recovery controls', () => {
 		]);
 		snapshot.pendingChanges = known({ pending: true });
 		render(snapshot);
-		expect(control('system-services-summary').textContent).toBe('1 of 2 services running.');
-		expect(control('system-deployment-summary').textContent).toContain('waiting to apply');
+		expect(control('system-services-summary').textContent).toBe(
+			'Saved changes to apply. 1 of 2 services running.'
+		);
+		expect(control('system-deployment-summary').textContent).not.toContain('apply');
 		expect(control('backup-primary-action').textContent).toBe('Set up automatic backups');
 		expect(control('backup-schedule-summary').textContent).toBe('Automatic backups off');
 		snapshot.data.recovery.value.settings.enabled = true;
@@ -3314,7 +3319,9 @@ describe('Admin runtime recovery controls', () => {
 		snapshot.pendingChanges = { state: 'unavailable', reason: 'Draft status unavailable.' };
 		render(snapshot);
 		expect(control('system-services-summary').textContent).toBe('Host did not respond.');
-		expect(control('system-deployment-summary').textContent).toBe('Draft status unavailable.');
+		expect(control('system-deployment-summary').textContent).toBe(
+			'Choose images and host availability.'
+		);
 		expect(control('system-backup-summary').textContent).toContain('not checked');
 		expect(control('backup-primary-action').textContent).toBe('Review backup settings');
 		expect(control('backup-schedule-summary').textContent).toBe(
