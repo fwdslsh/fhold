@@ -2,6 +2,7 @@ import { state, viewMeta } from './state.js';
 
 let restoringHistory = false;
 let returnFocus;
+let preserveReturnScroll;
 const instanceKey = () => JSON.stringify(state.currentSnapshot?.identity?.ref || null);
 
 // A task's origin is a position in the existing browser history, not another
@@ -13,7 +14,7 @@ export function navigationOrigin() {
 		: undefined;
 }
 
-export function returnToNavigation(origin, focus) {
+export function returnToNavigation(origin, focus, { preserveScroll = false } = {}) {
 	const entry = globalThis.history?.state;
 	if (
 		restoringHistory ||
@@ -24,6 +25,7 @@ export function returnToNavigation(origin, focus) {
 	)
 		return false;
 	returnFocus = focus;
+	preserveReturnScroll = preserveScroll ? origin : undefined;
 	history.go(origin.index - entry.fholdIndex);
 	return true;
 }
@@ -229,10 +231,14 @@ export function bindDetailNavigation(showView) {
 			resetOAuthAttempt();
 		}
 		restoringHistory = true;
+		let preserveScroll =
+			preserveReturnScroll?.instance === route.instance &&
+			preserveReturnScroll?.index === event.state.fholdIndex;
 		try {
 			const { restoreInstanceSurface, showInstanceLibrary, cancelSetupTask, openNewInstanceTask } =
 				await import('./instances.js');
-			const { openAdminSettings, closeAdminSettings } = await import('./settings.js');
+			const { openAdminSettings, closeAdminSettings, isAdminSettingsReturn } = await import('./settings.js');
+			preserveScroll ||= state.adminSettingsOpen && isAdminSettingsReturn(event.state);
 			if (JSON.stringify(event.state) !== JSON.stringify(history.state)) return;
 			const currentSetup = !document.getElementById('install-section').hidden
 				? 'install'
@@ -262,7 +268,8 @@ export function bindDetailNavigation(showView) {
 						: await (await import('./backup.js')).openInstanceImportTask();
 				if (!opened || JSON.stringify(event.state) !== JSON.stringify(history.state)) return;
 			}
-			if (!route.library && !route.setup) showView(route.view);
+			if (!route.library && !route.setup)
+				showView(route.view, { focus: !preserveScroll, reset: !preserveScroll });
 			if (!route.library && !route.setup && route.detail) {
 				if (route.detail === 'custody-review-panel') {
 					const { restoreCustodyReview } = await import('./custody.js');
@@ -272,7 +279,7 @@ export function bindDetailNavigation(showView) {
 						rememberNavigation();
 						return;
 					}
-				} else openDetail(route.detail);
+				} else openDetail(route.detail, { focus: !preserveScroll });
 			}
 			if (!route.library && !route.setup && route.view === 'provider')
 				document.dispatchEvent(
@@ -282,8 +289,10 @@ export function bindDetailNavigation(showView) {
 			else if (route.library) document.getElementById('instance-library-title').focus();
 		} finally {
 			restoringHistory = false;
-			if (returnFocus?.isConnected && returnFocus.checkVisibility?.()) returnFocus.focus();
+			if (returnFocus?.isConnected && returnFocus.checkVisibility?.())
+				returnFocus.focus({ preventScroll: preserveScroll });
 			returnFocus = undefined;
+			preserveReturnScroll = undefined;
 		}
 	});
 }

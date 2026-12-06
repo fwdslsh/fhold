@@ -36,6 +36,9 @@ export function renderOverview(snapshot = state.currentSnapshot) {
 		: 'View model settings';
 	modelAction.setAttribute('aria-label', modelActionLabel);
 	modelAction.title = modelActionLabel;
+	document.getElementById('overview-model-action-label').textContent = modelAvailable
+		? current ? 'Change' : 'Choose'
+		: 'Details';
 
 	const issue = document.getElementById('overview-model-issue');
 	issue.textContent =
@@ -85,14 +88,6 @@ export function renderOverview(snapshot = state.currentSnapshot) {
 	empty.hidden = count > 0;
 	empty.textContent = config || appStatus ? 'No apps enabled.' : 'App configuration not reported.';
 
-	const recovery = known(snapshot?.data?.recovery)?.settings || config?.recovery;
-	document.getElementById('overview-backup-state').textContent = recovery
-		? recovery.enabled
-			? recovery.intervalSeconds
-				? `Every ${recovery.intervalSeconds % 60 === 0 ? recovery.intervalSeconds / 60 : recovery.intervalSeconds} ${recovery.intervalSeconds % 60 === 0 ? 'min' : 'sec'}`
-				: 'Enabled'
-			: 'Off'
-		: 'Not reported';
 	const warnings = [
 		...new Set([
 			...(known(snapshot?.deployment)?.warnings || []),

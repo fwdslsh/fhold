@@ -109,7 +109,7 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 			});
 		});
 		expect(await page.locator('#overview-model-name').textContent()).toBe('Not inspected');
-		expect(await page.locator('#overview-backup-state').textContent()).toBe('Not reported');
+		expect(await page.locator('#overview-model-action-label').textContent()).toBe('Details');
 		expect(await page.locator('#overview-apps-empty').textContent()).toBe(
 			'App configuration not reported.'
 		);
@@ -160,10 +160,17 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 
 		// The same detail returns to its actual origin, on desktop and phone. Back
 		// consumes history instead of adding another copy of the parent destination.
-		for (const width of [1280, 390]) {
-			await page.setViewportSize({ width, height: 844 });
+		for (const width of [1280, 390, 320]) {
+			await page.setViewportSize({ width, height: 700 });
 			await page.locator('[data-view="overview"]').click();
-			await page.getByRole('button', { name: /^Backups / }).click();
+			if (width < 900) {
+				expect(await page.evaluate(() => {
+					const nav = document.querySelector('#primary-nav').getBoundingClientRect();
+					const workspace = document.querySelector('.workspace').getBoundingClientRect();
+					return workspace.bottom <= nav.top && nav.bottom <= innerHeight + 1;
+				})).toBe(true);
+			}
+			await page.locator('#overview-services-link').click();
 			await page.getByRole('button', { name: 'Back to Overview', exact: true }).click();
 			await page.waitForFunction(() => !document.querySelector('#view-overview').hidden);
 			await page.locator('[data-view="system"]').click();
@@ -369,8 +376,8 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		).toBe(true);
 		await page.waitForFunction(
 			() =>
-				parseFloat(getComputedStyle(document.querySelector('.workspace')).paddingBottom) >=
-				document.querySelector('#primary-nav').getBoundingClientRect().height
+				document.querySelector('.workspace').getBoundingClientRect().bottom <=
+				document.querySelector('#primary-nav').getBoundingClientRect().top
 		);
 		expect(
 			await page.evaluate(() =>
@@ -385,6 +392,36 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 				})
 			)
 		).toBe(true);
+		// Settings is a round trip from the current task, not a fresh visit to its
+		// index. Preserve the internal phone scroller through Done and browser Back.
+		await page.evaluate(() => { document.documentElement.style.fontSize = '16px'; });
+		await page.setViewportSize({ width: 390, height: 568 });
+		await page.locator('[data-view="system"]').click();
+		await page.locator('[data-detail-target="recent-logs"]').click();
+		await page.locator('#logs').scrollIntoViewIfNeeded();
+		const taskScroll = await page.locator('#workspace').evaluate((node) => node.scrollTop);
+		expect(taskScroll).toBeGreaterThan(0);
+		for (const exit of ['done', 'back']) {
+			await page.locator('#app-shell [data-admin-settings]').click();
+			if (exit === 'done') await page.locator('#admin-settings-back').click();
+			else await page.goBack();
+			await page.waitForFunction(() => !history.state?.fholdNavigation?.settings);
+			await page.waitForFunction((top) => Math.abs(document.querySelector('#workspace').scrollTop - top) < 1, taskScroll);
+			expect(await page.locator('#recent-logs').isVisible()).toBe(true);
+		}
+		await page.locator('[data-view="overview"]').click();
+		expect(await page.locator('#workspace').evaluate((node) => node.scrollTop)).toBe(0);
+		await page.locator('[data-view="provider"]').click();
+		expect(await page.locator('#workspace').evaluate((node) => node.scrollTop)).toBe(0);
+		// Jumping past Settings' origin must restore the destination's index,
+		// not preserve whichever editor happened to be mounted below Settings.
+		await page.locator('[data-view="connections"]').click();
+		await page.locator('[data-detail-target="discord-connection"]').click();
+		await page.locator('#app-shell [data-admin-settings]').click();
+		await page.evaluate(() => history.go(-2));
+		await page.waitForFunction(() => !history.state?.fholdNavigation?.settings && !history.state?.fholdNavigation?.detail);
+		await page.waitForFunction(() => document.querySelector('#discord-connection').hidden);
+		expect(await page.locator('#view-connections > [data-navigation-index]').isVisible()).toBe(true);
 		expect(errors).toEqual([]);
 	} finally {
 		await browser.close();

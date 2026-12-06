@@ -178,7 +178,12 @@ export async function openAdminSettings(section, { onClose } = {}) {
 	if (!state.adminSettingsOpen) {
 		origin = navigationOrigin();
 		returnFocus = document.activeElement;
-		returnScroll = { left: window.scrollX, top: window.scrollY };
+		const workspace = byId('workspace');
+		returnScroll = {
+			left: window.scrollX,
+			top: window.scrollY,
+			workspace: { left: workspace.scrollLeft, top: workspace.scrollTop }
+		};
 		previousSkip = byId('skip-link').getAttribute('href');
 	}
 	state.adminSettingsOpen = true;
@@ -199,6 +204,10 @@ export async function openAdminSettings(section, { onClose } = {}) {
 	]);
 }
 
+export function isAdminSettingsReturn(entry) {
+	return Boolean(origin && origin.instance === entry?.fholdNavigation?.instance && origin.index === entry.fholdIndex);
+}
+
 export function closeAdminSettings(options = {}) {
 	state.adminSettingsOpen = false;
 	delete document.body.dataset.adminSettings;
@@ -206,14 +215,20 @@ export function closeAdminSettings(options = {}) {
 	for (const id of appSurfaces) byId(id).inert = false;
 	if (previousSkip) byId('skip-link').setAttribute('href', previousSkip);
 	if (options.restore !== false) {
-		returnFocus?.focus();
-		if (returnScroll) window.scrollTo?.(returnScroll);
+		returnFocus?.focus({ preventScroll: true });
 		byId('instance-welcome').dispatchEvent(new Event('library-refresh'));
+	}
+	// Settings temporarily hides the workspace. Restore its reading position for
+	// both Done and browser Back; route restoration must not refocus the page top.
+	if (returnScroll) {
+		window.scrollTo?.({ left: returnScroll.left, top: returnScroll.top });
+		byId('workspace').scrollTo(returnScroll.workspace);
 	}
 	const callback = returnAction;
 	returnAction = undefined;
 	if (callback) void callback();
-	if (options.restore === false || !returnToNavigation(origin, returnFocus)) rememberNavigation();
+	if (options.restore === false || !returnToNavigation(origin, returnFocus, { preserveScroll: true }))
+		rememberNavigation();
 }
 
 async function updateOperation(action) {

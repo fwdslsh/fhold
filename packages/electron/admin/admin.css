@@ -113,41 +113,81 @@
 
 /* Overview summarizes the assistant; service maintenance lives in System. */
 #view-overview {
-	gap: 0;
+	gap: var(--space-lg);
+	padding-block: var(--space-lg);
+}
+.overview-session {
+	grid-area: session;
+	display: grid;
+	gap: var(--space-md);
+}
+.overview-session-actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-md);
 }
 .overview-workspace {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	column-gap: var(--space-section);
-	margin-top: var(--space-md);
+	grid-template-areas: "session apps" "runtime apps";
+	gap: var(--space-lg) var(--space-section);
 }
-.overview-model,
 .overview-apps {
-	padding: var(--space-lg) 0;
+	grid-area: apps;
+}
+.overview-runtime {
+	grid-area: runtime;
+}
+.overview-apps,
+.overview-runtime {
+	display: grid;
+	align-content: start;
+	gap: var(--space-sm);
 	min-width: 0;
 }
 .overview-model {
-	display: flex;
-	align-items: flex-start;
-	flex-direction: column;
-	gap: var(--space-sm);
-	padding-right: var(--space-lg);
-}
-.overview-model > .section-heading {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-md);
 	width: 100%;
+	padding: var(--space-control) 0;
+	border: 0;
+	border-bottom: 1px solid var(--border-soft);
+	border-radius: 0;
+	background: transparent;
+	text-align: left;
 }
-.overview-model h2 {
-	font-size: var(--text-section);
+.overview-model:hover:not(:disabled) {
+	background: var(--surface);
+}
+.overview-model-value {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-xs) var(--space-sm);
+	min-width: 0;
+}
+.overview-model-value strong {
+	font-size: var(--text-body);
+	overflow-wrap: anywhere;
+}
+.overview-model-value > span {
+	font-size: var(--text-caption);
+	color: var(--ink-soft);
+}
+.overview-apps h2,
+.overview-runtime h2,
+.overview-runtime .section-link {
 	margin: 0;
+	font-size: var(--text-body);
+	font-weight: var(--weight-emphasis);
 }
-.overview-apps {
-	padding-left: 0;
-}
-.overview-apps .section-heading {
-	margin: 0 0 var(--space-md);
-}
-.overview-apps h2 {
-	font-size: var(--text-section);
+.overview-apps > h2 {
+	display: flex;
+	align-items: center;
+	min-height: var(--control-height);
 }
 .overview-app-row {
 	display: grid;
@@ -168,34 +208,12 @@
 .overview-app-row:hover {
 	background: var(--surface);
 }
-.overview-backups {
-	display: flex;
-	align-items: center;
-	gap: var(--space-md);
-	width: 100%;
-	margin-block: var(--space-md);
-}
-.overview-backups #overview-backup-state {
-	font-size: var(--text-caption);
-	font-weight: var(--weight-normal);
-	color: var(--ink-soft);
-	margin-left: auto;
-}
-.overview-runtime {
-	display: grid;
-	gap: var(--space-sm);
-	padding-block: var(--space-md);
-	border-top: 1px solid var(--border-soft);
-}
 .runtime-utilities {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-lg);
 	flex-wrap: wrap;
-}
-.overview-model .primary-link {
-	margin-top: var(--space-md);
 }
 .overview-attention {
 	padding: var(--space-md);
@@ -213,13 +231,11 @@
 @media (max-width: 700px) {
 	.overview-workspace {
 		grid-template-columns: 1fr;
+		grid-template-areas: "session" "apps" "runtime";
 	}
-	.overview-model {
-		padding-right: 0;
-	}
-	.overview-apps {
-		padding-left: 0;
-		border-left: 0;
+	.overview-runtime {
+		padding-top: var(--space-md);
+		border-top: 1px solid var(--border-soft);
 	}
 }
 
@@ -2243,22 +2259,6 @@ body[data-active-view="knowledge"] #main-content {
 	min-width: 0;
 	min-height: 0;
 	overflow: hidden;
-}
-@media (max-width: 900px) {
-	body[data-active-view="knowledge"] .app-shell {
-		display: flex;
-		flex-direction: column;
-	}
-	body[data-active-view="knowledge"] .sidebar {
-		flex-shrink: 0;
-		/* Keep alerts/navigation reachable without consuming the entire embedded
-		   browser at high zoom or on a short window. */
-		max-height: 40dvh;
-		overflow-y: auto;
-	}
-	body[data-active-view="knowledge"] .workspace {
-		flex: 1;
-	}
 }
 
 /* An unsaved host editor owns Cancel/Save; Done belongs to saved preferences. */

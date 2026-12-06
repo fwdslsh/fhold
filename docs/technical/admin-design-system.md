@@ -150,7 +150,12 @@ Every selected instance uses the same navigation: Overview, AI model,
 Knowledge, Apps and System. Knowledge retains its native embedded AKM browser,
 header and full-height layout. Card styles belong to management content, not
 the embedded browser or its shell. Hosting providers never replace the navigation or page layout.
-On phones, the five destinations stay visible in a bottom navigation bar. Every
+On phones, the five destinations occupy a reserved bottom grid row. The header
+and navigation do not overlay the scrolling workspace. CSS sizes that row,
+including text zoom and safe-area insets; do not measure it in JavaScript or
+compensate with guessed content padding. Settings restores both document and
+workspace scroll positions; selecting a primary tab starts its page at the top.
+Every
 tab selection opens its task index. Unsubmitted drafts remain available; a suspended
 model connection flow exposes Resume connection setup. Browser Back retraces task
 locations. The model editor has an explicit Cancel action for uncommitted changes.
@@ -186,10 +191,14 @@ Logs and installation details remain under System, not on a separate cloud page.
   screens; accessible names retain their full purpose. Paths are
   bounded to two visual lines, with full values preserved for search and access.
 - **Overview:** answer what the assistant uses and whether anything needs attention.
-  Show its observed running state and chat action, native default model, enabled
-  apps with observed process status, and saved backup schedule. Unknown observations
-  stay unknown. A running container is not proof of model readiness; an enabled
-  backup schedule is not proof of a successful backup. Reuse existing observations;
+  Lead with observed running state and the chat action. Put the native default
+  model/provider in one compact row, followed by enabled apps and service controls.
+  Do not borrow the dedicated Model screen's display typography. On desktop the
+  session and service controls occupy the left column, apps the right; on phones
+  they follow session, apps, services. The parent grid alone owns section spacing.
+  Unknown observations stay unknown. A running container is not proof of model
+  readiness. Backup schedules belong under System; they are not protection evidence
+  and do not warrant an Overview shortcut. Reuse existing observations;
   do not add background probes, paid tests, or lifecycle operations.
   Errors and unapplied service settings link to their owning task. Do not repeat
   the assistant name, paths, image table, or a catalog of navigation cards.

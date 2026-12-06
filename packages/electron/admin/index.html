@@ -419,7 +419,7 @@
         </div>
       </aside>
 
-      <div class="workspace">
+      <div id="workspace" class="workspace">
         <nav id="page-location" class="page-location" aria-label="Return to parent page" hidden></nav>
         <div class="setup-only wizard-navigation wizard-exit" hidden>
           <button class="text-button" type="button" data-instance-switch title="Leave setup; your installed agent keeps running.">Finish later</button>
@@ -454,35 +454,31 @@
               <ul id="overview-attention-items"></ul>
               <button class="secondary" type="button" data-view-target="system" data-section-target="runtime-services">View services</button>
             </section>
-            <section class="overview-workspace" aria-label="Assistant setup">
-              <div class="overview-model">
-                <div class="section-heading"><h2>Model</h2><button id="overview-model-action" class="secondary" type="button">Change</button></div>
-                <strong id="overview-model-name" class="provider-default-model">Loading…</strong>
-                <span id="overview-model-provider" class="help-text"></span>
-                <p id="overview-model-issue" class="help-text" hidden></p>
-                <a id="overview-opencode-link" class="primary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Open chat <svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
-              </div>
-              <div class="overview-apps">
-                <div class="section-heading"><h2><button class="section-link" type="button" data-view-target="connections">Apps <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button></h2></div>
+            <section class="overview-workspace" aria-label="Assistant management">
+            <section class="overview-session" aria-label="Assistant">
+              <div class="overview-session-actions"><span id="assistant-summary" class="status-badge neutral">Checking…</span><a id="overview-opencode-link" class="primary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Open chat <svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a></div>
+              <button id="overview-model-action" class="overview-model" type="button" aria-describedby="overview-model-name overview-model-provider"><span class="overview-model-value"><strong id="overview-model-name">Loading…</strong><span id="overview-model-provider"></span></span><span id="overview-model-action-label">Details</span></button>
+              <p id="overview-model-issue" class="help-text" hidden></p>
+            </section>
+              <section class="overview-apps" aria-labelledby="overview-apps-heading">
+                <h2 id="overview-apps-heading">Apps</h2>
                 <p id="overview-apps-empty" class="help-text">No apps enabled.</p>
                 <div id="overview-app-list">
                   <button class="overview-app-row" id="overview-app-discord" data-view-target="connections" data-section-target="discord-connection" type="button" hidden><strong>Discord</strong><span></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
                   <button class="overview-app-row" id="overview-app-slack" data-view-target="connections" data-section-target="slack-connection" type="button" hidden><strong>Slack</strong><span></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
                   <button class="overview-app-row" id="overview-app-mcp" data-view-target="connections" data-section-target="mcp-connection" type="button" hidden><strong>MCP</strong><span></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
                 </div>
-              </div>
-            </section>
-            <button class="overview-backups section-link" type="button" data-view-target="system" data-section-target="backup-recovery"><span>Backups</span><span id="overview-backup-state">Not reported</span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
+              </section>
             <section class="overview-runtime" aria-label="Assistant services">
-              <div class="section-heading"><button id="overview-services-link" class="section-link" type="button" data-view-target="system" data-section-target="runtime-services">Services <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button><span id="assistant-summary" class="status-badge neutral">Checking…</span></div>
+              <div class="section-heading"><h2><button id="overview-services-link" class="section-link" type="button" data-view-target="system" data-section-target="runtime-services">Services <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button></h2><button type="button" class="secondary" data-view-target="system" data-section-target="recent-logs" aria-label="View logs">Logs</button></div>
               <div class="runtime-utilities">
                 <fieldset class="runtime-actions" aria-label="Assistant lifecycle">
                   <button id="overview-start" type="button" class="secondary" data-action="host.start" aria-label="Start assistant" hidden>Start</button>
                   <button id="overview-restart" type="button" class="secondary" data-action="host.restart" aria-label="Restart assistant" hidden>Restart</button>
                   <button id="overview-stop" type="button" class="secondary danger" data-action="host.stop" aria-label="Stop assistant" hidden>Stop</button>
                 </fieldset>
-                <button type="button" class="secondary" data-view-target="system" data-section-target="recent-logs" aria-label="View logs">Logs</button>
               </div>
+            </section>
             </section>
 
           </section>

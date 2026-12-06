@@ -303,6 +303,7 @@ export function showView(name, options = {}) {
 			node.checkVisibility?.()
 		);
 		(heading || byId(overview ? 'overview-name' : 'view-title')).focus();
+		byId('workspace').scrollTo({ top: 0, left: 0 });
 		byId('app-shell').scrollIntoView({ block: 'start' });
 	}
 	// Navigation opens native access once. Snapshot renders must not reload the
@@ -382,15 +383,9 @@ async function loadRecentLogs() {
 }
 
 export function bindUiEvents() {
-	// Fixed phone navigation grows with text zoom and translated/wrapped labels.
-	// Reserve its measured height so the final form action remains reachable.
-	if (typeof ResizeObserver !== 'undefined') {
-		new ResizeObserver(([entry]) => {
-			const height = Math.ceil(entry.target.getBoundingClientRect().height);
-			if (height) document.documentElement.style.setProperty('--primary-nav-height', `${height}px`);
-		}).observe(byId('primary-nav'));
-	}
-	bindDetailNavigation((name) => showView(name, { focus: true, history: false, reset: true }));
+	bindDetailNavigation((name, options = {}) =>
+		showView(name, { focus: true, history: false, reset: true, ...options })
+	);
 	byId('knowledge-retry').addEventListener('click', () => void openKnowledgeTask());
 	byId('dismiss-notice').addEventListener('click', () => notice(''));
 

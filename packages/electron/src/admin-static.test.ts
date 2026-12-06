@@ -406,6 +406,12 @@ class Control {
 		this.focused = true;
 	}
 	scrollIntoView() {}
+	scrollTop = 0;
+	scrollLeft = 0;
+	scrollTo({ top = this.scrollTop, left = this.scrollLeft }) {
+		this.scrollTop = top;
+		this.scrollLeft = left;
+	}
 	getClientRects() {
 		return [];
 	}

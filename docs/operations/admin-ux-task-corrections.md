@@ -291,3 +291,30 @@ Representative desktop/mobile renders were inspected for action hierarchy and
 grouping. Type checking, lint and the Admin bundle passed. The Scratch preview is
 sample-only; visual coverage does not qualify real provider authentication or
 live service/backup operations.
+
+## Overview hierarchy and reserved mobile navigation
+
+The earlier action pass remained visually weak: duplicated section spacing put
+too much distance between controls, the model dominated Overview, and a saved
+backup interval added navigation without demonstrating protection. Overview now
+leads with observed state and chat, uses one model/provider row, and places apps
+and service controls in an unboxed grid. Related controls remain in the same
+desktop column. The schedule-only backup shortcut is removed.
+
+The mobile shell now reserves header and navigation rows around its scrolling
+workspace. Navigation cannot overlay content; the measured-padding workaround and
+its ResizeObserver are removed. Form actions remain in document flow. Knowledge
+uses the same reserved layout without changing its native embedded contents.
+
+Review found that the existing history callback forced focus and a view reset
+when returning from Settings. Returning now preserves the mounted task and its
+scroll position, including browser Back; primary tab navigation resets to the top.
+Browser regressions cover those distinct behaviors and navigation bounds at 200%
+text size. A 69-screen traversal at 1365×900, 390×700 and 320×568 checked overflow,
+long-form action access, Settings return positions and Knowledge sizing. An
+independent design reviewer inspected the hierarchy and the desktop/mobile renders.
+The final review also found that a history jump past Settings could retain the
+wrong editor. Scroll preservation is now restricted to the exact origin entry;
+the regression exercises Apps → Discord → Settings → two entries back. All ten
+browser suites passed, followed by the affected navigation rerun after that fix;
+247 renderer tests, lint, type checking and the Admin bundle also passed.
