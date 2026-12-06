@@ -456,18 +456,16 @@
             </section>
             <section class="overview-workspace" aria-label="Assistant management">
             <section class="overview-session" aria-label="Assistant">
-              <div class="overview-session-actions"><span id="assistant-summary" class="status-badge neutral">Checking…</span><a id="overview-opencode-link" class="primary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Open chat <svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a></div>
+              <span id="assistant-summary" class="status-badge neutral">Checking…</span>
+              <div class="overview-session-actions"><a id="overview-opencode-link" class="primary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>OpenCode web <svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a><button id="overview-update" class="secondary" type="button" data-update-instance aria-describedby="overview-update-help" hidden>Update</button></div>
+              <p id="overview-update-help" class="help-text" hidden></p>
               <button id="overview-model-action" class="overview-model" type="button" aria-describedby="overview-model-name overview-model-provider"><span class="overview-model-value"><strong id="overview-model-name">Loading…</strong><span id="overview-model-provider"></span></span><span id="overview-model-action-label">Details</span></button>
               <p id="overview-model-issue" class="help-text" hidden></p>
             </section>
-              <section class="overview-apps" aria-labelledby="overview-apps-heading">
-                <h2 id="overview-apps-heading">Apps</h2>
-                <p id="overview-apps-empty" class="help-text">No apps enabled.</p>
-                <div id="overview-app-list">
-                  <button class="overview-app-row" id="overview-app-discord" data-view-target="connections" data-section-target="discord-connection" type="button" hidden><strong>Discord</strong><span></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
-                  <button class="overview-app-row" id="overview-app-slack" data-view-target="connections" data-section-target="slack-connection" type="button" hidden><strong>Slack</strong><span></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
-                  <button class="overview-app-row" id="overview-app-mcp" data-view-target="connections" data-section-target="mcp-connection" type="button" hidden><strong>MCP</strong><span></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
-                </div>
+              <section class="overview-shortcuts" aria-label="Connections and private tasks">
+                <button class="overview-shortcut" id="overview-claude" data-view-target="connections" data-section-target="claude-remote-page" type="button"><span><strong>Claude Code</strong><small>Remote connection</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
+                <button class="overview-shortcut" id="overview-codex" data-view-target="connections" data-section-target="codex-connection" type="button"><span><strong>Codex</strong><small>Pair a device</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
+                <button class="overview-shortcut" id="overview-tasks" data-view-target="system" data-section-target="custody-panel" type="button"><span><strong>Tasks &amp; secrets</strong><small>Private tasks and credentials</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
               </section>
             <section class="overview-runtime" aria-label="Assistant services">
               <div class="section-heading"><h2><button id="overview-services-link" class="section-link" type="button" data-view-target="system" data-section-target="runtime-services">Services <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button></h2><button type="button" class="secondary" data-view-target="system" data-section-target="recent-logs" aria-label="View logs">Logs</button></div>
@@ -724,8 +722,8 @@
                       <p class="help-text">Use this key in the desktop extension. Keep it private.</p>
                   </section>
                 </section>
-                <section id="claude-remote-page" class="editor-section connection-method" data-detail-page data-task-capability="agent.remote" data-title="Remote connection · Experimental" data-description="Use Claude Code remotely with its native account and permissions." hidden>
-                  <h2 tabindex="-1" class="section-heading"><span>Remote connection</span><span class="card-label">Experimental</span></h2>
+                <section id="claude-remote-page" class="editor-section connection-method" data-detail-page data-task-capability="agent.remote" data-title="Claude Code" data-description="Remote connection · Experimental" hidden>
+                  <h2 tabindex="-1" class="section-heading"><span>Claude Code</span><span class="card-label">Experimental</span></h2>
                   <p id="claude-remote-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="claude-remote-fields" class="capability-fields" data-instance-feature="agent.remote" aria-describedby="claude-remote-fields-unavailable" aria-label="Claude remote connection">
                   <p><span id="claude-remote-status" class="status-badge neutral">Startup not checked</span></p>
@@ -1024,7 +1022,7 @@
               <div class="service-columns" aria-hidden="true"><span>Service</span><span>Image</span><span>Status</span></div>
               <div id="services" class="services" aria-live="polite"></div>
               <p id="runtime-version-help" class="help-text" hidden></p>
-              <div class="form-actions"><button id="update-stack" class="secondary" type="button" aria-describedby="runtime-version-help runtime-action-help" hidden>Update <span id="update-image-tag"></span></button></div>
+              <div class="form-actions"><button id="update-stack" class="secondary" type="button" data-update-instance aria-describedby="runtime-version-help runtime-action-help" hidden>Update <span id="update-image-tag"></span></button></div>
             </section>
             <section id="backup-recovery" class="panel" data-action-feedback data-detail-page data-title="Backup and recovery" data-description="Schedules, recovery copies and restores." hidden data-navigation-group="Protect" data-summary-id="system-backup-summary">
               <h2 tabindex="-1">Backup and recovery</h2>

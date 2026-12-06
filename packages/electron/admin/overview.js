@@ -37,7 +37,9 @@ export function renderOverview(snapshot = state.currentSnapshot) {
 	modelAction.setAttribute('aria-label', modelActionLabel);
 	modelAction.title = modelActionLabel;
 	document.getElementById('overview-model-action-label').textContent = modelAvailable
-		? current ? 'Change' : 'Choose'
+		? current
+			? 'Change'
+			: 'Choose'
 		: 'Details';
 
 	const issue = document.getElementById('overview-model-issue');
@@ -48,45 +50,7 @@ export function renderOverview(snapshot = state.currentSnapshot) {
 		(state.providerWriteUnconfirmed ? 'Saved model change is not yet confirmed.' : '');
 	issue.hidden = !issue.textContent;
 
-	const config = snapshot?.docker?.config;
 	const services = known(snapshot?.services);
-	const appStatus = known(snapshot?.apps?.status);
-	let count = 0;
-	for (const [app, serviceName, enabled] of [
-		['discord', 'discord', config?.portals?.discord?.enabled],
-		['slack', 'slack', config?.portals?.slack?.enabled],
-		['mcp', 'guardian', config?.gateway?.enabled]
-	]) {
-		const row = document.getElementById(`overview-app-${app}`);
-		const service = services?.find((item) => item.name === serviceName);
-		const observed = appStatus?.[app];
-		// A native service observation can establish an app's presence even when
-		// this host does not expose Compose settings. Missing data is not Disabled.
-		row.hidden = !(
-			enabled === true ||
-			service ||
-			observed?.running === true ||
-			(enabled === undefined && observed?.configured === true)
-		);
-		if (row.hidden) continue;
-		count++;
-		row.querySelector('span').textContent = !service
-			? observed?.running === true
-				? 'Running'
-				: observed?.running === false
-					? 'Stopped'
-					: 'Status not reported'
-			: isRunning(service)
-				? service.warnings?.length || !isHealthy(service)
-					? 'Needs attention'
-					: 'Running'
-				: ['exited', 'stopped'].includes(service.state?.toLowerCase())
-					? 'Stopped'
-					: service.state || 'Status not reported';
-	}
-	const empty = document.getElementById('overview-apps-empty');
-	empty.hidden = count > 0;
-	empty.textContent = config || appStatus ? 'No apps enabled.' : 'App configuration not reported.';
 
 	const warnings = [
 		...new Set([

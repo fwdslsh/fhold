@@ -124,22 +124,22 @@
 .overview-session-actions {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-md);
+	flex-wrap: wrap;
+	gap: var(--space-sm);
 }
 .overview-workspace {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	grid-template-areas: "session apps" "runtime apps";
+	grid-template-areas: "session shortcuts" "runtime shortcuts";
 	gap: var(--space-lg) var(--space-section);
 }
-.overview-apps {
-	grid-area: apps;
+.overview-shortcuts {
+	grid-area: shortcuts;
 }
 .overview-runtime {
 	grid-area: runtime;
 }
-.overview-apps,
+.overview-shortcuts,
 .overview-runtime {
 	display: grid;
 	align-content: start;
@@ -177,35 +177,38 @@
 	font-size: var(--text-caption);
 	color: var(--ink-soft);
 }
-.overview-apps h2,
+.overview-shortcuts h2,
 .overview-runtime h2,
 .overview-runtime .section-link {
 	margin: 0;
 	font-size: var(--text-body);
 	font-weight: var(--weight-emphasis);
 }
-.overview-apps > h2 {
+.overview-shortcut {
 	display: flex;
+	justify-content: space-between;
 	align-items: center;
-	min-height: var(--control-height);
-}
-.overview-app-row {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto auto;
-	gap: var(--space-control);
-	align-items: center;
+	gap: var(--space-md);
 	width: 100%;
 	text-align: left;
 	border: 0;
+	border-bottom: 1px solid var(--border-soft);
 	border-radius: 0;
 	background: transparent;
-	padding: var(--space-sm) 0;
+	padding: var(--space-md) 0;
 }
-.overview-app-row span {
+.overview-shortcut > span {
+	display: grid;
+	gap: var(--space-xs);
+}
+.overview-shortcut strong {
+	font-size: var(--text-body);
+}
+.overview-shortcut small {
 	color: var(--ink-soft);
 	font-size: var(--text-caption);
 }
-.overview-app-row:hover {
+.overview-shortcut:hover {
 	background: var(--surface);
 }
 .runtime-utilities {
@@ -231,7 +234,7 @@
 @media (max-width: 700px) {
 	.overview-workspace {
 		grid-template-columns: 1fr;
-		grid-template-areas: "session" "apps" "runtime";
+		grid-template-areas: "session" "shortcuts" "runtime";
 	}
 	.overview-runtime {
 		padding-top: var(--space-md);

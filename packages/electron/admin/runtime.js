@@ -109,7 +109,10 @@ export function renderRuntimeControls(snapshot) {
 		['update', 'host.deployment.update']
 	]) {
 		const capability = instanceCapability(operationKey, snapshot);
-		const buttons = new Set([byId(`${action}-stack`), ...all(`[data-action="${operationKey}"]`)]);
+		const buttons = new Set([
+			byId(`${action}-stack`),
+			...all(action === 'update' ? '[data-update-instance]' : `[data-action="${operationKey}"]`)
+		]);
 		for (const button of buttons) {
 			button.hidden =
 				snapshot.operations?.[operationKey]?.support !== 'supported' ||
@@ -159,10 +162,15 @@ export function renderRuntimeControls(snapshot) {
 	byId('update-image-tag').hidden = !reference;
 	byId('update-stack').hidden = !showUpdate;
 	byId('update-stack').disabled ||= !showUpdate;
-	const updateReason =
-		!update.supported && showUpdate && !reasons.includes(update.reason) ? update.reason || '' : '';
-	setText('runtime-version-help', updateReason);
-	byId('runtime-version-help').hidden = !updateReason;
+	for (const button of all('[data-update-instance]')) {
+		button.hidden = !showUpdate;
+		button.disabled ||= !showUpdate;
+	}
+	const updateReason = !update.supported && showUpdate ? update.reason || '' : '';
+	setText('runtime-version-help', reasons.includes(updateReason) ? '' : updateReason);
+	byId('runtime-version-help').hidden = !updateReason || reasons.includes(updateReason);
+	setText('overview-update-help', updateReason);
+	byId('overview-update-help').hidden = !updateReason;
 	renderRestartStatus(snapshot);
 	if (snapshot.data?.recovery?.state === 'known') updateRecoveryFields();
 }
@@ -309,35 +317,36 @@ export function renderServices(snapshot) {
 
 export function bindRuntimeEvents() {
 	bindProvisioningEvents();
-	byId('update-stack').addEventListener('click', async (event) => {
-		if (
-			state.operationInFlight ||
-			!instanceCapability('host.deployment.update').supported ||
-			(!state.currentSnapshot?.docker && !runtimeUpdateTarget(state.currentSnapshot))
-		)
-			return;
-		const statusTarget = event.currentTarget;
-		let confirmed = false;
-		setBusy(true);
-		try {
-			confirmed = await state.api.confirmRestart('update');
-		} catch (error) {
-			notice(message(error), 'error', { persist: true, statusTarget });
-		} finally {
-			setBusy(false);
-		}
-		if (!confirmed) return;
-		const result = await operation(
-			'Updating instance',
-			() => state.api.update({ confirmed: true }),
-			'Update result received.',
-			{ statusTarget }
-		);
-		if (result) {
-			render(result.snapshot);
-			deploymentOutcomeNotice(result.outcome, statusTarget);
-		}
-	});
+	for (const button of all('[data-update-instance]'))
+		button.addEventListener('click', async (event) => {
+			if (
+				state.operationInFlight ||
+				!instanceCapability('host.deployment.update').supported ||
+				(!state.currentSnapshot?.docker && !runtimeUpdateTarget(state.currentSnapshot))
+			)
+				return;
+			const statusTarget = event.currentTarget;
+			let confirmed = false;
+			setBusy(true);
+			try {
+				confirmed = await state.api.confirmRestart('update');
+			} catch (error) {
+				notice(message(error), 'error', { persist: true, statusTarget });
+			} finally {
+				setBusy(false);
+			}
+			if (!confirmed) return;
+			const result = await operation(
+				'Updating instance',
+				() => state.api.update({ confirmed: true }),
+				'Update result received.',
+				{ statusTarget }
+			);
+			if (result) {
+				render(result.snapshot);
+				deploymentOutcomeNotice(result.outcome, statusTarget);
+			}
+		});
 	for (const button of all('[data-check-prerequisites]'))
 		button.addEventListener('click', () => void checkInstallationReadiness());
 	byId('install-automatic-ports').addEventListener('change', () => {

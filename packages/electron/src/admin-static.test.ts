@@ -608,6 +608,7 @@ beforeEach(() => {
 		control('install-gateway-port')
 	);
 	state.installationReadiness = { ok: true };
+	selector('[data-update-instance]', control('update-stack'), control('overview-update'));
 	control('install-automatic-ports').checked = true;
 	control('install-edition').value = 'aio';
 	control('assistant-edition').value = 'aio';
@@ -2050,7 +2051,7 @@ describe('Admin static security boundary', () => {
 	});
 
 	it('labels both native remote workers experimental without labeling Claude Desktop MCP', () => {
-		for (const name of ['Remote connection', 'Codex'])
+		for (const name of ['Claude Code', 'Codex'])
 			expect(html).toMatch(
 				new RegExp(
 					`<h[23][^>]*><span>${name}<\\/span><span class="card-label">Experimental<\\/span><\\/h[23]>`
@@ -2058,7 +2059,7 @@ describe('Admin static security boundary', () => {
 			);
 		expect(html).toContain('<h2 tabindex="-1">Claude Desktop</h2>');
 		expect(html).toMatch(/id="claude-fields"[^>]*data-navigation="Claude"/);
-		expect(html).toContain('data-title="Remote connection · Experimental"');
+		expect(html).toContain('data-title="Claude Code"');
 		for (const tool of ['claude', 'codex']) {
 			const button = new Control();
 			button.dataset.remoteConnect = tool;

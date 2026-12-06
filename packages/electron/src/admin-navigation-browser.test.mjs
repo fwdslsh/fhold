@@ -20,14 +20,17 @@ import {bindAdminSettingsEvents} from './settings.js';
 import {bindBackupEvents} from './backup.js';
 import {bindAccessEvents} from './access.js';
 import {bindRemoteEvents} from './remote.js';
+import {bindRuntimeEvents} from './runtime.js';
+import {bindCustodyEvents} from './custody.js';
 import {bindProvidersEvents} from './providers.js';
 import {chooseManagedDirectory} from './directories.js';
 const known=value=>({state:'known',value});
 const ready={support:'supported',availability:{state:'ready'}};
 const config=${JSON.stringify(defaultStackConfig())};
-const snapshot={identity:{ref:{kind:'local-docker',homeDir:'/synthetic-navigation'},name:'Sample',location:'/synthetic-navigation'},lifecycle:known('ready'),services:known([]),deployment:known({warnings:[]}),pendingChanges:known({pending:true}),operations:Object.fromEntries(['host.logs','data.knowledgeUi','host.restart'].map(k=>[k,ready])),agent:{access:{state:'not-inspected'}},apps:{config:known({credentials:{},portalMappings:{discord:{users:{}},slack:{users:{}}},portalSecrets:{discord:{},slack:{}}}),connections:known({}),status:known({})},docker:{homeDir:'/synthetic-navigation',configPath:'/synthetic-navigation/state/stack.json',config}};
-const qa=window.qa={state,snapshot,open:openDetail,show:showView,knowledgeAttempts:0,logAttempts:0};
-state.api={snapshot:async()=>snapshot,openKnowledge:async()=>{if(++qa.knowledgeAttempts===1)throw Error('Knowledge connection failed');},operation:async name=>{if(name==='host.logs'){qa.logAttempts++;if(qa.failLogs)throw Error('Log connection failed');return 'Synthetic service output';}throw Error('Unexpected '+name);}};
+const snapshot={identity:{ref:{kind:'local-docker',homeDir:'/synthetic-navigation'},name:'Sample',location:'/synthetic-navigation'},lifecycle:known('ready'),services:known([]),deployment:known({warnings:[]}),pendingChanges:known({pending:true}),operations:Object.fromEntries(['host.logs','data.knowledgeUi','host.restart','host.deployment.update','agent.remote','agent.custody'].map(k=>[k,ready])),agent:{access:{state:'not-inspected'}},apps:{config:known({credentials:{},portalMappings:{discord:{users:{}},slack:{users:{}}},portalSecrets:{discord:{},slack:{}}}),connections:known({}),status:known({})},docker:{homeDir:'/synthetic-navigation',configPath:'/synthetic-navigation/state/stack.json',config}};
+const qa=window.qa={state,snapshot,open:openDetail,show:showView,knowledgeAttempts:0,logAttempts:0,updates:[],confirmations:[],custodyCalls:[],acceptUpdate:false};
+state.api={snapshot:async()=>snapshot,openKnowledge:async()=>{if(++qa.knowledgeAttempts===1)throw Error('Knowledge connection failed');},operation:async(name,input)=>{if(name==='agent.custody'){qa.custodyCalls.push(input);return {enabled:true,tasks:[],grants:[]};}if(name==='host.logs'){qa.logAttempts++;if(qa.failLogs)throw Error('Log connection failed');return 'Synthetic service output';}throw Error('Unexpected '+name);}};
+state.api.confirmRestart=async action=>{qa.confirmations.push(action);return qa.acceptUpdate;};state.api.update=async input=>{qa.updates.push(input);return {snapshot,outcome:{state:'completed'}};};
 qa.nativeChanges=[];qa.prepare=prepareSetupTarget;qa.chooseFolder=async()=>{state.installConnection={id:'ssh',label:'Synthetic'};qa.folderResult=await chooseManagedDirectory('new-instance');state.installConnection=undefined;qa.folderClosed=true;};
 Object.assign(state.api,{
 welcome:async()=>({instancesDirectory:'/synthetic',recentInstances:[],defaultInstance:{kind:'local',homeDir:'/synthetic-navigation',available:true}}),
@@ -36,7 +39,7 @@ appSettings:async()=>({settings:{updates:{channel:'stable',automatic:false}},upd
 prepareNewInstance:async target=>{qa.nativeChanges.push({prepare:target});},openInstance:async target=>{qa.nativeChanges.push({restore:target});},closeInstance:async()=>{qa.nativeChanges.push({close:true});}
 });
 qa.slow=()=>operation('Checking task',()=>new Promise((resolve,reject)=>{qa.finish=resolve;qa.reject=reject;}),'Checked',{statusTarget:document.querySelector('#load-logs')});
-bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents();bindAccessEvents();bindRemoteEvents();bindProvidersEvents();render(snapshot);showView('system');qa.ready=true;
+bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents();bindAccessEvents();bindRemoteEvents();bindProvidersEvents();bindRuntimeEvents();bindCustodyEvents();render(snapshot);showView('system');qa.ready=true;
 `;
 	const server = Bun.serve({
 		hostname: '127.0.0.1',
@@ -96,7 +99,6 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		});
 		expect(await page.locator('#overview-model-name').textContent()).toBe('Small model');
 		expect(await page.locator('#overview-model-provider').textContent()).toBe('Sample AI');
-		expect(await page.locator('#overview-app-discord').textContent()).toContain('Running');
 		expect(await page.locator('#overview-attention').textContent()).toContain(
 			'assistant is stopped'
 		);
@@ -110,10 +112,6 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		});
 		expect(await page.locator('#overview-model-name').textContent()).toBe('Not inspected');
 		expect(await page.locator('#overview-model-action-label').textContent()).toBe('Details');
-		expect(await page.locator('#overview-apps-empty').textContent()).toBe(
-			'App configuration not reported.'
-		);
-		expect(await page.locator('#overview-app-discord').isVisible()).toBe(false);
 		expect(await page.locator('#overview-attention').textContent()).toContain(
 			'Service status is unavailable'
 		);
@@ -125,16 +123,7 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 			});
 		});
 		expect(await page.locator('#overview-model-name').textContent()).toBe('native-model');
-		expect(await page.locator('#overview-app-slack').textContent()).toContain('Running');
 		expect(await page.locator('#overview-attention').isVisible()).toBe(false);
-		await page.evaluate(async () => {
-			const { renderOverview } = await import('./overview.js');
-			renderOverview({
-				docker: { config: { portals: { slack: { enabled: false } } } },
-				apps: { status: { state: 'known', value: { slack: { configured: true } } } }
-			});
-		});
-		expect(await page.locator('#overview-app-slack').isVisible()).toBe(false);
 		await page.evaluate(async () => {
 			const { renderConnectionStatus } = await import('./connections.js');
 			const value = structuredClone(window.qa.snapshot);
@@ -158,17 +147,79 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		});
 		expect(await page.locator('#overview-opencode-link').isVisible()).toBe(true);
 
+		// Common Overview actions reuse native operations. Cancelling an update
+		// must never deploy; opening a client/task page only inspects the runtime.
+		await page.locator('#overview-update').click();
+		expect(await page.evaluate(() => window.qa.confirmations)).toEqual(['update']);
+		expect(await page.evaluate(() => window.qa.updates)).toEqual([]);
+		await page.evaluate(() => {
+			window.qa.acceptUpdate = true;
+		});
+		await page.locator('#overview-update').click();
+		await page.waitForFunction(
+			() => window.qa.updates.length === 1 && !window.qa.state.operationInFlight
+		);
+		expect(await page.evaluate(() => window.qa.updates)).toEqual([{ confirmed: true }]);
+		for (const width of [1280, 390, 320]) {
+			await page.setViewportSize({ width, height: 700 });
+			for (const [shortcut, destination] of [
+				['overview-claude', 'claude-remote-page'],
+				['overview-codex', 'codex-connection'],
+				['overview-tasks', 'custody-panel']
+			]) {
+				await page.locator('#' + shortcut).click();
+				expect(await page.locator('#' + destination).isVisible()).toBe(true);
+				await page.getByRole('button', { name: 'Back to Overview', exact: true }).click();
+				await page.waitForFunction(() => !document.querySelector('#view-overview').hidden);
+			}
+		}
+		expect(await page.evaluate(() => window.qa.custodyCalls)).toEqual([
+			{ action: 'inspect' },
+			{ action: 'inspect' },
+			{ action: 'inspect' }
+		]);
+		expect(await page.evaluate(() => window.qa.nativeChanges)).toEqual([]);
+		await page.evaluate(async () => {
+			const { renderRuntimeControls } = await import('./runtime.js');
+			const value = structuredClone(window.qa.snapshot);
+			value.operations['host.deployment.update'] = {
+				support: 'unsupported',
+				reason: 'Unsupported host'
+			};
+			renderRuntimeControls(value);
+		});
+		expect(await page.locator('#overview-update').isVisible()).toBe(false);
+		await page.evaluate(async () => {
+			const { renderRuntimeControls } = await import('./runtime.js');
+			const value = structuredClone(window.qa.snapshot);
+			value.operations['host.deployment.update'] = {
+				support: 'supported',
+				availability: { state: 'unavailable', reason: 'Host is offline.' }
+			};
+			renderRuntimeControls(value);
+		});
+		expect(await page.locator('#overview-update').isVisible()).toBe(true);
+		expect(await page.locator('#overview-update').isDisabled()).toBe(true);
+		expect(await page.locator('#overview-update-help').innerText()).toBe('Host is offline.');
+
+		await page.evaluate(async () => {
+			const { renderRuntimeControls } = await import('./runtime.js');
+			renderRuntimeControls(window.qa.snapshot);
+		});
+
 		// The same detail returns to its actual origin, on desktop and phone. Back
 		// consumes history instead of adding another copy of the parent destination.
 		for (const width of [1280, 390, 320]) {
 			await page.setViewportSize({ width, height: 700 });
 			await page.locator('[data-view="overview"]').click();
 			if (width < 900) {
-				expect(await page.evaluate(() => {
-					const nav = document.querySelector('#primary-nav').getBoundingClientRect();
-					const workspace = document.querySelector('.workspace').getBoundingClientRect();
-					return workspace.bottom <= nav.top && nav.bottom <= innerHeight + 1;
-				})).toBe(true);
+				expect(
+					await page.evaluate(() => {
+						const nav = document.querySelector('#primary-nav').getBoundingClientRect();
+						const workspace = document.querySelector('.workspace').getBoundingClientRect();
+						return workspace.bottom <= nav.top && nav.bottom <= innerHeight + 1;
+					})
+				).toBe(true);
 			}
 			await page.locator('#overview-services-link').click();
 			await page.getByRole('button', { name: 'Back to Overview', exact: true }).click();
@@ -394,7 +445,9 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		).toBe(true);
 		// Settings is a round trip from the current task, not a fresh visit to its
 		// index. Preserve the internal phone scroller through Done and browser Back.
-		await page.evaluate(() => { document.documentElement.style.fontSize = '16px'; });
+		await page.evaluate(() => {
+			document.documentElement.style.fontSize = '16px';
+		});
 		await page.setViewportSize({ width: 390, height: 568 });
 		await page.locator('[data-view="system"]').click();
 		await page.locator('[data-detail-target="recent-logs"]').click();
@@ -406,7 +459,10 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 			if (exit === 'done') await page.locator('#admin-settings-back').click();
 			else await page.goBack();
 			await page.waitForFunction(() => !history.state?.fholdNavigation?.settings);
-			await page.waitForFunction((top) => Math.abs(document.querySelector('#workspace').scrollTop - top) < 1, taskScroll);
+			await page.waitForFunction(
+				(top) => Math.abs(document.querySelector('#workspace').scrollTop - top) < 1,
+				taskScroll
+			);
 			expect(await page.locator('#recent-logs').isVisible()).toBe(true);
 		}
 		await page.locator('[data-view="overview"]').click();
@@ -419,9 +475,13 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		await page.locator('[data-detail-target="discord-connection"]').click();
 		await page.locator('#app-shell [data-admin-settings]').click();
 		await page.evaluate(() => history.go(-2));
-		await page.waitForFunction(() => !history.state?.fholdNavigation?.settings && !history.state?.fholdNavigation?.detail);
+		await page.waitForFunction(
+			() => !history.state?.fholdNavigation?.settings && !history.state?.fholdNavigation?.detail
+		);
 		await page.waitForFunction(() => document.querySelector('#discord-connection').hidden);
-		expect(await page.locator('#view-connections > [data-navigation-index]').isVisible()).toBe(true);
+		expect(await page.locator('#view-connections > [data-navigation-index]').isVisible()).toBe(
+			true
+		);
 		expect(errors).toEqual([]);
 	} finally {
 		await browser.close();
