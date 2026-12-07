@@ -741,11 +741,9 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		);
 		expect(await count('test')).toBe(0);
 		await capture('model-current-unverified.png');
-		await pointerClick('[data-view="overview"]');
-		await pointerClick('#overview-model-action');
+		await pointerClick('#change-provider-model');
 		await pointerClick('#cancel-provider-editor');
-		await waitRenderer("document.querySelector('#view-overview').checkVisibility()");
-		await pointerClick('[data-view="provider"]');
+		await waitRenderer("document.querySelector('#view-provider').checkVisibility()");
 
 		await evaluate(
 			"window.providerQa.providers.renderProviders({providers:[],inventoryUnavailable:true,configurationIssue:'Preferences were saved, but the current inventory could not be read.',write:{saved:true,effective:'unconfirmed'}})"

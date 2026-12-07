@@ -1,4 +1,3 @@
-import { renderOverview } from './overview.js';
 import {
 	rememberNavigation,
 	renderLocation,
@@ -67,7 +66,6 @@ function accountEvidence(provider) {
 }
 
 export function renderProviderAvailability() {
-	renderOverview();
 	const connected = state.currentSnapshot?.agent?.access?.state === 'known';
 	const capability = instanceCapability('agent.providers');
 	const accessible = connected && capability.supported;
@@ -349,7 +347,6 @@ export function renderOAuthPrompts(method) {
 }
 
 function renderCurrentModel() {
-	renderOverview();
 	const current = state.providerCurrentModel;
 	const provider = providerById(current?.provider);
 	const name =
@@ -1295,12 +1292,6 @@ export function bindProvidersEvents() {
 	on('load-providers', 'click', () => void loadProviders(true, true));
 	on('provider-retry-load', 'click', () => void loadProviders(true, true));
 	on('add-provider-service', 'click', () => openProviderEditor('add'));
-	on('overview-model-action', 'click', () => {
-		showView('provider', { history: false, reset: true });
-		openProviderEditor('change', state.providerCurrentModel?.provider || '');
-		if (state.providerEditor) state.providerEditor.returnTarget = { id: 'overview-model-action' };
-		else rememberNavigation();
-	});
 	on('change-provider-model', 'click', () =>
 		openProviderEditor('change', state.providerCurrentModel?.provider || '')
 	);

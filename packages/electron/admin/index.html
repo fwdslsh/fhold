@@ -454,15 +454,10 @@
               <ul id="overview-attention-items"></ul>
               <button class="secondary" type="button" data-view-target="system" data-section-target="runtime-services">View services</button>
             </section>
+            <span id="assistant-summary" class="status-badge neutral">Checking…</span>
             <section class="overview-workspace" aria-label="Assistant management">
-            <section class="overview-session" aria-label="Assistant">
-              <span id="assistant-summary" class="status-badge neutral">Checking…</span>
-              <div class="overview-session-actions"><a id="overview-opencode-link" class="primary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>OpenCode web <svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a><button id="overview-update" class="secondary" type="button" data-update-instance aria-describedby="overview-update-help" hidden>Update</button></div>
-              <p id="overview-update-help" class="help-text" hidden></p>
-              <button id="overview-model-action" class="overview-model" type="button" aria-describedby="overview-model-name overview-model-provider"><span class="overview-model-value"><strong id="overview-model-name">Loading…</strong><span id="overview-model-provider"></span></span><span id="overview-model-action-label">Details</span></button>
-              <p id="overview-model-issue" class="help-text" hidden></p>
-            </section>
               <section class="overview-shortcuts" aria-label="Connections and private tasks">
+                <a id="overview-opencode-link" class="overview-shortcut" href="about:blank" target="_blank" rel="noreferrer" hidden><span><strong>OpenCode</strong><small>Web interface</small></span><svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
                 <button class="overview-shortcut" id="overview-claude" data-view-target="connections" data-section-target="claude-remote-page" type="button"><span><strong>Claude Code</strong><small>Remote connection</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
                 <button class="overview-shortcut" id="overview-codex" data-view-target="connections" data-section-target="codex-connection" type="button"><span><strong>Codex</strong><small>Pair a device</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
                 <button class="overview-shortcut" id="overview-tasks" data-view-target="system" data-section-target="custody-panel" type="button"><span><strong>Tasks &amp; secrets</strong><small>Private tasks and credentials</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
@@ -471,11 +466,13 @@
               <div class="section-heading"><h2><button id="overview-services-link" class="section-link" type="button" data-view-target="system" data-section-target="runtime-services">Services <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button></h2><button type="button" class="secondary" data-view-target="system" data-section-target="recent-logs" aria-label="View logs">Logs</button></div>
               <div class="runtime-utilities">
                 <fieldset class="runtime-actions" aria-label="Assistant lifecycle">
+                  <button id="overview-update" class="secondary" type="button" data-update-instance aria-describedby="overview-update-help" hidden>Update</button>
                   <button id="overview-start" type="button" class="secondary" data-action="host.start" aria-label="Start assistant" hidden>Start</button>
                   <button id="overview-restart" type="button" class="secondary" data-action="host.restart" aria-label="Restart assistant" hidden>Restart</button>
                   <button id="overview-stop" type="button" class="secondary danger" data-action="host.stop" aria-label="Stop assistant" hidden>Stop</button>
                 </fieldset>
               </div>
+              <p id="overview-update-help" class="help-text" hidden></p>
             </section>
             </section>
 

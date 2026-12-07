@@ -74,17 +74,11 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		// Overview uses observed setup, never live probes or lifecycle reconciliation.
 		await page.locator('[data-view="overview"]').click();
 		expect(await page.locator('#services').isVisible()).toBe(false);
-		expect(await page.locator('#overview-model-name').textContent()).toBe('Not inspected');
 		expect(await page.locator('#overview-attention').textContent()).toContain(
 			'waiting to be applied'
 		);
 		await page.evaluate(async () => {
 			const { renderOverview } = await import('./overview.js');
-			window.qa.state.providersLoaded = true;
-			window.qa.state.providerCurrentModel = { provider: 'sample', model: 'small' };
-			window.qa.state.providerSummaries = [
-				{ id: 'sample', name: 'Sample AI', models: [{ id: 'small', name: 'Small model' }] }
-			];
 			const value = structuredClone(window.qa.snapshot);
 			value.agent.access = { state: 'known', value: {} };
 			value.services = {
@@ -97,8 +91,6 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 			value.docker.config.portals.discord.enabled = true;
 			renderOverview(value);
 		});
-		expect(await page.locator('#overview-model-name').textContent()).toBe('Small model');
-		expect(await page.locator('#overview-model-provider').textContent()).toBe('Sample AI');
 		expect(await page.locator('#overview-attention').textContent()).toContain(
 			'assistant is stopped'
 		);
@@ -110,8 +102,6 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 				pendingChanges: { state: 'known', value: { pending: false } }
 			});
 		});
-		expect(await page.locator('#overview-model-name').textContent()).toBe('Not inspected');
-		expect(await page.locator('#overview-model-action-label').textContent()).toBe('Details');
 		expect(await page.locator('#overview-attention').textContent()).toContain(
 			'Service status is unavailable'
 		);
@@ -122,7 +112,6 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 				apps: { status: { state: 'known', value: { slack: { configured: true, running: true } } } }
 			});
 		});
-		expect(await page.locator('#overview-model-name').textContent()).toBe('native-model');
 		expect(await page.locator('#overview-attention').isVisible()).toBe(false);
 		await page.evaluate(async () => {
 			const { renderConnectionStatus } = await import('./connections.js');

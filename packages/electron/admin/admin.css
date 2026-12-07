@@ -116,21 +116,10 @@
 	gap: var(--space-lg);
 	padding-block: var(--space-lg);
 }
-.overview-session {
-	grid-area: session;
-	display: grid;
-	gap: var(--space-md);
-}
-.overview-session-actions {
-	display: flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--space-sm);
-}
 .overview-workspace {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	grid-template-areas: "session shortcuts" "runtime shortcuts";
+	grid-template-areas: "shortcuts runtime";
 	gap: var(--space-lg) var(--space-section);
 }
 .overview-shortcuts {
@@ -146,37 +135,6 @@
 	gap: var(--space-sm);
 	min-width: 0;
 }
-.overview-model {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	align-items: center;
-	gap: var(--space-md);
-	width: 100%;
-	padding: var(--space-control) 0;
-	border: 0;
-	border-bottom: 1px solid var(--border-soft);
-	border-radius: 0;
-	background: transparent;
-	text-align: left;
-}
-.overview-model:hover:not(:disabled) {
-	background: var(--surface);
-}
-.overview-model-value {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: var(--space-xs) var(--space-sm);
-	min-width: 0;
-}
-.overview-model-value strong {
-	font-size: var(--text-body);
-	overflow-wrap: anywhere;
-}
-.overview-model-value > span {
-	font-size: var(--text-caption);
-	color: var(--ink-soft);
-}
 .overview-shortcuts h2,
 .overview-runtime h2,
 .overview-runtime .section-link {
@@ -185,6 +143,8 @@
 	font-weight: var(--weight-emphasis);
 }
 .overview-shortcut {
+	color: var(--ink);
+	text-decoration: none;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
@@ -234,7 +194,7 @@
 @media (max-width: 700px) {
 	.overview-workspace {
 		grid-template-columns: 1fr;
-		grid-template-areas: "session" "shortcuts" "runtime";
+		grid-template-areas: "shortcuts" "runtime";
 	}
 	.overview-runtime {
 		padding-top: var(--space-md);
