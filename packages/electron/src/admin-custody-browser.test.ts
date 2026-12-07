@@ -100,6 +100,15 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		expect(await page.locator('#custody-forms').isVisible()).toBe(true);
 		expect(await page.locator('#custody-secret-form').isHidden()).toBe(true);
 		expect(await page.locator('#custody-task-form').isHidden()).toBe(true);
+		// Discard returns to the existing origin; Back must not reopen a discarded draft.
+		const listHistory = await page.evaluate(() => history.state.fholdIndex);
+		await page.locator('#custody-add-task').click();
+		await page.locator('#custody-task-script').fill('#!/bin/sh\necho discarded');
+		await page.locator('#custody-task-discard').click();
+		await page.waitForFunction(() => document.querySelector('#custody-task-inventory').checkVisibility());
+		expect(await page.evaluate(() => history.state.fholdIndex)).toBe(listHistory);
+		expect(await page.locator('#page-location').innerText()).not.toContain('New task draft');
+		expect(await page.locator('#custody-task-script').inputValue()).toBe('');
 		await page.locator('#custody-add-credential').click();
 		await page.locator('#custody-secret-name').fill('service');
 		await page.locator('#custody-secret-value').fill('synthetic-renderer-canary');

@@ -212,12 +212,16 @@ Corrections from this pass:
   row rather than mixing updates with start/restart/stop.
 - Remote connection actions are distinct from saved startup configuration; a
   saved startup setting is never presented as proof of a connected session.
+- Discarding a task draft returns to its existing history origin instead of
+  appending a list route whose Back action reopened the discarded editor.
 - Private tasks use the same inventory/editor pattern, identify the Admin-created
   task scope, and hide stale controls when inspection fails or is unavailable.
 - OpenCode uses one launch label across Docker and Azure, preserves URL copying,
   and gives the final launch step after reconnecting.
 
 Validation: 247 unit tests and 10 browser suites (1,104 assertions) passed;
+After the live cancellation finding, the affected custody and navigation suites
+passed again (141 assertions), including the new origin-return regression.
 TypeScript checking and the Admin bundle passed. Visual review is separate from
 these behavior checks. Scratch uses the real renderer with a sample bridge;
 this qualification does not claim live provider authentication, container

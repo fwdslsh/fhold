@@ -1,5 +1,5 @@
 import { instanceCapability } from './instance-presentation.js';
-import { openDetail, renderLocation } from './navigation.js';
+import { navigationOrigin, openDetail, renderLocation, returnToNavigation } from './navigation.js';
 import { state } from './state.js';
 import { byId, formDraft, operation, setFormClean } from './ui.js';
 
@@ -7,6 +7,7 @@ let review;
 let returnControl;
 let savedCredential;
 let revisionFrom;
+let taskOrigin;
 function clearTask() {
 	for (const suffix of ['name', 'credential', 'script']) byId(`custody-task-${suffix}`).value = '';
 	setFormClean('custody-task-form');
@@ -37,6 +38,7 @@ function renderPage(page, { focus = true } = {}) {
 	renderLocation();
 }
 function showPage(page) {
+	if (page === 'task' && byId('custody-task-form').hidden) taskOrigin = navigationOrigin();
 	openDetail(
 		page === 'list'
 			? 'custody-panel'
@@ -46,6 +48,7 @@ function showPage(page) {
 	);
 }
 export function resetCustody() {
+	taskOrigin = undefined;
 	review = undefined;
 	delete byId('custody-review-panel').dataset.reviewTask;
 	savedCredential = undefined;
@@ -245,7 +248,9 @@ export function bindCustodyEvents() {
 	discard.addEventListener('click', () => {
 		if (state.operationInFlight) return;
 		clearTask();
-		showPage('list');
+		revisionFrom = undefined;
+		// Finish at the entry route rather than pushing the inventory after the draft.
+		if (!returnToNavigation(taskOrigin, returnControl)) showPage('list');
 	});
 	byId('custody-task-form').querySelector('.form-actions').prepend(discard);
 	byId('custody-use-credential').addEventListener('click', () => {
