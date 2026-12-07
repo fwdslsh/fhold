@@ -19,7 +19,7 @@ establish real host, authentication, recovery or model readiness.
 | Import assistant | `instance-restore-form` | Entire-instance and checkpoint formats; local versus remote source; empty destination; review and stopped-writer conditions. |
 | Folder picker | `remote-directory-dialog` | Path, parent, list, selection and cancel; no unrelated creation tutorial. |
 | Startup recovery | `recovery-form` | Failure, network correction and retry; never imply model readiness. |
-| Overview | Model, apps, saved backup schedule and attention state | Existing observations only; unknown stays unknown; service controls are under System. |
+| Overview | OpenCode web, Claude/Codex, private tasks, runtime maintenance | Common launch actions first; lifecycle controls together; image updates show their target separately; unknown stays unknown. |
 | Model overview | Default model, Connections | Known empty versus unavailable; current-model test cost; one actionable error. |
 | Service selection | `provider-form` service stage | All presets and searchable catalog; selecting a service never changes the default model. |
 | API key | `provider-form` details stage | One credential field; saved sign-in continuation; private values cleared on submission. |
@@ -192,3 +192,33 @@ keyboard and layout checks remain; they cannot establish usability by themselves
 
 These checks use synthetic native responses. They qualify interface behavior
 and presentation, not live provider authentication or a deployed instance.
+
+## Whole-app qualification — December 7, 2026
+
+The final pass reviewed the library, Overview, Model and provider stages, every
+Apps detail page, System tasks and editors, host preferences, new/import flows,
+and native-consent dialogs at 390px and 1365px. The sample-renderer journey
+capture covered 64 page states and 58 nested form states, with no horizontal
+document overflow. The shared renderer browser suite additionally covers narrow
+reflow, text resizing, focus, origin-sensitive Back/Cancel, drafts, unavailable
+operations, native confirmations and secret-handling boundaries.
+
+Corrections from this pass:
+
+- Shared task headings, record rows, control styles and editor widths replace
+  feature-specific layout overrides. Secondary actions remain visible controls;
+  form actions stay in document flow.
+- Runtime actions form one maintenance group. Image updates have their own target
+  row rather than mixing updates with start/restart/stop.
+- Remote connection actions are distinct from saved startup configuration; a
+  saved startup setting is never presented as proof of a connected session.
+- Private tasks use the same inventory/editor pattern, identify the Admin-created
+  task scope, and hide stale controls when inspection fails or is unavailable.
+- OpenCode uses one launch label across Docker and Azure, preserves URL copying,
+  and gives the final launch step after reconnecting.
+
+Validation: 247 unit tests and 10 browser suites (1,104 assertions) passed;
+TypeScript checking and the Admin bundle passed. Visual review is separate from
+these behavior checks. Scratch uses the real renderer with a sample bridge;
+this qualification does not claim live provider authentication, container
+lifecycle operations, real restores or an end-to-end AKM Web session.

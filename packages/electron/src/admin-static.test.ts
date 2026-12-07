@@ -1010,7 +1010,7 @@ describe('Admin static security boundary', () => {
 		bindConnectionsEvents();
 		await control('overview-opencode-link').listeners.get('click')?.({ preventDefault() {} });
 		expect(opened).toBe(false);
-		expect(control('notice-message').textContent).toContain('Connect this agent once');
+		expect(control('notice-message').textContent).toContain('Enter the OpenCode password');
 	});
 	it('keeps remote status failures in the selected remote view, with no local fallback', async () => {
 		state.currentSnapshot = normalizedSnapshot({
@@ -1965,11 +1965,11 @@ describe('Admin static security boundary', () => {
 		state.currentSnapshot = snapshot;
 		renderCredentials(snapshot);
 		const row = control('saved-access').children[0];
-		expect(row.children).toHaveLength(3);
+		expect(row.children).toHaveLength(2);
 		expect(row.children[0].textContent).toBe('guest — Chat only');
-		expect(row.children[1].textContent).toBe('Manage');
-		expect(row.children[1].dataset.manageSavedAccess).toBe('guest');
-		expect(row.children[2].textContent).toBe('Copy key');
+		expect(row.children[1].children[0].textContent).toBe('Manage');
+		expect(row.children[1].children[0].dataset.manageSavedAccess).toBe('guest');
+		expect(row.children[1].children[1].textContent).toBe('Copy key');
 		const dialog = html.slice(
 			html.indexOf('<dialog id="permissions-dialog"'),
 			html.indexOf('<dialog id="remote-dialog"')
@@ -2057,7 +2057,7 @@ describe('Admin static security boundary', () => {
 					`<h[23][^>]*><span>${name}<\\/span><span class="card-label">Experimental<\\/span><\\/h[23]>`
 				)
 			);
-		expect(html).toContain('<h2 tabindex="-1">Claude Desktop</h2>');
+		expect(html).toContain('<h2 tabindex="-1" class="task-title">Claude Desktop</h2>');
 		expect(html).toMatch(/id="claude-fields"[^>]*data-navigation="Claude"/);
 		expect(html).toContain('data-title="Claude Code"');
 		for (const tool of ['claude', 'codex']) {

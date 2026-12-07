@@ -171,11 +171,39 @@
 
 .panel > h2,
 .section-heading h2 {
-	margin: 4px 0 0;
+	margin: 0;
 	font-family: inherit;
 	font-size: var(--text-section);
 	line-height: 1.25;
 	letter-spacing: -0.015em;
+}
+
+/* Every task uses the same heading anatomy, including forms and nested pages. */
+h2.task-title,
+.section-heading > h2.task-title {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-sm) var(--space-control);
+	font-size: var(--text-title);
+	line-height: var(--leading-heading);
+	letter-spacing: -0.015em;
+	margin: 0;
+}
+.task-title > .card-label {
+	font-size: var(--text-caption);
+	font-weight: var(--weight-medium);
+	letter-spacing: 0;
+	padding: 2px var(--space-sm);
+	border: 1px solid var(--border-soft);
+	border-radius: var(--control-radius);
+}
+.task-header {
+	align-items: start;
+}
+.task-header > h2 {
+	flex: 1;
+	min-width: 0;
 }
 
 .section-heading {

@@ -384,7 +384,7 @@ it('qualifies AI account controls in real headless Chromium with the actual rend
 		);
 		expect(
 			await evaluate(
-				"document.querySelector('#update-stack').contains(document.querySelector('#update-image-tag'))"
+				"document.querySelector('#update-stack').closest('.update-summary').contains(document.querySelector('#update-image-tag'))"
 			)
 		).toBe(true);
 		expect(

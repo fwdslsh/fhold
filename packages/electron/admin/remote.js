@@ -61,10 +61,10 @@ export function renderRemoteStatus(snapshot) {
 			!available
 				? 'Unavailable for this instance'
 				: enabled === true
-					? 'Startup enabled'
+					? 'Enabled'
 					: enabled === false
-						? 'Startup disabled'
-						: 'Startup setting not reported',
+						? 'Disabled'
+						: 'Not reported',
 			'neutral'
 		);
 		for (const button of all(`[data-remote-connect="${name}"]`))

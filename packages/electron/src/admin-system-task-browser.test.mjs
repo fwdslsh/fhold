@@ -241,7 +241,8 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		).toBe(1);
 		await page.evaluate(() => (window.qa.failRead = false));
 		await open('custody-panel');
-		expect(await page.locator('#custody-task-list').textContent()).toContain('probe · Approved');
+		expect(await page.locator('#custody-task-list .collection-identity strong').textContent()).toBe('probe');
+		expect(await page.locator('#custody-task-list .collection-identity small').textContent()).toBe('Approved');
 		await page.locator('#custody-add-credential').click();
 		await page.locator('#custody-secret-name').fill('service');
 		await page.locator('#custody-secret-value').fill('synthetic-canary');

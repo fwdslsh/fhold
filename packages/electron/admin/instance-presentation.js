@@ -137,7 +137,7 @@ export function renderPlatformAccess(snapshot) {
 		const link = byId(id);
 		link.hidden = !deployment.clientUrl;
 		link.href = deployment.clientUrl || 'about:blank';
-		if (id === 'direct-url') link.textContent = deployment.clientUrl || 'Not reported';
+		if (id === 'direct-url') link.textContent = 'Open OpenCode';
 	}
 	setText(
 		'opencode-connection-help',

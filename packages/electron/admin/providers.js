@@ -423,8 +423,9 @@ export function renderProviderAccounts() {
 	);
 	for (const provider of accounts) {
 		const row = document.createElement('li');
+		row.className = 'collection-row';
 		const button = document.createElement('div');
-		button.className = 'provider-account-info';
+		button.className = 'collection-identity';
 		const name = document.createElement('span');
 		name.className = 'provider-account-name';
 		name.textContent = provider.name;

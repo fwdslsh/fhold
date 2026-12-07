@@ -35,6 +35,7 @@ state.api={welcome:async()=>({defaultInstance:{kind:'local',homeDir:'/test',avai
  }
  window.qa.calls.push({...input,confirmed:context.confirmed});
  if(input.action==='save-task') {await window.qa.saveGate;if(window.qa.failedTasks)throw Error('Synthetic host permission error: task could not be saved.');return {saved:true};}
+ if(input.action==='inspect'&&window.qa.failInspect)throw Error('Synthetic inspection unavailable');
  if(input.action==='inspect')return {enabled:true,tasks:['probe','second'],grants:window.qa.approved?['probe']:[]};
  if(input.action==='review')await window.qa.reviewGate;
  if(input.action==='review'&&(window.qa.corrupt||window.qa.failedReview===input.name))throw Error('Credential custody operation failed.');
@@ -80,6 +81,23 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.waitForFunction(() => (window as any).qa?.ready);
 		await page.locator('#custody-load').click();
 		expect(await page.locator('#custody-task-inventory').isVisible()).toBe(true);
+
+		// A failed refresh must not present the old inventory as editable/current.
+		await page.evaluate(() => (window as any).qa.failInspect = true);
+		await page.locator('#custody-load').click();
+		await page.waitForFunction(() => !(window as any).qa.state.operationInFlight);
+		expect(await page.locator('#custody-forms').isHidden()).toBe(true);
+		expect(await page.locator('#custody-status').innerText()).toContain('could not be loaded');
+		await page.evaluate(() => {
+			(window as any).qa.failInspect = false;
+			(window as any).qa.state.currentSnapshot.operations['agent.custody'] = {support:'unsupported',reason:'Unavailable on this host'};
+		});
+		await page.locator('#custody-load').click();
+		expect(await page.locator('#custody-forms').isHidden()).toBe(true);
+		expect(await page.locator('#custody-status').innerText()).toBe('Unavailable on this host');
+		await page.evaluate(() => (window as any).qa.state.currentSnapshot.operations['agent.custody'] = {support:'supported',availability:{state:'ready'}});
+		await page.locator('#custody-load').click();
+		expect(await page.locator('#custody-forms').isVisible()).toBe(true);
 		expect(await page.locator('#custody-secret-form').isHidden()).toBe(true);
 		expect(await page.locator('#custody-task-form').isHidden()).toBe(true);
 		await page.locator('#custody-add-credential').click();
@@ -95,7 +113,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		const script = '#!/bin/sh\nprintf "synthetic task\\n"\n';
 		expect(await page.locator('#custody-back').count()).toBe(0);
 		expect(await page.locator('#page-location').innerText()).toContain(
-			'Back to Private task access'
+			'Back to Private tasks & secrets'
 		);
 		expect(await page.locator('#custody-secret-form .form-actions button').count()).toBe(1);
 		await page.locator('#page-location button').click();
@@ -119,7 +137,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.locator('#custody-task-script').fill(script);
 		expect(await page.locator('#custody-back').count()).toBe(0);
 		expect(await page.locator('#page-location').innerText()).toContain(
-			'Back to Private task access'
+			'Back to Private tasks & secrets'
 		);
 		expect(await page.locator('#custody-task-discard').isVisible()).toBe(true);
 		// Nested task pages own one parent return, preserve nonsecret drafts, and use normal history.

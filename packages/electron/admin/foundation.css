@@ -197,13 +197,13 @@ button.primary.large {
 }
 
 button.secondary {
-	border-color: transparent;
-	background: transparent;
+	border-color: var(--border-soft);
+	background: var(--surface);
 	color: var(--ink);
 }
 
 button.secondary:hover:not(:disabled) {
-	border-color: transparent;
+	border-color: var(--border);
 	background: var(--surface-raised);
 }
 

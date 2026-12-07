@@ -158,6 +158,8 @@ export function renderRuntimeControls(snapshot) {
 		].join(', ')
 	);
 	byId('update-image-tag').title = reference;
+	setText('overview-update-target', byId('update-image-tag').textContent);
+	byId('overview-update-target').hidden = !reference;
 	const showUpdate = !byId('update-stack').hidden && (!!view.docker || !!reference);
 	byId('update-image-tag').hidden = !reference;
 	byId('update-stack').hidden = !showUpdate;

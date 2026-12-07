@@ -1,4 +1,63 @@
 /* Shared form anatomy. Features supply fields; this file owns their layout. */
+.button-row,
+.collection-toolbar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--action-gap);
+	margin: 0;
+}
+.collection-toolbar {
+	justify-content: space-between;
+}
+.collection-list {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	min-width: 0;
+}
+.collection-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-md);
+	padding-block: var(--space-md);
+	border-block-end: 1px solid var(--border-soft);
+}
+.update-summary:has(> [data-update-instance][hidden]) {
+	display: none;
+}
+.collection-row:last-child {
+	border-block-end: 0;
+}
+.collection-identity {
+	display: grid;
+	gap: var(--space-xs);
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.collection-identity > :is(small, p) {
+	margin: 0;
+	font-size: var(--text-caption);
+	color: var(--ink-soft);
+}
+.connection-launch {
+	display: grid;
+	gap: var(--space-md);
+}
+.setting-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-md);
+	padding-block: var(--space-md);
+	border-block-start: 1px solid var(--border-soft);
+}
+.setting-row > div {
+	display: grid;
+	gap: var(--space-xs);
+}
 .form-stack,
 .field-grid,
 .app-connection-body,
@@ -264,7 +323,7 @@ input[type="checkbox"] {
 .warning-callout {
 	display: grid;
 	gap: 4px;
-	margin-top: var(--space-lg);
+	margin: 0;
 	padding: 0;
 	border: 0;
 	border-radius: 0;
@@ -344,4 +403,11 @@ input[type="checkbox"] {
 	margin-bottom: 12px;
 	border-bottom: 1px solid var(--border-soft);
 	border-radius: var(--control-radius) var(--control-radius) 0 0;
+}
+
+@media (max-width: 420px) {
+	.collection-row:has(.button-row > :nth-child(2)) {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--space-sm);
+	}
 }

@@ -265,7 +265,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		expect(await page.locator('[data-remote-disable="claude"]').isVisible()).toBe(true);
 		await page.locator('[data-remote-disable="claude"]').click();
 		await idle();
-		expect(await page.locator('#claude-remote-status').innerText()).toBe('Startup disabled');
+		expect(await page.locator('#claude-remote-status').innerText()).toBe('Disabled');
 		await page.locator('[data-remote-enable="claude"]').click();
 		await page.locator('#remote-trust').check();
 		await page.locator('#remote-begin').click();

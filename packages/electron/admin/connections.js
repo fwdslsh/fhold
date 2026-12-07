@@ -230,7 +230,7 @@ export function renderConnectionLinks(snapshot) {
 	const mcp = details.mcp;
 	const claude = details.claude;
 	const directLink = byId('direct-url');
-	directLink.textContent = opencode?.url || 'Not connected';
+	directLink.textContent = 'Open OpenCode';
 	directLink.setAttribute('href', opencode?.url || 'about:blank');
 	directLink.hidden = !opencode?.url;
 	setText(
@@ -259,6 +259,7 @@ export function renderConnectionLinks(snapshot) {
 	])
 		for (const button of all(`[data-copy-field="${id}"]`))
 			button.disabled =
+				byId(id).hidden ||
 				!byId(id).textContent ||
 				byId(id).textContent === 'Not connected' ||
 				byId(id).textContent === 'Not reported' ||
@@ -424,7 +425,7 @@ export function bindConnectionsEvents() {
 			) {
 				showConnectionApp('opencode');
 				byId('native-agent-password').focus();
-				notice('Connect this agent once below, then Open OpenCode will sign your browser in.');
+				notice('Enter the OpenCode password to connect, then choose Open OpenCode.');
 				return;
 			}
 			let opened = false;
@@ -555,7 +556,8 @@ export function bindConnectionsEvents() {
 
 	for (const button of all('[data-copy-field]')) {
 		button.addEventListener('click', async () => {
-			const value = byId(button.dataset.copyField).textContent;
+			const field = byId(button.dataset.copyField);
+			const value = field.tagName === 'A' ? field.getAttribute('href') : field.textContent;
 			await operation('Copying connection value', () => state.api.copyText(value), 'Copied.');
 		});
 	}

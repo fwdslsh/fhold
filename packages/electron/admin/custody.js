@@ -151,25 +151,43 @@ export async function restoreCustodyReview(name) {
 	if (result?.review?.name === name) renderReview(result.review);
 }
 
+function unavailable(message) {
+	byId('custody-forms').hidden = true;
+	byId('custody-task-list').replaceChildren();
+	review = undefined;
+	delete byId('custody-review-panel').dataset.reviewTask;
+	byId('custody-review-panel').hidden = true;
+	byId('custody-status').textContent = message;
+	byId('custody-status').hidden = false;
+}
 async function load({ quiet = false } = {}) {
 	const capability = instanceCapability('agent.custody');
 	if (!capability.supported) {
-		byId('custody-status').textContent = capability.reason;
+		unavailable(capability.reason || 'Private tasks are unavailable for this assistant.');
 		return;
 	}
 	const result = await invoke({ action: 'inspect' }, false, { quiet });
-	if (!result) return;
+	if (!result) {
+		unavailable('Private tasks could not be loaded. Refresh to try again.');
+		return;
+	}
 	byId('custody-status').textContent =
 		result.reason ||
-		'Private task access is enabled. Credential values are never returned to Admin.';
+		(result.enabled ? '' : 'Private tasks are not enabled on this assistant.');
+	byId('custody-status').hidden = !byId('custody-status').textContent;
 	byId('custody-forms').hidden = !result.enabled;
 	if (!result.enabled) renderReview(undefined);
 	byId('custody-task-list').replaceChildren();
 	for (const name of result.tasks || []) {
 		const row = document.createElement('div');
-		row.className = 'mapping-row';
-		const identity = document.createElement('span');
-		identity.textContent = `${name} · ${result.grants?.includes(name) ? 'Approved' : 'Not approved'}`;
+		row.className = 'collection-row';
+		const identity = document.createElement('div');
+		identity.className = 'collection-identity';
+		const title = document.createElement('strong');
+		title.textContent = name;
+		const status = document.createElement('small');
+		status.textContent = result.grants?.includes(name) ? 'Approved' : 'Needs approval';
+		identity.append(title, status);
 		row.append(identity);
 		const button = document.createElement('button');
 		button.type = 'button';
@@ -180,12 +198,16 @@ async function load({ quiet = false } = {}) {
 			returnControl = button;
 			return invoke({ action: 'review', name });
 		});
-		row.append(button);
+		const actions = document.createElement('div');
+		actions.className = 'button-row';
+		actions.append(button);
+		row.append(actions);
 		if (result.grants?.includes(name)) {
 			const revoke = document.createElement('button');
 			revoke.type = 'button';
-			revoke.className = 'secondary';
-			revoke.textContent = `Revoke ${name}`;
+			revoke.className = 'text-button danger';
+			revoke.textContent = 'Revoke';
+			revoke.setAttribute('aria-label', `Revoke ${name}`);
 			revoke.addEventListener('click', async () => {
 				if (
 					state.operationInFlight ||
@@ -199,13 +221,13 @@ async function load({ quiet = false } = {}) {
 					await load({ quiet: true });
 				}
 			});
-			row.append(revoke);
+			actions.append(revoke);
 		}
 		byId('custody-task-list').append(row);
 	}
 	if (!result.tasks?.length) {
 		const empty = document.createElement('p');
-		empty.textContent = 'No Admin-created tasks yet.';
+		empty.textContent = 'No tasks created in Admin yet.';
 		byId('custody-task-list').append(empty);
 	}
 }

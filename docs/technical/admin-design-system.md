@@ -80,12 +80,12 @@ without copying platform-specific toolbar placement.
 
 | Role | Treatment |
 | --- | --- |
-| Page identity | 28px / 600, one visible primary heading |
+| Page identity | 24px / 600, one visible primary heading |
 | Task/editor heading | 24px / 600 |
 | Selected model | 32px / 600; the model itself supplies the identity |
 | Section | 20px / 600; compact field-group headings use 16px / 600 |
 | Body and field labels | 16px / 400 or 500, 1.5 line height |
-| Action labels | 15px / 500, shared across buttons, including Cancel |
+| Action labels | 16px / 500, shared across buttons, including Cancel |
 | Supporting text and metadata | 14px / 400; never substitute for a field label or action |
 | Mobile navigation labels | 12px paired with icons, inside targets at least 44px high |
 | Spacing | 4, 8, 12, 16, 24, 32, 48, 64px relationship scale |
@@ -102,7 +102,7 @@ instructions and editable prose do not.
 
 | Component | Rule |
 | --- | --- |
-| Button | Primary for the main action; borderless secondary for supporting actions, with a raised hover surface. Related actions share the control type role, at least 44px height and 8px spacing. Cancel and Done retain full text contrast and padding. Use icons only for familiar operations, with accessible names. |
+| Button | Primary for the main action; subtle bordered secondary for supporting commands, with a raised hover surface. Related actions share the control type role, at least 44px height and 8px spacing. Cancel and Done retain full text contrast and padding. Use icons only for familiar operations, with accessible names. |
 | Field | Persistent visible label, filled surface and bottom boundary, full-width within its form, helper only where a choice needs context, common height with its adjacent button. A placeholder is not a label. Show invalid styling after interaction or submission, never because an untouched required field is empty. |
 | Checkbox/radio | 16px native mark and a generous clickable label. Never turn ordinary options into oversized colored switches or policy cards. |
 | Navigation | Same icon/text alignment and neutral selected surface; `aria-current` identifies the active page. The agent picker has no brand mark or path. |
@@ -190,18 +190,14 @@ Logs and installation details remain under System, not on a separate cloud page.
   New, Import and Open folder share one row with columns sized to their labels, including on narrow
   screens; accessible names retain their full purpose. Paths are
   bounded to two visual lines, with full values preserved for search and access.
-- **Overview:** answer what the assistant uses and whether anything needs attention.
-  Lead with observed running state and the chat action. Put the native default
-  model/provider in one compact row, followed by enabled apps and service controls.
-  Do not borrow the dedicated Model screen's display typography. On desktop the
-  session and service controls occupy the left column, apps the right; on phones
-  they follow session, apps, services. The parent grid alone owns section spacing.
-  Unknown observations stay unknown. A running container is not proof of model
-  readiness. Backup schedules belong under System; they are not protection evidence
-  and do not warrant an Overview shortcut. Reuse existing observations;
-  do not add background probes, paid tests, or lifecycle operations.
-  Errors and unapplied service settings link to their owning task. Do not repeat
-  the assistant name, paths, image table, or a catalog of navigation cards.
+- **Overview:** expose the common actions: OpenCode web, Claude Code remote access,
+  Codex pairing, private tasks and credentials, updates, service controls and logs.
+  Use one connection/action list and one service-maintenance area; two columns on
+  desktop and reading order on phones. Keep update targets beside their action,
+  separate from restart/stop. Model selection belongs on Model, backups in System.
+  Do not repeat the assistant name, paths or the full service table. Observed
+  running state does not prove authentication or native-agent readiness. Errors
+  link to their owning task; no background probes or paid tests populate this page.
 - **System → Services:** owns start, restart, stop and update, observed service
   versions and service warnings. Preserve native confirmations and custom image
   pins. Overview exposes Start/Restart/Stop and Logs shortcuts using these same
@@ -319,3 +315,14 @@ only, and explicit return controls consume that history rather than adding anoth
 parent entry. New instances reset detail navigation. Keep normal status compact;
 use open grouped rows for task menus and reserve enclosed surfaces for inputs,
 dialogs and warnings that need attention.
+
+
+## Shared component ownership
+
+- `foundation.css` owns controls and their primary, secondary, text and icon variants. Commands are visibly buttons; navigation remains a link or a destination row. Do not restyle a command as plain body text.
+- `forms.css` owns field groups, non-sticky action footers, collection rows and startup setting rows. Hosts, model connections, saved access and private tasks use the same identity/actions anatomy. Parent gaps own spacing; statuses and lists do not add another top margin.
+- `layout.css` owns task headings, metadata badges and workspace navigation. A task heading does not also receive `section-heading` layout rules. All editors, including private credentials and task review, use the shared left-aligned editor rail.
+- Image updates show their target separately from lifecycle controls. The update confirmation and pending-change review retain their native behavior.
+- Remote-worker startup is a saved setting, not evidence of authentication or pairing. Getting a native connection link remains an explicit operation. Failed private-task inspection removes stale mutation controls; refreshing must succeed before they reappear.
+
+The [GOV.UK button guidance](https://design-system.service.gov.uk/components/button/) informs action wording and primary/secondary emphasis; [WCAG consistent navigation](https://www.w3.org/WAI/WCAG22/Understanding/consistent-navigation.html) informs stable ordering. These are design inputs, not claims of complete accessibility conformance.

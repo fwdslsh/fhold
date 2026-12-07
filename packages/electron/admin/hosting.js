@@ -267,9 +267,9 @@ function renderConnectionList() {
 	list.replaceChildren();
 	for (const connection of savedConnections.filter((item) => item.id !== 'local')) {
 		const row = document.createElement('section');
-		row.className = 'hosting-connection-row';
+		row.className = 'collection-row';
 		const description = document.createElement('div');
-		description.className = 'hosting-connection-description';
+		description.className = 'collection-identity';
 		const title = document.createElement('strong');
 		title.textContent = connection.label;
 		const location = document.createElement('p');

@@ -189,8 +189,9 @@ export function renderCredentials(snapshot) {
 	list.replaceChildren();
 	for (const choice of choices) {
 		const row = document.createElement('div');
-		row.className = 'mapping-row';
+		row.className = 'collection-row';
 		const label = document.createElement('span');
+		label.className = 'collection-identity';
 		label.textContent = choice.label;
 		const button = document.createElement('button');
 		button.type = 'button';
@@ -206,7 +207,10 @@ export function renderCredentials(snapshot) {
 		copy.dataset.copySavedAccess = choice.value;
 		copy.setAttribute('aria-label', `Copy key for ${choice.value}`);
 		copy.hidden = !instanceCapability('apps.credentials.revealKey', snapshot).supported;
-		row.append(label, button, copy);
+		const actions = document.createElement('div');
+		actions.className = 'button-row';
+		actions.append(button, copy);
+		row.append(label, actions);
 		list.append(row);
 	}
 	if (!choices.length && !unavailable) {
