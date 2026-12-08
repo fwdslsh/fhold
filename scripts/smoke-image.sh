@@ -255,7 +255,7 @@ verify_optional_failure_isolation() {
 	docker run -d --name "$container" --init --network none \
 		--cap-drop=ALL --security-opt no-new-privileges:true \
 		-e OPENCODE_SERVER_PASSWORD=assistant-smoke-password-0000000000000000 \
-		-e FH_SCHEDULER_ENABLED=invalid -e FH_KEEPALIVE_URL=invalid \
+		-e FH_SCHEDULER_ENABLED=invalid -e FH_KEEPALIVE_MODE=aggressive -e FH_KEEPALIVE_URL=invalid \
 		-e FH_CODEX_REMOTE=invalid -e FH_CLAUDE_REMOTE=0 \
 		-e FH_SHUTDOWN_SECONDS=invalid "$image" >/dev/null
 	wait_for_health
@@ -378,6 +378,10 @@ assistant)
 		"$image" >/dev/null
 	wait_for_health
 	if [ "$phase" = activity ]; then
+		if image_includes claude; then
+			docker cp scripts/smoke-claude-activity.mjs "$container:/tmp/smoke-claude-activity.mjs"
+			docker exec "$container" bun /tmp/smoke-claude-activity.mjs
+		fi
 		if image_includes codex; then
 			docker cp scripts/smoke-codex-activity.mjs "$container:/tmp/smoke-codex-activity.mjs"
 			docker exec "$container" bun /tmp/smoke-codex-activity.mjs
@@ -415,6 +419,10 @@ assistant)
 	fi
 	docker cp scripts/smoke-akm-harnesses.mjs "$container:/tmp/smoke-akm-harnesses.mjs"
 	docker exec "$container" bun /tmp/smoke-akm-harnesses.mjs
+	if [ "$phase" = all ] && image_includes claude; then
+		docker cp scripts/smoke-claude-activity.mjs "$container:/tmp/smoke-claude-activity.mjs"
+		docker exec "$container" bun /tmp/smoke-claude-activity.mjs
+	fi
 	if [ "$phase" = all ] && image_includes codex; then
 		docker cp scripts/smoke-codex-activity.mjs "$container:/tmp/smoke-codex-activity.mjs"
 		docker exec "$container" bun /tmp/smoke-codex-activity.mjs

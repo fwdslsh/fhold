@@ -501,8 +501,10 @@ Guardian's own authentication and request protections remain unchanged.
   not fail core readiness.
 - Optional conditional HTTP keep-alive uses native fhold activity hooks and
   the existing Supercronic process, independently of user task enablement. It
-  has no cloud API authority or work-age expiry. Unknown activity keeps the
-  instance awake; managed hooks must remain enabled. Native supervisors use the
+  has no cloud API authority or work-age expiry. Keep-alive defaults off. Confirmed
+  sends only for confirmed work; aggressive also sends for unknown activity;
+  always sends without observing activity. Unknown stays degraded regardless
+  of send policy; activity-based modes require native hook coverage. Native supervisors use the
   installed CLI's account status to wait in `sign-in-needed` before launching an
   unsigned-in worker. This inactive state permits idle without fabricating native
   hook observations. Failed status checks and missing signed-in worker coverage

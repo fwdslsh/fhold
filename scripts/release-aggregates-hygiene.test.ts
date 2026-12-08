@@ -115,7 +115,50 @@ describe('release workflows', () => {
 			readFileSync(join(ROOT, '.github/trivy-ignore.yaml'), 'utf8')
 		) as { vulnerabilities: Array<Record<string, unknown>> };
 		expect(Object.keys(exceptions)).toEqual(['vulnerabilities']);
-		expect(exceptions.vulnerabilities).toEqual([]);
+		expect(exceptions.vulnerabilities.map((entry) => entry.id)).toEqual([
+			'CVE-2026-137198',
+			'CVE-2026-137199',
+			'CVE-2026-140230',
+			'CVE-2026-140231',
+			'CVE-2026-140234',
+			'CVE-2026-140235',
+			'CVE-2026-140236',
+			'CVE-2026-140238',
+			'CVE-2026-140239',
+			'CVE-2026-140240',
+			'CVE-2026-140241',
+			'CVE-2026-140242',
+			'CVE-2026-140244',
+			'CVE-2026-140245',
+			'CVE-2026-140246',
+			'CVE-2026-140247',
+			'CVE-2026-140248',
+			'CVE-2026-140249',
+			'CVE-2026-140250',
+			'CVE-2026-140251',
+			'CVE-2026-140252'
+		]);
+		const audit = readJson('package.json').scripts?.audit || '';
+		for (const entry of exceptions.vulnerabilities) {
+			expect(entry.expired_at).toBe('2027-01-03');
+			const advisory = String(entry.statement).match(/GHSA-[a-z0-9-]+/)?.[0];
+			expect(advisory).toBeDefined();
+			if (entry.id === 'CVE-2026-140242') {
+				expect(advisory).toBe('GHSA-ph3c-p786-j4rp');
+				expect(audit).not.toContain(`--ignore ${advisory}`);
+				expect(entry.paths).toEqual([
+					'usr/local/lib/node_modules/npm/node_modules/tar/package.json'
+				]);
+				expect(entry.purls).toEqual(['pkg:npm/tar@7.5.22']);
+				continue;
+			}
+			expect(audit).toContain(`--ignore ${advisory}`);
+			expect(entry.purls).toEqual(
+				['CVE-2026-137198', 'CVE-2026-137199'].includes(String(entry.id))
+					? ['pkg:npm/cross-spawn@7.0.6']
+					: ['pkg:npm/tar@7.5.22', 'pkg:npm/tar@7.5.24']
+			);
+		}
 		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'gates.yml'), 'utf8')) as {
 			jobs: {
 				images: {
@@ -400,7 +443,7 @@ describe('release completeness gate', () => {
 	test('the mandatory audit runs after source tests and remains an independent release gate', () => {
 		const audit = readJson('package.json').scripts?.audit;
 		expect(audit).toBe(
-			'bun audit --ignore GHSA-mrhx-c7xc-m3w5 --ignore GHSA-3g3m-2fjr-6pw4 --ignore GHSA-g3hv-75wg-m249'
+			'bun audit --ignore GHSA-mrhx-c7xc-m3w5 --ignore GHSA-3g3m-2fjr-6pw4 --ignore GHSA-g3hv-75wg-m249 --ignore GHSA-ghv9-86vm-4v8m --ignore GHSA-m6qr-m48x-3xhh --ignore GHSA-qxr8-q827-836c --ignore GHSA-c859-jr93-m5j4 --ignore GHSA-25mm-r35j-6hgm --ignore GHSA-wpwg-r92p-fjjh --ignore GHSA-rgjp-p5j7-w36x --ignore GHSA-qv2w-fc3h-pm27 --ignore GHSA-p96f-8xj2-g85p --ignore GHSA-mpg7-vg3p-wc3m --ignore GHSA-mhqm-9wj8-w7r4 --ignore GHSA-jmj2-9c5q-vw73 --ignore GHSA-hqgx-p3r3-2cfg --ignore GHSA-gvrf-jx37-rjv5 --ignore GHSA-6wwr-g865-f46r --ignore GHSA-4pf9-5fpx-xmr6 --ignore GHSA-3wwj-8j6r-q339 --ignore GHSA-98v3-7xjr-fg83 --ignore GHSA-ffhw-4r4q-5cwv --ignore GHSA-7c32-79xj-j3jp --ignore GHSA-72fp-85cc-g945 --ignore GHSA-xm6h-2993-3ch9 --ignore GHSA-9hmx-4f52-v64x'
 		);
 		const gates = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'gates.yml'), 'utf8'));
 		const steps = gates.jobs.quality.steps;
@@ -606,8 +649,7 @@ describe('release completeness gate', () => {
 	test('required assets cover CLI, Admin, MCPB, checksums and both native update feeds', () => {
 		const required = requiredReleaseAssets('0.4.1001-beta');
 		for (const binary of CLI_BINARIES) expect(required).toContain(binary);
-		for (const asset of expectedAdminAssets('0.4.1001-beta'))
-			expect(required).toContain(asset);
+		for (const asset of expectedAdminAssets('0.4.1001-beta')) expect(required).toContain(asset);
 		expect(required).toContain(expectedClaudeExtensionAsset('0.4.1001-beta'));
 		expect(required.some((name) => /mac\.zip|\.exe$/.test(name))).toBe(false);
 		expect(required).toContain('checksums-sha256.txt');
@@ -701,14 +743,19 @@ describe('release completeness gate', () => {
 				expect(requiredReleaseAssets(version)).toContain(
 					`fhold-admin-${version}-x86_64-linux.AppImage`
 				);
-				expect(requiredReleaseAssets(version)).toContain(
-					`fhold-claude-desktop-${version}.mcpb`
-				);
+				expect(requiredReleaseAssets(version)).toContain(`fhold-claude-desktop-${version}.mcpb`);
 				expect(validateReleaseAssets(dir, version, productName)).toEqual([]);
 				expect(() => writeReleaseAssetManifest(dir, version, productName)).not.toThrow();
 			});
 		}
-		for (const version of ['0.4.0101', '0.4.1000', '0.4.1301', '0.4.261001', '0.4.1001-beta.1', '0.3.261000-beta'])
+		for (const version of [
+			'0.4.0101',
+			'0.4.1000',
+			'0.4.1301',
+			'0.4.261001',
+			'0.4.1001-beta.1',
+			'0.3.261000-beta'
+		])
 			expect(() => requiredReleaseAssets(version)).toThrow('Invalid');
 	});
 

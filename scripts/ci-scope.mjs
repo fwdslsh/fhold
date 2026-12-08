@@ -277,6 +277,19 @@ export function runtimeImpact(files, readBefore, readAfter) {
 			}
 			continue;
 		}
+		if (path === 'package.json') {
+			// The root audit command is a qualification gate, not an install or
+			// artifact-build input. Changing it still runs CI, but does not change
+			// retained runtime bytes. All other root metadata remains conservative.
+			try {
+				const normalize = (text) => {
+					const value = JSON.parse(withoutVersion(text));
+					if (value.scripts) delete value.scripts.audit;
+					return value;
+				};
+				if (isDeepStrictEqual(normalize(readBefore(path)), normalize(readAfter(path)))) continue;
+			} catch { /* Unknown manifests affect all components. */ }
+		}
 		if (path.endsWith('/package.json') || path === 'package.json' || path.endsWith('/plugin.json') || path === 'packages/claude-desktop/manifest.json') {
 			try { if (withoutVersion(readBefore(path)) === withoutVersion(readAfter(path))) continue; } catch {}
 		}

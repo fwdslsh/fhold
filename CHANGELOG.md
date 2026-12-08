@@ -16,14 +16,43 @@ Inspect existing workers despite pending startup changes, and check the running
 worker configuration before manual sign-in. Enforce existing project ownership
 checks before native setup, connection and Codex hook operations.
 
-## 0.4.1116 — Clearer Admin navigation and refreshed stack
+## 0.4.1202-beta — Explicit keep-alive policies, off by default
+
+Keep-alive now defaults to `off`, including when a URL remains configured.
+Choose `confirmed` to send only for confirmed work, `aggressive` to also send when
+observation is uncertain, or `always` to send regardless of activity. Both
+activity-based modes retain degraded diagnostics when observation fails.
+Replace the earlier beta's explicit `FH_KEEPALIVE_MODE=activity` with
+`aggressive` to retain its behavior; a URL alone no longer enables heartbeats.
+
+Include the separately approved temporary GHSA-m6qr-m48x-3xhh / CVE-2026-137198
+exception for upstream-pinned cross-spawn 7.0.6, without changing upstream
+constraints. AKM CLI/Web 0.10.261138 and plugins 0.10.261201 remain the current
+stable releases checked during preparation. Other noncritical dependency updates
+are deferred to a dependency batch; OpenCode remains held at 2.2.6.
+Publish AIO/Slim Assistant, CLI and Admin; retain unchanged Guardian/Portal and
+extension versions.
+
+## 0.4.1201-beta — Stable AKM, reliable heartbeats and clearer Admin navigation
+
+Add `FH_KEEPALIVE_MODE=always` for continuous HTTP heartbeats, preserving
+activity-based behavior by default. Unknown activity now reports degraded status
+even when heartbeats succeed; status reads the last scheduler receipt and detects
+missing/stale ticks. Isolate OpenCode observer coverage by location/generation,
+preserve overlapping shell work across turn completion, retain native Codex busy
+observations, and avoid inventing background work from absent Claude subagent
+metadata. Session-scoped hook faults clear on that session's end. Simplify
+duplicate readiness state and diagnostic reads while retaining conservative
+handling of detected OpenCode coverage loss across native unloads.
 
 Replace Admin's nested management accordions with task cards and dedicated
 pages with Back navigation. Browse assistants by location, keep unsaved edits
 when returning from browsing, and use full-width screens with left-aligned
 headers. Knowledge continues to open AKM Web automatically in its embedded view.
 
-Update AKM CLI/Web to **0.10.261135** and harness plugins to **0.10.261141**.
+Update AKM CLI/Web to stable **0.10.261138** and harness plugins to stable
+**0.10.261201**, including the matching bundled CLI in both native plugins.
+See the [stable AKM review](docs/operations/akm-stable-refresh-2026-12-03.md).
 Refresh Node, Bun, npm, Claude Code, Codex, Playwright, Electron and supported
 Slack dependencies. Fix native plugin startup and Knowledge initialization.
 See the [dependency review](docs/operations/dependency-refresh-2026-11-28.md)
@@ -33,7 +62,8 @@ OpenCode remains **2.2.6** pending investigation of the reported background-agen
 issue. Existing approved source-audit exceptions remain until supported parent
 packages provide fixes; no incompatible transitive overrides are added.
 
-Prepare a full stable release: AIO/Slim Assistant, Guardian, Portal, Linux
+Include the previously unpublished 0.4.1116 candidate changes in this full beta:
+AIO/Slim Assistant, Guardian, Portal, Linux
 x64/arm64 CLI and Admin, and the optional desktop extension. Existing instances
 are not upgraded automatically.
 

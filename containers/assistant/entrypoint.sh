@@ -456,10 +456,10 @@ if ! refresh_native_plugins >"$RUNTIME_DIR/native-plugins.log" 2>&1; then
   mark_degraded native-plugins 'Built-in native plugin refresh needs attention. Inspect native plugin lists and private startup diagnostics; account state and hook consent remain unchanged.'
 fi
 KEEPALIVE_ENABLED=0
-if fhold-keepalive init >/dev/null; then
-  if [ -n "${FH_KEEPALIVE_URL:-}" ]; then KEEPALIVE_ENABLED=1; fi
+if keepalive_config=$(fhold-keepalive init); then
+  if jq -e '.enabled == true' <<<"$keepalive_config" >/dev/null; then KEEPALIVE_ENABLED=1; fi
 else
-  mark_degraded keepalive 'Keep-alive could not initialize. Correct its URL or authorization-file settings and restart; the agent remains available.'
+  mark_degraded keepalive 'Keep-alive could not initialize. Correct its mode, URL or authorization-file settings and restart; the agent remains available.'
 fi
 
 # AKM reads never build the index. Build or refresh it once per boot, after

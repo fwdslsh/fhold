@@ -321,8 +321,9 @@ exceptions pending supported upstream fixes. Track removal in
   (latest 3.25.76), so its source-audit exception remains. MCPB packs
   repository-owned manifests; do not describe this remaining exposure as patched.
 
-`bun run audit` excludes the remaining Zod advisory and the two explicitly
-approved glob/minimatch findings below; raw `bun audit` still reports them.
+`bun run audit` excludes the remaining Zod advisory, the two explicitly
+approved glob/minimatch findings below and the December 3 exceptions linked
+below; raw `bun audit` still reports them.
 No global major-version override, vendor patch, severity-wide exclusion or
 disabled audit is introduced. Source checks run before the mandatory audit, so
 an advisory cannot hide unrelated test failures. The separately approved Assistant
@@ -347,22 +348,38 @@ findings through OpenCode's SDK/util dependencies and Electron's packaging chain
   memory with hostile patterns. Patched in 11.0.1.
 
 These are acceptance of unresolved findings, not fixes or unreachable-code
-claims. The root audit command ignores only their exact IDs, alongside the
-existing MCPB Zod ID. The mandatory audit still gates images and catches all
-other advisories; raw reports remain unfiltered. No image exception, unsupported
+claims. Their root audit exceptions use exact IDs, alongside the existing MCPB
+Zod ID and the separately approved December 3 list below. The mandatory audit
+still catches unapproved advisories; raw reports remain unfiltered. No unsupported
 major override or installed vendor edit is added. Adopt supported parent-chain
 fixes and remove each ignore when its affected chains are patched. Re-review
 before the next release. The November 28, 2026 dependency review confirms that
 the supported parent-chain fixes remain outstanding.
 
+## December 3 dependency-audit exceptions
+
+For PR #140, the product owner approved 22 additional exact advisory IDs in
+cross-spawn, glob, minimatch and tar after compatible security updates and a
+supported migration of fhold-owned archive handling to tar 8.1.1. Upstream
+constraints still retain vulnerable transitive packages. The complete approved
+list, affected owners, exposure and removal criteria are in
+[the PR 140 dependency audit](./pr140-dependency-audit.md).
+PR 142 separately adds the owner-approved GHSA-m6qr-m48x-3xhh /
+CVE-2026-137198 cross-spawn exception, documented in the same audit. It is
+limited to the exact finding and affected 7.0.6 image package, with the same
+January 3, 2027 image expiry.
+Keep raw reporting and mandatory audit checks enabled. Re-review before the next
+release and remove exceptions as supported parent chains become patched.
+
 ## Assistant image exceptions removed with npm 12.2.2
 
 The November 8 dependency update selects supported **npm 12.2.2**, whose official
 tarball bundles **Undici 6.29.1**. That version patches all three findings listed
-below. Remove their expired exceptions; `.github/trivy-ignore.yaml` now has an
-empty vulnerability list. Raw reporting and mandatory critical/fixable-high
-gates remain enabled, with native npm/npx and image checks required on the PR.
-There is no vendor edit, override, renewed expiry or replacement exception.
+below. Their expired exceptions were removed, leaving an empty image list at
+that release. The separate December 3 approvals above are the current exceptions;
+they do not renew these historical Undici exceptions. Raw reporting and mandatory
+critical/fixable-high gates remain enabled, with native npm/npx and image checks
+required. There is no vendor edit or dependency override.
 
 ### Historical image exception scope (October 26–November 6)
 

@@ -36,7 +36,8 @@ writeFileSync(join(home, 'config.toml'),
 	`\n[model_providers.offline]\nname="offline"\nbase_url="http://127.0.0.1:${provider.port}/v1"\nwire_api="responses"\nrequires_openai_auth=false\nrequest_max_retries=0\nstream_max_retries=0\n`);
 const env = remoteEnvironment({ ...process.env, HOME: root, CODEX_HOME: home, FH_RUNTIME_DIR: runtime, AKM_AUTO_MEMORY: '0', AKM_AUTO_LEARNING: '0' });
 const options = { env, workdir };
-const ready = () => existsSync(join(runtime, 'activity/codex.ready'));
+const observed = () => JSON.parse(readFileSync(join(runtime, 'remote/codex-activity.json'), 'utf8')).activity;
+const ready = () => ['busy', 'idle'].includes(observed());
 const busy = () => readdirSync(join(runtime, 'activity')).filter(name => name.startsWith('codex-')).length;
 async function until(check, label, timeout = 35_000) {
 	const start = performance.now();
@@ -56,9 +57,12 @@ try {
 	// The production observer never approves or changes hooks.
 	const review = await withCodexRecall(rpc => reviewRecall(rpc, 'fhold@fhold-plugins'), options);
 	assert.equal(review.status, 'approval-needed');
-	server = Bun.spawn(['codex', 'app-server', '--listen', 'unix://'], { env, cwd: workdir, stdout: 'ignore', stderr: 'ignore' });
+	// Match the production supervisor's detached process group. Native shutdown
+	// must not signal the test runner that is awaiting the final assertions.
+	server = Bun.spawn(['setsid', 'codex', 'app-server', '--listen', 'unix://'], { env, cwd: workdir, stdout: 'ignore', stderr: 'ignore' });
 	abort = new AbortController();
-	observer = monitorCodexActivity({ env, root: runtime, signal: abort.signal, alive: () => server.exitCode === null && !abort.signal.aborted });
+	// The supervisor owns heartbeat policy; the native child's sanitized env does not.
+	observer = monitorCodexActivity({ env: { ...env, FH_KEEPALIVE_MODE: 'confirmed', FH_KEEPALIVE_URL: 'http://127.0.0.1:9/tick' }, root: runtime, signal: abort.signal, alive: () => server.exitCode === null && !abort.signal.aborted });
 	await until(() => existsSync(join(home, 'app-server-control/app-server-control.sock')), 'native socket');
 	await Bun.sleep(500);
 	assert.equal(ready(), false, 'Unapproved hooks must not establish coverage');
@@ -99,6 +103,7 @@ try {
 			assert.ok(busy() > 0, 'Quiet active turn was cleared by an older failure');
 			await Bun.sleep(250);
 		}
+		assert.equal(observed(), 'busy', 'Native observer must publish quiet active work');
 		await rpc('turn/interrupt', { threadId, turnId }); await terminal('interrupted');
 		record({ case: 'quiet active then interrupted', protectedMs: performance.now() - quietStart, clearMs: await until(() => busy() === 0, 'interrupted idle') });
 		await start('fail'); await terminal('failed');
@@ -111,6 +116,7 @@ try {
 		await changeRecall(rpc, 'approve', disabled.digest, 'fhold@fhold-plugins');
 		record({ case: 'loaded idle conversation after restored native consent', readyMs: await until(ready, 'restored loaded idle coverage'), busy: busy() });
 		assert.equal(busy(), 0);
+		assert.equal(observed(), 'idle');
 	}, { env, timeoutMs: 180_000 });
 	assert.equal(server.exitCode, null);
 	console.log(JSON.stringify({ nativeBinary: Bun.spawnSync(['codex', '--version']).stdout.toString().trim(), provider: 'offline controlled fixture', sandbox: 'workspace-write', accountQualification: false, results }));

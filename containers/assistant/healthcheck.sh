@@ -41,10 +41,12 @@ fi
 if [ "${FH_SCHEDULER_ENABLED-1}" = 1 ] && [ ! -s "$runtime/degraded-scheduler" ]; then
   alive scheduler || warning 'Scheduled tasks are unavailable. Check scheduler logs and restart to resume them; the agent is still usable.'
 fi
-if [ -n "${FH_KEEPALIVE_URL:-}" ] && [ ! -s "$runtime/degraded-keepalive" ]; then
-  alive scheduler || warning 'Keep-alive is unavailable. Check scheduler logs and restart; the agent is still usable.'
-  if ! fhold-keepalive status >/dev/null; then
-    warning 'Keep-alive needs attention. Review its configuration and recent logs; failed requests retry automatically.'
+if [ ! -s "$runtime/degraded-keepalive" ]; then
+  if ! keepalive_status=$(fhold-keepalive status 2>/dev/null); then
+    warning 'Keep-alive needs attention. Run fhold-keepalive status for its mode and reason. Unknown activity continues heartbeat attempts in aggressive mode and suppresses them in confirmed mode. Failed requests retry automatically.'
+  fi
+  if jq -e '.enabled == true' <<<"$keepalive_status" >/dev/null 2>&1; then
+    alive scheduler || warning 'Keep-alive is unavailable. Check scheduler logs and restart; the agent is still usable.'
   fi
 fi
 for tool in codex claude; do

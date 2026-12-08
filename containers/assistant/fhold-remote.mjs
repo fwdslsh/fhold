@@ -164,15 +164,21 @@ export function retireFinishedCodexTurns(finished, root) {
 }
 
 export async function monitorCodexActivity({ env, alive, signal, root }) {
+	if (!env.FH_KEEPALIVE_URL || !['aggressive', 'confirmed'].includes(env.FH_KEEPALIVE_MODE)) return;
 	const control = env.CODEX_HOME || (env.HOME && join(env.HOME, '.codex'));
-	const ready = join(root, 'activity', 'codex.ready');
-	const unknown = () => {
-		try { unlinkSync(ready); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+	const observationFile = join(root, 'remote', 'codex-activity.json');
+	mkdirSync(dirname(observationFile), { recursive: true, mode: 0o700 });
+	const recordActivity = (activity) => {
+		const temporary = `${observationFile}.tmp`;
+		writeFileSync(temporary, JSON.stringify({ activity, checkedAt: new Date().toISOString() }), {
+			mode: 0o600
+		});
+		renameSync(temporary, observationFile);
 	};
 	try {
 		while (control && alive()) {
 			if (!existsSync(join(control, 'app-server-control', 'app-server-control.sock'))) {
-				unknown();
+				recordActivity('unknown');
 				await pause(250, undefined, { signal });
 				continue;
 			}
@@ -181,15 +187,18 @@ export async function monitorCodexActivity({ env, alive, signal, root }) {
 				if (!alive()) return;
 				if (!observation.known) throw Error('Native observation unavailable');
 				retireFinishedCodexTurns(observation.finished, root);
-				if (observation.idle) writeFileSync(ready, '', { mode: 0o600 });
+				recordActivity(observation.idle ? 'idle' : 'busy');
 			} catch {
 				// Losing native coverage is conservative, even after an earlier success.
-				unknown();
+				recordActivity('unknown');
 			}
 			await pause(20_000, undefined, { signal });
 		}
 	} catch (error) {
-		if (!signal?.aborted) { unknown(); throw error; }
+		if (!signal?.aborted) {
+			recordActivity('unknown');
+			throw error;
+		}
 	}
 }
 
@@ -279,7 +288,10 @@ export async function superviseRemote(
 	process.on('SIGUSR2', answer);
 	try {
 		while (!stopping) {
-			try { unlinkSync(join(dirname(directory), 'activity', `${tool}.ready`)); }
+			const observationFile = tool === 'codex'
+				? join(directory, 'codex-activity.json')
+				: join(dirname(directory), 'activity', `${tool}.ready`);
+			try { unlinkSync(observationFile); }
 			catch (error) { if (error.code !== 'ENOENT') throw error; }
 			child = undefined;
 			answeredPrompt = undefined;

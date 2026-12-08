@@ -45,7 +45,7 @@ export async function unpackTransfer(archive: string, destination: string): Prom
 	await t({
 		file: archive,
 		strict: true,
-		onReadEntry(entry) {
+		onEntry(entry) {
 			paths.push(posix.normalize(entry.path));
 			metadata.push({
 				path: entry.path,
