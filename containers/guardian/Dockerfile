@@ -25,6 +25,7 @@ RUN apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends bash ca-certificates curl libbrotli1 ripgrep \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libbrotli1)" ge '1.1.0-2+deb13u1' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libssl3t64)" ge '3.5.10-1~deb13u1' \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=dependencies /repo/node_modules /opt/fhold/node_modules

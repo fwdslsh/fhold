@@ -116,6 +116,10 @@ describe('release workflows', () => {
 		) as { vulnerabilities: Array<Record<string, unknown>> };
 		expect(Object.keys(exceptions)).toEqual(['vulnerabilities']);
 		expect(exceptions.vulnerabilities.map((entry) => entry.id)).toEqual([
+			'CVE-2026-137197',
+			'CVE-2026-140118',
+			'CVE-2026-140119',
+			'CVE-2026-140229',
 			'CVE-2026-137198',
 			'CVE-2026-137199',
 			'CVE-2026-140230',
@@ -140,7 +144,10 @@ describe('release workflows', () => {
 		]);
 		const audit = readJson('package.json').scripts?.audit || '';
 		for (const entry of exceptions.vulnerabilities) {
-			expect(entry.expired_at).toBe('2027-01-03');
+			expect(entry.expired_at).toBe(
+				['CVE-2026-137197', 'CVE-2026-140118', 'CVE-2026-140119', 'CVE-2026-140229'].includes(String(entry.id))
+					? '2027-01-07' : '2027-01-03'
+			);
 			const advisory = String(entry.statement).match(/GHSA-[a-z0-9-]+/)?.[0];
 			expect(advisory).toBeDefined();
 			if (entry.id === 'CVE-2026-140242') {
@@ -153,6 +160,10 @@ describe('release workflows', () => {
 				continue;
 			}
 			expect(audit).toContain(`--ignore ${advisory}`);
+			if (entry.id === 'CVE-2026-137197') {
+				expect(entry.purls).toEqual(['pkg:npm/cross-spawn@7.0.6', 'pkg:npm/cross-spawn@7.1.0']);
+				continue;
+			}
 			expect(entry.purls).toEqual(
 				['CVE-2026-137198', 'CVE-2026-137199'].includes(String(entry.id))
 					? ['pkg:npm/cross-spawn@7.0.6']
