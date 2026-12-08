@@ -143,6 +143,8 @@ export {
 } from './control-plane/compose.js';
 export {
 	composeConfigJson,
+	composeProcessEnvironment,
+	composeProjectName,
 	composePs,
 	ensureDockerReady,
 	assertProjectOwnership,

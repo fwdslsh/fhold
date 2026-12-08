@@ -8,6 +8,11 @@ import {
 	remoteBrowserUrls,
 	remoteTool,
 	buildComposeOptions,
+	buildComposeCliArgs,
+	composeProjectName,
+	composeProcessEnvironment,
+	assertProjectOwnership,
+	runDocker,
 	composePs,
 	parseComposePsRows,
 	createFholdState,
@@ -17,7 +22,7 @@ import {
 import { reviewCodexRecall, changeCodexRecall } from '@fhold/lib';
 import type { CodexSandbox, CodexRecallReview } from '@fhold/lib';
 
-import { execAssistant, runStartAction } from './lifecycle.js';
+import { execAssistant } from './lifecycle.js';
 
 export function describeRecall(review: CodexRecallReview): string {
 	return (
@@ -74,6 +79,9 @@ export async function enableRemote(
 		console.log(
 			'Experimental: this enables a separate native coding agent with trusted workspace and knowledge access, bypassing Guardian. Host and account support vary. Your OpenCode provider login is not reused.'
 		);
+		console.log(
+			'Native sign-in requires a running Assistant. Completing enablement applies saved stack settings and may recreate containers; cancelling sign-in leaves them unchanged.'
+		);
 		if (tool === 'codex' && options.sandbox === 'danger-full-access')
 			console.log(
 				'Container isolation: Codex can access all files, credentials and network available inside Assistant. There is no inner filesystem/network sandbox. Task permissions follow the instance policy. Use only when this container is your intended isolation boundary.'
@@ -89,7 +97,6 @@ export async function enableRemote(
 			'Follow the native sign-in prompts. Browser links open automatically when a desktop is available. Trust and consent require your answers; Ctrl+C cancels.'
 		);
 		if (tool === 'codex') {
-			await runStartAction(options.homeDir);
 			await guideRecall(reader, options.homeDir);
 		}
 		const opened = new Set<string>();
@@ -184,13 +191,13 @@ const enable = defineCommand({
 const disable = defineCommand({
 	meta: {
 		name: 'disable',
-		description: 'Stop native remote startup without removing account state'
+		description: 'Save disabled remote startup; apply separately without removing account state'
 	},
 	args: { tool: { type: 'positional', required: true, description: 'codex or claude' } },
 	run: async ({ args }) => {
 		await disableRemote(createFholdState(), args.tool);
 		console.log(
-			'Remote startup disabled. Account state is retained; revoke devices through the vendor.'
+			'Remote startup disable saved. Running workers are unchanged until you explicitly apply with fhold restart (or fhold start for a stopped instance). Account state is retained; revoke devices through the vendor.'
 		);
 	}
 });
@@ -241,7 +248,6 @@ const recall = defineCommand({
 				throw new Error(
 					'Use Admin or --status, then --approve --review DIGEST after reviewing the hooks.'
 				);
-			await runStartAction();
 			const reader = createInterface({ input: process.stdin, output: process.stdout });
 			try {
 				await guideRecall(reader);
@@ -290,13 +296,29 @@ function command(action: 'setup' | 'pair' | 'status' | 'logs') {
 					? parsed.config.assistant.codexRemote
 					: parsed.config.assistant.claudeRemote;
 			if (action === 'setup') {
-				if (enabled)
-					throw new Error(
-						`Disable startup first: fhold remote disable ${tool}. This avoids competing sign-in and background sessions.`
-					);
 				if (!process.stdin.isTTY || !process.stdout.isTTY)
 					throw new Error(
 						'Remote setup needs an interactive terminal for native sign-in and consent.'
+					);
+				// Saved intent may differ from the active container. A pending disable
+				// must not permit a competing manual sign-in before it is applied.
+				const compose = buildComposeOptions(state);
+				await assertProjectOwnership(composeProjectName(compose), state.stackDir);
+				const active = await runDocker(
+					[
+						'compose',
+						...buildComposeCliArgs(state),
+						'exec',
+						'-T',
+						'assistant',
+						'printenv',
+						`FH_${tool.toUpperCase()}_REMOTE`
+					],
+					{ env: composeProcessEnvironment(compose.envFiles), timeoutMs: 10_000 }
+				);
+				if (!active.ok || active.stdout.trim() !== '0')
+					throw new Error(
+						`Manual sign-in requires a running Assistant with ${tool} startup disabled. Save with fhold remote disable ${tool}, then explicitly apply with fhold restart before retrying. Guided fhold remote enable ${tool} can reuse an enabled worker.`
 					);
 				console.log(
 					'Experimental: this grants trusted native workspace access, bypassing Guardian. Host and account support vary. Your OpenCode provider login is not reused.'
@@ -305,11 +327,7 @@ function command(action: 'setup' | 'pair' | 'status' | 'logs') {
 					console.log(
 						'In Claude Code: accept workspace trust, use /login with an eligible subscription, then /remote-control and approve its consent prompt. Use /exit when done. fhold never accepts these prompts for you.'
 					);
-			} else if (!enabled && action === 'status') {
-				console.log(JSON.stringify({ tool, state: 'disabled' }));
-				return;
-			} else if (!enabled)
-				throw new Error(`Remote startup is disabled. Run fhold remote enable ${tool}.`);
+			}
 			if (action === 'status' || action === 'logs') {
 				const ps = await composePs(buildComposeOptions(state));
 				if (!ps.ok)
@@ -322,14 +340,14 @@ function command(action: 'setup' | 'pair' | 'status' | 'logs') {
 					console.log(
 						JSON.stringify({
 							tool,
-							enabled: true,
+							enabled,
 							state: 'stopped',
 							note: 'Assistant is stopped. Run fhold start explicitly to inspect the native worker.'
 						})
 					);
 					return;
 				}
-			} else await runStartAction();
+			}
 			if (action === 'setup' && tool === 'codex') {
 				const reader = createInterface({ input: process.stdin, output: process.stdout });
 				try {

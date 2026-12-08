@@ -1,5 +1,10 @@
 import { buildComposeCliArgs, buildComposeOptions } from './compose.js';
-import { composeProcessEnvironment, runDocker } from './docker.js';
+import {
+	assertProjectOwnership,
+	composeProjectName,
+	composeProcessEnvironment,
+	runDocker
+} from './docker.js';
 import type { FholdState } from './foundation.js';
 import { acquireStackLock, releaseStackLock } from './lock.js';
 import { requireInstall } from './state.js';
@@ -37,9 +42,7 @@ function parseReview(value: unknown): CodexRecallReview {
 				(k) => typeof h[k] !== 'string' || (h[k] as string).length > 8192
 			) ||
 			typeof h.enabled !== 'boolean' ||
-			!['trusted', 'untrusted', 'modified'].includes(
-				String(h.trust)
-			)
+			!['trusted', 'untrusted', 'modified'].includes(String(h.trust))
 		)
 			throw new Error('Invalid native hook review.');
 	}
@@ -52,6 +55,8 @@ async function invoke(
 	digest?: string
 ): Promise<CodexRecallReview> {
 	requireInstall(state.homeDir);
+	const compose = buildComposeOptions(state);
+	await assertProjectOwnership(composeProjectName(compose), state.stackDir);
 	const result = await runDocker(
 		[
 			'compose',

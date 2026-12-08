@@ -250,7 +250,7 @@ export function bindRemoteEvents() {
 				? 'Review the AKM commands, then save your choice. Remote startup is unchanged.'
 				: connectionOnly
 					? 'Get fresh private connection details from the running agent.'
-					: 'Ready to begin. Existing remote startup is paused during setup.';
+					: 'Ready to begin. Startup settings stay unchanged until native setup succeeds.';
 			byId('remote-output').value = '';
 			byId('remote-prompts').hidden = true;
 			byId('remote-output-details').open = false;

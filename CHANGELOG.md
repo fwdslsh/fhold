@@ -14,6 +14,20 @@ unsaved input; reverting an editor's pending choices keeps other pending changes
 Apply refreshes saved preferences without claiming that saved settings prove
 runtime activity. Failed host discovery has a scoped retry and an incomplete-list explanation.
 
+Fix task commands unexpectedly reconciling the entire stack and recreating
+containers. All task operations now use the existing Assistant runtime without
+starting services or applying pending configuration; unavailable runtimes report
+an error.
+
+Remove the same implicit startup from provider commands, native remote sign-in,
+pairing and interactive Codex hook review. Failed or cancelled guided Codex
+enablement no longer applies pending stack changes before native setup completes.
+
+Unify CLI and Admin remote disable as a save-only operation with explicit apply.
+Inspect existing workers despite pending startup changes, and check the running
+worker configuration before manual sign-in. Enforce existing project ownership
+checks before native setup, connection and Codex hook operations.
+
 ## 0.4.1202-beta — Explicit keep-alive policies, off by default
 
 Keep-alive now defaults to `off`, including when a URL remains configured.
