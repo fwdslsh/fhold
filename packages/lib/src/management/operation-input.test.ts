@@ -53,6 +53,14 @@ test('native readiness input drops transport fields and rejects non-boolean conf
 	expect(() => parseOperationInput('host.logs', { tail: false })).toThrow('Log tail');
 });
 
+test('connection detail updates can omit a model without accepting an invalid model value', () => {
+	const input = { provider: 'existing', name: 'Existing endpoint', url: 'http://192.0.2.1/v1' };
+	expect(parseOperationInput('agent.saveEndpoint', input)).toEqual(input);
+	expect(() => parseOperationInput('agent.saveEndpoint', { ...input, model: '' })).toThrow(
+		'Model is required'
+	);
+});
+
 test('valid form blanks preserve saved portal tokens and native press-Enter answers', () => {
 	expect(
 		parseOperationInput('apps.portal.saveToken', {

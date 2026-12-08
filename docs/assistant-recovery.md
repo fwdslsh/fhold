@@ -95,13 +95,25 @@ validates/restores before writers run. **Validate / restore same instance** does
 that offline while stopped; it does not erase surviving data or select an older
 rollback point. Stale ownership still requires separate external verification.
 
-**Inspect saved coverage** is read-only. **Advanced checkpoint settings** exposes
-additional paths/SQLite and exclusions/required mounts/discovery. These are
+**Refresh coverage** is read-only. **Automatic backups** keeps the destination and
+schedule together; the time units preserve exact stored seconds. **Coverage and
+exclusions** opens additional paths/SQLite and exclusions/required mounts/discovery.
+**Recovery options** contains identity, operation timeout and experimental cache
+settings. Return to backup settings to save the whole draft. These are
 literal container paths, not host names; listing them does not mount a drive.
 The native engine checks database integrity, required mounts and accepted
 authority. Ordinary image upgrades and coverage edits do not require a new
 destination. Package versions are recorded for diagnosis, not used to reject
 an otherwise valid checkpoint. Native tools handle their own database upgrades.
+
+**Recover an assistant** groups offline recovery and restoring a checkpoint into
+a new home. **Export or transfer** offers a recovery copy or an explicit choice
+between selected content and an entire instance. To import selected content,
+choose **Import → Transfer selected content** in the assistant library and create
+a fresh assistant. Review the import before finishing setup. Portable and whole
+instance export folders are read from this computer; checkpoint package folders
+are read on the selected host. Existing confirmation and stopped-writer checks
+still apply to whole-instance and checkpoint operations.
 
 For ACA, changes are staged locally for the exact resource and applied through
 the common pending-change confirmation. Native coverage/status inspection requires

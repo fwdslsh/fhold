@@ -12,12 +12,15 @@
 	color-scheme: dark;
 	font-family: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 	font-size: 16px;
-	--text-caption: 0.75rem;
-	--text-label: 0.8125rem;
-	--text-body: 0.875rem;
-	--text-section: 1rem;
-	--text-model: 1.25rem;
-	--text-title: 1.75rem;
+	--text-caption: 0.875rem;
+	--text-nav: 0.75rem;
+	--text-label: var(--text-body);
+	--text-body: 1rem;
+	--text-control: 1rem;
+	--text-section: 1.25rem;
+	--text-model: 1.5rem;
+	--text-title: 1.5rem;
+	--text-feature: 2rem;
 	--weight-normal: 400;
 	--weight-medium: 500;
 	--weight-emphasis: 600;
@@ -31,7 +34,16 @@
 	--space-xl: 32px;
 	--space-section: 48px;
 	--space-page: 64px;
-	--control-height: 40px;
+	--field-gap: var(--space-sm);
+	--form-gap: var(--space-md);
+	--section-gap: var(--space-lg);
+	--editor-width: 44rem;
+	--page-gutter: clamp(16px, 3vw, 40px);
+	--panel-padding: var(--space-lg);
+	--action-gap: var(--space-sm);
+	--control-padding-block: var(--space-sm);
+	--control-padding-inline: var(--space-control);
+	--control-height: 44px;
 	--control-radius: 4px;
 	--panel-radius: 8px;
 	--canvas: #191c1d;
@@ -64,8 +76,8 @@
 	color: var(--ink);
 }
 
-@media (pointer: coarse) {
+@media (max-width: 700px) {
 	:root {
-		--control-height: 44px;
+		--panel-padding: var(--space-md);
 	}
 }

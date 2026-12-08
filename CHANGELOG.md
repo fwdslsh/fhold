@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Admin opens a searchable card library of assistants across all saved local, SSH
+and Azure connections. Cards identify their host; discovery failures remain
+scoped to that host. Returning to the library preserves the open assistant's drafts.
+
+Configure Off, Confirmed, Aggressive or Always keep-alive in **System → Keep-alive**,
+with heartbeat URL, saved authentication and cost guidance. Changes use
+the existing explicit save/apply flow and preserve unrelated deployment settings.
+Keep-alive and Deployment have separate editors. Refresh and navigation preserve
+unsaved input; reverting an editor's pending choices keeps other pending changes.
+Apply refreshes saved preferences without claiming that saved settings prove
+runtime activity. Failed host discovery has a scoped retry and an incomplete-list explanation.
+
 Fix task commands unexpectedly reconciling the entire stack and recreating
 containers. All task operations now use the existing Assistant runtime without
 starting services or applying pending configuration; unavailable runtimes report

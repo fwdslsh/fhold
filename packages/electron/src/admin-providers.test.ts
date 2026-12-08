@@ -8,6 +8,7 @@ import {
 	loadProviders,
 	openProviderEditor,
 	renderProviders,
+	renderProviderAvailability,
 	resetProviderState,
 	verifyProvider
 } from '../admin/providers.js';
@@ -40,6 +41,9 @@ class Control {
 	getAttribute(name: string) {
 		return this.attributes.get(name) ?? null;
 	}
+	hasAttribute(name: string) {
+		return this.attributes.has(name);
+	}
 	toggleAttribute(name: string, enabled: boolean) {
 		if (enabled) this.attributes.set(name, '');
 		else this.attributes.delete(name);
@@ -63,11 +67,22 @@ class Control {
 	closest() {
 		return this;
 	}
+	matches() {
+		return false;
+	}
+	getClientRects() {
+		return [];
+	}
 	contains(child: Control) {
 		return this.children.includes(child);
 	}
-	focus() {}
+	focus() {
+		Object.defineProperty(document, 'activeElement', { value: this, configurable: true });
+	}
 	scrollIntoView() {}
+	click() {
+		if (!this.disabled) this.listeners.get('click')?.({ target: this });
+	}
 }
 const html = readFileSync(join(import.meta.dir, '..', 'admin', 'index.html'), 'utf8');
 const globals = {
@@ -220,10 +235,16 @@ beforeEach(() => {
 		return [];
 	};
 	globalThis.document = {
+		addEventListener() {},
 		body: new Control(),
 		getElementById: (id: string) => controls.get(id) ?? null,
 		querySelectorAll: query,
 		querySelector: () => null,
+		createElementNS: (_namespace: string, tag: string) => {
+			const element = new Control();
+			element.tagName = tag.toUpperCase();
+			return element;
+		},
 		createElement: (tag: string) => {
 			const element = new Control();
 			element.tagName = tag.toUpperCase();
@@ -253,7 +274,7 @@ afterEach(() => {
 describe('Model-first provider manager', () => {
 	it('shows the actual current model, not the first saved account, and keeps inventory collapsed', () => {
 		expect(control('provider-default-service').textContent).toBe('current-service');
-		expect(control('provider-default-model').textContent).toBe('team/second-model');
+		expect(control('provider-default-model').textContent).toBe('Second model');
 		expect(control('provider-saved-accounts').open).toBe(false);
 		expect(control('provider-editor').hidden).toBe(true);
 		expect(content(control('provider-default-status'))).not.toMatch(/verified|connected/i);
@@ -386,11 +407,11 @@ describe('Model-first provider manager', () => {
 		};
 		const target = new Control();
 		target.dataset = { providerId: 'orphan', providerAction: 'auth' };
-		fire('provider-saved-list', 'click', { target });
+		fire('provider-editor-actions', 'click', { target });
 		await settled();
 		expect(calls).toHaveLength(0);
 		window.confirm = () => true;
-		fire('provider-saved-list', 'click', { target });
+		fire('provider-editor-actions', 'click', { target });
 		await settled();
 		expect(calls).toEqual([{ provider: 'orphan' }]);
 	});
@@ -408,7 +429,7 @@ describe('Model-first provider manager', () => {
 		expect(state.providerSummaries).toEqual([]);
 		expect(state.providerCurrentModel).toBeUndefined();
 	});
-	it('retains the same-instance initial catalog when Add then Cancel happens before it resolves', async () => {
+	it('waits for initial inventory before opening Add and retains the resolved catalog', async () => {
 		resetProviderState();
 		let finish!: (value: unknown) => void;
 		operations['agent.providers'] = () =>
@@ -417,14 +438,18 @@ describe('Model-first provider manager', () => {
 			});
 		const loading = loadProviders(false);
 		fire('add-provider-service');
-		expect(state.providerEditor.stage).toBe('service');
-		fire('cancel-provider-editor');
+		expect(state.providerEditor).toBeNull();
+		expect(control('provider-fields').hidden).toBe(true);
 		finish(settings());
 		await loading;
 		expect(state.providerEditor).toBeNull();
 		expect(state.providersLoaded).toBe(true);
 		expect(state.providerCurrentModel).toEqual(settings().currentModel);
 		expect(state.providerSummaries.some((provider) => provider.id === 'uncommon')).toBe(true);
+		fire('add-provider-service');
+		expect(state.providerEditor.stage).toBe('service');
+		fire('cancel-provider-editor');
+		expect(state.providerCurrentModel).toEqual(settings().currentModel);
 	});
 	it('forced catalog refresh supersedes a pending pre-save read without reverting returned settings', async () => {
 		let finishOld!: (value: unknown) => void;
@@ -467,6 +492,78 @@ describe('Model-first provider manager', () => {
 		expect(state.providerCurrentModel).toEqual(effective.currentModel);
 		expect(state.providerLoadPromise).toBeUndefined();
 	});
+	it('saves existing connection details without visiting model selection or requesting inference', async () => {
+		const saved = {
+			...settings(),
+			providers: [
+				...settings().providers,
+				account('existing', {
+					endpoint: { editable: true, name: 'Existing', url: 'http://192.0.2.1:8080/v1' }
+				})
+			]
+		};
+		renderProviders(saved);
+		openProviderEditor('edit', 'existing');
+		control('provider-base-url').value = 'http://192.0.2.2:8080/v1';
+		fire('provider-base-url', 'input');
+		let payload;
+		operations['agent.saveEndpoint'] = async (input) => {
+			payload = input;
+			return saved;
+		};
+		fire('save-provider-details');
+		await settled();
+		expect(payload).toEqual({
+			provider: 'existing',
+			name: 'Existing',
+			url: 'http://192.0.2.2:8080/v1'
+		});
+		expect(state.providerEditor.stage).toBe('details');
+		expect(state.providerEditor.saved).toBe(true);
+		expect(state.providerCurrentModel).toEqual(settings().currentModel);
+		expect(control('provider-editor-message').textContent).toContain('default model is unchanged');
+	});
+
+	it('saves an endpoint independently of optional inference and labels completion honestly', async () => {
+		openProviderEditor('add');
+		shortcuts
+			.find((button) => button.dataset.providerShortcut === 'custom')
+			?.listeners.get('click')?.({});
+		control('provider-endpoint-name').value = 'Disposable server';
+		control('provider-base-url').value = 'http://192.0.2.1:8080/v1';
+		fire('provider-details-next');
+		control('provider-model-manual').checked = true;
+		fire('provider-model-manual', 'change');
+		control('provider-model-id').value = 'team/test-model';
+		fire('provider-model-id', 'input');
+		const provider = state.providerEditor.provider;
+		let saves = 0;
+		let requests = 0;
+		operations['agent.saveEndpoint'] = async () => {
+			saves++;
+			return {
+				...settings(),
+				providers: [...settings().providers, account(provider, { configured: true })]
+			};
+		};
+		operations['agent.readiness'] = async () => {
+			requests++;
+			return { ok: false, error: 'Synthetic failed test' };
+		};
+		expect(control('test-provider').disabled).toBe(true);
+		fire('save-provider-endpoint');
+		await settled();
+		expect(saves).toBe(1);
+		expect(requests).toBe(0);
+		expect(state.providerEditor.saved).toBe(true);
+		expect(control('cancel-provider-editor').textContent).toBe('Done');
+		expect(control('use-provider-model').hidden).toBe(false);
+		fire('test-provider');
+		await settled();
+		expect(requests).toBe(1);
+		expect(saves).toBe(1);
+		expect(state.providerEditor.saved).toBe(true);
+	});
 	it('does not send a paid response request when endpoint save fails to confirm it enabled', async () => {
 		openProviderEditor('add');
 		shortcuts
@@ -492,14 +589,62 @@ describe('Model-first provider manager', () => {
 			requests++;
 			return { ok: true, provider, model: 'team/test-model' };
 		};
-		fire('test-provider');
+		fire('save-provider-endpoint');
 		await settled();
 		expect(requests).toBe(0);
 		expect(control('use-provider-model').disabled).toBe(true);
 		expect(state.providerEditor.saved).toBe(false);
-		expect(content(control('provider-status'))).toContain(
-			'did not confirm this endpoint as enabled'
+		expect(content(control('provider-editor-message'))).toContain(
+			'its enabled state could not be confirmed'
 		);
+	});
+	it('does not send a paid response request when a previously enabled endpoint cannot be read after saving', async () => {
+		openProviderEditor('add');
+		shortcuts
+			.find((button) => button.dataset.providerShortcut === 'custom')
+			?.listeners.get('click')?.({});
+		control('provider-endpoint-name').value = 'Disposable server';
+		control('provider-base-url').value = 'http://192.0.2.1:8080/v1';
+		fire('provider-details-next');
+		control('provider-model-manual').checked = true;
+		fire('provider-model-manual', 'change');
+		control('provider-model-id').value = 'team/test-model';
+		fire('provider-model-id', 'input');
+		const provider = state.providerEditor.provider;
+		state.providerSummaries.push(account(provider, { configured: true }));
+		operations['agent.saveEndpoint'] = async () => ({
+			providers: [],
+			inventoryUnavailable: true,
+			configurationIssue: 'Preferences were saved, but inventory is unavailable.',
+			write: { saved: true, effective: 'unconfirmed' }
+		});
+		let requests = 0;
+		operations['agent.readiness'] = async () => {
+			requests++;
+			return { ok: true, provider, model: 'team/test-model' };
+		};
+		fire('save-provider-endpoint');
+		await settled();
+		expect(requests).toBe(0);
+		expect(control('use-provider-model').disabled).toBe(true);
+		expect(state.providerEditor.saved).toBe(false);
+		expect(content(control('provider-editor-message'))).toContain(
+			'its enabled state could not be confirmed'
+		);
+	});
+	it('does not confirm a cached default after an unavailable native write result', async () => {
+		openProviderEditor('change', 'current-service');
+		operations['agent.selectModel'] = async () => ({
+			providers: [],
+			inventoryUnavailable: true,
+			configurationIssue: 'Preferences were saved, but inventory is unavailable.',
+			write: { saved: true, effective: 'unconfirmed' }
+		});
+		fire('use-provider-model');
+		await settled();
+		expect(state.providerEditor).not.toBeNull();
+		expect(control('provider-fields').hidden).toBe(true);
+		expect(control('provider-access-message').textContent).toContain('Preferences were saved');
 	});
 	it('ignores a pending exact response after editor cancellation or instance change', async () => {
 		openProviderEditor('change', 'current-service');
@@ -542,7 +687,7 @@ describe('Model-first provider manager', () => {
 			tests++;
 			return { ok: true };
 		};
-		fire('test-provider');
+		fire('save-provider-endpoint');
 		expect(typeof finish).toBe('function');
 		state.currentSnapshot = snapshot('/another-isolated-home');
 		resetProviderState();
@@ -556,5 +701,187 @@ describe('Model-first provider manager', () => {
 		expect(state.providerSummaries).toEqual([]);
 		expect(state.providerCurrentModel).toBeUndefined();
 		expect(state.lastReadiness).toBeNull();
+	});
+});
+
+describe('AI model page states and navigation', () => {
+	it('keeps fixed connection edits focused and separates model-selection actions', () => {
+		openProviderEditor('edit', 'orphan');
+		expect(control('provider-editor-title').textContent).toBe('Edit orphan');
+		expect(control('provider-connection-choice').hidden).toBe(true);
+		expect(control('provider-service-back').hidden).toBe(true);
+		expect(control('provider-account-help').hidden).toBe(true);
+		expect(control('provider-key-submit').hidden).toBe(false);
+		expect(control('start-provider-oauth').hidden).toBe(true);
+		fire('provider-details-next');
+		expect(control('provider-editor-title').textContent).toBe('Choose model');
+		expect(control('provider-connection-choice').hidden).toBe(false);
+		expect(control('provider-editor-actions').hidden).toBe(true);
+		fire('provider-editor-back');
+		expect(control('provider-editor-actions').hidden).toBe(false);
+	});
+	it('shows address warnings only for loopback or wildcard endpoints', () => {
+		openProviderEditor('add');
+		shortcuts
+			.find((button) => button.dataset.providerShortcut === 'custom')
+			?.listeners.get('click')?.({});
+		expect(control('provider-editor-title').textContent).toBe('Add endpoint');
+		expect(control('provider-connection-choice').hidden).toBe(true);
+		expect(control('provider-service-back').hidden).toBe(false);
+		for (const url of [
+			'http://localhost:8080/v1',
+			'http://127.0.0.1/v1',
+			'http://[::1]:11434/v1',
+			'http://0.0.0.0:8080/v1'
+		]) {
+			control('provider-base-url').value = url;
+			fire('provider-base-url', 'input');
+			expect(control('provider-local-url-help').hidden).toBe(false);
+		}
+		for (const url of [
+			'',
+			'not a URL',
+			'https://api.example.com/v1',
+			'http://192.0.2.30:1234/v1'
+		]) {
+			control('provider-base-url').value = url;
+			fire('provider-base-url', 'input');
+			expect(control('provider-local-url-help').hidden).toBe(true);
+		}
+		fire('provider-service-back');
+		expect(control('provider-service-step').hidden).toBe(false);
+	});
+	it('routes keyboard submission through the selected OAuth method and keeps its active actions focused', async () => {
+		renderProviders({
+			...settings(),
+			providers: [
+				...settings().providers,
+				account('oauth', { authMethods: [{ index: 0, type: 'oauth', label: 'Browser' }] })
+			]
+		});
+		operations['agent.oauthStart'] = async () => ({
+			method: 'code',
+			instructions: 'Enter the native code.'
+		});
+		openProviderEditor('edit', 'oauth');
+		expect(control('provider-key-submit').hidden).toBe(true);
+		expect(control('start-provider-oauth').hidden).toBe(false);
+		fire('provider-form', 'submit', { preventDefault() {} });
+		await settled();
+		expect(state.activeOAuth.provider).toBe('oauth');
+		expect(control('provider-details-actions').hidden).toBe(true);
+		expect(control('provider-oauth-help').hidden).toBe(true);
+		expect(control('oauth-progress').hidden).toBe(false);
+		fire('cancel-provider-oauth');
+		expect(state.activeOAuth).toBeNull();
+		expect(control('provider-details-actions').hidden).toBe(false);
+	});
+	it('distinguishes a known empty inventory from unavailable and disconnected settings', () => {
+		renderProviders({ providers: [] });
+		expect(control('provider-fields').hidden).toBe(false);
+		expect(control('provider-default-model').textContent).toBe('No model selected');
+		expect(control('provider-default-service').hidden).toBe(true);
+		expect(control('provider-default-status').hidden).toBe(true);
+		expect(control('change-provider-model').textContent).toBe('Choose model');
+		expect(control('test-current-model').hidden).toBe(true);
+		renderProviders({ providers: [], inventoryUnavailable: true });
+		expect(control('provider-fields').hidden).toBe(true);
+		expect(control('provider-agent-access').hidden).toBe(false);
+		expect(control('provider-access-message').hidden).toBe(false);
+		expect(control('provider-retry-load').hidden).toBe(false);
+		state.currentSnapshot.agent.access = { state: 'not-inspected' };
+		state.currentSnapshot.operations['agent.connect'] = {
+			support: 'supported',
+			availability: { state: 'ready' }
+		};
+		renderProviderAvailability();
+		expect(control('provider-fields').hidden).toBe(true);
+		expect(control('provider-connect-agent').hidden).toBe(false);
+		expect(control('provider-retry-load').hidden).toBe(true);
+		expect(control('provider-access-message').textContent).toContain('wake');
+		state.currentSnapshot.operations['agent.connect'] = {
+			support: 'unsupported',
+			reason: 'No agent connection'
+		};
+		renderProviderAvailability();
+		expect(control('provider-connect-agent').hidden).toBe(true);
+	});
+	it('preserves the editor and pending sign-in through failed inventory reads and explicit retry', async () => {
+		openProviderEditor('edit', 'current-service');
+		const editor = state.providerEditor;
+		control('provider-key').value = 'synthetic-unsaved-key';
+		state.dirtyForms.add('provider-form');
+		state.activeOAuth = { provider: 'current-service', method: 0, mode: 'auto' };
+		renderProviders({ providers: [], inventoryUnavailable: true });
+		expect(state.providerEditor).toBe(editor);
+		expect(editor.provider).toBe('current-service');
+		expect(control('provider-key').value).toBe('synthetic-unsaved-key');
+		operations['agent.providers'] = async () => {
+			throw Error('Synthetic connection refused');
+		};
+		await loadProviders(true, true);
+		expect(control('provider-fields').hidden).toBe(true);
+		expect(control('provider-access-message').hidden).toBe(false);
+		expect(control('provider-access-message').textContent).toBe('Synthetic connection refused');
+		operations['agent.providers'] = async () => settings();
+		await loadProviders(true, true);
+		expect(control('provider-fields').hidden).toBe(false);
+		expect(control('provider-editor').hidden).toBe(false);
+		expect(control('provider-current-model').hidden).toBe(true);
+		expect(control('provider-saved-accounts').hidden).toBe(true);
+		expect(state.providerEditor).toBe(editor);
+		expect(state.activeOAuth.provider).toBe('current-service');
+		expect(control('provider-key').value).toBe('synthetic-unsaved-key');
+		expect(state.dirtyForms.has('provider-form')).toBe(true);
+	});
+	it('preserves a saved but unconfirmed result when native inventory cannot be read', () => {
+		renderProviders({
+			providers: [],
+			inventoryUnavailable: true,
+			configurationIssue: 'Preferences were saved, but current inventory could not be read.',
+			write: { saved: true, effective: 'unconfirmed' }
+		});
+		expect(state.providerWriteUnconfirmed).toBe(true);
+		expect(control('provider-fields').hidden).toBe(true);
+		expect(control('provider-access-message').hidden).toBe(false);
+		expect(control('provider-access-message').textContent).toContain('Preferences were saved');
+	});
+	it('keeps an unconfirmed native write visible across editor navigation', () => {
+		renderProviders({ ...settings(), write: { saved: true, effective: 'unconfirmed' } });
+		expect(content(control('provider-default-status'))).toContain('confirmation pending');
+		openProviderEditor('change', 'current-service');
+		expect(control('provider-model').value).toBe('team/second-model');
+		expect(control('provider-model-heading').textContent).toContain('current-service');
+		expect(control('provider-editor-back').textContent).toBe('Change');
+		closeProviderEditor();
+		expect(control('provider-default-status').hidden).toBe(false);
+		expect(content(control('provider-default-status'))).toContain('confirmation pending');
+		renderProviders(settings());
+		expect(control('provider-default-status').hidden).toBe(true);
+	});
+	it('returns to the invoking action and puts destructive connection actions only in its editor', () => {
+		openProviderEditor('add');
+		closeProviderEditor();
+		expect(document.activeElement).toBe(control('add-provider-service'));
+		openProviderEditor('change', 'current-service');
+		closeProviderEditor();
+		expect(document.activeElement).toBe(control('change-provider-model'));
+		expect(
+			descendants(control('provider-saved-list')).filter(
+				(item) => item.dataset.providerAction && item.dataset.providerAction !== 'edit'
+			)
+		).toHaveLength(0);
+		openProviderEditor('edit', 'current-service');
+		expect(control('provider-editor-actions').hidden).toBe(true);
+		closeProviderEditor();
+		openProviderEditor('edit', 'orphan');
+		expect(control('provider-editor-actions').hidden).toBe(false);
+		expect(
+			control('provider-editor-actions').children.map((item) => item.dataset.providerAction)
+		).toEqual(['auth']);
+		renderProviders(settings()); // Row replacement must not lose the return target.
+		closeProviderEditor();
+		expect(document.activeElement.dataset.providerId).toBe('orphan');
+		expect(document.activeElement.dataset.providerAction).toBe('edit');
 	});
 });

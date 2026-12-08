@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path';
 import { isInstanceName, parseStackConfig, validTimezone } from './stack-config.js';
 import type { ProvisioningRequest, DeploymentPatch } from '../dto/hosting.js';
 import { parseRecoverySettings } from './recovery-config.js';
+import { KEEPALIVE_FIELDS, parseKeepaliveSettings } from './keepalive-config.js';
 import { normalizeSelection } from '../../../../containers/assistant/recovery/selection.mjs';
 
 function record(value: unknown): Record<string, unknown> {
@@ -15,6 +16,7 @@ function text(value: unknown, label: string): string {
 	return value;
 }
 export const DEPLOYMENT_ENVIRONMENT = new Set([
+	...Object.keys(KEEPALIVE_FIELDS),
 	'FH_TIMEZONE',
 	'FH_SCHEDULER_ENABLED',
 	'FH_CODEX_REMOTE',
@@ -35,6 +37,7 @@ export function parseDeploymentPatch(value: unknown): DeploymentPatch {
 		Object.keys(input).some(
 			(key) =>
 				![
+					'reset',
 					'container',
 					'image',
 					'availability',
@@ -47,6 +50,23 @@ export function parseDeploymentPatch(value: unknown): DeploymentPatch {
 	)
 		throw new Error('Unknown deployment setting.');
 	const result: DeploymentPatch = {};
+	if (input.reset !== undefined) {
+		const reset = record(input.reset);
+		if (Object.keys(reset).some((key) => !['fields', 'environment'].includes(key)))
+			throw Error('Unknown pending field reset.');
+		const fields = reset.fields ?? [];
+		const environment = reset.environment ?? [];
+		if (
+			!Array.isArray(fields) ||
+			fields.some(
+				(key) => !['container', 'image', 'availability', 'cpu', 'memory', 'recovery'].includes(key)
+			)
+		)
+			throw Error('Unknown pending deployment field.');
+		if (!Array.isArray(environment) || environment.some((key) => !DEPLOYMENT_ENVIRONMENT.has(key)))
+			throw Error('Unknown pending environment field.');
+		result.reset = { fields, environment };
+	}
 	if (input.recovery !== undefined) {
 		const recovery = record(input.recovery);
 		result.recovery = {
@@ -90,10 +110,45 @@ export function parseDeploymentPatch(value: unknown): DeploymentPatch {
 				throw new Error('Only non-secret native deployment preferences can be saved here.');
 			if (key === 'FH_TIMEZONE' && value !== null && !validTimezone(value as string))
 				throw new Error('Choose a valid timezone.');
+			if (Object.hasOwn(KEEPALIVE_FIELDS, key) && value !== null)
+				parseKeepaliveSettings({ [KEEPALIVE_FIELDS[key as keyof typeof KEEPALIVE_FIELDS]]: value });
 			result.environment[key] = value as string | null;
 		}
 	}
 	return result;
+}
+
+/** Edit an owned part of a pending draft without losing another editor's changes. */
+export function mergeDeploymentDraft(
+	previous: DeploymentPatch | undefined,
+	input: DeploymentPatch
+): DeploymentPatch | undefined {
+	const { reset, ...patch } = parseDeploymentPatch(input);
+	const draft = structuredClone(previous || {});
+	delete draft.reset;
+	for (const field of reset?.fields || []) delete draft[field];
+	for (const key of reset?.environment || []) if (draft.environment) delete draft.environment[key];
+	// Container is shared context for every image/resource edit, not an independently
+	// owned preference. Retained intent must never move to a newly selected target.
+	const retainedScopedFields = (['image', 'cpu', 'memory'] as const).filter(
+		(field) => draft[field] !== undefined && patch[field] === undefined
+	);
+	const target = patch.container ?? draft.container;
+	if (retainedScopedFields.length && target !== previous?.container)
+		throw new Error(
+			`Pending ${retainedScopedFields.join('/')} changes target ${previous?.container || 'the automatically selected Assistant'}. Apply or discard those changes before selecting a different container.`
+		);
+	const result = {
+		...draft,
+		...patch,
+		...(draft.environment || patch.environment
+			? { environment: { ...draft.environment, ...patch.environment } }
+			: {})
+	};
+	if (result.image === undefined && result.cpu === undefined && result.memory === undefined)
+		delete result.container;
+	if (result.environment && !Object.keys(result.environment).length) delete result.environment;
+	return Object.keys(result).length ? result : undefined;
 }
 export function parseProvisioningRequest(value: unknown): ProvisioningRequest {
 	const input = record(value);

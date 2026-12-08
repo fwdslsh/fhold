@@ -6,7 +6,6 @@ export function createAdminState() {
 		currentSnapshot: null,
 		currentView: 'overview',
 		adminSettingsOpen: false,
-		hostingConnectionId: 'local',
 		appSettingsSnapshot: undefined,
 		instancesDirectory: '',
 		recentInstances: [],
@@ -15,6 +14,9 @@ export function createAdminState() {
 		setupCheckPromise: undefined,
 		providerSummaries: [],
 		providersLoaded: false,
+		providerInventoryUnavailable: false,
+		providerLoadError: undefined,
+		providerWriteUnconfirmed: false,
 		providerLoadPromise: undefined,
 		providerCatalogExpanded: false,
 		providerHome: undefined,
@@ -26,7 +28,9 @@ export function createAdminState() {
 		providerTestTarget: null,
 		activeOAuth: null,
 		operationInFlight: false,
+		knowledgeOpening: false,
 		installConnection: null,
+		importContentAfterInstall: false,
 		installOptions: null,
 		installPreview: null,
 		installContinuation: null,
@@ -51,7 +55,12 @@ export function createAdminState() {
 export const state = createAdminState();
 
 export const managedFormIds = [
+	'custody-task-form',
+	'assistant-edition-form',
+	'keepalive-edit-form',
 	'deployment-edit-form',
+	'scheduling-edit-form',
+	'workers-edit-form',
 	'mcp-connections-form',
 	'discord-connections-form',
 	'slack-connections-form',
@@ -79,13 +88,13 @@ export const viewMeta = {
 	},
 	provider: {
 		kicker: 'AI CONNECTION',
-		title: 'Agent settings',
-		description: 'Choose the default AI model for new conversations. Test its response before you start working.'
+		title: 'AI model',
+		description: ''
 	},
 	connections: {
 		kicker: 'YOUR APPS',
 		title: 'Apps',
-		description: 'Choose how to work with this assistant. Open a card for connection steps, permissions and access details.'
+		description: ''
 	},
 	knowledge: {
 		kicker: 'KNOWLEDGE',
@@ -95,6 +104,6 @@ export const viewMeta = {
 	system: {
 		kicker: 'SYSTEM',
 		title: 'System',
-		description: 'Protect this assistant, manage its deployment and investigate problems. Open a card to review its settings.'
+		description: ''
 	}
 };

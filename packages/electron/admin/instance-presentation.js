@@ -45,6 +45,7 @@ export function renderInstanceCapabilities(snapshot) {
 	for (const fields of all('[data-instance-feature]')) {
 		const capability = instanceCapability(fields.dataset.instanceFeature, snapshot);
 		fields.disabled = !capability.supported;
+		if (fields.tagName === 'FIELDSET') fields.hidden = !capability.supported;
 		fields.setAttribute('aria-disabled', String(!capability.supported));
 		for (const link of fields.querySelectorAll('a')) {
 			link.inert = !capability.supported;
@@ -54,14 +55,12 @@ export function renderInstanceCapabilities(snapshot) {
 		note.hidden = capability.supported;
 		note.textContent = capability.supported
 			? ''
-			: `Unavailable for this instance. ${capability.reason || 'Review its connection and deployment settings.'}`;
+			: capability.reason || 'This connection cannot manage these settings.';
 	}
 }
 
 export function renderInstanceDetails(snapshot) {
 	const view = instancePresentation(snapshot);
-	setText('overview-home', view.path);
-	byId('overview-home').hidden = view.path === view.location;
 	setText('home', view.path);
 	setText('instance-name', view.name);
 	setText('config-path', view.docker?.configPath || 'Not managed through this connection');
@@ -95,6 +94,8 @@ export function renderInstanceDetails(snapshot) {
 		const selected = select.value;
 		setOptions(select, [{ value: '', label: placeholder }, ...choices], selected);
 		select.disabled = choices.length === 0;
+		const field = select.closest('.field');
+		if (field) field.hidden = choices.length === 0;
 	}
 	const sources = deployment.logSources || [];
 	const source = byId('log-source');
@@ -106,6 +107,8 @@ export function renderInstanceDetails(snapshot) {
 		source.value
 	);
 	source.disabled = sources.length === 0;
+	const sourceField = source.closest('.field');
+	if (sourceField) sourceField.hidden = sources.length < 2;
 	setText(
 		'log-help',
 		sources.length
@@ -134,7 +137,7 @@ export function renderPlatformAccess(snapshot) {
 		const link = byId(id);
 		link.hidden = !deployment.clientUrl;
 		link.href = deployment.clientUrl || 'about:blank';
-		if (id === 'direct-url') link.textContent = deployment.clientUrl || 'Not reported';
+		if (id === 'direct-url') link.textContent = 'Open OpenCode';
 	}
 	setText(
 		'opencode-connection-help',
@@ -145,8 +148,6 @@ export function renderPlatformAccess(snapshot) {
 		'mcp-connection-status',
 		'discord-connection-status',
 		'slack-connection-status',
-		'discord-token-status',
-		'slack-token-status',
 		'claude-remote-status',
 		'codex-remote-status',
 		'codex-recall-status'
@@ -156,13 +157,6 @@ export function renderPlatformAccess(snapshot) {
 		byId('opencode-connection-status'),
 		deployment.clientUrl ? 'Address available' : 'Address not reported'
 	);
-	if (!state.providersLoaded) {
-		setText('provider-default-service', 'Not inspected');
-		setText('provider-default-model', 'Not available');
-		setText('provider-default-status', 'Connect to inspect native agent settings.');
-		setText('provider-saved-empty', 'Connect to inspect saved provider setups.');
-		byId('provider-saved-list').replaceChildren();
-	}
 	for (const id of [
 		'claude-guardian-help',
 		'mcp-guardian-help',

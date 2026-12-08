@@ -192,16 +192,19 @@ async function verifyPackagedStartup(command, args, platform) {
 					document.querySelector('#admin-settings-back').click();
 					if (!document.querySelector('#admin-settings').hidden)
 						throw new Error('Admin settings did not return to Welcome.');
-					const name = document.querySelector('#install-instance-name');
-					const folder = document.querySelector('#install-home');
 					if (!document.querySelector('#install-section').hidden)
 						throw new Error('Setup form was shown before choosing setup.');
-					document.querySelector('#begin-new-instance').click();
-					if (
-						document.querySelector('#install-section').hidden ||
-						document.activeElement !== name
-					)
-						throw new Error('Setup did not reveal and focus naming.');
+				});
+				await page.locator('#begin-new-instance').click();
+				// Setup closes the previous instance asynchronously before revealing
+				// its form. Observe the completed navigation, not the click handler.
+				await page.waitForFunction(() =>
+					!document.querySelector('#install-section').hidden &&
+					document.activeElement?.id === 'install-instance-name'
+				);
+				await page.evaluate((welcome) => {
+					const name = document.querySelector('#install-instance-name');
+					const folder = document.querySelector('#install-home');
 					if (document.querySelector('#install-advanced').open)
 						throw new Error('Advanced settings were not collapsed initially.');
 					name.value = 'smoke-agent';

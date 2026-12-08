@@ -206,7 +206,9 @@ const parsers: OperationInputParsers = {
 			provider: text(source?.provider, 'Provider is required.', 128),
 			name: text(source?.name, 'Service name is required.', 128),
 			url: text(source?.url, 'Service URL is required.', 4_096),
-			model: text(source?.model, 'Model is required.', 512),
+			...(source?.model === undefined
+				? {}
+				: { model: text(source.model, 'Model is required.', 512) }),
 			...(key === undefined ? {} : { key })
 		};
 	},

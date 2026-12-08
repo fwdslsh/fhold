@@ -3,6 +3,44 @@ import { state } from './state.js';
 import { byId, all, notice, operation, setOptions, setText } from './ui.js';
 import { refresh } from './snapshot.js';
 import { targetKey } from './hosting.js';
+import { openPortableRestore } from './backup.js';
+import { commitSetupTask } from './instances.js';
+
+function installStage(stage) {
+	byId('install-form').dataset.stage = stage;
+	byId('install-configure').hidden = stage !== 'configure';
+	byId('install-review').hidden = stage !== 'review';
+	byId('install-continuation').hidden = stage !== 'outcome';
+	byId('install-actions').hidden = stage === 'outcome';
+	byId('install-edit').hidden = stage !== 'review';
+	setText('install-cancel', stage === 'outcome' ? 'Close setup' : 'Cancel');
+	setText(
+		'install',
+		stage === 'review'
+			? 'Install assistant'
+			: state.installOptions?.kind === 'azure-container-apps'
+				? 'Review installation'
+				: 'Install fhold'
+	);
+	const cloud = state.installOptions?.kind === 'azure-container-apps';
+	for (const [index, label] of (cloud
+		? ['Configure', 'Review', 'Install']
+		: ['Install', 'Connect', 'Ready']
+	).entries()) {
+		const step = byId('install-progress').children[index];
+		step.querySelector('bdi').textContent = label;
+		if (index === (cloud ? ['configure', 'review', 'outcome'].indexOf(stage) : 0))
+			step.setAttribute('aria-current', 'step');
+		else step.removeAttribute('aria-current');
+	}
+}
+
+function installationHost() {
+	const connection = state.installConnection;
+	return connection
+		? `${connection.label}${connection.resourceGroup ? ` · ${connection.resourceGroup}` : connection.host ? ` · ${connection.host}` : ''}`
+		: 'This computer';
+}
 
 function canRetryFailedStep(result) {
 	return (
@@ -45,10 +83,14 @@ export function renderInstallPlacement() {
 		byId(id).hidden = !cloud;
 		for (const input of byId(id).querySelectorAll('input,select,textarea')) input.disabled = !cloud;
 	}
+	byId('install-advanced').hidden = cloud;
+	showInstallOption();
+	installStage('configure');
 	byId('install-directory-placement').hidden = cloud;
 	for (const input of byId('install-directory-placement').querySelectorAll('input,button'))
 		input.disabled = cloud;
 	byId('install-edition').disabled = cloud;
+	byId('install-edition-field').hidden = cloud;
 	byId('install-assistant-port').disabled = cloud || byId('install-automatic-ports').checked;
 	byId('install-gateway-port').disabled = cloud || byId('install-automatic-ports').checked;
 	byId('install-review').hidden = true;
@@ -74,9 +116,11 @@ export function renderInstallPlacement() {
 	byId('install-recovery').value = 'directory';
 	byId('install-environment-name').value = '';
 	byId('install-environment-name').required = true;
+	byId('install-environment-name').closest('label')?.removeAttribute('hidden');
 	byId('install-storage-name').value = '';
 	byId('install-storage-name').required = true;
-	byId('install-mounts').value = '';
+	byId('install-storage-name').closest('label')?.removeAttribute('hidden');
+	byId('install-mounts').replaceChildren();
 	byId('install-cloud-confirm').checked = false;
 	suggestCloudPlacement();
 	const continuations = options.continuations || [];
@@ -94,18 +138,13 @@ export function renderInstallPlacement() {
 export function cloudInstallRequest() {
 	const environment = byId('install-environment').value;
 	const storage = byId('install-storage').value;
-	const mounts = byId('install-mounts')
-		.value.split('\n')
-		.map((line) => line.trim())
-		.filter(Boolean)
-		.map((line) => {
-			const match = /^(\S+)\s+(\/.*)$/.exec(line);
-			if (!match)
-				throw new Error(
-					'Enter each shared folder as an environment storage name followed by its absolute mount path.'
-				);
-			return { storageName: match[1], mountPath: match[2].trim() };
-		});
+	const mounts = [...byId('install-mounts').querySelectorAll('[data-install-mount]')].map((row) => {
+		const storageName = row.querySelector('[data-mount-storage]').value.trim();
+		const mountPath = row.querySelector('[data-mount-path]').value.trim();
+		if (!storageName || /\s/.test(storageName) || !mountPath.startsWith('/'))
+			throw new Error('Each shared folder needs a storage name and an absolute mount path.');
+		return { storageName, mountPath };
+	});
 	return {
 		kind: 'azure-container-apps',
 		name: byId('install-instance-name').value.trim(),
@@ -126,6 +165,8 @@ export function cloudInstallRequest() {
 }
 
 function renderPreview(preview) {
+	setText('install-review-host', installationHost());
+	setText('install-review-name', byId('install-instance-name').value.trim());
 	setText('install-review-summary', preview.summary);
 	setText('install-review-image', preview.image);
 	const list = byId('install-review-resources');
@@ -136,8 +177,7 @@ function renderPreview(preview) {
 		list.append(row);
 	}
 	setText('install-review-warnings', preview.warnings.join('\n'));
-	byId('install-review').hidden = false;
-	setText('install', 'Install assistant');
+	installStage('review');
 	byId('install-review-title').focus();
 }
 
@@ -147,6 +187,11 @@ async function installationResult(result) {
 		await state.api.openInstance({ kind: 'hosted', ref: result.ref });
 		state.awaitingSetupFinish = true;
 		await refresh();
+		if (state.importContentAfterInstall) {
+			state.importContentAfterInstall = false;
+			await openPortableRestore();
+			return;
+		}
 		notice(
 			'Deployment completed. Connect your native agent and verify its AI service next.',
 			'success',
@@ -155,10 +200,23 @@ async function installationResult(result) {
 		return;
 	}
 	state.installContinuation = result;
-	byId('install-continuation').hidden = false;
+	installStage('outcome');
+	setText(
+		'install-continuation-title',
+		result.state === 'failed'
+			? 'Installation needs attention'
+			: result.state === 'unknown'
+				? 'Installation status unknown'
+				: 'Installation in progress'
+	);
+	setText(
+		'install-continuation-target',
+		`${installationHost()} · ${result.ref?.resourceId?.split('/').at(-1) || byId('install-instance-name').value.trim()}`
+	);
+	byId('install-continuation-target').title = result.ref?.resourceId || '';
 	setText(
 		'install-continuation-detail',
-		`${result.state}: ${result.step}. ${result.message || ''} No operation will be replayed automatically. Closing setup does not delete accepted resources.`
+		`${result.message || result.step} No operation will be replayed automatically. Closing setup does not delete accepted resources.`
 	);
 	setText(
 		'install-continuation-reference',
@@ -167,14 +225,8 @@ async function installationResult(result) {
 	);
 	byId('install-continue').disabled = !result.reference;
 	byId('install-retry-step').hidden = !canRetryFailedStep(result);
-	byId('install').disabled = true;
-	byId('install-review').hidden = true;
-	setText('install', 'Installation requires review');
-	notice(
-		`${result.state}: ${result.message || result.step}`,
-		result.state === 'failed' ? 'error' : 'progress',
-		{ persist: true }
-	);
+	notice('', 'success', { statusTarget: byId('install') });
+	byId('install-continuation-title').focus();
 }
 
 export async function submitCloudInstall() {
@@ -212,6 +264,7 @@ export async function submitCloudInstall() {
 		byId('install-cloud-confirm').focus();
 		return;
 	}
+	if (!commitSetupTask()) return;
 	const result = await operation(
 		'Installing assistant. Closing Admin stops observation, not accepted Azure work',
 		() => state.api.provisioningInstall({ connectionId, request, confirmed: true }),
@@ -242,7 +295,75 @@ export async function submitCloudInstall() {
 	}
 }
 
+function showInstallOption(name, focus = false) {
+	for (const panel of all('[data-install-panel]'))
+		panel.hidden = panel.dataset.installPanel !== name;
+	byId('install-cloud-options').hidden = !!name;
+	byId('install-options-back').hidden = !name;
+	for (const id of [
+		'install-host-field',
+		'install-add-host',
+		'install-name-field',
+		'install-instance-name-help',
+		'install-cloud-placement',
+		'install-actions'
+	]) {
+		const element = byId(id);
+		element.hidden =
+			!!name ||
+			(id === 'install-cloud-placement' && state.installOptions?.kind !== 'azure-container-apps');
+	}
+	if (focus && name) document.querySelector(`[data-install-panel="${name}"] h2`).focus();
+}
+function invalidatePreview() {
+	if (state.installOptions?.kind !== 'azure-container-apps') return;
+	state.installPreview = null;
+	byId('install-cloud-confirm').checked = false;
+	if (byId('install-form').dataset.stage !== 'configure') installStage('configure');
+}
+function addMount() {
+	const row = document.createElement('div');
+	row.className = 'install-mount-row form-stack';
+	row.dataset.installMount = crypto.randomUUID();
+	for (const [key, text, placeholder] of [
+		['mountStorage', 'Environment storage name', 'project-files'],
+		['mountPath', 'Mount path', '/work/project']
+	]) {
+		const label = document.createElement('label');
+		label.className = 'field';
+		const span = document.createElement('span');
+		span.textContent = text;
+		const input = document.createElement('input');
+		input.id = `install-${row.dataset.installMount}-${key}`;
+		input.dataset[key] = '';
+		input.required = true;
+		input.autocomplete = 'off';
+		input.spellcheck = false;
+		input.placeholder = placeholder;
+		input.pattern = key === 'mountPath' ? '/.*' : '\\S+';
+		label.append(span, input);
+		row.append(label);
+	}
+	const remove = document.createElement('button');
+	remove.type = 'button';
+	remove.className = 'text-button';
+	remove.textContent = 'Remove folder';
+	remove.addEventListener('click', () => {
+		row.remove();
+		invalidatePreview();
+		byId('install-add-mount').focus();
+	});
+	row.append(remove);
+	byId('install-mounts').append(row);
+	invalidatePreview();
+	row.querySelector('input').focus();
+}
+
 export function bindProvisioningEvents() {
+	byId('install-edit').addEventListener('click', () => {
+		invalidatePreview();
+		byId('install-instance-name').focus();
+	});
 	byId('install-resume-reference').addEventListener('change', renderSavedRetry);
 	byId('install-instance-name').addEventListener('input', suggestCloudPlacement);
 	for (const [select, field] of [
@@ -252,21 +373,36 @@ export function bindProvisioningEvents() {
 		byId(select).addEventListener('change', () => {
 			byId(field).disabled = !!byId(select).value;
 			byId(field).required = !byId(select).value;
+			byId(field).closest('label').hidden = !!byId(select).value;
 		});
 	}
-	for (const input of all('#install-form input, #install-form select, #install-form textarea')) {
-		input.addEventListener('input', () => {
-			if (
-				state.installOptions?.kind !== 'azure-container-apps' ||
-				input.id === 'install-cloud-confirm'
-			)
-				return;
-			state.installPreview = null;
-			byId('install-cloud-confirm').checked = false;
-			byId('install-review').hidden = true;
-			setText('install', 'Review installation');
+	for (const button of all('[data-install-option]'))
+		button.addEventListener('click', () => {
+			invalidatePreview();
+			notice('', 'success', { statusTarget: byId('install') });
+			showInstallOption(button.dataset.installOption, true);
 		});
-	}
+	byId('install-options-back').addEventListener('click', () => {
+		const name = all('[data-install-panel]').find((panel) => !panel.hidden)?.dataset.installPanel;
+		showInstallOption();
+		document.querySelector(`[data-install-option="${name}"]`)?.focus();
+	});
+	byId('install-add-mount').addEventListener('click', addMount);
+	byId('install-form').addEventListener('input', (event) => {
+		if (event.target.id !== 'install-cloud-confirm') invalidatePreview();
+	});
+	byId('install-form').addEventListener(
+		'invalid',
+		(event) => {
+			const firstInvalid = byId('install-form').querySelector(
+				'input:invalid, select:invalid, textarea:invalid'
+			);
+			if (event.target !== firstInvalid) return;
+			const panel = event.target.closest('[data-install-panel]');
+			if (panel) showInstallOption(panel.dataset.installPanel);
+		},
+		true
+	);
 	for (const [id, saved, retry] of [
 		['install-continue', false, false],
 		['install-resume-saved', true, false],
@@ -291,6 +427,7 @@ export function bindProvisioningEvents() {
 				)
 			)
 				return;
+			if (!commitSetupTask()) return;
 			const result = await operation(
 				'Inspecting installation progress',
 				() =>

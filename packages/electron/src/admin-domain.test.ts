@@ -29,6 +29,23 @@ import {
 } from '@fhold/lib';
 import { stageAdminAssets, DISTRIBUTION_ASSETS } from '../scripts/stage-assets.js';
 import { retainAdminE2eHome } from '../scripts/admin-e2e-retention.mjs';
+import { pendingChangeSummary } from './admin-pending-summary.js';
+
+it('describes all pending scope without exposing credentials or arbitrary environment values', () => {
+	const summary = pendingChangeSummary({
+		image: 'registry/image:version',
+		container: 'assistant',
+		environment: { FH_KEEPALIVE_MODE: 'confirmed', PRIVATE_TOKEN: 'must-never-appear' }
+	});
+	expect(summary).toContain('Keep-alive mode');
+	expect(summary).toContain('including changes saved outside this screen');
+	expect(summary).not.toContain('must-never-appear');
+	expect(summary).not.toContain('PRIVATE_TOKEN');
+	expect(pendingChangeSummary()).toContain('not individually tracked');
+	expect(pendingChangeSummary({ container: 'portal', cpu: 0.5 })).toContain(
+		'Container resources (portal)'
+	);
+});
 
 import {
 	confirmedAdminAction,

@@ -70,17 +70,33 @@ replace observed tags with saved intent, and cancelling Update performs no mutat
 
 ## Selecting, opening and creating instances
 
-Recent assistants open directly. **Open another instance…** in the sidebar goes
-straight to a location chooser, preserving the selected instance and unsaved forms;
-Back returns to it. First launch shows an assistant library: locations and separate
-**New assistant** / **Import assistant…** actions in a task rail, with recent
-assistants in a compact list. **Browse locations** opens existing installations.
-An empty recent list does not imply no installations exist. The chooser uses the
-same layout, discovers the selected location automatically and offers the appropriate
-local/SSH folder picker. Creation/import are separate actions for that location;
-remote setup identifies its destination. Host connections live first in **Settings**,
-with a primary **Open instances** action and Edit/Check/Remove. Returning to the
-chooser refreshes the list but never opens an instance automatically.
+Every native app launch opens a searchable card library across all saved hosts.
+The header picker returns to it while preserving the selected instance and
+unsaved forms; Back returns without switching. Verify progressive results from
+local Docker, SSH and Azure, duplicate names on different hosts, search by name,
+host and path, and per-host errors. A slow or failed discovery must not block
+opening a card from another host. Refresh must ignore late results from the
+previous pass. Recents supplement discovery for folders outside configured roots.
+No launch or discovery may start, restart or reconcile a deployment.
+
+There is no host browser. **New assistant** and **Import assistant** select their
+destination host within the form. Host connections remain in **Admin settings**,
+opened using the header gear, with Edit/Check/Remove.
+Returning from settings refreshes the library without automatically opening an
+instance. **New assistant** / **Import assistant** remain distinct actions.
+
+In **System → Keep-alive**, verify all four modes and their cost
+explanations. Enabled modes require a valid heartbeat URL. Saving stages a narrow
+deployment patch; choosing Later must leave containers and Azure revisions alone.
+Applying preserves unrelated settings, secret references and custom overrides.
+Check that changing the mode does not change minimum replicas or scheduling.
+Save another Deployment field, then save and revert keep-alive choices: only the
+owned pending values should disappear. Test discard confirmation/cancellation,
+refresh with dirty input (including typing while the read is pending), Back and
+re-entry, successful apply and failed activation. Saved mode/authentication and
+pending state must match the authoritative post-operation inspection, without
+equating them with observed runtime activity. Failed host discovery must explain
+the incomplete list and retry only the affected host.
 
 Verify first use, named local/SSH recents, local folder cancellation, unavailable
 homes, discovery failure/retry, host Edit/Check/repair/remove, and an in-flight
@@ -124,7 +140,7 @@ collapsed Advanced for folder/ports, Install below Advanced, and a single
 Cancel action on the first step. After installation, Finish later leaves the
 agent running. Successful prerequisite checks
 are hidden; failures show guidance, official Docker/Compose links and retry.
-The sidebar assistant button opens location cards without discarding drafts. Apps
+The header assistant button opens location cards without discarding drafts. Apps
 and System cards open dedicated pages; Back restores the originating card's focus.
 Verify a typed draft survives Back, reopening and snapshot refresh. Views use the
 available width and left-aligned headers. Welcome offers an **Import assistant** card. Import has
@@ -215,7 +231,7 @@ inside the wizard. Native restart confirmation and postponement remain unchanged
 For this preview, manually check first-launch choices, one-click previous-instance
 opening, name-based folder suggestions, custom-folder preservation, navigation,
 default-collapsed Advanced, background check/retry states and installation.
-Check that the picker fills the sidebar without a brand mark, location and assistant
+Check that the picker appears in the header above navigation, location and assistant
 cards navigate correctly, and requirement guides open normally before selecting a home.
 After installing in a disposable home, Finish later must not stop the agent;
 reopening must resume account setup. Review full import with a disposable export:
@@ -328,15 +344,15 @@ approved response budget. Do not label the management-only fallback as complete
 provider setup. Preserve credential-bearing test homes and evidence privately.
 
 The launcher also starts a second real Electron process with the same disposable
-desktop profile. It must open the last-used installed home directly without
-rewriting preferences/intent or starting containers. **Open another instance…**
-then returns to Welcome and stays there even after another renderer reload.
+desktop profile. It must show the assistant library without selecting the
+last-used home, rewriting preferences/intent or starting containers. Explicitly
+opening its saved card must remain read-only. The sidebar returns to the library.
 Unit tests cover missing, empty, incompatible and corrupt previous homes without
 silently opening an older instance, writing data or starting fresh setup.
 
-Sidebar checks compare the named recent-instance dropdown against the actual
-selected snapshot, verify direct switching and the **Open another instance…**
-Welcome route, and require no subtitle, footer, visible path or Refresh button. Overview
+Sidebar checks compare the selected assistant button against the actual
+selected snapshot, verify the library and return flow, and require no subtitle,
+footer, visible path or Refresh button in that button. Overview
 owns the complete path and container status. The rendered walkthrough covers
 long names, clearly unavailable status, automatic recovery on focus, keyboard
 traversal, expanded narrow navigation and 200% zoom, with 44px action targets and

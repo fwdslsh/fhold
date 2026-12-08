@@ -153,14 +153,29 @@ edit release-owned `system/` files or generated `state/stack.env`.
 
 ## Admin
 
-Admin automatically opens the last-used instance on launch. First launch, or a
-previous folder that is missing or incompatible, shows Welcome instead without
-creating or changing anything. Use the instance dropdown → **Open another instance…**
-to open a recent instance, browse for an existing one or start new setup.
-On first launch, choose **Set up a new agent**, **Open existing instance…** or
-**Import an instance…** from an entire-instance export.
-Recent compatible instances are listed by saved name, with their folder paths
-to distinguish them; unavailable folders cannot be opened as new installations.
+Admin opens a card library on every launch, listing assistants across all saved
+local, SSH and Azure connections. Each card identifies its host and location.
+Filter by name, host or location without first choosing a host. Discovery is
+read-only; an unavailable host does not block the other cards. Unavailable saved
+folders cannot be opened as new installations.
+The header assistant button returns to the library; **Back to assistant**
+preserves unsaved drafts. Use **Open an existing folder** for a local folder
+outside discovery roots. **New assistant** and **Import assistant** each let you
+choose a destination host. Manage saved connections using the header settings gear.
+
+Choose **System → Keep-alive** to configure Off (the default),
+Confirmed, Aggressive or Always, the heartbeat URL and authentication. Save the
+pending change, then explicitly apply it when ready. The form explains how each
+mode handles uncertain activity and affects scale-to-zero. It requires Assistant
+0.4.1202-beta or newer; keep-alive cannot wake a stopped instance.
+The saved mode and authentication appear beside the choices. Refresh preserves
+unsaved input. Choosing **Keep current** and saving removes that field's pending
+edit; **Discard pending keep-alive changes** keeps other deployment edits.
+**Apply changes** activates all pending deployment changes after confirmation.
+Saved settings are not runtime evidence: run `fhold-keepalive status` inside
+Assistant to read the existing heartbeat receipt, reason, timestamp and degraded
+state without sending a heartbeat or starting work.
+
 **Set up a new agent** opens the Install → Connect → Ready wizard. Name the agent
 once; its suggested folder is `~/fhold/instances/<name>`. Docker and Compose
 checks run in the background without blocking typing or selecting a home.
@@ -199,12 +214,12 @@ also remains in System → Installation details. Status checks run every 15 seco
 while the selected instance is visible and when Admin regains focus. They pause
 during operations and never overwrite drafts, sign-in steps, connection choices or
 the configuration baseline. Unavailable checks do not claim a stopped or healthy
-agent; provider readiness remains in Agent settings. Notifications and pending
+agent; provider readiness remains in AI model. Notifications and pending
 restart appear at the bottom of the sidebar, not above page content. Setup keeps
 its feedback visible in the wizard. Opening/switching instances
 and automatic status checks never restart containers or resize the window.
 
-Agent settings connects and verifies AI accounts. **Apps** is
+AI model connects and verifies AI accounts. **Apps** is
 organized by app: **OpenCode** first, then **Claude**, **Codex**, **Discord**, **Slack** and
 **MCP**. Open an app to see its instructions, status, actions and settings.
 Claude offers **Desktop chat** for this computer and an experimental **Claude
@@ -427,13 +442,13 @@ editing those files. Status inspection itself never writes tracking state.
 
 ## Provider and knowledge
 
-**Agent settings** shows the AI service and default model your agent uses. It
+**AI model** shows the AI service and default model your agent uses. It
 does not present every saved key as a connected service. Use **Test response**
 to check the current model; the result describes this check, not permanent health.
 
 To change or add a service:
 
-1. Choose **Add AI service**, then OpenCode Zen/Go, OpenAI, Ollama, LM Studio,
+1. Choose **Add connection** under **Connections**, then OpenCode Zen/Go, OpenAI, Ollama, LM Studio,
    llama.cpp or a custom OpenAI-compatible endpoint. **Another provider** searches
    OpenCode's native catalog.
 2. Sign in or save an API key for a cloud service. For your own server, enter its
@@ -460,10 +475,10 @@ models using native capabilities. Custom endpoint capabilities are native defaul
 their advertised IDs do not prove tool-call support. The short response test
 proves inference, not every agent tool or vendor entitlement.
 
-Expand **Saved AI setups** to review old sign-ins, including restored records.
-They are not labeled connected or verified. Removing a saved sign-in deletes only
+Use **Connections → Edit** to manage a saved sign-in or endpoint, including restored records.
+Saved credentials are not proof of a working connection. Removing a saved sign-in deletes only
 that instance's native credential, not vendor access or endpoint/environment
-settings. **Disable endpoint** preserves its definition and separate sign-in,
+settings. **Disable connection** preserves its definition and separate sign-in,
 using OpenCode's native provider resource policy. Edit and test it to explicitly
 re-enable it; other disabled services stay disabled. Choose
 another default first if the setup is currently used by your agent. Advanced
@@ -514,7 +529,7 @@ Every run retains durable AKM history and uses the operator-selected native
 engine/agent without a fhold tool ceiling. Fresh installations use native AKM plugin defaults;
 the scheduler uses the host OS timezone by default. Existing explicit choices
 remain unchanged. Advanced operators can configure these through the CLI/config,
-not Agent settings. Automatic context, learning and memory proposals use the native AKM plugins
+not AI model. Automatic context, learning and memory proposals use the native AKM plugins
 for all native/custom agents, subject to native settings and consent. Never paste credentials into conversations.
 
 AKM owns learning. Turn it off or on inside the Assistant with

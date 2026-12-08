@@ -25,7 +25,7 @@ capabilities. This plan extends the current existing-deployments-only scope.
 ## Decisions and scope
 
 - Local Docker remains the default. Local, SSH and ACA retain the same Overview,
-  Agent settings, Apps and System screens. Individual unavailable operations are
+  AI model, Apps and System screens. Individual unavailable operations are
   disabled in place; a sleeping instance is not an unsupported instance.
 - **Do not detect or police which application manages a deployment.** No adoption,
   takeover, externally-managed lock, ownership tag requirement or associated

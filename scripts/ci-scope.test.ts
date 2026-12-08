@@ -139,13 +139,16 @@ test('component-owned sources select their images and unknown inputs retain all'
 		'portal'
 	]);
 	expect(plan(['packages/portal/package.json']).images).toEqual(['portal']);
-	// The ownership proof must be reconsidered if a new consumer imports Portal.
+	// The runtime ownership proof must be reconsidered if a shipped consumer
+	// imports Portal. Integration tests deliberately exercise both sides and
+	// are not bundled into the consuming application.
 	for (const packageName of ['lib', 'cli', 'electron', 'guardian', 'claude-desktop']) {
 		for (const file of new Bun.Glob('**/*.{ts,js,mjs,json}').scanSync({
 			cwd: `packages/${packageName}`,
 			onlyFiles: true
 		})) {
 			if (file.includes('node_modules/') || file.includes('dist/')) continue;
+			if (/\.test\.(?:ts|js|mjs)$/.test(file)) continue;
 			expect(readFileSync(`packages/${packageName}/${file}`, 'utf8')).not.toMatch(
 				/(?:from\s*|import\s*\(|require\s*\()\s*['"][^'"]*(?:@fhold\/portal|\/portal\/src)/
 			);

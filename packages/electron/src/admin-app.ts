@@ -27,6 +27,7 @@ import { AdminSettingsStore } from './admin-settings.js';
 import { AdminUpdates } from './admin-updates.js';
 import { AdminDesktop } from './admin-desktop.js';
 import { AdminKnowledge } from './admin-knowledge.js';
+import { pendingChangeSummary } from './admin-pending-summary.js';
 
 import {
 	ADMIN_CHANNELS,
@@ -596,11 +597,10 @@ export function registerAdminIpc(): void {
 	});
 	ipcMain.handle(ADMIN_CHANNELS.hostingInstances, async (event, id: unknown) => {
 		requireAdminSender(event);
-		requireSwitchable();
 		if (typeof id !== 'string') throw new Error('Choose a hosting connection.');
-		return instances.runConnection(() =>
-			hostingProvider(instances.hosting.connection(id)).listInstances()
-		);
+		// Independent read: a slow/offline host must not lock selection or block
+		// discovery of the other connections. No selected session is touched.
+		return hostingProvider(instances.hosting.connection(id)).listInstances();
 	});
 	ipcMain.handle(ADMIN_CHANNELS.welcome, (event) => {
 		requireAdminSender(event);
@@ -660,9 +660,32 @@ export function registerAdminIpc(): void {
 			cancelId: 0,
 			noLink: true
 		};
-		if (action === 'instance-export' || action === 'instance-import') {
+		if (action === 'apply' || action === 'start' || action === 'restart') {
 			const snapshot = await adminSnapshot();
-			options.detail += `\n\nSelected instance folder: ${snapshot.docker?.homeDir || 'Not managed through this connection'}`;
+			if (snapshot.pendingChanges.state === 'known' && snapshot.pendingChanges.value.pending) {
+				const inspection = session().host.deployment.inspect;
+				const settings =
+					inspection.support === 'supported' ? await invoke(inspection, undefined) : undefined;
+				options.detail += `\n\nAssistant: ${snapshot.identity.name}\n${snapshot.identity.location}\n\n${pendingChangeSummary(settings?.pending)}`;
+			}
+		}
+		if (
+			action === 'instance-export' ||
+			action === 'instance-import' ||
+			action === 'checkpoint-import'
+		) {
+			const snapshot = await adminSnapshot();
+			const ref = snapshot.identity.ref;
+			const connection =
+				ref.kind === 'local-docker' ? undefined : instances.hosting.connection(ref.connectionId);
+			const host = !connection
+				? 'This computer'
+				: connection.kind === 'ssh-docker'
+					? `${connection.label} · ${connection.host}`
+					: connection.kind === 'azure-container-apps'
+						? `${connection.label} · ${connection.resourceGroup}`
+						: connection.label;
+			options.detail += `\n\nHost: ${host}\nAssistant: ${snapshot.identity.name}\nSelected instance folder: ${snapshot.docker?.homeDir || snapshot.identity.location}`;
 		}
 		const owner = BrowserWindow.fromWebContents(event.sender);
 		const result = owner

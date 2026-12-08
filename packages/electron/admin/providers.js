@@ -1,11 +1,30 @@
+import {
+	rememberNavigation,
+	renderLocation,
+	navigationOrigin,
+	returnToNavigation
+} from './navigation.js';
 import { promptVisible } from './model.js';
+import { instanceCapability } from './instance-presentation.js';
 import { refresh } from './snapshot.js';
 import { renderPhase } from './runtime.js';
 import { state } from './state.js';
-import { all, byId, message, notice, setBusy, setOptions, showView } from './ui.js';
+import { all, byId, message, notice, setBusy, setOptions, showView, setIconButton } from './ui.js';
 
 const text = (id, value) => {
-	if (byId(id)) byId(id).textContent = value;
+	if (byId(id)) {
+		byId(id).textContent = value;
+		if (
+			[
+				'provider-model-help',
+				'provider-use-help',
+				'provider-editor-message',
+				'provider-access-message',
+				'provider-account-help'
+			].includes(id)
+		)
+			byId(id).hidden = !value;
+	}
 };
 const hide = (id, value) => {
 	if (byId(id)) byId(id).hidden = value;
@@ -36,17 +55,79 @@ function setStatus(id, title, detail, tone = 'neutral') {
 	heading.textContent = title;
 	const description = document.createElement('span');
 	description.textContent = detail;
-	status.replaceChildren(heading, description);
+	status.replaceChildren(heading, ...(detail ? [description] : []));
 }
 
 function accountEvidence(provider) {
-	const evidence = [];
-	if (provider.disabled)
-		evidence.push(provider.endpoint ? 'Endpoint disabled' : 'Service disabled');
-	if (provider.authenticated) evidence.push('Sign-in saved');
-	if (provider.configured) evidence.push('Setup saved');
-	if (!evidence.length && provider.connected) evidence.push('Available in agent');
-	return `${evidence.join(' · ') || 'Not set up'} · not tested`;
+	if (provider.disabled) return 'Disabled';
+	if (provider.authenticated) return 'Sign-in saved';
+	if (provider.configured) return 'Configured';
+	return provider.connected ? 'Available' : 'Not set up';
+}
+
+export function renderProviderAvailability() {
+	const connected = state.currentSnapshot?.agent?.access?.state === 'known';
+	const capability = instanceCapability('agent.providers');
+	const accessible = connected && capability.supported;
+	const ready =
+		accessible &&
+		state.providersLoaded &&
+		!state.providerInventoryUnavailable &&
+		!state.providerLoadError;
+	hide('provider-fields', !ready);
+	if (byId('provider-fields')) byId('provider-fields').disabled = !ready;
+	hide('provider-agent-access', ready);
+	const editing = state.providerEditor && !state.providerEditor.suspended;
+	hide('provider-current-model', Boolean(editing));
+	hide('provider-saved-accounts', Boolean(editing));
+	hide('provider-editor', !editing);
+	text(
+		'add-provider-service',
+		state.providerEditor?.suspended ? 'Resume connection setup' : 'Add connection'
+	);
+	const connect = !connected && instanceCapability('agent.connect').supported;
+	const unavailableReason =
+		!capability.reason || capability.reason === 'This operation is not available for this instance.'
+			? 'This connection cannot manage AI settings.'
+			: capability.reason;
+	hide('provider-connect-agent', !connect);
+	hide('provider-retry-load', !accessible || Boolean(state.providerLoadPromise));
+	if (byId('provider-retry-load')) byId('provider-retry-load').disabled = state.operationInFlight;
+	if (ready) return;
+	text(
+		'provider-access-title',
+		connect
+			? 'Connect to your assistant'
+			: !connected || !capability.supported
+				? 'AI settings unavailable'
+				: state.providerLoadPromise
+					? 'Loading AI settings…'
+					: state.providerLoadError || state.providerInventoryUnavailable
+						? 'Could not load AI settings'
+						: 'Loading AI settings…'
+	);
+	text(
+		'provider-access-message',
+		!connected
+			? connect
+				? 'Connect to manage its model. This may wake an idle assistant.'
+				: unavailableReason
+			: !capability.supported
+				? unavailableReason
+				: state.providerLoadPromise
+					? ''
+					: state.providerLoadError ||
+						(state.providerInventoryUnavailable
+							? state.providerConfigurationIssue ||
+								'OpenCode did not return its model settings. Try again.'
+							: '')
+	);
+	byId('provider-agent-access')?.setAttribute(
+		'role',
+		!state.providerLoadPromise && (state.providerLoadError || state.providerInventoryUnavailable)
+			? 'alert'
+			: 'status'
+	);
 }
 
 function selectedModel() {
@@ -78,7 +159,7 @@ function invalidateDraft() {
 		state.providerEditor.saved = false;
 		state.dirtyForms.add('provider-form');
 	}
-	text('provider-editor-message', 'Changes have not been saved or tested.');
+	text('provider-editor-message', 'Unsaved changes.');
 	renderProviderSelection();
 }
 
@@ -94,6 +175,12 @@ export function resetOAuthAttempt() {
 }
 
 function lockOAuthControls(locked) {
+	hide('provider-details-actions', locked);
+	hide('provider-oauth-help', locked);
+	hide(
+		'provider-service-back',
+		locked || state.providerEditor?.stage !== 'details' || state.providerEditor?.kind === 'edit'
+	);
 	for (const control of all(
 		'#provider-editor input, #provider-editor select, #provider-editor button, [data-provider-id], [data-provider-shortcut]'
 	)) {
@@ -118,10 +205,12 @@ export function resetProviderState() {
 	state.providerEditor = null;
 	state.providerCurrentModel = undefined;
 	state.providerConfigurationIssue = undefined;
+	state.providerInventoryUnavailable = false;
+	state.providerLoadError = undefined;
+	state.providerWriteUnconfirmed = false;
 	state.providerSummaries = [];
 	state.providersLoaded = false;
 	state.providerLoadPromise = undefined;
-	state.awaitingSetupFinish = false;
 	state.dirtyForms.delete('provider-form');
 	clearTest();
 	resetOAuthAttempt();
@@ -140,6 +229,11 @@ export function resetProviderState() {
 	hide('provider-editor', true);
 	hide('provider-current-model', false);
 	hide('provider-saved-accounts', false);
+	byId('provider-saved-list')?.replaceChildren();
+	text('provider-default-service', '');
+	text('provider-default-model', '');
+	hide('provider-default-status', true);
+	renderProviderAvailability();
 }
 
 function ensureInstance() {
@@ -163,26 +257,29 @@ function currentRequest(request, editor = false) {
 async function providerOperation(progress, action, success, editor = true) {
 	if (state.operationInFlight) return { ok: false };
 	const request = captureRequest();
+	const statusTarget = byId(editor ? 'provider-form' : 'view-provider');
 	const controls = all('#provider-editor input, #provider-editor select').map((control) => ({
 		control,
 		disabled: control.disabled
 	}));
 	setBusy(true);
 	for (const { control } of controls) control.disabled = true;
-	notice(`${progress}…`, 'progress', { persist: true });
+	notice(`${progress}…`, 'progress', { persist: true, statusTarget });
 	try {
 		const value = await action();
 		if (!currentRequest(request, editor)) return { ok: false };
-		if (success) notice(success, 'success');
-		else notice('');
+		if (success) notice(success, 'success', { statusTarget });
+		else notice('', 'success', { statusTarget });
 		return { ok: true, value };
 	} catch (error) {
+		const detail = message(error);
 		if (currentRequest(request, editor)) {
-			const detail = message(error);
-			text('provider-editor-message', detail);
-			notice(detail, 'error', { persist: true });
+			if (editor) {
+				text('provider-editor-message', detail);
+				notice('', 'success', { statusTarget });
+			} else notice(detail, 'error', { persist: true, statusTarget });
 		}
-		return { ok: false };
+		return { ok: false, error: detail };
 	} finally {
 		if (currentRequest(request, editor)) {
 			for (const { control, disabled } of controls) control.disabled = disabled;
@@ -252,62 +349,70 @@ export function renderOAuthPrompts(method) {
 function renderCurrentModel() {
 	const current = state.providerCurrentModel;
 	const provider = providerById(current?.provider);
-	text(
-		'provider-default-service',
-		current ? provider?.name || current.provider : 'No default AI service selected'
+	const name =
+		provider?.models?.find((model) => model.id === current?.model)?.name || current?.model;
+	text('provider-default-service', current ? provider?.name || current.provider : '');
+	hide('provider-default-service', !current);
+	text('provider-default-model', name || 'No model selected');
+	if (byId('provider-default-model')) byId('provider-default-model').title = current?.model || '';
+	text('change-provider-model', current ? 'Change model' : 'Choose model');
+	// Initial setup needs an explicit verification before finishing. For an
+	// already configured assistant, testing belongs to the model chooser.
+	hide(
+		'test-current-model',
+		!current ||
+			!(
+				state.awaitingSetupFinish ||
+				(state.currentSnapshot?.lifecycle?.state === 'known' &&
+					state.currentSnapshot.lifecycle.value === 'setup-incomplete')
+			)
 	);
-	text('provider-default-model', current?.model || 'Choose a service and model to get started.');
 	if (state.providerConfigurationIssue)
 		setStatus(
 			'provider-default-status',
-			'Setup needs attention.',
+			'Setup needs attention',
 			state.providerConfigurationIssue,
 			'error'
+		);
+	else if (state.providerWriteUnconfirmed)
+		setStatus(
+			'provider-default-status',
+			'Change saved; confirmation pending',
+			'OpenCode has not confirmed the change.'
 		);
 	else if (provider?.disabled)
 		setStatus(
 			'provider-default-status',
-			'This endpoint is disabled.',
-			'Choose another default model, or edit this endpoint to explicitly re-enable and test it.',
+			'Connection disabled',
+			'Choose another model or re-enable this connection.',
 			'error'
 		);
-	else if (!current)
-		setStatus(
-			'provider-default-status',
-			'Choose your agent’s AI.',
-			'Saved sign-ins below are not necessarily the default used by your agent.'
-		);
+	else if (!current) hide('provider-default-status', true);
 	else if (
 		state.lastReadinessProvider === current.provider &&
 		state.lastReadinessModel === current.model &&
 		state.lastReadiness
-	) {
+	)
 		setStatus(
 			'provider-default-status',
+			state.lastReadiness.ok ? 'Responded successfully' : 'Response failed',
 			state.lastReadiness.ok
-				? 'This model responded in this check.'
-				: 'This model could not respond.',
-			state.lastReadiness.ok
-				? 'Existing conversations and clients may choose another model.'
-				: state.lastReadiness.error || 'Check the sign-in and try again.',
-			state.lastReadiness.ok ? 'success' : 'error'
+				? state.lastReadiness.warning || ''
+				: state.lastReadiness.error || 'Check the connection and try again.',
+			state.lastReadiness.ok ? (state.lastReadiness.warning ? 'warning' : 'success') : 'error'
 		);
-	} else
-		setStatus(
-			'provider-default-status',
-			'Default for new conversations.',
-			'Not tested in this visit. Existing conversations and clients may choose another model.'
-		);
+	else hide('provider-default-status', true);
 	if (byId('test-current-model'))
 		byId('test-current-model').disabled =
 			!current || provider?.disabled || state.operationInFlight || Boolean(state.activeOAuth);
 	if (byId('change-provider-model'))
 		byId('change-provider-model').disabled = state.operationInFlight || Boolean(state.activeOAuth);
-	const canFinish =
-		state.awaitingSetupFinish && current && testedModel(current.provider, current.model);
-	hide('finish-provider-setup', !canFinish);
-	// The contextual statuses distinguish the current default from an unapplied candidate.
+	hide(
+		'finish-provider-setup',
+		!(state.awaitingSetupFinish && current && testedModel(current.provider, current.model))
+	);
 	hide('provider-badge', true);
+	renderProviderAvailability();
 }
 
 export function renderProviderAccounts() {
@@ -318,8 +423,9 @@ export function renderProviderAccounts() {
 	);
 	for (const provider of accounts) {
 		const row = document.createElement('li');
+		row.className = 'collection-row';
 		const button = document.createElement('div');
-		button.className = 'provider-account-info';
+		button.className = 'collection-identity';
 		const name = document.createElement('span');
 		name.className = 'provider-account-name';
 		name.textContent = provider.name;
@@ -329,20 +435,12 @@ export function renderProviderAccounts() {
 		button.append(name, evidence);
 		const actions = document.createElement('div');
 		actions.className = 'button-row compact';
-		for (const [kind, label] of [
-			['edit', 'Edit setup'],
-			...(provider.authenticated ? [['auth', 'Remove saved sign-in']] : []),
-			...(provider.endpoint?.editable && !provider.disabled
-				? [['endpoint', 'Disable endpoint']]
-				: [])
-		]) {
+		for (const [kind, label] of [['edit', 'Edit']]) {
 			const action = document.createElement('button');
 			action.type = 'button';
-			action.className = 'text-button';
 			action.dataset.providerId = provider.id;
 			action.dataset.providerAction = kind;
-			action.textContent = label;
-			action.setAttribute('aria-label', `${label}: ${provider.name}`);
+			setIconButton(action, 'edit', `${label}: ${provider.name}`);
 			action.disabled = state.operationInFlight || Boolean(state.activeOAuth);
 			actions.append(action);
 		}
@@ -350,6 +448,36 @@ export function renderProviderAccounts() {
 		list.append(row);
 	}
 	hide('provider-saved-empty', accounts.length > 0);
+	renderEditorActions();
+}
+
+function renderEditorActions() {
+	const container = byId('provider-editor-actions');
+	if (!container) return;
+	container.replaceChildren();
+	const provider = providerById(state.providerEditor?.provider);
+	container.hidden =
+		state.providerEditor?.kind !== 'edit' ||
+		state.providerEditor?.stage !== 'details' ||
+		!provider ||
+		state.providerCurrentModel?.provider === provider.id;
+	if (container.hidden) return;
+	for (const [kind, label] of [
+		...(provider.authenticated ? [['auth', 'Remove sign-in']] : []),
+		...(provider.endpoint?.editable && !provider.disabled
+			? [['endpoint', 'Disable connection']]
+			: [])
+	]) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'text-button danger';
+		button.dataset.providerId = provider.id;
+		button.dataset.providerAction = kind;
+		button.textContent = label;
+		button.disabled = state.operationInFlight || Boolean(state.activeOAuth);
+		container.append(button);
+	}
+	container.hidden = !container.children.length;
 }
 
 function updateModelControls() {
@@ -357,22 +485,25 @@ function updateModelControls() {
 	const model = selectedModel();
 	const disabled = state.operationInFlight || Boolean(state.activeOAuth);
 	if (byId('test-provider'))
-		byId('test-provider').disabled = disabled || !editor?.provider || !model;
+		byId('test-provider').disabled =
+			disabled || !editor?.provider || !model || (editor.endpoint && !editor.saved);
+	text('test-provider', 'Test response');
+	text('provider-test-cost', 'Testing may incur usage charges.');
+	hide('save-provider-endpoint', !editor?.endpoint || editor.saved);
+	hide('save-provider-details', !editor?.endpoint || editor.kind !== 'edit');
+	byId('save-provider-details').disabled = disabled || editor?.saved;
 	text(
-		'test-provider',
-		editor?.endpoint && !editor.saved
-			? providerById(editor.provider)?.disabled
-				? 'Re-enable & test response'
-				: 'Save setup & test response'
-			: 'Test response'
+		'save-provider-details',
+		providerById(editor?.provider)?.disabled ? 'Save & re-enable connection' : 'Save connection'
+	);
+	if (byId('save-provider-endpoint')) byId('save-provider-endpoint').disabled = disabled || !model;
+	text(
+		'save-provider-endpoint',
+		providerById(editor?.provider)?.disabled ? 'Save & re-enable connection' : 'Save connection'
 	);
 	text(
-		'provider-test-cost',
-		editor?.endpoint && !editor.saved
-			? providerById(editor.provider)?.disabled
-				? 'This saves and re-enables the endpoint, then sends a small real request that may incur a charge. It remains enabled if the response test fails. Your default model does not change.'
-				: 'This saves the server setup, then sends a small real request that may incur a charge. Saved setup remains if the response test fails.'
-			: 'This sends a small real request that may incur a charge. It does not change your default model.'
+		'cancel-provider-editor',
+		editor?.committed ? (state.dirtyForms.has('provider-form') ? 'Cancel edits' : 'Done') : 'Cancel'
 	);
 	const saved = editor && (!editor.endpoint || editor.saved);
 	if (byId('use-provider-model'))
@@ -380,6 +511,7 @@ function updateModelControls() {
 	hide('use-provider-model', !editor?.provider || !model || !saved);
 	const useActions = byId('use-provider-model')?.closest('.provider-use-actions');
 	if (useActions) useActions.hidden = byId('use-provider-model').hidden;
+	hide('provider-use-help', byId('use-provider-model').hidden);
 	hide('provider-model-id-field', !byId('provider-model-manual')?.checked);
 	if (byId('provider-model'))
 		byId('provider-model').disabled = disabled || Boolean(byId('provider-model-manual')?.checked);
@@ -400,12 +532,7 @@ export function renderProviderSelection() {
 		state.lastReadinessModel === model
 	)
 		renderReadiness(state.lastReadiness);
-	else
-		setStatus(
-			'provider-status',
-			model ? 'Ready to test this model.' : 'Choose a model.',
-			'Test sends a short real request. Your agent’s default changes only when you choose Use this model.'
-		);
+	else hide('provider-status', true);
 	updateModelControls();
 }
 
@@ -418,23 +545,27 @@ export function renderProviderMethod() {
 	hide('provider-method-field', endpoint || !provider || (provider.authMethods || []).length < 2);
 	hide('api-key-fields', endpoint || method?.type !== 'api');
 	hide('oauth-provider-note', endpoint || method?.type !== 'oauth');
+	hide('provider-key-submit', endpoint || method?.type !== 'api');
+	hide('start-provider-oauth', endpoint || method?.type !== 'oauth');
 	text(
 		'provider-account-heading',
 		endpoint ? 'Server details' : `${provider?.name || 'AI service'} sign-in`
 	);
 	text(
 		'provider-account-help',
-		endpoint
-			? 'Enter the API address shown by your running model server.'
-			: provider
-				? accountEvidence(provider)
-				: 'Choose a service first.'
+		!endpoint &&
+			!method &&
+			!provider?.connected &&
+			!provider?.configured &&
+			!provider?.authenticated
+			? 'This service has no sign-in method available in OpenCode.'
+			: ''
 	);
 	text(
 		'provider-endpoint-key-help',
 		provider?.authenticated
-			? 'Leave blank to keep the saved key. Enter a new key only to replace it. Existing keys are never shown.'
-			: 'Only needed if your server requires authentication. Keys are stored privately in your agent.'
+			? 'Leave blank to keep the saved key. Existing keys are never shown.'
+			: 'Stored in your assistant. Existing keys are never shown.'
 	);
 	text('provider-key-heading', provider?.authenticated ? 'Replace API key' : 'Add API key');
 	text(
@@ -445,12 +576,19 @@ export function renderProviderMethod() {
 		'start-provider-oauth',
 		provider?.authenticated ? 'Sign in again' : 'Sign in with your account'
 	);
-	text('finish-provider-oauth', 'Finish sign-in & choose model');
+	text('finish-provider-oauth', 'Finish sign-in');
 	hide(
 		'provider-details-next',
 		!endpoint && !(provider?.authenticated || provider?.connected || provider?.configured)
 	);
-	text('provider-details-next', endpoint ? 'Choose model' : 'Keep saved setup & choose model');
+	text('provider-details-next', endpoint ? 'Choose model' : 'Use saved connection');
+	byId('provider-details-next').className =
+		endpoint && editor.kind !== 'edit' ? 'primary' : 'secondary';
+	hide(
+		'provider-details-actions',
+		Boolean(state.activeOAuth) || (!endpoint && !method && byId('provider-details-next').hidden)
+	);
+	renderEndpointAddressHelp();
 	if (method?.type === 'oauth' && !endpoint) renderOAuthPrompts(method);
 }
 
@@ -504,6 +642,18 @@ export function renderProviders(settings) {
 	// Returned effective settings supersede any older, pre-edit catalog read.
 	state.providerCatalogEpoch += 1;
 	state.providerLoadPromise = undefined;
+	if (settings.inventoryUnavailable) {
+		state.providerInventoryUnavailable = true;
+		state.providerLoadError = undefined;
+		state.providerConfigurationIssue = settings.configurationIssue;
+		if (settings.write)
+			state.providerWriteUnconfirmed = Boolean(
+				settings.write.saved && settings.write.effective === 'unconfirmed'
+			);
+		state.providersLoaded = true;
+		renderProviderAvailability();
+		return;
+	}
 	state.providerSummaries = (settings.providers || [])
 		.slice()
 		.sort((left, right) => left.name.localeCompare(right.name));
@@ -512,6 +662,11 @@ export function renderProviders(settings) {
 	// than guessing from a host-owned config file.
 	state.providerCurrentModel = settings.inventoryUnavailable ? undefined : settings.currentModel;
 	state.providerConfigurationIssue = settings.configurationIssue;
+	state.providerInventoryUnavailable = Boolean(settings.inventoryUnavailable);
+	state.providerLoadError = undefined;
+	state.providerWriteUnconfirmed = Boolean(
+		settings.write?.saved && settings.write.effective === 'unconfirmed'
+	);
 	if (
 		state.lastReadiness &&
 		(state.providerConfigurationIssue || providerById(state.lastReadinessProvider)?.disabled)
@@ -521,26 +676,20 @@ export function renderProviders(settings) {
 	renderProviderOptions();
 	renderProviderAccounts();
 	updateModelControls();
-	if (settings.inventoryUnavailable)
-		setStatus(
-			'provider-default-status',
-			'AI inventory is unavailable.',
-			'Connect to the native agent and refresh the setup list before changing its default model.',
-			'error'
-		);
-	if (settings.write?.saved && settings.write.effective === 'unconfirmed')
-		setStatus(
-			'provider-default-status',
-			'Setup was saved, but is not yet confirmed.',
-			'OpenCode has not confirmed the change. Reconnect and test a model before relying on it.',
-			'neutral'
-		);
+	renderProviderAvailability();
 }
 
 export async function loadProviders(withNotice = true, force = false) {
 	ensureInstance();
+	if (
+		!instanceCapability('agent.providers').supported ||
+		state.currentSnapshot?.agent?.access?.state !== 'known'
+	) {
+		renderProviderAvailability();
+		return;
+	}
 	if (state.providersLoaded && !withNotice && !force) return;
-	if (state.activeOAuth) return;
+	if (state.activeOAuth && !force) return;
 	if (state.providerLoadPromise && !force) return state.providerLoadPromise;
 	if (force) clearTest();
 	const request = { home: home(), epoch: ++state.providerCatalogEpoch };
@@ -550,29 +699,23 @@ export async function loadProviders(withNotice = true, force = false) {
 		.then((settings) => {
 			if (!ownsCatalog()) return;
 			renderProviders(settings);
-			if (withNotice) notice('AI setup list refreshed. No response test was run.', 'success');
+			if (withNotice) notice('Connections refreshed.', 'success');
 			return settings;
 		})
-		.catch(() => {
+		.catch((error) => {
 			if (ownsCatalog()) {
-				setStatus(
-					'provider-default-status',
-					'Cannot load AI settings.',
-					'Check that your agent is running, then refresh the setup list.',
-					'error'
-				);
-				if (withNotice)
-					notice(
-						'Cannot reach your agent. Check that it is running, then refresh the setup list.',
-						'error',
-						{ persist: true }
-					);
+				state.providerLoadError = message(error);
+				renderProviderAvailability();
 			}
 		})
 		.finally(() => {
-			if (state.providerLoadPromise === promise) state.providerLoadPromise = undefined;
+			if (state.providerLoadPromise === promise) {
+				state.providerLoadPromise = undefined;
+				renderProviderAvailability();
+			}
 		});
 	state.providerLoadPromise = promise;
+	renderProviderAvailability();
 	return promise;
 }
 
@@ -582,23 +725,88 @@ function showEditorStage(stage, focus = true) {
 	hide('provider-service-step', stage !== 'service');
 	hide('provider-account-actions', stage !== 'details');
 	hide('provider-model-step', stage !== 'model');
+	hide('provider-details-footer', stage !== 'details');
+	hide('provider-model-commit', stage !== 'model');
+	const editor = state.providerEditor;
+	const name =
+		providerById(editor.provider)?.name || field('provider-endpoint-name') || editor.provider;
+	text(
+		'provider-editor-title',
+		stage === 'service'
+			? editor.kind === 'change'
+				? 'Choose connection'
+				: 'Add connection'
+			: stage === 'model'
+				? 'Choose model'
+				: editor.kind === 'edit'
+					? `Edit ${name}`
+					: editor.endpoint
+						? 'Add endpoint'
+						: `Connect ${name}`
+	);
+	hide('provider-connection-choice', stage !== 'model' || editor.kind === 'change');
+	hide('provider-model-connection-field', stage !== 'model' || editor.kind !== 'change');
+	if (stage === 'model' && editor.kind === 'change') {
+		setOptions(
+			byId('provider-model-connection'),
+			state.providerSummaries
+				.filter(
+					(provider) =>
+						provider.id === editor.provider ||
+						(!provider.disabled && (provider.authenticated || provider.configured))
+				)
+				.map((provider) => ({ value: provider.id, label: provider.name })),
+			editor.provider
+		);
+	}
+	hide('provider-service-back', stage !== 'details' || editor.kind === 'edit');
+	text(
+		'provider-connection-name',
+		providerById(state.providerEditor.provider)?.name ||
+			field('provider-endpoint-name') ||
+			state.providerEditor.provider
+	);
 	hide('provider-editor-back', stage === 'service');
+	byId('provider-editor-back')?.setAttribute(
+		'aria-label',
+		stage === 'model' && state.providerEditor.kind !== 'change'
+			? 'Edit connection details'
+			: 'Change connection'
+	);
+	text(
+		'provider-editor-back',
+		stage === 'model' ? (state.providerEditor.kind === 'change' ? 'Change' : 'Edit') : 'Change'
+	);
 	if (stage === 'details') renderProviderMethod();
 	if (stage === 'model') renderModels();
-	if (focus)
-		byId(
-			stage === 'model'
-				? 'provider-model'
-				: stage === 'details'
-					? 'provider-account-heading'
-					: 'provider-editor-title'
-		)?.focus();
+	renderEditorActions();
+	renderLocation();
+	if (focus && !state.providerEditor.suspended) {
+		rememberNavigation();
+		byId('provider-editor-title')?.focus();
+		byId('provider-editor')?.scrollIntoView({ block: 'start' });
+	}
+}
+
+function renderEndpointAddressHelp() {
+	let host = '';
+	try {
+		host = new URL(field('provider-base-url')).hostname.toLowerCase();
+	} catch {}
+	hide(
+		'provider-local-url-help',
+		!['localhost', '127.0.0.1', '[::1]', '0.0.0.0', '[::]'].includes(host)
+	);
 }
 
 function renderModels() {
 	const editor = state.providerEditor;
 	if (!editor) return;
 	const previous = selectedModel();
+	text(
+		'provider-model-heading',
+		`Model · ${providerById(editor.provider)?.name || field('provider-endpoint-name') || editor.provider}`
+	);
 	const models = editor.discoveredModels || providerById(editor.provider)?.models || [];
 	setOptions(
 		byId('provider-model'),
@@ -606,7 +814,11 @@ function renderModels() {
 			{ value: '', label: 'Choose a model' },
 			...models.map((model) => ({
 				value: model.id,
-				label: model.name === model.id ? model.name : `${model.name} (${model.id})`
+				label:
+					model.name === model.id ||
+					!models.some((other) => other.id !== model.id && other.name === model.name)
+						? model.name
+						: `${model.name} (${model.id})`
 			}))
 		],
 		previous
@@ -617,26 +829,26 @@ function renderModels() {
 		'provider-model-help',
 		models.length
 			? editor.discoveredModels
-				? 'These model IDs were reported by your server. Choose a model that supports text conversations and agent tools.'
-				: 'These models support text and agent tools according to your agent’s native configuration.'
-			: 'Load models from your server, or enter its exact model ID. Choose a model that supports text conversations and agent tools.'
+				? 'Choose a model that supports text and tools.'
+				: ''
+			: 'No models listed. Load models or enter an ID that supports text and tools.'
 	);
-	text(
-		'load-provider-models',
-		editor.endpoint ? 'Load models from server' : 'Refresh model choices'
+	byId('load-provider-models')?.setAttribute(
+		'aria-label',
+		editor.endpoint ? 'Load models from server' : 'Refresh models'
 	);
-	text(
-		'provider-use-help',
-		'Testing does not change your agent. Use this model explicitly to set the default for new conversations.'
-	);
+	text('provider-use-help', 'Used for new conversations.');
 	renderProviderSelection();
 }
 
 export function closeProviderEditor({ focus = true, preserveTest = false } = {}) {
+	const returnTarget = state.providerEditor?.returnTarget;
+	const origin = state.providerEditor?.navigationOrigin;
 	state.providerEpoch += 1;
 	resetOAuthAttempt();
 	state.providerEditor = null;
 	state.dirtyForms.delete('provider-form');
+	renderEditorActions();
 	if (!preserveTest) clearTest();
 	for (const id of [
 		'provider-key',
@@ -654,40 +866,81 @@ export function closeProviderEditor({ focus = true, preserveTest = false } = {})
 	hide('provider-saved-accounts', false);
 	text('provider-editor-message', '');
 	renderCurrentModel();
-	if (focus) byId('change-provider-model')?.focus();
+	renderLocation();
+	if (focus) {
+		const target = returnTarget?.provider
+			? all('[data-provider-id]').find(
+					(button) =>
+						button.dataset.providerId === returnTarget.provider &&
+						button.dataset.providerAction === 'edit'
+				)
+			: byId(returnTarget?.id || 'change-provider-model');
+		if (!returnToNavigation(origin, target || byId('add-provider-service'))) {
+			rememberNavigation();
+			(target || byId('add-provider-service'))?.focus();
+		}
+	}
 }
 
-export function openProviderEditor(kind = 'add', id = '') {
-	if (state.operationInFlight || state.activeOAuth) return;
+export function openProviderEditor(kind = 'add', id = '', options = {}) {
+	if (state.operationInFlight) return;
+	if (state.providerEditor?.suspended && kind === 'add' && !id) {
+		state.providerEditor.navigationOrigin = options.origin || navigationOrigin();
+		state.providerEditor.suspended = false;
+		renderProviderAvailability();
+		showEditorStage(state.providerEditor.stage);
+		return;
+	}
+	if (state.activeOAuth) return;
+	if (
+		state.providerEditor &&
+		state.dirtyForms.has('provider-form') &&
+		!window.confirm(
+			'Discard the unsaved connection edits and open another connection? Previously saved credentials and settings are kept.'
+		)
+	)
+		return;
 	ensureInstance();
+	if (
+		!instanceCapability('agent.providers').supported ||
+		state.currentSnapshot?.agent?.access?.state !== 'known' ||
+		!state.providersLoaded ||
+		state.providerInventoryUnavailable ||
+		state.providerLoadError
+	)
+		return;
+	const origin =
+		options.origin ||
+		(!state.providerEditor?.suspended && state.providerEditor?.navigationOrigin) ||
+		navigationOrigin();
+	const returnTarget = !state.providerEditor?.suspended && state.providerEditor?.returnTarget;
 	closeProviderEditor({ focus: false });
+	notice('', 'success', { statusTarget: byId('view-provider') });
+	notice('', 'success', { statusTarget: byId('provider-form') });
 	const provider = providerById(id);
 	state.providerEditor = {
 		kind,
+		navigationOrigin: origin,
+		returnTarget:
+			returnTarget ||
+			(kind === 'edit'
+				? { provider: id }
+				: { id: kind === 'add' ? 'add-provider-service' : 'change-provider-model' }),
 		provider: id,
 		endpoint: Boolean(provider?.endpoint?.editable),
 		saved: !provider?.disabled,
 		other: false,
 		stage: 'service'
 	};
+	renderEditorActions();
 	hide('provider-editor', false);
 	hide('provider-current-model', true);
 	hide('provider-saved-accounts', true);
 	text(
-		'provider-editor-title',
-		kind === 'edit'
-			? `Edit ${provider?.name || 'saved setup'}`
-			: kind === 'change'
-				? 'Change your agent’s AI'
-				: 'Add an AI service'
-	);
-	text(
 		'provider-editor-message',
 		provider?.disabled
-			? 'This endpoint is disabled. Re-enable & test response saves its setup and enables it again, but does not change your default model. Its saved sign-in is kept.'
-			: kind === 'edit'
-				? 'Edits update this saved service’s connection settings. Choosing a different default model still requires Use this model.'
-				: 'Your default model choice stays unchanged until you choose Use this model.'
+			? 'Disabled. Saving will re-enable this connection; its saved sign-in is kept.'
+			: ''
 	);
 	byId('provider-model-manual').checked = false;
 	setOptions(byId('provider-model'), [{ value: '', label: 'Choose a model' }]);
@@ -697,8 +950,17 @@ export function openProviderEditor(kind = 'add', id = '') {
 		renderProviderOptions();
 		byId('provider').value = id;
 		renderProviderMethods();
-		if (kind === 'change' && provider?.models?.length) showEditorStage('model');
-		else showEditorStage('details');
+		if (
+			kind === 'change' &&
+			provider &&
+			!provider.disabled &&
+			(provider.authenticated || provider.configured || provider.models?.length)
+		) {
+			showEditorStage('model');
+			if (state.providerCurrentModel?.provider === id)
+				byId('provider-model').value = state.providerCurrentModel.model;
+			renderProviderSelection();
+		} else showEditorStage('details');
 	} else showEditorStage('service');
 }
 
@@ -766,27 +1028,17 @@ export function renderReadiness(result) {
 	const id = target.current ? 'provider-default-status' : 'provider-status';
 	setStatus(
 		id,
-		result.ok ? 'This model responded successfully.' : 'This model could not respond.',
-		result.ok
-			? `${result.warning ? `Partial setup: ${result.warning} ` : ''}Tested ${target.model} in this visit. Testing alone does not change the default.`
-			: result.error || 'Check the saved setup and try again.',
+		result.ok ? 'Responded successfully' : 'Response failed',
+		result.ok ? result.warning || '' : result.error || 'Check the saved setup and try again.',
 		result.ok ? (result.warning ? 'warning' : 'success') : 'error'
 	);
-	if (!target.current && state.providerEditor?.provider === target.provider) {
-		const alreadyDefault =
-			state.providerCurrentModel?.provider === target.provider &&
-			state.providerCurrentModel?.model === target.model;
+	if (!target.current && state.providerEditor?.provider === target.provider)
 		text(
 			'provider-editor-message',
-			result.ok
-				? alreadyDefault
-					? `This model responded in this check.${result.warning ? ` Partial setup: ${result.warning}` : ''} It is already your default model.`
-					: `This model responded in this check.${result.warning ? ` Partial setup: ${result.warning}` : ''} Choose Use this model to make it your default.`
-				: state.providerEditor.endpoint && state.providerEditor.saved
-					? 'Endpoint setup is saved and enabled, but the response test failed. Check the setup and try again. Testing did not change your default model.'
-					: 'The response test failed. Check the setup and try again. Testing did not change your default model.'
+			!result.ok && state.providerEditor.endpoint && state.providerEditor.saved
+				? 'Endpoint saved and enabled. Default model unchanged.'
+				: ''
 		);
-	}
 	updateModelControls();
 }
 
@@ -817,10 +1069,7 @@ export async function verifyProvider(
 		? outcome.value
 		: {
 				ok: false,
-				error:
-					field('notice-message') ||
-					byId('notice-message')?.textContent ||
-					'The response test failed. Try again.'
+				error: outcome.error || 'The response test failed. Try again.'
 			};
 	if (
 		state.lastReadiness?.ok &&
@@ -843,7 +1092,7 @@ async function saveKey() {
 	const provider = selectedId();
 	const key = field('provider-key');
 	if (!provider || selectedProviderMethod()?.type !== 'api' || !key) {
-		notice('Choose an API-key service and enter its key first.', 'error', { persist: true });
+		notice('Enter an API key.', 'error', { persist: true, statusTarget: byId('provider-form') });
 		byId('provider-key').focus();
 		return;
 	}
@@ -857,12 +1106,32 @@ async function saveKey() {
 	if (!currentRequest(request, true)) return;
 	byId('provider-key').value = '';
 	if (!outcome.ok) return;
+	state.providerEditor.committed = true;
+	text('cancel-provider-editor', 'Done');
 	const settings = await loadProviders(false, true);
 	if (!settings || state.providerEditor?.provider !== provider) return;
 	state.providerEditor.saved = true;
 	state.dirtyForms.delete('provider-form');
 	text('provider-editor-message', 'Sign-in saved. It has not been response-tested.');
 	showEditorStage('model');
+}
+
+function validateEndpoint() {
+	const address = byId('provider-base-url');
+	let valid = false;
+	try {
+		valid = ['http:', 'https:'].includes(new URL(address.value.trim()).protocol);
+	} catch {}
+	if (!valid) {
+		showEditorStage('details');
+		notice('Enter a valid http:// or https:// server address.', 'error', {
+			persist: true,
+			statusTarget: byId('provider-form')
+		});
+		address.focus();
+		return false;
+	}
+	return true;
 }
 
 async function loadModels() {
@@ -872,6 +1141,7 @@ async function loadModels() {
 		renderModels();
 		return;
 	}
+	if (!validateEndpoint()) return;
 	const url = field('provider-base-url').trim();
 	const key = field('provider-endpoint-key');
 	if (!url) {
@@ -889,57 +1159,69 @@ async function loadModels() {
 	text(
 		'provider-editor-message',
 		editor.discoveredModels.length
-			? 'Models loaded. Setup is saved only when you test the selected model.'
+			? 'Models loaded. Choose a model, then save the connection.'
 			: 'Your server reported no models. You can enter an exact model ID instead.'
 	);
 	renderModels();
 }
 
-async function testSelectedModel() {
+async function saveEndpoint({ detailsOnly = false } = {}) {
 	const editor = state.providerEditor;
-	if (!editor || byId('test-provider').disabled) return;
+	if (!editor?.endpoint || editor.saved || state.operationInFlight) return;
+	if (!validateEndpoint()) return;
 	const provider = selectedId();
 	const model = selectedModel();
-	const endpoint = editor.endpoint && !editor.saved;
-	const payload = endpoint
-		? {
-				provider,
-				name: field('provider-endpoint-name').trim(),
-				url: field('provider-base-url').trim(),
-				model,
-				...(field('provider-endpoint-key') ? { key: field('provider-endpoint-key') } : {})
-			}
-		: undefined;
+	if (!model && !detailsOnly) return;
+	const payload = {
+		provider,
+		name: field('provider-endpoint-name').trim(),
+		url: field('provider-base-url').trim(),
+		...(!detailsOnly ? { model } : {}),
+		...(field('provider-endpoint-key') ? { key: field('provider-endpoint-key') } : {})
+	};
 	const request = captureRequest();
-	if (payload)
-		text(
-			'provider-editor-message',
-			providerById(provider)?.disabled
-				? 'This will save and re-enable the endpoint, then test a short response. It remains enabled if the response fails.'
-				: 'This will save the endpoint setup, then test a short response. The setup remains saved if the response fails.'
-		);
-	await verifyProvider(
-		endpoint ? 'Saving setup and testing response' : 'Testing model response',
+	await providerOperation(
+		'Saving connection',
 		async () => {
-			if (payload) {
-				const settings = await state.api.operation('agent.saveEndpoint', payload);
-				if (!currentRequest(request, true))
-					throw new Error('Setup changed before the response test.');
-				byId('provider-endpoint-key').value = '';
-				renderProviders(settings);
-				if (!providerById(provider) || providerById(provider).disabled)
-					throw new Error(
-						'Your agent did not confirm this endpoint as enabled. Review its settings before testing.'
-					);
-				editor.saved = true;
-				state.dirtyForms.delete('provider-form');
-				text(
-					'provider-editor-message',
-					'Endpoint setup saved. It stays saved even if this response test fails.'
+			const settings = await state.api.operation('agent.saveEndpoint', payload);
+			if (!currentRequest(request, true))
+				throw new Error('Connection saved, but the editor changed before it could refresh.');
+			editor.committed = true;
+			text('cancel-provider-editor', 'Done');
+			byId('provider-endpoint-key').value = '';
+			renderProviders(settings);
+			if (
+				settings.inventoryUnavailable ||
+				state.providerWriteUnconfirmed ||
+				state.providerConfigurationIssue ||
+				!providerById(provider) ||
+				providerById(provider).disabled
+			)
+				throw new Error(
+					'Connection was saved, but its enabled state could not be confirmed. Refresh connections before continuing.'
 				);
-			}
-			return state.api.operation('agent.readiness', { provider, model });
+			editor.saved = true;
+			state.dirtyForms.delete('provider-form');
+			text(
+				'provider-editor-message',
+				detailsOnly
+					? 'Connection saved. Your default model is unchanged.'
+					: 'Connection saved. Choose Use model to set the default, or optionally test a response.'
+			);
+			updateModelControls();
+			return settings;
 		},
+		undefined
+	);
+}
+
+async function testSelectedModel() {
+	if (!state.providerEditor || byId('test-provider').disabled) return;
+	const provider = selectedId();
+	const model = selectedModel();
+	await verifyProvider(
+		'Testing model response',
+		() => state.api.operation('agent.readiness', { provider, model }),
 		{ provider, model }
 	);
 }
@@ -983,29 +1265,72 @@ async function removeProvider(id, endpoint) {
 }
 
 export function bindProvidersEvents() {
+	document.addEventListener('provider-route', (event) => {
+		const route = event.detail;
+		if (!route) {
+			if (state.providerEditor) state.providerEditor.suspended = true;
+			renderProviderAvailability();
+			renderLocation();
+			return;
+		}
+		if (
+			!state.providerEditor ||
+			state.providerEditor.kind !== route.kind ||
+			(route.kind !== 'add' && state.providerEditor.provider !== route.provider)
+		) {
+			openProviderEditor(route.kind, route.provider, { origin: route.origin });
+		}
+		if (
+			state.providerEditor?.kind === route.kind &&
+			(route.kind === 'add' || state.providerEditor.provider === route.provider)
+		) {
+			state.providerEditor.suspended = false;
+			renderProviderAvailability();
+			if (['service', 'details', 'model'].includes(route.stage)) showEditorStage(route.stage);
+		}
+	});
 	const on = (id, event, handler) => byId(id)?.addEventListener(event, handler);
 	on('load-providers', 'click', () => void loadProviders(true, true));
+	on('provider-retry-load', 'click', () => void loadProviders(true, true));
 	on('add-provider-service', 'click', () => openProviderEditor('add'));
 	on('change-provider-model', 'click', () =>
 		openProviderEditor('change', state.providerCurrentModel?.provider || '')
 	);
+	on('provider-model-connection', 'change', () => {
+		const selected = field('provider-model-connection');
+		if (!state.operationInFlight && selected) openProviderEditor('change', selected);
+	});
 	on('cancel-provider-editor', 'click', () => {
 		if (!state.operationInFlight) closeProviderEditor();
 	});
 	on('provider-editor-back', 'click', () => {
 		if (state.operationInFlight || state.activeOAuth) return;
 		clearTest();
-		showEditorStage(state.providerEditor?.stage === 'model' ? 'details' : 'service');
+		showEditorStage(
+			state.providerEditor?.stage === 'model' && state.providerEditor.kind !== 'change'
+				? 'details'
+				: 'service'
+		);
+	});
+	on('provider-service-back', 'click', () => {
+		if (!state.operationInFlight && !state.activeOAuth && state.providerEditor?.kind !== 'edit') {
+			clearTest();
+			showEditorStage('service');
+		}
 	});
 	for (const button of all('[data-provider-shortcut]'))
 		button.addEventListener('click', () => chooseShortcut(button.dataset.providerShortcut));
-	on('provider-saved-list', 'click', (event) => {
-		const button = event.target.closest('[data-provider-id]');
-		if (!button) return;
-		if (button.dataset.providerAction === 'auth' || button.dataset.providerAction === 'endpoint')
-			void removeProvider(button.dataset.providerId, button.dataset.providerAction === 'endpoint');
-		else openProviderEditor('edit', button.dataset.providerId);
-	});
+	for (const id of ['provider-saved-list', 'provider-editor-actions'])
+		on(id, 'click', (event) => {
+			const button = event.target.closest('[data-provider-id]');
+			if (!button) return;
+			if (button.dataset.providerAction === 'auth' || button.dataset.providerAction === 'endpoint')
+				void removeProvider(
+					button.dataset.providerId,
+					button.dataset.providerAction === 'endpoint'
+				);
+			else openProviderEditor('edit', button.dataset.providerId);
+		});
 	on('provider-search', 'input', () => {
 		if (!state.operationInFlight && !state.activeOAuth) renderProviderOptions();
 	});
@@ -1041,8 +1366,11 @@ export function bindProvidersEvents() {
 		event.preventDefault();
 		if (state.operationInFlight || state.activeOAuth || state.providerEditor?.stage !== 'details')
 			return;
-		if (state.providerEditor.endpoint) byId('provider-details-next').click();
-		else void saveKey();
+		if (state.providerEditor.endpoint && state.providerEditor.kind === 'edit')
+			void saveEndpoint({ detailsOnly: true });
+		else if (state.providerEditor.endpoint) byId('provider-details-next').click();
+		else if (selectedProviderMethod()?.type === 'oauth') byId('start-provider-oauth').click();
+		else if (selectedProviderMethod()?.type === 'api') void saveKey();
 	});
 	on('provider-details-next', 'click', () => {
 		if (state.operationInFlight || state.activeOAuth || !state.providerEditor) return;
@@ -1053,13 +1381,13 @@ export function bindProvidersEvents() {
 				!field('provider-endpoint-name').trim() ||
 				!field('provider-base-url').trim()
 			) {
-				notice(
-					'Complete the service name and server address first. Custom services also need an ID under Advanced.',
-					'error',
-					{ persist: true }
-				);
+				notice('Enter a name, API address and connection ID.', 'error', {
+					persist: true,
+					statusTarget: byId('provider-form')
+				});
 				return;
 			}
+			if (!validateEndpoint()) return;
 			state.providerEditor.provider = provider;
 		}
 		showEditorStage('model');
@@ -1072,19 +1400,28 @@ export function bindProvidersEvents() {
 		'provider-endpoint-key'
 	])
 		on(id, 'input', () => {
-			if (!state.operationInFlight && !state.activeOAuth) invalidateDraft();
+			if (!state.operationInFlight && !state.activeOAuth) {
+				invalidateDraft();
+				if (id === 'provider-base-url') renderEndpointAddressHelp();
+			}
 		});
 	on('provider-model', 'change', () => {
 		if (!state.operationInFlight && !state.activeOAuth) {
 			clearTest();
-			if (state.providerEditor?.endpoint) state.providerEditor.saved = false;
+			if (state.providerEditor?.endpoint) {
+				state.providerEditor.saved = false;
+				state.dirtyForms.add('provider-form');
+			}
 			renderProviderSelection();
 		}
 	});
 	on('provider-model-manual', 'change', () => {
 		if (!state.operationInFlight && !state.activeOAuth) {
 			clearTest();
-			if (state.providerEditor?.endpoint) state.providerEditor.saved = false;
+			if (state.providerEditor?.endpoint) {
+				state.providerEditor.saved = false;
+				state.dirtyForms.add('provider-form');
+			}
 			renderProviderSelection();
 		}
 	});
@@ -1095,6 +1432,8 @@ export function bindProvidersEvents() {
 		if (!state.operationInFlight && !state.activeOAuth) void loadModels();
 	});
 	on('test-provider', 'click', () => void testSelectedModel());
+	on('save-provider-endpoint', 'click', () => void saveEndpoint());
+	on('save-provider-details', 'click', () => void saveEndpoint({ detailsOnly: true }));
 	on('test-current-model', 'click', () => {
 		const current = state.providerCurrentModel;
 		if (!current || state.operationInFlight || state.activeOAuth) return;
@@ -1118,6 +1457,8 @@ export function bindProvidersEvents() {
 		if (!outcome.ok) return;
 		renderProviders(outcome.value);
 		if (
+			state.providerInventoryUnavailable ||
+			state.providerWriteUnconfirmed ||
 			state.providerCurrentModel?.provider !== provider ||
 			state.providerCurrentModel?.model !== model ||
 			state.providerConfigurationIssue ||
@@ -1214,6 +1555,8 @@ export function bindProvidersEvents() {
 			'Sign-in saved. Choose a model to test or use.'
 		);
 		if (!outcome.ok) return;
+		state.providerEditor.committed = true;
+		text('cancel-provider-editor', 'Done');
 		resetOAuthAttempt();
 		const settings = await loadProviders(false, true);
 		if (!settings || state.providerEditor?.provider !== attempt.provider) return;

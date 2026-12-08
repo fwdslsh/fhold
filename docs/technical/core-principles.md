@@ -235,18 +235,28 @@ status/discovery never contact the agent or implicitly wake an idle replica.
 Provider capabilities are named operations; diagnostics and optional onboarding,
 console and file-management interfaces remain adapter-owned. Common CLI/Admin
 dispatch does not assume every remote target is SSH or has a local instance home.
-Admin always uses the same Overview, Agent settings, Apps and System screens,
+Admin always uses the same Overview, AI model, Apps and System screens,
 navigation and section order, regardless of hosting provider. Unsupported sections
 remain visible, natively disabled and explained; unknown configuration is never
 shown as absent or off. Cloud observations use the ordinary service inventory and
 System logs/details, without a separate hosted-instance page or a fake StackConfig.
 No unsupported action falls back to local files, credentials or containers, and
 viewing these pages does not wake an idle agent.
-System's shared Deployment settings editor uses the same inspect/prepare/apply/
+System's Keep-alive, image, scheduling and worker editors use the same inspect/prepare/apply/
 discard operations for local Docker, SSH Docker and ACA. Docker maps the narrow
 draft to existing StackConfig intent through the same native management port;
 it does not create an overlay or a cloud-shaped local configuration. Drafts stay
 in the existing private, target-bound hosting preferences until confirmed apply.
+Each editor explicitly resets only its owned pending fields before merging its
+replacement values. This reset changes the draft, never the saved deployment;
+environment `null` remains a distinct request to remove a saved native value.
+Unrelated fields, recovery settings and other editors' pending changes survive.
+The container selector is shared context for image, CPU and memory intent.
+Retained scoped edits cannot be silently retargeted or lose their selector;
+apply or explicitly discard them before choosing a different target. A selector
+without any image/resource edits is removed with the empty scoped draft.
+Native pending environment removals remain visible as removals, rather than
+being rendered as "Keep current" and lost on an unrelated save.
 Unsupported individual fields remain disabled with reasons. The persistent
 action is always Apply changes; host operation effect metadata supplies the
 confirmation detail, not provider-specific page logic. A Docker apply uses its
@@ -270,9 +280,9 @@ automatic migration, import or deletion; no refresh-untouched-seeds or startup
 configuration writer is added. New named homes live under `~/fhold/instances/<name>`; Admin's unnamed
 default is `~/fhold/instances/default`. CLI home selection is an explicit
 `--name`/`-n` directory name under that root or an absolute path, then optional
-`FH_HOME`, then cwd. Admin reopens the last-used compatible instance once per app
-launch, using its existing recent-folder list. First launch or an unavailable/
-incompatible previous home shows Welcome without seeding or adopting a folder.
+`FH_HOME`, then cwd. Admin launches into a searchable, cross-host instance library.
+Its recent-folder list supplements provider discovery; it never implicitly opens
+a previous instance, seeds a home or adopts a folder on launch.
 Browsing other instances preserves the selected instance and drafts; Back returns
 without switching. Only explicit Open replaces the target. Cancelling setup/import
 returns to Welcome without starting a stack. `~/fhold`
@@ -386,7 +396,7 @@ feedback rather than placing errors in its hidden sidebar. Restart activation
 still requires explicit confirmation; moving alerts never restarts containers
 or resizes the window.
 
-Agent settings starts with the resolved native default model, not a directory of
+AI model starts with the resolved native default model, not a directory of
 apparently connected accounts. Saved sign-ins and endpoint definitions are a
 secondary, reviewable inventory; they never prove a working connection. Add AI
 service guides native sign-in or an OpenAI-compatible endpoint, model selection,

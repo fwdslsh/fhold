@@ -186,11 +186,23 @@ bun run --cwd packages/electron bundle
 bun run --cwd packages/electron start
 ```
 
-Admin automatically reopens the last-used compatible instance. First launch or
-an unavailable previous instance shows Welcome: choose **Set up a new agent**
-or **Open existing instance…**. **Import an instance…** is a separate choice for
-an entire-instance export. Use the instance dropdown → **Open another instance…**
-to return to these choices and a compact list of recent instances.
+Admin opens to one searchable card list of assistants across this computer and
+all saved host connections. Each card shows its host and location. Search by
+name, host or path; a slow or unavailable host does not hide other results.
+The header instance picker returns to this library without discarding drafts.
+**New assistant** and **Import assistant** each include a destination host
+selector. Use **Open an existing folder** for a local folder outside discovery
+roots. Manage saved connections through the header settings gear.
+
+In an assistant, open **System → Keep-alive** to select `off`
+(default), `confirmed`, `aggressive` or `always`. Enabled modes need a heartbeat
+URL. `confirmed` stops sending when activity is uncertain; `aggressive` keeps
+sending and may continue hosting charges during an observation outage. `always`
+sends even while idle. These controls do not change the host’s minimum replica
+count and cannot wake a stopped instance. Save a pending draft, then explicitly
+apply it when ready to restart/update the deployment. Existing custom Compose
+overrides and mounted authorization files are preserved.
+
 The three-step wizard installs the agent, connects an AI account, then opens
 the ready instance. New setup asks for a name once and suggests
 `~/fhold/instances/<name>`. Docker and Compose checks run in the background

@@ -73,7 +73,7 @@ run `bun run --cwd packages/cli build:helpers` after source changes first. Shipp
 CLI and Admin builds always regenerate both helpers from their current source.
 
 SSH instances use the same Admin pages and operations as local instances:
-Overview, Agent settings, Apps and System. You can install into a remote folder,
+Overview, AI model, Apps and System. You can install into a remote folder,
 configure providers and apps, complete native sign-in, save changes with a deferred
 restart, update images, view logs, and import/export. The owning host executes the
 same shared operations; settings are never copied into a shadow home on this computer.
@@ -278,15 +278,26 @@ Unknown outcomes are not permission to replay installation or initialization.
 Deployment completion opens the ordinary Connect stage; it is not model-provider
 or native-worker readiness. A real native no-tool response is still required.
 
-All providers use **System → Deployment settings** for supported image, timezone
-and native worker-startup changes. Load settings, choose changes and save them.
+All providers expose **Images and availability**, **Scheduling** and **Remote workers**
+directly under **System** for supported image, timezone and native worker-startup
+changes. Load settings, choose changes and save them.
 The draft stays on this computer, bound to the selected target. **Later** changes
-neither the instance files nor the running deployment. **Discard pending changes**
+neither the instance files nor the running deployment. **Discard all pending changes**
 removes only this draft, not settings already saved to the instance by other
 operations or an earlier failed apply. **Apply changes** always uses the same
 confirmation and postponement flow, with an explanation of the host's effect.
 Docker starts/recreates containers through its existing lifecycle path; Azure
 updates its deployment and preserves the final stopped state when applicable.
+**System → Keep-alive** uses the same draft/apply operations through a focused
+editor. Its discard removes only pending heartbeat preferences. Returning a
+choice to **Keep current** and saving removes its pending override. Refresh
+preserves unsaved input; apply refreshes saved settings while retaining the
+actual operation outcome.
+Pending native removals appear as **Remove saved override (pending)**. Select
+**Keep current** (or uncheck timezone removal) to revert one without discarding
+other pending fields. If a pending resource change targets a different container
+from a new image choice, apply or explicitly discard that change first; Admin
+will not move its CPU or memory settings to the newly selected container.
 
 Local and SSH Docker use the same editor and intent-saving implementation.
 Docker image edits select a new tag in the current component repository; the
@@ -329,7 +340,7 @@ Assistant's existing implementation: no host-side Blob reader, automatic unlock
 or ownership fallback is added. Portable/full-instance transfer is not exposed
 for ACA.
 
-Admin uses the same Overview, Agent settings, Apps and System pages for local,
+Admin uses the same Overview, AI model, Apps and System pages for local,
 SSH and cloud instances. Unsupported features remain visible but disabled, with
 the reason next to their controls. Native preferences, remote-worker controls and
 recovery settings use qualified native routes where available. Unsupported app
@@ -340,7 +351,7 @@ pages do not contact or wake an idle agent.
 
 ### Explicit native agent access
 
-Agent settings has a **Connect to agent** action. For HTTPS ingress, enter the
+AI model has a **Connect to agent** action. For HTTPS ingress, enter the
 existing native OpenCode password if automatic resolution is unavailable. A denied
 secret read leaves a manual password fallback; it does not require broadening
 your Azure permissions. This is separate from Azure sign-in and is

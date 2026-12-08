@@ -1,6 +1,30 @@
 # Exact CVE aliases of owner-approved GHSA findings, reviewed December 3, 2026.
 # See docs/operations/pr140-dependency-audit.md. Raw reporting remains unfiltered.
 vulnerabilities:
+  - id: CVE-2026-137197
+    purls:
+      - "pkg:npm/cross-spawn@7.0.6"
+      - "pkg:npm/cross-spawn@7.1.0"
+    expired_at: 2027-01-07
+    statement: "GHSA-w3gc-668g-rf8f; owner-approved December 8. Windows-only injection; Linux image path is unaffected. OpenCode still pins 7.0.6; supported Bun updates deduplicate flexible consumers to that pin. See docs/operations/pr139-pr143-merge-audit-2026-12-08.md."
+  - id: CVE-2026-140118
+    purls:
+      - "pkg:npm/tar@7.5.22"
+      - "pkg:npm/tar@7.5.24"
+    expired_at: 2027-01-07
+    statement: "GHSA-343g-5v7x-x325; owner-approved December 8. Upstream npm/node-gyp retain tar 7; fhold archive handling uses tar 8. Remove when upstream adopts a supported fix."
+  - id: CVE-2026-140119
+    purls:
+      - "pkg:npm/tar@7.5.22"
+      - "pkg:npm/tar@7.5.24"
+    expired_at: 2027-01-07
+    statement: "GHSA-5qxq-cgm8-6j7r; owner-approved December 8. Upstream npm/node-gyp retain tar 7; fhold archive handling uses tar 8. Remove when upstream adopts a supported fix."
+  - id: CVE-2026-140229
+    purls:
+      - "pkg:npm/tar@7.5.22"
+      - "pkg:npm/tar@7.5.24"
+    expired_at: 2027-01-07
+    statement: "GHSA-9239-v992-p74f; owner-approved December 8. Upstream npm/node-gyp retain tar 7; fhold archive handling uses tar 8. Remove when upstream adopts a supported fix."
   - id: CVE-2026-137198
     purls:
       - "pkg:npm/cross-spawn@7.0.6"

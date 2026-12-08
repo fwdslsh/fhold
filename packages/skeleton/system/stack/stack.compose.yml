@@ -27,6 +27,9 @@ services:
       FH_KEYRING_PASSWORD_FILE: /run/secrets/assistant_keyring_password
       TZ: ${FH_TIMEZONE:-UTC}
       FH_CODEX_REMOTE: ${FH_CODEX_REMOTE:-1}
+      FH_KEEPALIVE_MODE: ${FH_KEEPALIVE_MODE:-off}
+      FH_KEEPALIVE_URL: ${FH_KEEPALIVE_URL:-}
+      FH_KEEPALIVE_AUTH: ${FH_KEEPALIVE_AUTH:-none}
       FH_CODEX_SANDBOX: ${FH_CODEX_SANDBOX:-workspace-write}
       FH_CLAUDE_REMOTE: ${FH_CLAUDE_REMOTE:-1}
       FH_RECOVERY_URL: ${FH_RECOVERY_URL:-}
