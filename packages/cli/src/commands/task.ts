@@ -4,11 +4,11 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 
 import { createFholdState, requireInstall } from '@fhold/lib';
 
-import { execAssistant, runStartAction } from './lifecycle.js';
+import { execAssistant } from './lifecycle.js';
 
 const TASK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
-/** Reject an invalid id before starting the stack for it. */
+/** Reject an invalid id before executing the task command. */
 function id(value: unknown): string {
 	const parsed = String(value ?? '');
 	if (!TASK_ID_RE.test(parsed)) {
@@ -20,7 +20,7 @@ function id(value: unknown): string {
 async function runTask(args: string[]): Promise<void> {
 	const state = createFholdState();
 	requireInstall(state.homeDir);
-	await runStartAction();
+	// Task operations use the existing runtime; only explicit lifecycle actions reconcile it.
 	await execAssistant(state.homeDir, ['-T', 'assistant', 'fhold-task', ...args]);
 }
 

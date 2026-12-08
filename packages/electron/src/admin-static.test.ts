@@ -3696,6 +3696,31 @@ describe('Admin renderer behavior', () => {
 		expect(html).not.toContain('id="claude-remote"');
 	});
 
+	it('exposes remote startup disable without treating pending intent as worker status', () => {
+		const disable = new Control();
+		const connect = new Control();
+		selector('[data-remote-disable="codex"]', disable);
+		selector('[data-remote-connect="codex"]', connect);
+		const snapshot = {
+			docker: { config: { assistant: { codexRemote: false } } },
+			operations: { 'agent.remote': { support: 'supported', availability: { state: 'ready' } } }
+		};
+		renderRemoteStatus(snapshot);
+		expect(disable.hidden).toBe(false);
+		expect(disable.disabled).toBe(false);
+		expect(connect.disabled).toBe(false);
+		expect(control('codex-remote-status').textContent).toBe('Verify availability during setup');
+		state.operationInFlight = true;
+		renderRemoteStatus(snapshot);
+		expect(disable.disabled).toBe(true);
+		state.operationInFlight = false;
+		snapshot.operations['agent.remote'].availability.state = 'unavailable';
+		renderRemoteStatus(snapshot);
+		expect(disable.disabled).toBe(true);
+		renderRemoteStatus({ operations: {} });
+		expect(disable.hidden).toBe(true);
+	});
+
 	it('preserves the timezone preference when network settings change', async () => {
 		state.currentConfig = {
 			assistant: {

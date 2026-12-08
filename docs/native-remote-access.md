@@ -324,29 +324,37 @@ fhold remote disable claude
 fhold remote disable codex
 ```
 
+CLI and Admin both save the disabled startup setting without changing running
+containers. A running worker remains available until you explicitly apply with
+`fhold restart` or Admin's **Apply changes**. A stopped instance stays stopped;
+its next explicit start uses the saved setting. Applying also applies other
+pending settings. Native account state and paired devices are retained.
+Status, logs and pairing inspect the existing runtime even when startup changes
+are pending; saved enablement is not proof that a worker is running or stopped.
+
+Provider commands, remote pairing, hook review and manual `remote setup` require
+an already-running Assistant. They do not start or reconcile containers. Guided
+`remote enable` applies saved settings only after successful native setup.
+
 ### Advanced/manual controls
 
-If you prefer the native terminal directly:
+If you prefer the native terminal directly, first disable and explicitly apply
+that worker's startup setting to avoid competing background and interactive
+sessions. For Codex:
 
 ```sh
+fhold remote disable codex
+fhold restart
 fhold remote setup codex
-fhold config assistant --codex-remote on
-fhold remote setup claude
-# Accept trust, /login, /remote-control consent, then /exit
-fhold config assistant --claude-remote on
+fhold remote enable codex
 ```
 
-Manual switches save intent and recreate Assistant; add `--no-apply` to defer.
-They do not run guided prerequisite checks or sign in for you.
-
-```sh
-fhold config assistant --codex-remote off --claude-remote off
-```
-
-Turning a switch off stops its container processes, but keeps native account
-state and does not revoke paired devices in the vendor account. Manage account
-sign-out and device revocation through the vendor's own controls. To repeat setup,
-turn that agent off first to avoid competing background and interactive sessions.
+Use `claude` in place of `codex` for Claude Code; accept native trust, `/login`
+and `/remote-control` consent, then `/exit`. Manual setup verifies the running
+container has worker startup disabled; merely saving a pending disable is not
+enough. Guided enable reuses native account state and applies startup settings
+only after successful setup. Manage account sign-out and device revocation
+through the vendor's own controls.
 
 These agents have trusted access to the workspace and Assistant's mounted
 knowledge, like native OpenCode. Guardian's `chat`/`read`/`full` credential registry

@@ -60,7 +60,10 @@ export function renderRemoteStatus(snapshot) {
 		);
 		for (const button of all(`[data-remote-connect="${name}"]`))
 			button.disabled = state.operationInFlight || !available;
-		for (const button of all(`[data-remote-disable="${name}"]`)) button.hidden = true;
+		for (const button of all(`[data-remote-disable="${name}"]`)) {
+			button.hidden = remote?.support !== 'supported';
+			button.disabled = state.operationInFlight || !available;
+		}
 	}
 }
 
@@ -218,7 +221,7 @@ export function bindRemoteEvents() {
 				? 'Review the AKM commands, then save your choice. Remote startup is unchanged.'
 				: connectionOnly
 					? 'Get fresh private connection details from the running agent.'
-					: 'Ready to begin. Existing remote startup is paused during setup.';
+					: 'Ready to begin. Startup settings stay unchanged until native setup succeeds.';
 			byId('remote-output').value = '';
 			byId('remote-prompts').hidden = true;
 			byId('remote-output-details').open = false;

@@ -2,7 +2,14 @@ import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { activateComposeCommand } from './activation.js';
 import { buildComposeCliArgs, buildComposeOptions } from './compose.js';
-import { composeProcessEnvironment, composePs, parseComposePsRows, runDocker } from './docker.js';
+import {
+	assertProjectOwnership,
+	composeProjectName,
+	composeProcessEnvironment,
+	composePs,
+	parseComposePsRows,
+	runDocker
+} from './docker.js';
 import type { FholdState } from './foundation.js';
 import { acquireStackLock, releaseStackLock } from './lock.js';
 import {
@@ -13,6 +20,7 @@ import {
 } from './stack-config.js';
 import { ensureRuntime, requireInstall } from './state.js';
 import { rememberRuntimeBeforeChange } from './runtime-revision.js';
+import { mutateStack } from './operations.js';
 
 export type RemoteTool = 'claude' | 'codex';
 export type CodexSandbox = StackConfig['assistant']['codexSandbox'];
@@ -63,10 +71,8 @@ export function remoteBrowserUrls(text: string): string[] {
 export async function remoteConnection(state: FholdState, value: unknown): Promise<string> {
 	const tool = remoteTool(value);
 	requireInstall(state.homeDir);
-	const config = readStackConfig(state.homeDir);
-	if (!config.ok) throw new Error(config.error);
-	if (!config.config.assistant[tool === 'codex' ? 'codexRemote' : 'claudeRemote'])
-		throw new Error(`Enable ${tool} remote access first.`);
+	const compose = buildComposeOptions(state);
+	await assertProjectOwnership(composeProjectName(compose), state.stackDir);
 	const result = await runDocker(
 		[
 			'compose',
@@ -95,27 +101,20 @@ export async function remoteConnection(state: FholdState, value: unknown): Promi
 	return output;
 }
 
+/** Save startup intent only. Runtime changes belong to explicit lifecycle apply. */
 export async function disableRemote(state: FholdState, value: unknown): Promise<void> {
 	const tool = remoteTool(value);
-	requireInstall(state.homeDir);
-	const lock = acquireStackLock(state.dataDir);
-	if (!lock) throw new Error('Another stack operation is running.');
-	try {
-		const parsed = readStackConfig(state.homeDir);
-		if (!parsed.ok) throw new Error(parsed.error);
-		rememberRuntimeBeforeChange(state.homeDir);
-		parsed.config.assistant[tool === 'codex' ? 'codexRemote' : 'claudeRemote'] = false;
-		writeStackConfig(state.homeDir, parsed.config);
-		ensureRuntime(state);
-		await activateComposeCommand(state, ['up', '-d', '--wait'], { lock });
-	} finally {
-		releaseStackLock(lock);
-	}
+	mutateStack(state.homeDir, (config) => {
+		config.assistant[tool === 'codex' ? 'codexRemote' : 'claudeRemote'] = false;
+		writeStackConfig(state.homeDir, config);
+	});
 }
 
 /** Bind a native login to the actual running writer, not a movable service name. */
 async function runningAssistantId(state: FholdState): Promise<string> {
-	const result = await composePs(buildComposeOptions(state));
+	const compose = buildComposeOptions(state);
+	await assertProjectOwnership(composeProjectName(compose), state.stackDir);
+	const result = await composePs(compose);
 	const assistants = result.ok
 		? parseComposePsRows(result.stdout).filter(
 				(row) => row.service === 'assistant' && row.state === 'running' && row.id
