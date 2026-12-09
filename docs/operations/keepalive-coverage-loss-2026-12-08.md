@@ -120,7 +120,9 @@ real scheduler and a local HTTP sink that counts heartbeat requests.
 With the fix, confirmed sent heartbeats during observed work and none after the
 observer was natively removed; aggressive kept sending; off sent nothing during
 real unobserved work; always kept sending. The unchanged location-shell
-assertion passed in every activity-based lane.
+assertion passed in every activity-based lane. These runs predate the
+precedence agreed below, which changes what confirmed does while OpenCode
+itself still reports running work after a gap.
 
 Each endurance run saw five native idle unloads. After one of them a real
 session shell restarted the location while it was observed without pausing;
@@ -135,10 +137,79 @@ Without the change to `observedActivity`, six cases in
 second location, and the confirmed and aggressive policy cases. With it, all 86
 pass.
 
-Not verified here: ARM64, because the investigation host is x64 only; it needs
-the canonical CI run. Signed-in Codex and Claude remote workers could not be
-started offline; they report through their own hook markers and never write the
-OpenCode latch.
+ARM64 could not be run locally, because the investigation host is x64 only.
+CI on the pull request ran the keep-alive smoke for the root-cause fix on AIO
+and Slim, `linux/arm64` and `linux/amd64`
+([run 48247851178](https://github.com/fwdslsh/fhold/actions/runs/48247851178),
+commit `26bd1a0`): all four passed. Signed-in Codex and Claude remote workers
+could not be started offline; they report through their own hook markers and
+never write the OpenCode latch.
+
+## Agreed precedence after a coverage gap
+
+Before this change any latched gap returned `unknown` before OpenCode's own
+inventories were read, so a job that OpenCode reported as `running` was hidden
+by the gap and confirmed mode sent nothing for it. The owner agreed the
+following precedence explicitly (2026-12-09); it applies only while
+`opencode-coverage-lost` is latched.
+
+| OpenCode's live inventories | Activity | Status | `confirmed` | `aggressive` |
+| --- | --- | --- | --- | --- |
+| A running shell in a loaded location, or an active session | `busy`, reason `opencode-coverage-lost` | degraded | send | send |
+| No running work visible, or the inventories cannot be read or are malformed | `unknown`, reason `opencode-coverage-lost` | degraded | stop | send |
+
+- Positive evidence of work and completeness of coverage are separate. Work
+  that OpenCode itself reports is confirmed work, so the gap no longer hides
+  it. It does not repair coverage either: the latch stays, the status stays
+  degraded, and once that work finishes the activity is `unknown` again, never
+  idle. An empty inventory does not reset the gap.
+- Only OpenCode's public shell and session inventories count, and shells only
+  for locations OpenCode already lists as loaded, so observing never loads a
+  location. Activity markers are not consulted: the observer that would report
+  their completion is the one that was lost. Claude, Codex and AKM Web work
+  stays `unknown` while the gap is latched.
+- Confirmed is not turned into aggressive. It sends only for work OpenCode
+  reports and stops as soon as none is visible; aggressive keeps sending.
+  `off` and `always` never consult activity and are unchanged.
+- A gap latched by the same observation that sees the running work follows the
+  same precedence, within the one shared inventory deadline.
+- The scheduler keeps its warning: when degraded work ends it logs the unknown
+  observation again, although the reason and, in aggressive mode, the request
+  outcome are unchanged.
+
+`scripts/keepalive.test.ts` covers both policies with counted requests: the
+observation that latches the gap, a running shell, a running session without a
+shell, nothing visible, a stale marker, re-registration, unreadable and
+malformed inventories, later work and an unloaded location, plus the
+scheduler's diagnostics. Without the change four cases fail; with it all 90
+pass.
+
+The image smoke asserts it with the real scheduler and counted requests: after
+the observer is natively removed, a real session shell is reported `busy` and
+degraded and is paid for under both policies; once it ends the receipt is
+`unknown` with the latch still present, confirmed sends nothing for a full
+interval and aggressive keeps sending. This replaces the earlier assertion
+`Confirmed must suppress heartbeats despite unobserved real work`. Two endurance
+waits that expected `unknown` while a shell was still running now expect the
+degraded busy observation; the assertions that the state is `unknown` once that
+shell has finished are unchanged.
+
+Local x64 runs of images built with the precedence change (offline disposable
+containers, real scheduler, counted requests):
+
+| Image | Run | Result |
+| --- | --- | --- |
+| AIO | always, off, default, confirmed, aggressive | pass |
+| Slim | always, off, default, confirmed, aggressive | pass |
+| AIO | endurance | pass |
+| Slim | endurance | pass |
+
+In both editions confirmed sent one heartbeat while the shell was visible and
+none in the interval after it ended (`visibleWorkRequests: 1`,
+`unknownRequests: 0`); aggressive sent one and one. The unchanged
+location-shell assertion and the starting-location regression passed in every
+activity-based lane, and each endurance run again saw five native unloads.
+ARM64 was not run locally; the pull request's CI covers it.
 
 ## Other lifecycle findings
 
@@ -160,10 +231,8 @@ OpenCode latch.
   plugin set of a running instance itself. The latch is kept, because the
   uncertainty cannot be disproved natively; the missing signal is tracked in
   [#146](https://github.com/fwdslsh/fhold/issues/146).
-- **Open:** after a real latch, `observedActivity` still returns before reading
-  native shell and session inventories, so running native work is reported as
-  unknown. Reporting it as busy with degraded coverage would change the
-  confirmed policy's tested behavior and needs explicit agreement.
+- After a real latch, running work that OpenCode itself reports is no longer
+  hidden; see the agreed precedence above.
 
 Client-MCP cancellation
 ([#122](https://github.com/fwdslsh/fhold/issues/122)) is unrelated and remains

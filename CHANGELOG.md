@@ -12,6 +12,14 @@ aggressive mode no longer stays awake, because a workspace started or restarted
 between two checks. See the
 [investigation](docs/operations/keepalive-coverage-loss-2026-12-08.md).
 
+Change keep-alive precedence after a real OpenCode coverage gap (#126). Work
+that OpenCode's own shell and session inventories report as running is now
+`busy` with degraded status under both `confirmed` and `aggressive`, instead of
+`unknown`. Once it finishes the activity is `unknown` again, never idle, and the
+selected policy decides. Confirmed mode therefore keeps natively visible work
+alive after a gap and stops as soon as none is visible. The gap itself still
+clears only on a fresh container runtime.
+
 ## 0.4.1203-beta — Admin overhaul and safe management commands
 
 Publish Linux CLI and Admin, AIO/Slim Assistant and Guardian. Portal and the

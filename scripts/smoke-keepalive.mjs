@@ -73,6 +73,10 @@ const sink = createServer((request, response) => {
 await new Promise(resolve => sink.listen(4100, '127.0.0.1', resolve));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const observed = async () => (await observedActivity('/tmp/fhold-runtime', JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive.json', 'utf8')))).activity;
+// Agreed precedence after a latched coverage gap (#126): work that OpenCode
+// itself reports as running is busy with degraded coverage, never unknown.
+const visibleDespiteGap = observation => observation.activity === 'busy' && observation.degraded === true && observation.reason === 'opencode-coverage-lost';
+const observedVisibleDespiteGap = async () => visibleDespiteGap(await observedActivity('/tmp/fhold-runtime', JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive.json', 'utf8'))));
 async function until(check, seconds = 90) {
   const deadline = Date.now() + seconds * 1000;
   while (!await check()) {
@@ -283,16 +287,30 @@ try {
     writeFileSync(configPath, JSON.stringify({...config, plugins:[...(config.plugins || []), '-fhold.activity']}));
     await api('/config?location[directory]=/work');
     await until(() => keepaliveStatus('/tmp/fhold-runtime').activity === 'unknown', 40);
+    assert.equal(existsSync(gap), true);
+    // The observer is gone, but OpenCode still reports this shell as running:
+    // under either policy that is busy with degraded coverage, and it is paid for.
+    const beforeVisible = count;
+    const visible = api('/session/' + session.id + '/shell', {command:'sleep 25; printf unobserved-work'});
+    await until(() => visibleDespiteGap(keepaliveStatus('/tmp/fhold-runtime')), 40);
+    assert.equal(keepaliveStatus('/tmp/fhold-runtime').sent, true);
+    assert.ok(count > beforeVisible, 'Work that OpenCode reports as running must keep heartbeats after a coverage gap');
+    await visible;
+    const visibleRequests = count - beforeVisible;
+    // Once nothing is visible the gap is all that is known: unknown, never idle.
+    await until(() => keepaliveStatus('/tmp/fhold-runtime').activity === 'unknown', 40);
     const beforeUnknown = count;
-    await api('/session/' + session.id + '/shell', {command:'sleep 25; printf unobserved-work'});
+    await pause(22000);
     const unknown = keepaliveStatus('/tmp/fhold-runtime');
     assert.equal(unknown.mode, mode);
     assert.equal(unknown.activity, 'unknown');
+    assert.equal(unknown.reason, 'opencode-coverage-lost');
     assert.equal(unknown.degraded, true);
     assert.equal(unknown.sent, mode === 'aggressive');
-    if (mode === 'confirmed') assert.equal(count, beforeUnknown, 'Confirmed must suppress heartbeats despite unobserved real work');
-    else assert.ok(count > beforeUnknown, 'Aggressive must keep sending during unknown work');
-    console.log(JSON.stringify({mode, lostObserverDegraded:true, unknownRequests:count-beforeUnknown}));
+    if (mode === 'confirmed') assert.equal(count, beforeUnknown, 'Confirmed must stop once OpenCode reports no running work after a coverage gap');
+    else assert.ok(count > beforeUnknown, 'Aggressive must keep sending while activity is unknown');
+    assert.equal(existsSync(gap), true);
+    console.log(JSON.stringify({mode, lostObserverDegraded:true, visibleWorkRequests:visibleRequests, unknownRequests:count-beforeUnknown}));
   }
 
   if (endurance) {
@@ -312,7 +330,7 @@ try {
   const unloadedRequests = count;
   const unloadedStarted = Date.now();
   const reloaded = api('/session/' + session.id + '/shell', {command:'sleep 45; printf fhold-unloaded-disable-complete'});
-  await until(async () => await observed() === 'unknown', 10);
+  await until(observedVisibleDespiteGap, 10);
   await reloaded;
   assert.ok(count >= unloadedRequests + 2, 'Removal while unloaded must protect subsequent real work: ' + JSON.stringify({
     requests: count - unloadedRequests,
@@ -344,7 +362,7 @@ try {
   await until(async () => (await api('/shell?location[directory]=/work')).length > 0, 10);
   writeFileSync(configPath, originalConfig);
   await until(registered, 15);
-  await until(async () => await observed() === 'unknown', 10);
+  await until(observedVisibleDespiteGap, 10);
   assert.equal(gapFinished, false, 'Restored observer must protect the in-flight shell');
   await gapTask;
   assert.equal(await observed(), 'unknown', 'Re-registration cannot reconstruct missed events');

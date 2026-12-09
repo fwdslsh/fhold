@@ -1156,6 +1156,7 @@ function native(state: {
 	locations: string[];
 	plugins: Record<string, unknown>;
 	shells?: Record<string, unknown[]>;
+	sessions?: Record<string, unknown>;
 	requests?: string[];
 }) {
 	return async (url: string) => {
@@ -1167,7 +1168,8 @@ function native(state: {
 		if (target.pathname === '/api/plugin') return Response.json(state.plugins[directory]);
 		if (target.pathname === '/api/shell')
 			return Response.json({ location: { directory }, data: state.shells?.[directory] ?? [] });
-		if (target.pathname === '/api/session/active') return Response.json({ data: {} });
+		if (target.pathname === '/api/session/active')
+			return Response.json({ data: state.sessions ?? {} });
 		throw Error('Unexpected native endpoint');
 	};
 }
@@ -1398,6 +1400,168 @@ test.each(['off', 'confirmed', 'aggressive', 'always'])(
 		state.plugins['/work'] = published(observer);
 		expect(await sent()).toMatchObject(expected('unknown', mode === 'aggressive'));
 		expect(latched(root)).toBe(!['off', 'always'].includes(mode));
+	}
+);
+
+// Agreed precedence after a latched OpenCode coverage gap (#126): work that
+// OpenCode's own inventories report as running is busy with degraded coverage;
+// once none is visible the state is unknown again, never idle.
+test.each(['confirmed', 'aggressive'])(
+	'%s: after a coverage gap, natively visible work is busy with degraded coverage and unknown once it ends',
+	async (mode) => {
+		const root = fixture();
+		initialize(
+			{
+				FH_KEEPALIVE_MODE: mode,
+				FH_KEEPALIVE_URL: 'https://instance.example/api/info',
+				OPENCODE_SERVER_PASSWORD: 'native-fixture',
+				FH_CODEX_REMOTE: '0',
+				FH_CLAUDE_REMOTE: '0'
+			},
+			root
+		);
+		openCodeCoverage({ directory: '/work' }, root);
+		let heartbeats = 0;
+		const fetch = async () => {
+			heartbeats++;
+			return new Response(null);
+		};
+		const requests: string[] = [];
+		const state = {
+			locations: ['/work'],
+			// A published inventory without the observer: a real gap.
+			plugins: { '/work': published() } as Record<string, unknown>,
+			shells: { '/work': [{ id: 'sh_long', status: 'running' }] } as Record<string, unknown[]>,
+			sessions: {} as Record<string, unknown>,
+			requests
+		};
+		const sent = async (nativeFetch = native(state)) => {
+			const before = heartbeats;
+			const result = await keepaliveTick({ root, fetch, nativeFetch });
+			expect(Boolean(result.sent)).toBe(heartbeats > before);
+			return result;
+		};
+		const visible = {
+			activity: 'busy',
+			reason: 'opencode-coverage-lost',
+			degraded: true,
+			sent: true
+		};
+		const uncertain = {
+			activity: 'unknown',
+			reason: 'opencode-coverage-lost',
+			degraded: true,
+			sent: mode === 'aggressive'
+		};
+		// The observation that latches the gap already sees the running shell.
+		expect(await sent()).toMatchObject(visible);
+		expect(latched(root)).toBe(true);
+		expect(keepaliveStatus(root)).toMatchObject({ activity: 'busy', degraded: true });
+		// Under the gap only loaded locations' shells and active sessions are
+		// read; the plugin inventory cannot restore coverage and is not consulted.
+		requests.length = 0;
+		expect(await sent()).toMatchObject(visible);
+		expect(requests).toEqual(['/api/session/active', '/api/debug/location', '/api/shell /work']);
+		// A running session without a shell is native work too.
+		state.shells['/work'] = [];
+		state.sessions = { ses_running: { type: 'running' } };
+		expect(await sent()).toMatchObject(visible);
+		// Nothing visible: the uncertainty returns and follows the policy.
+		state.sessions = {};
+		expect(await sent()).toMatchObject(uncertain);
+		expect(keepaliveStatus(root)).toMatchObject({ activity: 'unknown', degraded: true });
+		// A marker left behind by the lost observer is not evidence of work.
+		activity('opencode', 'stale', 'turn', true, root);
+		expect(await sent()).toMatchObject(uncertain);
+		// Re-registration cannot reconstruct missed events.
+		state.plugins['/work'] = published(observer);
+		expect(await sent()).toMatchObject(uncertain);
+		// Uninspectable or malformed inventories are not evidence of work.
+		state.shells['/work'] = [{ id: 'sh_next', status: 'running' }];
+		expect(await sent(async () => new Response(null, { status: 503 }))).toMatchObject(uncertain);
+		state.shells['/work'] = [{ id: 'sh_next', status: 'running' }, {}];
+		expect(await sent()).toMatchObject(uncertain);
+		// Later work is visible again; an unloaded location shows none.
+		state.shells['/work'] = [{ id: 'sh_next', status: 'running' }];
+		expect(await sent()).toMatchObject(visible);
+		state.locations = [];
+		requests.length = 0;
+		expect(await sent()).toMatchObject(uncertain);
+		expect(requests).toEqual(['/api/session/active', '/api/debug/location']);
+		expect(latched(root)).toBe(true);
+	}
+);
+
+test.each(['confirmed', 'aggressive'])(
+	'%s diagnostics report the uncertainty when degraded work ends',
+	async (mode) => {
+		const root = fixture();
+		let running = true;
+		const server = Bun.serve({
+			port: 0,
+			hostname: '127.0.0.1',
+			fetch(request) {
+				const path = new URL(request.url).pathname;
+				if (path === '/api/debug/location') return Response.json([{ directory: '/work' }]);
+				if (path === '/api/shell')
+					return Response.json({
+						location: { directory: '/work' },
+						data: running ? [{ id: 'sh_long', status: 'running' }] : []
+					});
+				if (path === '/api/session/active') return Response.json({ data: {} });
+				return new Response(null);
+			}
+		});
+		try {
+			initialize(
+				{
+					FH_KEEPALIVE_MODE: mode,
+					FH_KEEPALIVE_URL: `http://127.0.0.1:${server.port}/heartbeat`,
+					OPENCODE_SERVER_PASSWORD: 'native-fixture',
+					OPENCODE_PORT: String(server.port),
+					FH_CODEX_REMOTE: '0',
+					FH_CLAUDE_REMOTE: '0'
+				},
+				root
+			);
+			openCodeCoverage({ directory: '/work' }, root)();
+			const run = async () => {
+				const child = Bun.spawn(
+					[
+						process.execPath,
+						new URL('../plugins/fhold/scripts/activity.mjs', import.meta.url).pathname,
+						'tick'
+					],
+					{ env: { ...process.env, FH_RUNTIME_DIR: root }, stdout: 'pipe', stderr: 'pipe' }
+				);
+				expect(await child.exited).toBe(0);
+				return await new Response(child.stderr).text();
+			};
+			expect(await run()).not.toContain('keep-alive');
+			expect(keepaliveStatus(root)).toMatchObject({
+				activity: 'busy',
+				reason: 'opencode-coverage-lost',
+				degraded: true,
+				sent: true
+			});
+			running = false;
+			const diagnostic = await run();
+			expect(diagnostic).toContain('observation unavailable (opencode-coverage-lost)');
+			expect(diagnostic).toContain(
+				mode === 'confirmed'
+					? 'confirmed mode suppresses heartbeats'
+					: 'aggressive mode continues heartbeat attempts'
+			);
+			expect(diagnostic).not.toContain('request failed');
+			expect(keepaliveStatus(root)).toMatchObject({
+				activity: 'unknown',
+				reason: 'opencode-coverage-lost',
+				degraded: true,
+				sent: mode === 'aggressive'
+			});
+		} finally {
+			server.stop(true);
+		}
 	}
 );
 
