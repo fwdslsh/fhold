@@ -12,6 +12,7 @@ import {
 	type HostingProcess
 } from '../control-plane/process.js';
 import { packTransfer, unpackTransfer, preserveTransferMetadata } from './transfer.js';
+import { INSTANCE_BACKUP_MANIFEST } from '../control-plane/instance-backup.js';
 import type { HostingConnection } from '../hosting/types.js';
 import type {
 	InstanceManagement,
@@ -217,8 +218,16 @@ export class SshInstanceManagement implements InstanceManagement {
 			if (this.closing) throw new Error('This instance connection is closed.');
 			const url = new URL(result.url);
 			if (result.mode === 'persistent') {
-				if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
-					typeof result.secret !== 'string' || !/^[\x21-\x7e]{32,4096}$/.test(result.secret))
+				if (
+					!['http:', 'https:'].includes(url.protocol) ||
+					url.username ||
+					url.password ||
+					url.pathname !== '/' ||
+					url.search ||
+					url.hash ||
+					typeof result.secret !== 'string' ||
+					!/^[\x21-\x7e]{32,4096}$/.test(result.secret)
+				)
 					throw Error('The selected Assistant returned an invalid AKM UI address.');
 				return result;
 			}
@@ -228,8 +237,9 @@ export class SshInstanceManagement implements InstanceManagement {
 				isIP(url.hostname) !== 4 ||
 				Number(url.port) !== port ||
 				url.pathname !== '/' ||
-				url.search || url.hash ||
-				!(/^[a-f0-9]{64}$/.test(result.secret)) ||
+				url.search ||
+				url.hash ||
+				!/^[a-f0-9]{64}$/.test(result.secret) ||
 				url.username ||
 				url.password
 			)
@@ -262,11 +272,11 @@ export class SshInstanceManagement implements InstanceManagement {
 			const root = await this.rpc('transfer.create');
 			const local = mkdtempSync(join(tmpdir(), 'fhold-transfer-download-'));
 			try {
-				const result = await this.request(
+				const result = (await this.request(
 					operation,
 					{ ...value, destination: join(root, 'export') },
 					context
-				);
+				)) as ManagementOperationMap['data.backup']['result'];
 				const archive = await this.rpc('transfer.pack', root);
 				await this.copyFile(join(local, 'transfer.tgz'), archive, false);
 				await unpackTransfer(join(local, 'transfer.tgz'), join(local, 'unpacked'));
@@ -284,7 +294,9 @@ export class SshInstanceManagement implements InstanceManagement {
 					});
 				preserveTransferMetadata(payload, destination);
 				chmodSync(destination, 0o700);
-				return result;
+				return 'scope' in result && result.scope === 'instance'
+					? { ...result, destination, manifestPath: join(destination, INSTANCE_BACKUP_MANIFEST) }
+					: result;
 			} finally {
 				rmSync(local, { recursive: true, force: true });
 				await this.rpc('transfer.release', root).catch(() =>

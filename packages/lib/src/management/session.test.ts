@@ -172,7 +172,7 @@ test('local full export requires confirmation from the request context', async (
 				{ destination: join(root, 'with-confirmation'), full: true },
 				{ confirmed: true }
 			)
-		).resolves.toMatchObject({ version: 1 });
+		).resolves.toMatchObject({ scope: 'instance', destination: join(root, 'with-confirmation') });
 	} finally {
 		await management.close();
 		if (previousDocker === undefined) delete process.env.FH_DOCKER_BIN;

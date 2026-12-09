@@ -7,10 +7,16 @@ import { randomUUID } from 'node:crypto';
 
 const image = process.argv[2];
 const endurance = process.argv.includes('--endurance');
-const mode = process.argv.find(arg => arg.startsWith('--mode='))?.slice(7) ??
+const mode =
+	process.argv.find((arg) => arg.startsWith('--mode='))?.slice(7) ??
 	(process.argv.includes('--always') ? 'always' : endurance ? 'aggressive' : undefined);
-assert.ok(mode === undefined || ['default', 'off', 'confirmed', 'aggressive', 'always'].includes(mode));
-assert.ok(!endurance || mode === 'aggressive', 'Endurance exercises the aggressive coverage-loss policy');
+assert.ok(
+	mode === undefined || ['default', 'off', 'confirmed', 'aggressive', 'always'].includes(mode)
+);
+assert.ok(
+	!endurance || mode === 'aggressive',
+	'Endurance exercises the aggressive coverage-loss policy'
+);
 const always = mode === 'always';
 assert.ok(image, 'Usage: node scripts/smoke-keepalive.mjs IMAGE');
 const name = `fhold-keepalive-smoke-${randomUUID().slice(0, 8)}`;
@@ -113,6 +119,33 @@ try {
   }), 30);
   try { await until(() => activityStatus('/tmp/fhold-runtime') === 'idle', 15); }
   catch { throw Error('Initial activity was ' + activityStatus('/tmp/fhold-runtime') + ': ' + readdirSync('/tmp/fhold-runtime/activity').join(',')); }
+  if (!always) {
+    // Location jobs have no session ID. Regress #126 through the public SDK,
+    // including overlapping jobs and a fresh observer module reading inventory.
+    const location = {directory:'/work'};
+    const jobs = [];
+    try {
+      const long = (await client.shell.create({location,cwd:'/work',command:'sleep 45',timeout:60000})).data;
+      jobs.push(long.id);
+      const short = (await client.shell.create({location,cwd:'/work',command:'sleep 1',timeout:60000})).data;
+      jobs.push(short.id);
+      await until(async () => (await observed()) === 'busy', 10);
+      await until(async () => (await client.shell.get({id:short.id,location})).data.status !== 'running', 10);
+      assert.equal(await observed(), 'busy', 'Completing one job must not clear overlapping work');
+      const fresh = await import('/fhold-plugins/fhold/scripts/activity.mjs?location-regression');
+      const config = JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive.json', 'utf8'));
+      assert.equal((await fresh.observedActivity('/tmp/fhold-runtime', config)).activity, 'busy');
+      const before = count;
+      await until(() => count > before, 20);
+      assert.equal(keepaliveStatus('/tmp/fhold-runtime').activity, 'busy');
+      await client.shell.remove({id:long.id,location});
+      jobs.splice(jobs.indexOf(long.id),1);
+      await until(async () => (await observed()) === 'idle', 10);
+      console.log(JSON.stringify({locationShell:true, overlappingCompletion:true, freshObserverInventory:true, busyHeartbeat:true, cancellationReturnsIdle:true}));
+    } finally {
+      for (const id of jobs) await client.shell.remove({id,location}).catch(() => {});
+    }
+  }
   if (always) {
     await until(() => count > 0, 30);
     const first = count;
@@ -255,51 +288,63 @@ try {
 if (mode === undefined) {
 	// Run short policies in one lane beside the two native-work cases, keeping
 	// both peak memory and elapsed CI time bounded.
-	const results = await Promise.allSettled([['aggressive'], ['confirmed'], ['always', 'off', 'default']].map(async lane => {
-		for (const selected of lane)
-			console.log((await command([process.argv[1], image, `--mode=${selected}`], 660000, process.execPath)).trim());
-	}));
+	const results = await Promise.allSettled(
+		[['aggressive'], ['confirmed'], ['always', 'off', 'default']].map(async (lane) => {
+			for (const selected of lane)
+				console.log(
+					(
+						await command([process.argv[1], image, `--mode=${selected}`], 660000, process.execPath)
+					).trim()
+				);
+		})
+	);
 	for (const result of results) {
-		if (result.status === 'rejected') { console.error(result.reason); process.exitCode = 1; }
+		if (result.status === 'rejected') {
+			console.error(result.reason);
+			process.exitCode = 1;
+		}
 	}
-} else try {
-	await command([
-		'run',
-		'-d',
-		'--name',
-		name,
-		'--network',
-		'none',
-		'--init',
-		'--cap-drop=ALL',
-		'--security-opt',
-		'no-new-privileges:true',
-		'-e',
-		`OPENCODE_SERVER_PASSWORD=${password}`,
-		'-e',
-		'FH_SCHEDULER_ENABLED=0',
-		...(mode === 'default' ? [] : ['-e', `FH_KEEPALIVE_MODE=${mode}`]),
-		...(['off', 'default'].includes(mode) ? ['-e', 'FH_KEEPALIVE_AUTHORIZATION_FILE=/nonexistent/unused-heartbeat-secret'] : []),
-		'-e',
-		'FH_KEEPALIVE_URL=http://127.0.0.1:4100/tick',
-		'-e',
-		'FH_KEEPALIVE_AUTH=opencode',
-		'-e',
-		`OPENCODE_CONFIG_CONTENT=${JSON.stringify({ experimental: { location_idle_timeout: '1 second' }, model: 'openai/gpt-5-nano', provider: { openai: { options: { baseURL: 'http://127.0.0.1:9/v1', apiKey: 'offline-fixture' } } } })}`,
-		image
-	]);
-	console.log((await command(['exec', name, 'node', '--input-type=module', '-e', probe])).trim());
-	if (endurance && !always) {
-		await command(['restart', name]);
-		console.log(
-			(
-				await command([
-					'exec',
-					name,
-					'node',
-					'--input-type=module',
-					'-e',
-					`
+} else
+	try {
+		await command([
+			'run',
+			'-d',
+			'--name',
+			name,
+			'--network',
+			'none',
+			'--init',
+			'--cap-drop=ALL',
+			'--security-opt',
+			'no-new-privileges:true',
+			'-e',
+			`OPENCODE_SERVER_PASSWORD=${password}`,
+			'-e',
+			'FH_SCHEDULER_ENABLED=0',
+			...(mode === 'default' ? [] : ['-e', `FH_KEEPALIVE_MODE=${mode}`]),
+			...(['off', 'default'].includes(mode)
+				? ['-e', 'FH_KEEPALIVE_AUTHORIZATION_FILE=/nonexistent/unused-heartbeat-secret']
+				: []),
+			'-e',
+			'FH_KEEPALIVE_URL=http://127.0.0.1:4100/tick',
+			'-e',
+			'FH_KEEPALIVE_AUTH=opencode',
+			'-e',
+			`OPENCODE_CONFIG_CONTENT=${JSON.stringify({ experimental: { location_idle_timeout: '1 second' }, model: 'openai/gpt-5-nano', provider: { openai: { options: { baseURL: 'http://127.0.0.1:9/v1', apiKey: 'offline-fixture' } } } })}`,
+			image
+		]);
+		console.log((await command(['exec', name, 'node', '--input-type=module', '-e', probe])).trim());
+		if (endurance && !always) {
+			await command(['restart', name]);
+			console.log(
+				(
+					await command([
+						'exec',
+						name,
+						'node',
+						'--input-type=module',
+						'-e',
+						`
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { keepaliveStatus } from '/fhold-plugins/fhold/scripts/activity.mjs';
@@ -317,10 +362,10 @@ assert.ok(idle, 'A fresh container runtime must restore observed quiet idle');
 assert.equal(existsSync('/tmp/fhold-runtime/activity/opencode-coverage-lost'), false);
 console.log(JSON.stringify({freshRuntimeClearsGap:true, idleWithoutHeartbeat:true}));
 `
-				])
-			).trim()
-		);
+					])
+				).trim()
+			);
+		}
+	} finally {
+		await command(['rm', '-f', name]).catch(() => {});
 	}
-} finally {
-	await command(['rm', '-f', name]).catch(() => {});
-}

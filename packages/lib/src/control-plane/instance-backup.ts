@@ -34,7 +34,7 @@ import { recordRuntimeActivation, runtimeRevision } from './runtime-revision.js'
 import { readStackConfig } from './stack-config.js';
 import { requireInstall } from './state.js';
 
-const MANIFEST = 'fhold-backup.json';
+export const INSTANCE_BACKUP_MANIFEST = 'fhold-backup.json';
 const PAYLOAD = 'instance';
 const MAX_ENTRIES = 1_000_000;
 const MAX_MANIFEST_BYTES = 128 * 1024 * 1024;
@@ -72,6 +72,12 @@ export type InstanceBackupManifest = {
 	totalBytes: number;
 	omittedPaths: string[];
 	warnings: string[];
+};
+/** Management results omit the per-file inventory retained in the export. */
+export type InstanceBackupSummary = Pick<InstanceBackupManifest, 'scope' | 'totalBytes' | 'warnings'> & {
+	destination: string;
+	manifestPath: string;
+	entryCount: number;
 };
 export type InstanceRestorePlan = {
 	scope: 'instance';
@@ -429,9 +435,9 @@ export async function exportInstance(
 			);
 		await stopped(project, source);
 		// An incomplete export never gets a supported manifest.
-		if (lstatSync(join(destination, MANIFEST), { throwIfNoEntry: false }))
+		if (lstatSync(join(destination, INSTANCE_BACKUP_MANIFEST), { throwIfNoEntry: false }))
 			throw new Error('Export destination changed during capture. Use a new empty folder.');
-		writeFileAtomic(join(destination, MANIFEST), manifestBytes, 0o600);
+		writeFileAtomic(join(destination, INSTANCE_BACKUP_MANIFEST), manifestBytes, 0o600);
 		return manifest;
 	} finally {
 		releaseStackLock(lock);
@@ -439,7 +445,7 @@ export async function exportInstance(
 }
 
 function readManifest(source: string): InstanceBackupManifest {
-	const value = readJson(source, MANIFEST, MAX_MANIFEST_BYTES) as InstanceBackupManifest;
+	const value = readJson(source, INSTANCE_BACKUP_MANIFEST, MAX_MANIFEST_BYTES) as InstanceBackupManifest;
 	if (
 		value?.product !== 'fhold' ||
 		value.version !== 1 ||

@@ -202,7 +202,9 @@ test('shared archive operations receive caller paths and confirmation only in co
 			createdAt: '2026-10-22',
 			sourceHome: '/remote/agent',
 			projectName: 'agent',
-			files: [],
+			destination: input.destination,
+			manifestPath: `${input.destination}/fhold-backup.json`,
+			entryCount: 0,
 			totalBytes: 0,
 			omittedPaths: [],
 			warnings: []

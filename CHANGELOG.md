@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Full-instance backups return a concise summary with destination, manifest path,
+entry count, bytes and warnings in CLI JSON and Admin. The complete inventory
+remains in `fhold-backup.json`; SSH exports report paths on the receiving computer.
+
 Admin opens a searchable card library of assistants across all saved local, SSH
 and Azure connections. Cards identify their host; discovery failures remain
 scoped to that host. Returning to the library preserves the open assistant's drafts.
