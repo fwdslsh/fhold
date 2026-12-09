@@ -29,3 +29,8 @@ The fix is already in the published beta: native `/shell` inventory contributes
 running jobs to `observedActivity`, independently of session events. The added
 regression makes the original location-level API case explicit in future image
 verification.
+
+This Slim pass did not establish that coverage was reliable. The same check
+later failed intermittently on AIO because an observation taken while a location
+was still starting latched a permanent coverage gap. See the
+[coverage-loss investigation](keepalive-coverage-loss-2026-12-08.md).

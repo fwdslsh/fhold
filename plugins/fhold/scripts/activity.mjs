@@ -414,6 +414,13 @@ export async function observedActivity(
 				`/plugin?${new URLSearchParams({ 'location[directory]': directory })}`
 			);
 			if (!Array.isArray(inventory?.data)) return unavailable;
+			// OpenCode lists a starting location before its plugin host publishes:
+			// until the native plugin.updated event the inventory has no rows at
+			// all, not even built-in plugins, although the observer's setup may
+			// already have run. That proves nothing about the observer, so it must
+			// not latch a gap; the next observation sees the published inventory.
+			if (!inventory.data.length)
+				return { activity: 'unknown', reason: 'opencode-location-starting' };
 			const observers = inventory.data.filter((plugin) => plugin?.id === 'fhold.activity');
 			if (observers.length > 1) return unavailable;
 			const status = observers[0]?.state?.status;

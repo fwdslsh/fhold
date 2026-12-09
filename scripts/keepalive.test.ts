@@ -1049,7 +1049,7 @@ test.each(['shell', 'turn', 'idle', 'unrelated-plugins', 'invalid-shell', 'inval
 );
 
 test.each([
-	'missing',
+	'starting',
 	'missing-other',
 	'anonymous',
 	'duplicate',
@@ -1127,13 +1127,279 @@ test.each([
 	expect(readFileSync(join(root, 'keepalive-status.json'), 'utf8')).not.toContain('private');
 	// Native unload can hide still-running shells. A known plugin gap stays
 	// uncertain across empty inventories; transient read failures can recover.
-	const recovered = await tick({ root, fetch: async () => new Response(null) });
-	expect(recovered.activity).toBe(
-		['missing', 'missing-other', 'anonymous', 'failed'].includes(failure) ? 'unknown' : 'idle'
+	// A starting location's unpublished (empty) inventory proves no gap.
+	const gap = ['missing-other', 'anonymous', 'failed'].includes(failure);
+	expect(result.reason).toBe(
+		gap
+			? 'opencode-coverage-lost'
+			: failure === 'starting'
+				? 'opencode-location-starting'
+				: 'native-inspection-unavailable'
 	);
-	if (['missing', 'missing-other', 'anonymous', 'failed'].includes(failure))
-		expect(recovered.reason).toBe('opencode-coverage-lost');
+	expect(readdirSync(join(root, 'activity')).includes('opencode-coverage-lost')).toBe(gap);
+	const recovered = await tick({ root, fetch: async () => new Response(null) });
+	expect(recovered.activity).toBe(gap ? 'unknown' : 'idle');
+	if (gap) expect(recovered.reason).toBe('opencode-coverage-lost');
 });
+
+// OpenCode 2.2.6 lists a location in /api/debug/location before its plugin host
+// publishes: /api/plugin then returns no rows at all (not even built-ins) until
+// the native plugin.updated event. Sequences below replay captured native traces.
+const published = (...extra: unknown[]) => ({
+	data: [
+		{ id: 'opencode.agent', source: { type: 'builtin' }, state: { status: 'active' } },
+		...extra
+	]
+});
+const observer = { id: 'fhold.activity', source: { type: 'local' }, state: { status: 'active' } };
+function native(state: {
+	locations: string[];
+	plugins: Record<string, unknown>;
+	shells?: Record<string, unknown[]>;
+	requests?: string[];
+}) {
+	return async (url: string) => {
+		const target = new URL(url);
+		const directory = target.searchParams.get('location[directory]') ?? '';
+		state.requests?.push(`${target.pathname} ${directory}`.trim());
+		if (target.pathname === '/api/debug/location')
+			return Response.json(state.locations.map((location) => ({ directory: location })));
+		if (target.pathname === '/api/plugin') return Response.json(state.plugins[directory]);
+		if (target.pathname === '/api/shell')
+			return Response.json({ location: { directory }, data: state.shells?.[directory] ?? [] });
+		if (target.pathname === '/api/session/active') return Response.json({ data: {} });
+		throw Error('Unexpected native endpoint');
+	};
+}
+const latched = (root: string) =>
+	readdirSync(join(root, 'activity')).includes('opencode-coverage-lost');
+
+test('a starting native location with an unpublished plugin inventory is not a coverage gap', async () => {
+	const root = fixture();
+	openCodeCoverage({ directory: '/work' }, root);
+	// Captured order: location listed, observer setup, a real shell created, and
+	// only then plugin.updated. The observer already exists during the window.
+	const state = {
+		locations: ['/work'],
+		plugins: { '/work': { data: [] } } as Record<string, unknown>,
+		shells: { '/work': [{ id: 'sh_long', status: 'running' }] } as Record<string, unknown[]>
+	};
+	const fetch = async () => new Response(null);
+	const starting = await tick({ root, fetch, nativeFetch: native(state) });
+	expect(starting).toMatchObject({
+		activity: 'unknown',
+		reason: 'opencode-location-starting',
+		degraded: true
+	});
+	expect(latched(root)).toBe(false);
+	state.plugins['/work'] = published(observer);
+	expect(await tick({ root, fetch, nativeFetch: native(state) })).toMatchObject({
+		activity: 'busy',
+		reason: 'native-work',
+		sent: true,
+		degraded: false
+	});
+	state.shells['/work'] = [{ id: 'sh_long', status: 'killed' }];
+	expect(await tick({ root, fetch, nativeFetch: native(state) })).toMatchObject({
+		activity: 'idle',
+		reason: 'native-idle',
+		sent: false,
+		degraded: false
+	});
+	expect(latched(root)).toBe(false);
+});
+
+// A native event stream the test drives in the captured order.
+function eventSource() {
+	const queue: unknown[] = [];
+	let wake = () => {};
+	return {
+		emit(type: string, directory = '/work') {
+			queue.push({ type, location: { directory }, data: {} });
+			wake();
+		},
+		event: {
+			async *subscribe({ signal }: { signal: AbortSignal }) {
+				while (!signal.aborted) {
+					while (queue.length) yield queue.shift();
+					await new Promise<void>((resolve) => {
+						wake = resolve;
+						signal.addEventListener('abort', () => resolve(), { once: true });
+					});
+				}
+			}
+		}
+	};
+}
+function load(directory = '/work') {
+	const source = eventSource();
+	return {
+		emit: (type: string) => source.emit(type, directory),
+		cleanup: openCodePlugin.setup({ location: { directory }, event: source.event })
+	};
+}
+
+test('an ordinary idle unload and reload of a native location never latches a coverage gap', async () => {
+	await withOpenCode(async (_observe, root) => {
+		const fetch = async () => new Response(null);
+		const state = {
+			locations: ['/work'],
+			plugins: { '/work': published(observer) } as Record<string, unknown>
+		};
+		const first = load();
+		first.emit('plugin.updated');
+		first.emit('config.updated');
+		await Bun.sleep(0);
+		expect(await tick({ root, fetch, nativeFetch: native(state) })).toMatchObject({
+			activity: 'idle',
+			degraded: false
+		});
+		// Native eviction delivers location.shutdown, then runs plugin cleanup.
+		first.emit('location.shutdown');
+		await Bun.sleep(0);
+		first.cleanup();
+		state.locations = [];
+		expect(await tick({ root, fetch, nativeFetch: native(state) })).toMatchObject({
+			activity: 'idle',
+			sent: false
+		});
+		// Real work reloads the location: listed without published plugins, first
+		// before the replacement observer's setup and then until plugin.updated.
+		state.locations = ['/work'];
+		state.plugins['/work'] = { data: [] };
+		expect(await tick({ root, fetch, nativeFetch: native(state) })).toMatchObject({
+			activity: 'unknown',
+			reason: 'opencode-location-starting'
+		});
+		const second = load();
+		await Bun.sleep(0);
+		expect(await tick({ root, fetch, nativeFetch: native(state) })).toMatchObject({
+			activity: 'unknown',
+			reason: 'opencode-location-starting'
+		});
+		expect(latched(root)).toBe(false);
+		state.plugins['/work'] = published(observer);
+		second.emit('plugin.updated');
+		await Bun.sleep(0);
+		expect(await tick({ root, fetch, nativeFetch: native(state) })).toMatchObject({
+			activity: 'idle',
+			reason: 'native-idle',
+			sent: false,
+			degraded: false
+		});
+		expect(latched(root)).toBe(false);
+		second.emit('location.shutdown');
+		await Bun.sleep(0);
+		second.cleanup();
+	});
+});
+
+test('a location starting beside covered work in another location is transient; a published inventory without the observer is a gap', async () => {
+	await withOpenCode(async (observe, root) => {
+		const fetch = async () => new Response(null);
+		const work = load('/work');
+		await Bun.sleep(0);
+		observe({ type: 'session.execution.started', data: { sessionID: 'active' } });
+		const requests: string[] = [];
+		const state = {
+			locations: ['/second', '/work'],
+			plugins: { '/work': published(observer), '/second': { data: [] } } as Record<string, unknown>,
+			requests
+		};
+		expect(await tick({ root, fetch, nativeFetch: native(state) })).toMatchObject({
+			activity: 'unknown',
+			reason: 'opencode-location-starting',
+			sent: true
+		});
+		expect(latched(root)).toBe(false);
+		// Nothing is concluded from, or requested of, a location that has not published.
+		expect(requests).toEqual(['/api/debug/location', '/api/plugin /second']);
+		const second = load('/second');
+		state.plugins['/second'] = published(observer);
+		await Bun.sleep(0);
+		expect(await tick({ root, fetch, nativeFetch: native(state) })).toMatchObject({
+			activity: 'busy',
+			reason: 'opencode-work',
+			degraded: false
+		});
+		// The observer disabled while /second was unloaded: no cleanup ever runs,
+		// but the published inventory proves its absence.
+		second.emit('location.shutdown');
+		await Bun.sleep(0);
+		second.cleanup();
+		state.plugins['/second'] = published();
+		expect(await tick({ root, fetch, nativeFetch: native(state) })).toMatchObject({
+			activity: 'unknown',
+			reason: 'opencode-coverage-lost'
+		});
+		expect(latched(root)).toBe(true);
+		// Neither re-registration nor an unpublished inventory resets a real gap.
+		state.plugins['/second'] = { data: [] };
+		expect((await tick({ root, fetch, nativeFetch: native(state) })).reason).toBe(
+			'opencode-coverage-lost'
+		);
+		state.plugins['/second'] = published(observer);
+		expect((await tick({ root, fetch, nativeFetch: native(state) })).reason).toBe(
+			'opencode-coverage-lost'
+		);
+		work.emit('location.shutdown');
+		await Bun.sleep(0);
+		work.cleanup();
+	});
+});
+
+test.each(['off', 'confirmed', 'aggressive', 'always'])(
+	'%s policy holds through a starting location, recovery and a real coverage gap',
+	async (mode) => {
+		const root = fixture();
+		initialize(
+			{
+				FH_KEEPALIVE_MODE: mode,
+				FH_KEEPALIVE_URL: 'https://instance.example/api/info',
+				OPENCODE_SERVER_PASSWORD: 'native-fixture',
+				FH_CODEX_REMOTE: '0',
+				FH_CLAUDE_REMOTE: '0'
+			},
+			root
+		);
+		openCodeCoverage({ directory: '/work' }, root);
+		let heartbeats = 0;
+		const fetch = async () => {
+			heartbeats++;
+			return new Response(null);
+		};
+		const state = {
+			locations: ['/work'],
+			plugins: { '/work': { data: [] } } as Record<string, unknown>,
+			shells: { '/work': [{ id: 'sh_long', status: 'running' }] } as Record<string, unknown[]>
+		};
+		const sent = async () => {
+			const before = heartbeats;
+			const result = await keepaliveTick({ root, fetch, nativeFetch: native(state) });
+			expect(Boolean(result.sent)).toBe(heartbeats > before);
+			return { ...result, sent: heartbeats > before };
+		};
+		const expected = (activity: string, send: boolean) =>
+			mode === 'off'
+				? { enabled: false, sent: false }
+				: mode === 'always'
+					? { activity: 'not-checked', sent: true }
+					: { activity, sent: send };
+		// Starting: genuinely uncertain for this one observation.
+		expect(await sent()).toMatchObject(expected('unknown', mode === 'aggressive'));
+		// Published: recovery without a restart, and the running job is confirmed.
+		state.plugins['/work'] = published(observer);
+		expect(await sent()).toMatchObject(expected('busy', true));
+		state.shells['/work'] = [];
+		expect(await sent()).toMatchObject(expected('idle', false));
+		// The observer is really absent: uncertainty persists after re-registration.
+		state.plugins['/work'] = published();
+		expect(await sent()).toMatchObject(expected('unknown', mode === 'aggressive'));
+		state.plugins['/work'] = published(observer);
+		expect(await sent()).toMatchObject(expected('unknown', mode === 'aggressive'));
+		expect(latched(root)).toBe(!['off', 'always'].includes(mode));
+	}
+);
 
 test.each(['busy', 'unknown', 'idle'])(
 	'events during native inventory retain the final %s decision',

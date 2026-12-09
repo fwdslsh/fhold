@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+Fix keep-alive permanently reporting `unknown / opencode-coverage-lost` after an
+ordinary OpenCode location start (#126). A starting location is listed before
+its plugins are published, and its empty plugin inventory was mistaken for a
+removed activity observer. It is now a one-tick `opencode-location-starting`
+observation that never latches; a published inventory without the observer
+still does. Confirmed mode no longer loses heartbeats for real work, and
+aggressive mode no longer stays awake, because a workspace started or restarted
+between two checks. See the
+[investigation](docs/operations/keepalive-coverage-loss-2026-12-08.md).
+
 ## 0.4.1203-beta — Admin overhaul and safe management commands
 
 Publish Linux CLI and Admin, AIO/Slim Assistant and Guardian. Portal and the

@@ -173,6 +173,16 @@ requests; inventory reads do not reset native idle TTL. A location evicted betwe
 listing and inspection may be reloaded by the native scoped inventory request.
 These are conservative snapshots, not an atomic guarantee against concurrent changes.
 
+OpenCode lists a location as loaded before that location's plugins are
+published. Until its native `plugin.updated` event the plugin inventory has no
+rows at all, not even built-in plugins, although the observer may already be
+running. Such a starting location is reported as unknown with the reason
+`opencode-location-starting` for that tick only. It follows the selected policy
+like any other unknown observation, is never latched, and the next tick reads
+the published inventory. This covers the first start, a restart after idle
+unload and any additional location. Only a published inventory can show that
+the observer is absent.
+
 A detected OpenCode event-subscription gap or missing/failed plugin is latched
 as `opencode-coverage-lost`, with degraded status. Aggressive mode continues
 heartbeat attempts; confirmed mode suppresses them.
@@ -247,7 +257,9 @@ observation, particularly for manually launched harnesses outside the managed
 supervisors. It cannot detect arbitrary detached OS jobs that the harness no
 longer tracks. Hosts still own cooldown, shutdown grace and recovery policy.
 See the [activity audit](operations/keepalive-audit-2026-12-03.md) for confirmed
-fixes, verification and remaining native observation limits.
+fixes, verification and remaining native observation limits, and the
+[coverage-loss investigation](operations/keepalive-coverage-loss-2026-12-08.md)
+for the starting-location defect, its native evidence and regression.
 
 ## Native approval and verification
 
