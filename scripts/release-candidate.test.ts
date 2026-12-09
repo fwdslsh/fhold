@@ -5,6 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+	assemble,
 	assertLoadedImage,
 	assertRegistryImage,
 	candidateTag,
@@ -31,12 +32,31 @@ afterEach(() => {
 const identity = { sha: 'a'.repeat(40), version: '0.4.1010-beta', run: 123, attempt: 2 };
 const hash = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
-function artifacts(scope = 'full') {
+function artifacts(scope = 'full', attempt = 2) {
 	return candidateKinds(scope).map((kind: string, index: number) => ({
-		id: index + 1,
-		name: `candidate-2-${kind}`,
+		id: attempt * 100 + index,
+		name: `candidate-${attempt}-${kind}`,
 		digest: hash(kind),
-		expired: false
+		expired: false,
+		created_at: `2026-01-0${attempt}T00:10:00Z`
+	}));
+}
+// Every gate job as the run's final attempt lists it. A job that was not re-run
+// keeps the execution times of the attempt that ran it.
+function gateJobs(attempt = 2) {
+	return [
+		'stack quality',
+		'Build CLI fhold-cli-linux-x64',
+		'Build CLI fhold-cli-linux-arm64',
+		'Build optional admin for linux',
+		...['assistant', 'assistant-slim', 'guardian', 'portal'].flatMap((image) =>
+			['amd64', 'arm64'].map((arch) => `Build ${image} (linux/${arch})`)
+		)
+	].map((name) => ({
+		name: `gates / ${name}`,
+		conclusion: 'success',
+		started_at: `2026-01-0${attempt}T00:00:00Z`,
+		completed_at: `2026-01-0${attempt}T00:20:00Z`
 	}));
 }
 
@@ -55,15 +75,17 @@ test('immutable image retry reuses identical bytes and rejects changed or unknow
 });
 
 test('candidate selection is exact, complete, immutable and attempt-specific', () => {
-	expect(selectArtifacts(artifacts(), 'full', 2)).toHaveLength(12);
-	expect(selectArtifacts(artifacts(), 'tools', 2)).toHaveLength(3);
-	expect(selectArtifacts(artifacts('assistant'), 'assistant', 2)).toHaveLength(7);
-	expect(() => selectArtifacts(artifacts('assistant'), 'full', 2)).toThrow();
+	const jobs = gateJobs();
+	expect(selectArtifacts(artifacts(), 'full', 2, jobs)).toHaveLength(12);
+	expect(selectArtifacts(artifacts(), 'tools', 2, jobs)).toHaveLength(3);
+	expect(selectArtifacts(artifacts('assistant'), 'assistant', 2, jobs)).toHaveLength(7);
+	expect(() => selectArtifacts(artifacts('assistant'), 'full', 2, jobs)).toThrow();
 	expect(() =>
 		selectArtifacts(
 			artifacts('assistant').filter((item) => !item.name.endsWith('arm64')),
 			'assistant',
-			2
+			2,
+			jobs
 		)
 	).toThrow();
 	for (const values of [
@@ -72,10 +94,98 @@ test('candidate selection is exact, complete, immutable and attempt-specific', (
 		artifacts().map((item, index) => (index ? item : { ...item, expired: true })),
 		artifacts().map((item, index) => (index ? item : { ...item, digest: '' }))
 	])
-		expect(() => selectArtifacts(values, 'full', 2)).toThrow();
-	expect(() => selectArtifacts(artifacts(), 'full', 1)).toThrow();
-	expect(() => selectArtifacts(artifacts('tools'), 'full', 2)).toThrow();
-	expect(() => selectArtifacts(artifacts(), 'unknown', 2)).toThrow();
+		expect(() => selectArtifacts(values, 'full', 2, jobs)).toThrow();
+	expect(() => selectArtifacts(artifacts(), 'full', 1, jobs)).toThrow();
+	expect(() => selectArtifacts(artifacts('tools'), 'full', 2, jobs)).toThrow();
+	expect(() => selectArtifacts(artifacts(), 'unknown', 2, jobs)).toThrow();
+});
+
+// "Re-run failed jobs" re-runs only the failed jobs. Each job names its artifact
+// after the attempt that built it, so the run's final attempt lists artifacts
+// from several attempts; requiring every artifact from the final attempt made
+// such a run impossible to qualify.
+test('a partially re-run run selects each kind from the attempt whose successful job built it', () => {
+	const rerun = 'image-assistant-amd64';
+	const rebuilt = artifacts('full', 2).filter((item) => item.name.endsWith(rerun));
+	const retained = artifacts('full', 1);
+	// Attempt 1 built everything except the failed job's artifact.
+	const mixed = [...retained.filter((item) => !item.name.endsWith(rerun)), ...rebuilt];
+	// Only the failed job ran again; the others keep their first execution.
+	const secondAttempt = { started_at: '2026-01-02T00:00:00Z', completed_at: '2026-01-02T00:20:00Z' };
+	const jobs = gateJobs(1).map((job) =>
+		job.name === 'gates / Build assistant (linux/amd64)' ? { ...job, ...secondAttempt } : job
+	);
+	const selected = selectArtifacts(mixed, 'full', 2, jobs);
+	expect(selected).toHaveLength(12);
+	for (const item of selected) {
+		expect(item.attempt).toBe(item.kind === rerun ? 2 : 1);
+		expect(item.id).toBe(
+			mixed.find((artifact) => artifact.name === `candidate-${item.attempt}-${item.kind}`)!.id
+		);
+	}
+	// A failed execution that had already uploaded is superseded by its re-run.
+	expect(
+		selectArtifacts([...retained, ...rebuilt], 'full', 2, jobs).find((item) => item.kind === rerun)
+	).toMatchObject({ attempt: 2, id: rebuilt[0].id });
+	// Never an artifact newer than the selected attempt of the run.
+	expect(() => selectArtifacts(mixed, 'full', 1, jobs)).toThrow('Missing or duplicate candidate');
+	// Not waived: the job that built the artifact must be the successful one.
+	const unbound = 'not built by its successful job';
+	const change = (name: string, changed: object) =>
+		jobs.map((job) => (job.name === `gates / ${name}` ? { ...job, ...changed } : job));
+	for (const changed of [
+		// A retained artifact that the listed execution of its job did not build.
+		change('Build CLI fhold-cli-linux-x64', secondAttempt),
+		change('Build assistant (linux/amd64)', { conclusion: 'cancelled' }),
+		change('stack quality', { completed_at: null }),
+		jobs.filter((job) => job.name !== 'gates / Build optional admin for linux'),
+		[...jobs, jobs[0]]
+	])
+		expect(() => selectArtifacts(mixed, 'full', 2, changed)).toThrow(unbound);
+	expect(() =>
+		selectArtifacts(
+			mixed.map((item, index) => (index ? item : { ...item, created_at: undefined })),
+			'full',
+			2,
+			jobs
+		)
+	).toThrow(unbound);
+});
+
+test('publication verifies each retained receipt against the attempt that sealed it', async () => {
+	const stage = async (root: string, kind: string, attempt: number, named = attempt) => {
+		const path = join(root, `candidate-${named}-${kind}`);
+		mkdirSync(path, { recursive: true });
+		writeFileSync(join(path, `${kind}.bin`), `verified ${kind}`);
+		await seal(path, kind, { ...identity, attempt });
+	};
+	const mixed = temporary();
+	await stage(mixed, 'cli-x64', 1);
+	await stage(mixed, 'cli-arm64', 2);
+	await stage(mixed, 'admin', 1);
+	const destination = join(temporary(), 'dist');
+	await assemble(mixed, destination, 'tools', identity);
+	expect(readFileSync(join(destination, 'cli-x64.bin'), 'utf8')).toBe('verified cli-x64');
+	// A receipt sealed in another attempt than its artifact names is refused.
+	const relabelled = temporary();
+	await stage(relabelled, 'cli-x64', 1, 2);
+	await stage(relabelled, 'cli-arm64', 2);
+	await stage(relabelled, 'admin', 2);
+	await expect(
+		assemble(relabelled, join(temporary(), 'dist'), 'tools', identity)
+	).rejects.toThrow('Candidate attempt mismatch');
+	// So is an artifact newer than the selected run attempt, or an ambiguous one.
+	const newer = temporary();
+	await stage(newer, 'cli-x64', 3);
+	await stage(newer, 'cli-arm64', 2);
+	await stage(newer, 'admin', 2);
+	await expect(assemble(newer, join(temporary(), 'dist'), 'tools', identity)).rejects.toThrow(
+		'Missing or duplicate candidate'
+	);
+	await stage(mixed, 'admin', 2);
+	await expect(assemble(mixed, join(temporary(), 'dist'), 'tools', identity)).rejects.toThrow(
+		'Missing or duplicate candidate'
+	);
 });
 
 test('receipt rejects changed bytes, extra files, identity drift and symlinks', async () => {
@@ -254,17 +364,15 @@ test('full native success alone cannot qualify missing, failed or preview final 
 		head_branch: 'release/beta',
 		updated_at: new Date(now).toISOString()
 	};
-	const names = [
-		'stack quality',
-		'Build CLI fhold-cli-linux-x64',
-		'Build CLI fhold-cli-linux-arm64',
-		'Build optional admin for linux',
-		...['assistant', 'assistant-slim', 'guardian', 'portal'].flatMap((image) =>
-			['amd64', 'arm64'].map((arch) => `Build ${image} (linux/${arch})`)
-		)
-	];
-	const jobs = names.map((name) => ({ name: `gates / ${name}`, conclusion: 'success' }));
+	const jobs = gateJobs();
 	expect(qualifiedCandidate(run, jobs, artifacts(), identity.sha, 'full', now)).toBe(true);
+	// A run completed by "Re-run failed jobs" retains its first attempt's artifacts.
+	expect(
+		qualifiedCandidate(run, gateJobs(1), artifacts('full', 1), identity.sha, 'full', now)
+	).toBe(true);
+	expect(qualifiedCandidate(run, jobs, artifacts('full', 1), identity.sha, 'full', now)).toBe(
+		false
+	);
 	expect(qualifiedCandidate(run, jobs, artifacts(), identity.sha, 'tools', now)).toBe(false);
 	const fullWithRenderer = jobs.map((job) =>
 		job.name === 'gates / stack quality'

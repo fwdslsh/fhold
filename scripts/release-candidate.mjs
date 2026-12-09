@@ -37,14 +37,34 @@ export function candidateKinds(scope) {
 	];
 }
 
-export function selectArtifacts(artifacts, scope, attempt) {
+const candidateName = /^candidate-([1-9][0-9]*)-(.+)$/;
+const candidateJob = (kind) => {
+	const image = /^image-(.+)-(amd64|arm64)$/.exec(kind);
+	if (image) return `gates / Build ${image[1]} (linux/${image[2]})`;
+	if (kind === 'mcpb') return 'gates / stack quality';
+	if (kind === 'admin') return 'gates / Build optional admin for linux';
+	return `gates / Build CLI fhold-cli-linux-${kind.slice(4)}`;
+};
+
+// Each gate job names its artifact after the run attempt that built it, and
+// "Re-run failed jobs" keeps the artifacts of jobs that had already succeeded.
+// A successful run can therefore hold candidates from several attempts. Select
+// the newest build of each kind, and only when the job listed as successful in
+// the run's final attempt is the one that built it. Nothing is renamed: each
+// receipt is later verified against the attempt that sealed it.
+export function selectArtifacts(artifacts, scope, attempt, jobs) {
 	assert(Number.isSafeInteger(attempt) && attempt > 0, 'Invalid run attempt');
 	return candidateKinds(scope).map((kind) => {
-		const matches = artifacts.filter(
-			(artifact) => artifact.name === `candidate-${attempt}-${kind}`
-		);
+		const builds = artifacts.flatMap((artifact) => {
+			const match = candidateName.exec(artifact.name);
+			return match?.[2] === kind && Number(match[1]) <= attempt
+				? [{ artifact, attempt: Number(match[1]) }]
+				: [];
+		});
+		const newest = Math.max(...builds.map((build) => build.attempt));
+		const matches = builds.filter((build) => build.attempt === newest);
 		assert.equal(matches.length, 1, `Missing or duplicate candidate: ${kind}`);
-		const artifact = matches[0];
+		const artifact = matches[0].artifact;
 		assert(
 			!artifact.expired &&
 				Number.isSafeInteger(artifact.id) &&
@@ -52,8 +72,35 @@ export function selectArtifacts(artifacts, scope, attempt) {
 				/^sha256:[a-f0-9]{64}$/.test(artifact.digest),
 			`Invalid artifact: ${kind}`
 		);
-		return { kind, id: artifact.id, digest: artifact.digest };
+		const built = jobs.filter((job) => job.name === candidateJob(kind));
+		const created = Date.parse(artifact.created_at);
+		assert(
+			built.length === 1 &&
+				built[0].conclusion === 'success' &&
+				created >= Date.parse(built[0].started_at) &&
+				created <= Date.parse(built[0].completed_at),
+			`Candidate was not built by its successful job: ${kind}`
+		);
+		return { kind, id: artifact.id, digest: artifact.digest, attempt: newest };
 	});
+}
+
+// Publication downloads only the selected artifacts, each into a directory
+// named after the attempt that built it. That attempt can be older than the
+// run's final attempt, never newer, and its own receipt must name it.
+function candidate(directory, kind, expected) {
+	const attempts = readdirSync(directory).flatMap((name) => {
+		const match = candidateName.exec(name);
+		return match?.[2] === kind ? [Number(match[1])] : [];
+	});
+	assert(
+		attempts.length === 1 && attempts[0] <= expected.attempt,
+		`Missing or duplicate candidate: ${kind}`
+	);
+	return {
+		path: join(directory, `candidate-${attempts[0]}-${kind}`),
+		sealed: { ...expected, attempt: attempts[0] }
+	};
 }
 
 async function fileDigest(path) {
@@ -337,9 +384,8 @@ async function promote(directory, component, dryRun) {
 	const images = [];
 	for (const arch of architectures) {
 		const kind = `image-${component}-${arch}`;
-		const name = `candidate-${expected.attempt}-${kind}`;
-		const path = join(directory, name);
-		const receipt = await verify(path, kind, expected);
+		const { path, sealed } = candidate(directory, kind, expected);
+		const receipt = await verify(path, kind, sealed);
 		assert.deepEqual(
 			Object.keys(receipt.files),
 			['image.json'],
@@ -386,12 +432,11 @@ async function promote(directory, component, dryRun) {
 	);
 }
 
-async function assemble(directory, destination, scope) {
-	const expected = identity();
+export async function assemble(directory, destination, scope, expected = identity()) {
 	mkdirSync(destination, { recursive: true });
 	for (const kind of candidateKinds(scope).filter((kind) => !kind.startsWith('image-'))) {
-		const path = join(directory, `candidate-${expected.attempt}-${kind}`);
-		const receipt = await verify(path, kind, expected);
+		const { path, sealed } = candidate(directory, kind, expected);
+		const receipt = await verify(path, kind, sealed);
 		for (const name of Object.keys(receipt.files)) {
 			assert(!existsSync(join(destination, name)), 'Duplicate release asset');
 			copyFileSync(join(path, name), join(destination, name));

@@ -85,7 +85,7 @@ export function qualifiedCandidate(run, jobs, artifacts, sha, scope, now = Date.
 		if (!jobs.some((job) => job.name === `gates / ${name}` && job.conclusion === 'success'))
 			return false;
 	try {
-		selectArtifacts(artifacts, fullForTools ? 'full' : scope, run.run_attempt);
+		selectArtifacts(artifacts, fullForTools ? 'full' : scope, run.run_attempt, jobs);
 	} catch {
 		return false;
 	}
@@ -137,10 +137,19 @@ if (import.meta.main) {
 		const { artifacts } = await api(
 			`actions/runs/${process.env.CANDIDATE_RUN_ID}/artifacts?per_page=100`
 		);
+		const { jobs } = await api(
+			`actions/runs/${process.env.CANDIDATE_RUN_ID}/attempts/${process.env.CANDIDATE_ATTEMPT}/jobs?per_page=100`
+		);
 		const selected = selectArtifacts(
 			artifacts,
 			process.env.SCOPE,
-			Number(process.env.CANDIDATE_ATTEMPT)
+			Number(process.env.CANDIDATE_ATTEMPT),
+			jobs
+		);
+		// Record which attempt built each artifact; a partially re-run run mixes them.
+		appendFileSync(
+			process.env.GITHUB_STEP_SUMMARY,
+			`Candidate artifacts from run ${process.env.CANDIDATE_RUN_ID}:\n\n| Kind | Built in attempt | Artifact ID | Digest |\n| --- | --- | --- | --- |\n${selected.map((item) => `| ${item.kind} | ${item.attempt} | ${item.id} | ${item.digest} |`).join('\n')}\n`
 		);
 		const groups = { assets: selected.filter((item) => !item.kind.startsWith('image-')) };
 		for (const image of imageVariants(['assistant', 'guardian', 'portal']))
