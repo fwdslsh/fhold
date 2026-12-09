@@ -441,6 +441,19 @@ the staged digest-addressed index, then uses Buildx to compose the release index
 from unchanged manifests/attestations. It signs that index and uploads the
 qualified final binaries. It does not rebuild images or application artifacts or
 download/re-upload complete candidate image archives.
+
+A run completed with GitHub's **Re-run failed jobs** can be reused. Each gate job
+names its artifact after the attempt that built it, and jobs that had already
+succeeded are not run again, so such a run holds artifacts from several
+attempts. Selection takes the newest artifact of each kind up to the run's final
+attempt, and only when the job listed as successful in that attempt built it:
+the artifact must have been created during that job's execution. Each receipt is
+then verified against the run, commit, version, file hashes and the attempt that
+sealed it. Nothing is renamed, relabelled or overwritten, and an artifact whose
+receipt names another attempt is refused. The run must still conclude
+successfully with every selected job successful, so a failed or cancelled
+re-run qualifies nothing. The selection step's summary lists the attempt,
+artifact ID and digest of every artifact used.
 Checksum, feed, signature and download verification remain publication checks.
 A separate dry run is optional. Stamp once before final candidate qualification;
 changed stamped bytes require new evidence, while successful eligible checks are

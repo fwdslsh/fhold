@@ -328,7 +328,10 @@ removed. GitHub retains only the image descriptor and sealed receipt for each
 staged image, plus the actual final CLI/Admin/MCPB files.
 
 Publication downloads immutable artifact IDs from the selected run/attempt and
-verifies receipts and hashes. It validates the staged index by digest and uses
+verifies receipts and hashes. After **Re-run failed jobs** those artifacts span
+attempts; each is taken from the attempt whose successful job built it and its
+receipt is verified against that attempt
+([release gates](release.md#public-release-gates)). It validates the staged index by digest and uses
 Buildx to compose the final multi-architecture index from those exact manifests
 and attestations, then signs it. It does not download and re-upload image archives.
 The retained binaries are uploaded without rebuilding. Ordinary PR checks keep
