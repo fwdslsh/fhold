@@ -632,7 +632,7 @@ export function bindBackupEvents() {
 		byId('backup-summary').replaceChildren();
 		const title = document.createElement('strong');
 		title.textContent = full
-			? `${result.files.length} full-instance items exported.`
+			? `${result.entryCount} full-instance items exported.`
 			: `${result.files.length} portable file${result.files.length === 1 ? '' : 's'} exported.`;
 		const detail = document.createElement('span');
 		detail.textContent = full

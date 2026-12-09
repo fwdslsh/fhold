@@ -34,7 +34,7 @@ if(name==='host.deployment.prepare'){for(const key of input.reset?.environment||
 if(name==='data.recovery.inspect')return snapshot.data.recovery.value;
 if(name==='data.recovery.status')return window.qa.unknownBackup?{state:'stopped'}:{state:'ready',durable:true,lastPublishedAt:1733313600000};
 if(name==='data.recovery.package')return {instanceId:'synthetic',createdAt:1733313600000,previewDigest:'source-digest',files:3,totalBytes:100,selection:{paths:[],sqlite:[]},warnings:[],restored:input.operation==='import'};
-if(name==='data.backup')return {files:['one'],warnings:['External mounted drive is not included.']};
+if(name==='data.backup')return {...(input.full?{scope:'instance',entryCount:1,totalBytes:100,destination:input.destination,manifestPath:input.destination+'/fhold-backup.json'}:{files:['one']}),warnings:['External mounted drive is not included.']};
 if(name==='agent.custody'){
  if(input.action==='inspect')return {enabled:true,tasks:['probe'],grants:['probe']};
  if(input.action==='set-secret'){window.qa.secretCleared=document.querySelector('#custody-secret-value').value==='';return {saved:true};}
@@ -241,8 +241,12 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		).toBe(1);
 		await page.evaluate(() => (window.qa.failRead = false));
 		await open('custody-panel');
-		expect(await page.locator('#custody-task-list .collection-identity strong').textContent()).toBe('probe');
-		expect(await page.locator('#custody-task-list .collection-identity small').textContent()).toBe('Approved');
+		expect(await page.locator('#custody-task-list .collection-identity strong').textContent()).toBe(
+			'probe'
+		);
+		expect(await page.locator('#custody-task-list .collection-identity small').textContent()).toBe(
+			'Approved'
+		);
 		await page.locator('#custody-add-credential').click();
 		await page.locator('#custody-secret-name').fill('service');
 		await page.locator('#custody-secret-value').fill('synthetic-canary');
@@ -252,6 +256,7 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		await page.locator('#custody-use-credential').click();
 		expect(await page.locator('#custody-task-credential').inputValue()).toBe('service');
 		await page.locator('#custody-task-discard').click();
+		await open('custody-panel');
 		await page.locator('#custody-task-list button[aria-label="Review probe"]').click();
 		await page.locator('#custody-revise').click();
 		expect(await page.locator('#custody-panel [data-action-status]').count()).toBe(0);
@@ -267,6 +272,12 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		expect(await page.locator('#backup-summary').textContent()).toContain(
 			'External mounted drive is not included.'
 		);
+		await page.locator('#backup-scope').selectOption('instance');
+		await page.locator('#export-backup').click();
+		await page.waitForFunction(
+			'document.querySelector("#backup-summary").textContent.includes("1 full-instance items exported.")'
+		);
+		expect(await page.locator('#backup-result').inputValue()).not.toContain('"files"');
 		await page.setViewportSize({ width: 320, height: 740 });
 		const captureDir = process.env.FH_ADMIN_SYSTEM_CAPTURE;
 		if (captureDir) mkdirSync(captureDir, { recursive: true });

@@ -1,4 +1,5 @@
 import { applyRestore, planRestore } from '../control-plane/restore.js';
+import { join, resolve } from 'node:path';
 import { classifyInstall, markInstalled } from '../control-plane/state.js';
 import { mutateStack } from '../control-plane/operations.js';
 import { createBackup } from '../control-plane/backup.js';
@@ -25,7 +26,9 @@ import {
 	exportInstance,
 	planInstanceRestore,
 	restoreInstance,
-	INSTANCE_BACKUP_NOTICE
+	INSTANCE_BACKUP_NOTICE,
+	INSTANCE_BACKUP_MANIFEST,
+	type InstanceBackupSummary
 } from '../control-plane/instance-backup.js';
 import type { HostingActionEffect } from '../hosting/types.js';
 import type { StackAction } from './types.js';
@@ -288,12 +291,22 @@ export async function backupFromAdmin(
 		throw new Error(
 			'A full export already includes all credentials and settings; do not combine portable include options.'
 		);
-	if (value.full)
-		return exportInstance({
+	if (value.full) {
+		const manifest = await exportInstance({
 			sourceHome: homeDir,
 			destination: value.destination,
 			confirmedStopped: value.confirmed === true
 		});
+		const destination = resolve(value.destination);
+		return {
+			scope: manifest.scope,
+			destination,
+			manifestPath: join(destination, INSTANCE_BACKUP_MANIFEST),
+			entryCount: manifest.files.length,
+			totalBytes: manifest.totalBytes,
+			warnings: manifest.warnings
+		} satisfies InstanceBackupSummary;
+	}
 	const { full: _full, confirmed: _confirmed, ...options } = value;
 	return createBackup({ sourceHome: homeDir, ...options });
 }

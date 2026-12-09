@@ -3,7 +3,7 @@ import type { StackConfig } from '../control-plane/stack-config.js';
 import type { GuardianPolicy } from '../control-plane/stack-config.js';
 import type { BackupManifest } from '../control-plane/backup.js';
 import type {
-	InstanceBackupManifest,
+	InstanceBackupSummary,
 	InstanceRestorePlan
 } from '../control-plane/instance-backup.js';
 import type { RestorePlan } from '../control-plane/restore.js';
@@ -261,7 +261,10 @@ export type AgentOperations = {
 	assistantPassword: Operation<void, { password: string }>;
 	remote: Operation<RemoteSetupRequest, RemoteSetupResult>;
 	codexRecall: Operation<CodexRecallRequest, CodexRecallResult>;
-	custody: Operation<import('../control-plane/credential-custody.js').CustodyRequest, import('../control-plane/credential-custody.js').CustodyResult>;
+	custody: Operation<
+		import('../control-plane/credential-custody.js').CustodyRequest,
+		import('../control-plane/credential-custody.js').CustodyResult
+	>;
 	modelInventory: Operation<void, ProviderSummary[]>;
 };
 
@@ -333,7 +336,7 @@ export type KnowledgeUiAccess = { url: string; secret: string; mode: 'session' |
 export type DataOperations = {
 	/** Native bearer credential, retained only by the host opening the browser. */
 	knowledgeUi: Operation<void, KnowledgeUiAccess>;
-	backup: Operation<BackupRequest, BackupManifest | InstanceBackupManifest>;
+	backup: Operation<BackupRequest, BackupManifest | InstanceBackupSummary>;
 	restoreData: Operation<RestoreRequest, RestorePlan>;
 	restoreInstance: Operation<RestoreRequest, InstanceRestorePlan>;
 	recovery: {
