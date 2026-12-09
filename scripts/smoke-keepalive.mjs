@@ -129,7 +129,16 @@ try {
       jobs.push(long.id);
       const short = (await client.shell.create({location,cwd:'/work',command:'sleep 1',timeout:60000})).data;
       jobs.push(short.id);
-      await until(async () => (await observed()) === 'busy', 10);
+      let observation;
+      await until(async () => {
+        observation = await observedActivity('/tmp/fhold-runtime', JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive.json', 'utf8')));
+        return observation.activity === 'busy';
+      }, 10).catch(async error => {
+        throw new Error('Location-shell busy observation failed: ' + JSON.stringify({
+          observation,
+          jobs: await Promise.all(jobs.map(async id => ({id,status:(await client.shell.get({id,location})).data.status})))
+        }), {cause:error});
+      });
       await until(async () => (await client.shell.get({id:short.id,location})).data.status !== 'running', 10);
       assert.equal(await observed(), 'busy', 'Completing one job must not clear overlapping work');
       const fresh = await import('/fhold-plugins/fhold/scripts/activity.mjs?location-regression');
@@ -330,7 +339,7 @@ if (mode === undefined) {
 			'-e',
 			'FH_KEEPALIVE_AUTH=opencode',
 			'-e',
-			`OPENCODE_CONFIG_CONTENT=${JSON.stringify({ experimental: { location_idle_timeout: '1 second' }, model: 'openai/gpt-5-nano', provider: { openai: { options: { baseURL: 'http://127.0.0.1:9/v1', apiKey: 'offline-fixture' } } } })}`,
+			`OPENCODE_CONFIG_CONTENT=${JSON.stringify({ ...(endurance ? { experimental: { location_idle_timeout: '1 second' } } : {}), model: 'openai/gpt-5-nano', provider: { openai: { options: { baseURL: 'http://127.0.0.1:9/v1', apiKey: 'offline-fixture' } } } })}`,
 			image
 		]);
 		console.log((await command(['exec', name, 'node', '--input-type=module', '-e', probe])).trim());
