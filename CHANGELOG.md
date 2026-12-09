@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.4.1204-beta — keep-alive coverage fix and stable AKM 0.10.261201
+
+Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,
+Portal and the Claude Desktop extension. Shared dependency and toolchain
+updates change all of them.
 
 Fix keep-alive permanently reporting `unknown / opencode-coverage-lost` after an
 ordinary OpenCode location start (#126). A starting location is listed before
