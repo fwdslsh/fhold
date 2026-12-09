@@ -50,7 +50,7 @@ const always = ${always};
 const mode = ${JSON.stringify(mode ?? 'aggressive')};
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { activityStatus, observedActivity, includedRemotes, keepaliveStatus } from '/fhold-plugins/fhold/scripts/activity.mjs';
 import { OpenCode } from '/opt/fhold/tools/node_modules/@opencode/client/dist/promise/index.js';
 const authorization = 'Basic ' + Buffer.from('opencode:' + process.env.OPENCODE_SERVER_PASSWORD).toString('base64');
@@ -59,6 +59,7 @@ let eventStream;
 let streamReady = false;
 let streamFailure;
 let unloaded = 0;
+const publications = new Map();
 let count = 0;
 const requestTimes = [];
 const sink = createServer((request, response) => {
@@ -72,6 +73,10 @@ const sink = createServer((request, response) => {
 await new Promise(resolve => sink.listen(4100, '127.0.0.1', resolve));
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const observed = async () => (await observedActivity('/tmp/fhold-runtime', JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive.json', 'utf8')))).activity;
+// Agreed precedence after a latched coverage gap (#126): work that OpenCode
+// itself reports as running is busy with degraded coverage, never unknown.
+const visibleDespiteGap = observation => observation.activity === 'busy' && observation.degraded === true && observation.reason === 'opencode-coverage-lost';
+const observedVisibleDespiteGap = async () => visibleDespiteGap(await observedActivity('/tmp/fhold-runtime', JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive.json', 'utf8'))));
 async function until(check, seconds = 90) {
   const deadline = Date.now() + seconds * 1000;
   while (!await check()) {
@@ -91,22 +96,71 @@ async function api(path, body) {
   const payload = await response.json();
   return payload.data ?? payload;
 }
+const gap = '/tmp/fhold-runtime/activity/opencode-coverage-lost';
+// OpenCode lists a starting location before its plugin host publishes: until
+// the native plugin.updated event /api/plugin has no rows, although the
+// observer's setup may already have run. Observing in that window once latched
+// a permanent coverage gap (#126). Observe without pausing from the native
+// request that starts the location until its plugins are published.
+async function observeStart(directory, start) {
+  const before = publications.get(directory) ?? 0;
+  const config = JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive.json', 'utf8'));
+  const reasons = new Set();
+  const deadline = Date.now() + 30000;
+  const started = start();
+  while ((publications.get(directory) ?? 0) === before) {
+    if (Date.now() >= deadline) throw Error('Native location did not publish its plugins: ' + directory);
+    reasons.add((await observedActivity('/tmp/fhold-runtime', config)).reason);
+    assert.equal(existsSync(gap), false, 'A starting native location must not latch a coverage gap: ' + JSON.stringify([...reasons]));
+    // An observation can return without I/O; still let native events arrive.
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.ok(reasons.has('opencode-location-starting'), 'The native starting window was not observed, so this run proves nothing about it: ' + JSON.stringify([...reasons]));
+  const inventory = await api('/plugin?' + new URLSearchParams({'location[directory]': directory}));
+  assert.ok(inventory.some(plugin => plugin.source?.type === 'builtin'), 'A published native inventory lists built-in plugins; an empty one is unpublished');
+  assert.ok(inventory.some(plugin => plugin.id === 'fhold.activity' && plugin.state.status === 'active'));
+  // The starting request may itself be long-running work; its caller awaits it.
+  return {started};
+}
+// Off and always never consult activity. Prove that against genuine uncertainty:
+// natively remove the observer, then run real work for longer than one interval.
+async function unobservedWork() {
+  const path = process.env.OPENCODE_CONFIG;
+  const config = JSON.parse(readFileSync(path, 'utf8'));
+  writeFileSync(path, JSON.stringify({...config, plugins:[...(config.plugins || []), '-fhold.activity']}));
+  await api('/config?location[directory]=/work');
+  await until(async () => {
+    const inventory = await api('/plugin?location[directory]=/work');
+    return inventory.length > 0 && !inventory.some(plugin => plugin.id === 'fhold.activity');
+  }, 40);
+  const client = OpenCode.make({ baseUrl: 'http://127.0.0.1:4096', headers: { authorization } });
+  const location = {directory:'/work'};
+  const job = (await client.shell.create({location,cwd:'/work',command:'sleep 22',timeout:60000})).data;
+  try {
+    await until(async () => (await client.shell.get({id:job.id,location})).data.status !== 'running', 40);
+  } finally {
+    await client.shell.remove({id:job.id,location}).catch(() => {});
+  }
+}
 try {
   await until(async () => { try { await api('/info'); return true; } catch { return false; } });
   if (mode === 'off' || mode === 'default') {
     await pause(22000);
     assert.equal(count, 0, 'Disabled keep-alive must never send with a configured URL');
+    await unobservedWork();
+    assert.equal(count, 0, 'Disabled keep-alive must not send during unobserved real work');
     assert.equal(existsSync('/tmp/fhold-runtime/scheduler.pid'), false);
     assert.equal(existsSync('/tmp/fhold-runtime/remote/codex-activity.json'), false);
     assert.equal(existsSync('/tmp/fhold-runtime/degraded-keepalive'), false);
     assert.deepEqual(keepaliveStatus('/tmp/fhold-runtime'), {enabled:false, activity:'disabled', degraded:false});
-    console.log(JSON.stringify({mode, heartbeatDisabled:true, schedulerNotStarted:true}));
+    console.log(JSON.stringify({mode, heartbeatDisabled:true, schedulerNotStarted:true, unobservedWorkQuiet:true}));
   } else {
   const client = OpenCode.make({ baseUrl: 'http://127.0.0.1:4096', headers: { authorization } });
   eventStream = (async () => {
     try {
       for await (const event of client.event.subscribe({ signal: events.signal, onActivity: () => { streamReady = true; } })) {
         if (event.type === 'location.shutdown' && event.location?.directory === '/work') unloaded++;
+        if (event.type === 'plugin.updated' && event.location?.directory) publications.set(event.location.directory, (publications.get(event.location.directory) ?? 0) + 1);
       }
     } catch (error) { if (!events.signal.aborted) streamFailure = error; }
   })();
@@ -144,13 +198,20 @@ try {
       const fresh = await import('/fhold-plugins/fhold/scripts/activity.mjs?location-regression');
       const config = JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive.json', 'utf8'));
       assert.equal((await fresh.observedActivity('/tmp/fhold-runtime', config)).activity, 'busy');
+      // Start another ordinary location, exactly as the entrypoint starts /work,
+      // while the long job still runs in /work.
+      const second = '/work/keepalive-second-location';
+      mkdirSync(second);
+      await (await observeStart(second, () => api('/config?' + new URLSearchParams({'location[directory]': second})))).started;
+      assert.equal((await client.shell.get({id:long.id,location})).data.status, 'running');
+      assert.equal(await observed(), 'busy', 'Work in one location stays busy after another location starts');
       const before = count;
       await until(() => count > before, 20);
       assert.equal(keepaliveStatus('/tmp/fhold-runtime').activity, 'busy');
       await client.shell.remove({id:long.id,location});
       jobs.splice(jobs.indexOf(long.id),1);
       await until(async () => (await observed()) === 'idle', 10);
-      console.log(JSON.stringify({locationShell:true, overlappingCompletion:true, freshObserverInventory:true, busyHeartbeat:true, cancellationReturnsIdle:true}));
+      console.log(JSON.stringify({locationShell:true, overlappingCompletion:true, freshObserverInventory:true, startingLocationNoGap:true, busyHeartbeat:true, cancellationReturnsIdle:true}));
     } finally {
       for (const id of jobs) await client.shell.remove({id,location}).catch(() => {});
     }
@@ -165,7 +226,14 @@ try {
     assert.equal(status.activity, 'not-checked');
     assert.equal(status.degraded, false);
     assert.equal(status.sent, true);
-    console.log(JSON.stringify({ alwaysOn: true, idleRequests: count, userSchedulesDisabled: true }));
+    const idleRequests = count;
+    await unobservedWork();
+    assert.ok(count > idleRequests, 'Always mode must keep sending when the observer is actually lost');
+    assert.deepEqual(
+      (({mode, activity, degraded, sent}) => ({mode, activity, degraded, sent}))(JSON.parse(readFileSync('/tmp/fhold-runtime/keepalive-status.json', 'utf8'))),
+      {mode:'always', activity:'not-checked', degraded:false, sent:true}
+    );
+    console.log(JSON.stringify({ alwaysOn: true, idleRequests, unobservedWorkRequests: count - idleRequests, userSchedulesDisabled: true }));
   } else {
   for (const username of ['', 'user']) {
     const response = await fetch('http://127.0.0.1:4096/api/info', {headers:{authorization:'Basic ' + Buffer.from(username + ':' + process.env.OPENCODE_SERVER_PASSWORD).toString('base64')}});
@@ -184,11 +252,17 @@ try {
   await pause(62000);
   assert.equal(count, afterUnload, 'Unloaded idle workspace must remain quiet for three intervals');
   }
+  if (endurance) await until(async () => (await api('/debug/location')).length === 0, 130);
   const session = await api('/session', {title:'Disposable keep-alive qualification', location:{directory:'/work'}});
   await api('/session/' + session.id + '/synthetic', {resume:false, text:'Append-only history fixture; do not execute.'});
   await pause(500);
   assert.equal(activityStatus('/tmp/fhold-runtime'), 'idle', 'Append-only history is not active work');
-  const task = api('/session/' + session.id + '/shell', {command:'sleep 45; printf fhold-keepalive-complete'});
+  const work = () => api('/session/' + session.id + '/shell', {command:'sleep 45; printf fhold-keepalive-complete'});
+  // Creating a session and appending history do not start a location. After a
+  // natural unload, real work does: it restarts the location, and its shell
+  // exists before the replacement observer's plugins are published.
+  if (endurance) assert.deepEqual(await api('/debug/location'), [], 'Only real work restarts the unloaded location');
+  const task = endurance ? (await observeStart('/work', work)).started : work();
   await until(() => activityStatus('/tmp/fhold-runtime') === 'busy', 10);
   console.log('Native OpenCode work was observed; waiting for real scheduler ticks.');
   await task;
@@ -213,16 +287,30 @@ try {
     writeFileSync(configPath, JSON.stringify({...config, plugins:[...(config.plugins || []), '-fhold.activity']}));
     await api('/config?location[directory]=/work');
     await until(() => keepaliveStatus('/tmp/fhold-runtime').activity === 'unknown', 40);
+    assert.equal(existsSync(gap), true);
+    // The observer is gone, but OpenCode still reports this shell as running:
+    // under either policy that is busy with degraded coverage, and it is paid for.
+    const beforeVisible = count;
+    const visible = api('/session/' + session.id + '/shell', {command:'sleep 25; printf unobserved-work'});
+    await until(() => visibleDespiteGap(keepaliveStatus('/tmp/fhold-runtime')), 40);
+    assert.equal(keepaliveStatus('/tmp/fhold-runtime').sent, true);
+    assert.ok(count > beforeVisible, 'Work that OpenCode reports as running must keep heartbeats after a coverage gap');
+    await visible;
+    const visibleRequests = count - beforeVisible;
+    // Once nothing is visible the gap is all that is known: unknown, never idle.
+    await until(() => keepaliveStatus('/tmp/fhold-runtime').activity === 'unknown', 40);
     const beforeUnknown = count;
-    await api('/session/' + session.id + '/shell', {command:'sleep 25; printf unobserved-work'});
+    await pause(22000);
     const unknown = keepaliveStatus('/tmp/fhold-runtime');
     assert.equal(unknown.mode, mode);
     assert.equal(unknown.activity, 'unknown');
+    assert.equal(unknown.reason, 'opencode-coverage-lost');
     assert.equal(unknown.degraded, true);
     assert.equal(unknown.sent, mode === 'aggressive');
-    if (mode === 'confirmed') assert.equal(count, beforeUnknown, 'Confirmed must suppress heartbeats despite unobserved real work');
-    else assert.ok(count > beforeUnknown, 'Aggressive must keep sending during unknown work');
-    console.log(JSON.stringify({mode, lostObserverDegraded:true, unknownRequests:count-beforeUnknown}));
+    if (mode === 'confirmed') assert.equal(count, beforeUnknown, 'Confirmed must stop once OpenCode reports no running work after a coverage gap');
+    else assert.ok(count > beforeUnknown, 'Aggressive must keep sending while activity is unknown');
+    assert.equal(existsSync(gap), true);
+    console.log(JSON.stringify({mode, lostObserverDegraded:true, visibleWorkRequests:visibleRequests, unknownRequests:count-beforeUnknown}));
   }
 
   if (endurance) {
@@ -242,7 +330,7 @@ try {
   const unloadedRequests = count;
   const unloadedStarted = Date.now();
   const reloaded = api('/session/' + session.id + '/shell', {command:'sleep 45; printf fhold-unloaded-disable-complete'});
-  await until(async () => await observed() === 'unknown', 10);
+  await until(observedVisibleDespiteGap, 10);
   await reloaded;
   assert.ok(count >= unloadedRequests + 2, 'Removal while unloaded must protect subsequent real work: ' + JSON.stringify({
     requests: count - unloadedRequests,
@@ -274,7 +362,7 @@ try {
   await until(async () => (await api('/shell?location[directory]=/work')).length > 0, 10);
   writeFileSync(configPath, originalConfig);
   await until(registered, 15);
-  await until(async () => await observed() === 'unknown', 10);
+  await until(observedVisibleDespiteGap, 10);
   assert.equal(gapFinished, false, 'Restored observer must protect the in-flight shell');
   await gapTask;
   assert.equal(await observed(), 'unknown', 'Re-registration cannot reconstruct missed events');

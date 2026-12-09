@@ -167,15 +167,39 @@ even when its start marker was missed.
 This catches plugin removal even when it happened while the location was
 unloaded. Missing/failed plugins, ambiguous or changing location lists and failed
 inventory reads remain unknown, including when an earlier busy marker exists.
+The one exception, for work OpenCode itself reports after a latched gap, is
+described below.
 Inventories have one shared five-second deadline and a 1 MiB response limit
 and never establish hook coverage themselves. Empty location lists cause no scoped
 requests; inventory reads do not reset native idle TTL. A location evicted between
 listing and inspection may be reloaded by the native scoped inventory request.
 These are conservative snapshots, not an atomic guarantee against concurrent changes.
 
+OpenCode lists a location as loaded before that location's plugins are
+published. Until its native `plugin.updated` event the plugin inventory has no
+rows at all, not even built-in plugins, although the observer may already be
+running. Such a starting location is reported as unknown with the reason
+`opencode-location-starting` for that tick only. It follows the selected policy
+like any other unknown observation, is never latched, and the next tick reads
+the published inventory. This covers the first start, a restart after idle
+unload and any additional location. Only a published inventory can show that
+the observer is absent.
+
 A detected OpenCode event-subscription gap or missing/failed plugin is latched
-as `opencode-coverage-lost`, with degraded status. Aggressive mode continues
-heartbeat attempts; confirmed mode suppresses them.
+as `opencode-coverage-lost`, with degraded status. The precedence while that
+gap is latched is:
+
+| OpenCode's live inventories | Activity | Status | `confirmed` | `aggressive` |
+| --- | --- | --- | --- | --- |
+| A running shell in a loaded location, or an active session | `busy`, reason `opencode-coverage-lost` | degraded | Send | Send |
+| No running work visible, or inventories unreadable | `unknown`, reason `opencode-coverage-lost` | degraded | Stop | Send |
+
+Work that OpenCode itself reports as running is confirmed work, so it is not
+hidden by the gap. It does not clear the gap either: once that work finishes
+the activity is unknown again, never idle. Only OpenCode's live shell and
+session inventories count here. Activity markers are not consulted, because the
+observer that would report their completion is the one that was lost, and
+Claude, Codex or AKM Web work stays unknown while the gap is latched.
 OpenCode can unload a location while its shell continues and then return empty
 inventories; healthy registration cannot reconstruct those missed events.
 Restore the observer configuration and restart the container when its work can
@@ -225,7 +249,8 @@ request succeeded, plus the selected mode and a redacted decision reason.
 Status reads that receipt without running a second native probe. Missing, invalid,
 future-dated or older-than-60-second tick timestamps report degraded status.
 Unknown activity reports degraded status in both activity-based modes, whether
-aggressive sends heartbeats or confirmed suppresses them. Check the
+aggressive sends heartbeats or confirmed suppresses them. So does busy activity
+seen through a latched OpenCode coverage gap. Check the
 reason and native hook/worker health; do not assume successful HTTP means activity
 monitoring is healthy. Always mode reports `not-checked` activity intentionally.
 A failed request is retried on the next tick and is logged
@@ -247,7 +272,9 @@ observation, particularly for manually launched harnesses outside the managed
 supervisors. It cannot detect arbitrary detached OS jobs that the harness no
 longer tracks. Hosts still own cooldown, shutdown grace and recovery policy.
 See the [activity audit](operations/keepalive-audit-2026-12-03.md) for confirmed
-fixes, verification and remaining native observation limits.
+fixes, verification and remaining native observation limits, and the
+[coverage-loss investigation](operations/keepalive-coverage-loss-2026-12-08.md)
+for the starting-location defect, its native evidence and regression.
 
 ## Native approval and verification
 

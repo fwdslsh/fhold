@@ -354,9 +354,12 @@ export async function observedActivity(
 	probeWeb = webActivity
 ) {
 	const initial = activityObservation(root, config.remotes);
-	if (initial.activity === 'unknown') return initial;
-	const unavailable = { activity: 'unknown', reason: 'native-inspection-unavailable' };
-	const web = await probeWeb();
+	const lost = initial.reason === 'opencode-coverage-lost';
+	if (initial.activity === 'unknown' && !lost) return initial;
+	const unavailable = lost
+		? initial
+		: { activity: 'unknown', reason: 'native-inspection-unavailable' };
+	const web = lost ? undefined : await probeWeb();
 	if (web === 'unknown') return unavailable;
 	try {
 		if (!config.opencodeAuthorization) return unavailable;
@@ -407,6 +410,50 @@ export async function observedActivity(
 				throw Error('Ambiguous native locations');
 			return directories;
 		};
+		// OpenCode owns shell execution; session.active alone omits shells.
+		const runningShell = async (directory) => {
+			const shells = await read(
+				`/shell?${new URLSearchParams({ 'location[directory]': directory })}`
+			);
+			if (
+				shells?.location?.directory !== directory ||
+				!Array.isArray(shells.data) ||
+				shells.data.some(
+					(shell) =>
+						typeof shell?.id !== 'string' ||
+						!shell.id ||
+						!['running', 'exited', 'timeout', 'killed'].includes(shell.status)
+				)
+			)
+				throw Error('Invalid native shells');
+			return shells.data.some((shell) => shell.status === 'running');
+		};
+		const runningSession = async () => {
+			const sessions = await read('/session/active');
+			if (
+				!sessions?.data ||
+				typeof sessions.data !== 'object' ||
+				Array.isArray(sessions.data) ||
+				Object.entries(sessions.data).some(([id, value]) => !id || value?.type !== 'running')
+			)
+				throw Error('Invalid native sessions');
+			return Object.keys(sessions.data).length > 0;
+		};
+		// Agreed precedence after a latched OpenCode coverage gap (#126): work
+		// that OpenCode's own inventories report as running is busy with
+		// degraded coverage. The gap is kept: once none is visible the state is
+		// unknown again, never idle. Activity markers are not consulted here;
+		// the observer that would report their completion is the one that was lost.
+		const visibleWork = async (gap) => {
+			try {
+				let running = await runningSession();
+				for (const directory of await locations()) running ||= await runningShell(directory);
+				return running ? { ...gap, activity: 'busy', degraded: true } : gap;
+			} catch {
+				return gap;
+			}
+		};
+		if (lost) return await visibleWork(initial);
 		const before = await locations();
 		let nativeBusy = false;
 		for (const directory of before) {
@@ -414,6 +461,13 @@ export async function observedActivity(
 				`/plugin?${new URLSearchParams({ 'location[directory]': directory })}`
 			);
 			if (!Array.isArray(inventory?.data)) return unavailable;
+			// OpenCode lists a starting location before its plugin host publishes:
+			// until the native plugin.updated event the inventory has no rows at
+			// all, not even built-in plugins, although the observer's setup may
+			// already have run. That proves nothing about the observer, so it must
+			// not latch a gap; the next observation sees the published inventory.
+			if (!inventory.data.length)
+				return { activity: 'unknown', reason: 'opencode-location-starting' };
 			const observers = inventory.data.filter((plugin) => plugin?.id === 'fhold.activity');
 			if (observers.length > 1) return unavailable;
 			const status = observers[0]?.state?.status;
@@ -432,35 +486,14 @@ export async function observedActivity(
 			}
 			if (status !== 'active') {
 				loseOpenCodeCoverage(root);
-				return { activity: 'unknown', reason: 'opencode-coverage-lost' };
+				return await visibleWork({ activity: 'unknown', reason: 'opencode-coverage-lost' });
 			}
 			// Plugin presence cannot reconstruct starts missed during a reload.
-			// OpenCode owns shell execution; session.active alone omits shells.
-			const shells = await read(
-				`/shell?${new URLSearchParams({ 'location[directory]': directory })}`
-			);
-			if (
-				shells?.location?.directory !== directory ||
-				!Array.isArray(shells.data) ||
-				shells.data.some(
-					(shell) =>
-						typeof shell?.id !== 'string' ||
-						!shell.id ||
-						!['running', 'exited', 'timeout', 'killed'].includes(shell.status)
-				)
-			)
-				return unavailable;
-			nativeBusy ||= shells.data.some((shell) => shell.status === 'running');
+			const shell = await runningShell(directory);
+			nativeBusy ||= shell;
 		}
-		const sessions = await read('/session/active');
-		if (
-			!sessions?.data ||
-			typeof sessions.data !== 'object' ||
-			Array.isArray(sessions.data) ||
-			Object.entries(sessions.data).some(([id, value]) => !id || value?.type !== 'running')
-		)
-			return unavailable;
-		nativeBusy ||= Object.keys(sessions.data).length > 0;
+		const session = await runningSession();
+		nativeBusy ||= session;
 		if (JSON.stringify(before) !== JSON.stringify(await locations())) return unavailable;
 		// Native events or an observation failure may have arrived during I/O.
 		const current = activityObservation(root, config.remotes);
@@ -511,7 +544,7 @@ export async function tick({
 		enabled: true,
 		mode: config.mode,
 		...observation,
-		degraded: state === 'unknown',
+		degraded: state === 'unknown' || observation.degraded === true,
 		sent: false,
 		checkedAt: new Date().toISOString()
 	};
@@ -589,7 +622,10 @@ if (invokedDirectly()) {
 				/* first tick or damaged receipt */
 			}
 			const result = await tick();
-			const changed = previous?.reason !== result.reason || previous?.sent !== result.sent;
+			const changed =
+				previous?.activity !== result.activity ||
+				previous?.reason !== result.reason ||
+				previous?.sent !== result.sent;
 			if (result.activity === 'unknown' && changed)
 				console.error(
 					`fhold: keep-alive observation unavailable (${result.reason}); ${result.mode === 'confirmed' ? 'confirmed mode suppresses heartbeats; running work may be interrupted by scale-in' : 'aggressive mode continues heartbeat attempts and may incur hosting costs'}`
