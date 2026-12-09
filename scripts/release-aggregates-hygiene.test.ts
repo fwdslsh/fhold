@@ -305,17 +305,17 @@ describe('release workflows', () => {
 			'actions/configure-pages@v6.0.0',
 			'actions/deploy-pages@v5.0.1',
 			'actions/download-artifact@v8.0.2',
-			'actions/setup-node@v7.1.0',
+			'actions/setup-node@v7.2.0',
 			'actions/upload-artifact@v7.0.2',
 			'actions/upload-pages-artifact@v5.0.0',
 			'aquasecurity/trivy-action@v0.36.0',
 			'docker/bake-action@v7.5.0',
 			'docker/build-push-action@v7.4.0',
-			'docker/login-action@v4.7.0',
+			'docker/login-action@v4.8.0',
 			'docker/setup-buildx-action@v4.4.1',
-			'docker/setup-docker-action@v5.6.0',
+			'docker/setup-docker-action@v5.7.0',
 			'oven-sh/setup-bun@v2.2.0',
-			'sigstore/cosign-installer@v4.1.2'
+			'sigstore/cosign-installer@v4.1.4'
 		]);
 	});
 
@@ -379,7 +379,7 @@ describe('release workflows', () => {
 		const scans = images.steps.filter((step) =>
 			step.uses?.startsWith('aquasecurity/trivy-action@')
 		);
-		expect(scans.every((step) => step.with?.version === 'v0.76.2')).toBe(true);
+		expect(scans.every((step) => step.with?.version === 'v0.77.0')).toBe(true);
 		expect(
 			scans.some(
 				(step) =>

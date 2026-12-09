@@ -145,7 +145,7 @@ jobs:
             echo 'Registry candidates require a trusted release push or dispatch' >&2
             exit 1
           fi
-      - uses: docker/login-action@v4.7.0
+      - uses: docker/login-action@v4.8.0
         if: steps.registry.outputs.trusted == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -164,7 +164,7 @@ jobs:
         run: mkdir -p "${RUNNER_TEMP}/candidate"
       - name: Enable the upstream attestation-capable image store for candidates
         if: inputs.candidate
-        uses: docker/setup-docker-action@v5.6.0
+        uses: docker/setup-docker-action@v5.7.0
         with:
           version: v29.9.2
           daemon-config: '{"features":{"containerd-snapshotter":true}}'
@@ -264,7 +264,7 @@ jobs:
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: fhold/${{ matrix.image }}:ci
-          version: v0.76.2
+          version: v0.77.0
           scanners: vuln
           severity: CRITICAL,HIGH
           exit-code: '0'
@@ -274,7 +274,7 @@ jobs:
           TRIVY_IGNOREFILE: .github/trivy-ignore.yaml
         with:
           image-ref: fhold/${{ matrix.image }}:ci
-          version: v0.76.2
+          version: v0.77.0
           scanners: vuln
           severity: CRITICAL
           ignore-unfixed: false
@@ -285,7 +285,7 @@ jobs:
           TRIVY_IGNOREFILE: .github/trivy-ignore.yaml
         with:
           image-ref: fhold/${{ matrix.image }}:ci
-          version: v0.76.2
+          version: v0.77.0
           scanners: vuln
           severity: HIGH
           ignore-unfixed: true

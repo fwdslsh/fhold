@@ -20,6 +20,14 @@ selected policy decides. Confirmed mode therefore keeps natively visible work
 alive after a gap and stops as soon as none is visible. The gap itself still
 clears only on a fresh container runtime.
 
+Update to stable AKM CLI/Web 0.10.261201 and AKM plugins 0.10.261204, Claude
+Code 2.1.337, Codex 0.175.0, Node 26.15.0, MCP SDK 2.5.0, Electron 45.7.0 and
+other current releases. AKM no longer ships a separate `akm-migrate` command;
+use `akm migrate status|apply`. A version 4 task in a read-only bundle is now
+skipped by AKM's migration rather than blocking it, so it no longer marks the
+Assistant degraded. OpenCode remains held at 2.2.6 (#122). See the
+[dependency review](docs/operations/dependency-refresh-2026-12-09.md).
+
 ## 0.4.1203-beta — Admin overhaul and safe management commands
 
 Publish Linux CLI and Admin, AIO/Slim Assistant and Guardian. Portal and the

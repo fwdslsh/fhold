@@ -2,5 +2,5 @@
 	"name": "@fhold/claude-tools",
 	"private": true,
 	"license": "MIT",
-	"dependencies": { "@anthropic-ai/claude-code": "2.1.332" }
+	"dependencies": { "@anthropic-ai/claude-code": "2.1.337" }
 }

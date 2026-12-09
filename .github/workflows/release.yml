@@ -183,7 +183,7 @@ jobs:
           path: candidate
           digest-mismatch: error
       - uses: docker/setup-buildx-action@v4.4.1
-      - uses: docker/login-action@v4.7.0
+      - uses: docker/login-action@v4.8.0
         if: inputs.dry_run != true
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -198,7 +198,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           RELEASE_SOURCE_SHA: ${{ needs.validate.outputs.source_sha }}
         run: GITHUB_SHA="$RELEASE_SOURCE_SHA" node scripts/release-candidate.mjs promote candidate "${COMPONENT}"
-      - uses: sigstore/cosign-installer@v4.1.2
+      - uses: sigstore/cosign-installer@v4.1.4
         if: inputs.dry_run != true
         with:
           cosign-release: v3.1.4
@@ -258,7 +258,7 @@ jobs:
           path: dist
       - uses: docker/setup-buildx-action@v4.4.1
         if: inputs.dry_run != true && needs.validate.outputs.images != '[]'
-      - uses: docker/login-action@v4.7.0
+      - uses: docker/login-action@v4.8.0
         if: inputs.dry_run != true && needs.validate.outputs.images != '[]'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
