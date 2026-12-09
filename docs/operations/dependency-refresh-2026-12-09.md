@@ -65,6 +65,14 @@ OpenCode plugin and Web package require that exact CLI.
   upstream security backports. Slack Bolt 5.2.0 refreshes its Web API
   dependency to 8.7.0.
 
+## Operating-system packages
+
+PR CI's image scan rejected a newly fixable high glibc advisory
+(CVE-2026-136270) in the Ubuntu 24.04 Assistant base: a cached layer still had
+`libc6` 2.39-0ubuntu8.12. The runtime base now requires 2.39-0ubuntu8.13 or
+later, as Guardian already requires its fixed Debian packages. The check also
+rebuilds the stale cached layer.
+
 ## Holds and deferred updates
 
 - **OpenCode CLI/client/plugin remain at 2.2.6** (npm `latest` is 2.5.0) by the

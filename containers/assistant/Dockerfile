@@ -139,6 +139,7 @@ RUN apt-get update \
       bash ca-certificates curl git libatomic1 libnss-wrapper tzdata tini tree util-linux \
       ripgrep jq python3 python3-venv python3-pip sqlite3 zip unzip \
       poppler-utils file less procps \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge '2.39-0ubuntu8.13' \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=scheduler-build /go/bin/supercronic /usr/local/bin/supercronic

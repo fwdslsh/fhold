@@ -4,7 +4,8 @@
 
 Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,
 Portal and the Claude Desktop extension. Shared dependency and toolchain
-updates change all of them.
+updates change all of them. The Assistant requires Ubuntu glibc
+2.39-0ubuntu8.13, which fixes CVE-2026-136270.
 
 Fix keep-alive permanently reporting `unknown / opencode-coverage-lost` after an
 ordinary OpenCode location start (#126). A starting location is listed before
