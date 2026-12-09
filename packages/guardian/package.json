@@ -1,7 +1,7 @@
 {
   "name": "@fhold/guardian",
   "description": "Minimal MCP security gateway for a hosted fhold agent",
-  "version": "0.4.1203-beta",
+  "version": "0.4.1204-beta",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -16,14 +16,14 @@
     "directory": "packages/guardian"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.4.0",
+    "@modelcontextprotocol/server": "2.5.0",
     "@opencode/client": "2.2.6",
-    "jose": "6.2.18",
+    "jose": "6.3.1",
     "jsonc-parser": "3.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/client": "2.5.0",
     "bun-types": "^1.4.5",
     "typescript": "^7.0.2"
   }

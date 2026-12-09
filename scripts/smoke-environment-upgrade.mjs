@@ -296,10 +296,16 @@ if (process.argv[2] === 'prepare') {
 	);
 	assert.match(readFileSync('/stash/tasks/upgrade-command.yml', 'utf8'), /harness: opencode/);
 	assert.doesNotMatch(readFileSync('/stash/tasks/upgrade-command.yml', 'utf8'), /^engine:/m);
+	// AKM skips a task in a read-only bundle instead of blocking on it; the
+	// source file is left as it was (checked above) and startup is not degraded.
 	const migration = JSON.parse(run(['akm', 'migrate', 'status', '--format', 'json'], [0, 1]));
-	assert.equal(migration.status, 'blocked');
+	assert.deepEqual(migration.blockers, []);
+	assert.deepEqual(
+		migration.taskFilesV5.map(({ filePath, status, reason }) => ({ filePath, status, reason })),
+		[{ filePath: `${fixture}/external/tasks/readonly.yml`, status: 'skipped', reason: 'read-only-source' }]
+	);
 	assert.ok(
-		existsSync(`${process.env.FH_RUNTIME_DIR || '/tmp/fhold-runtime'}/degraded-akm-migration`)
+		!existsSync(`${process.env.FH_RUNTIME_DIR || '/tmp/fhold-runtime'}/degraded-akm-migration`)
 	);
 	assert.equal(
 		run(['bash', '--login', '-c', 'command -v crontab']).trim(),
@@ -351,7 +357,7 @@ if (process.argv[2] === 'prepare') {
 	verifyReadOnlyDiagnostics();
 	await verifyAgentAndProposal();
 	console.log(
-		'Upgrade passed: selected plugins refreshed, user state/off choices retained, native migrations applied with external blocker reported, native scheduled command executed, repeat migration unchanged.'
+		'Upgrade passed: selected plugins refreshed, user state/off choices retained, native migrations applied with read-only external task skipped, native scheduled command executed, repeat migration unchanged.'
 	);
 } else {
 	throw Error('Use prepare or verify');

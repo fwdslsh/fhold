@@ -1,4 +1,4 @@
-FROM node:26.13.1-bookworm-slim AS node-runtime
+FROM node:26.15.0-bookworm-slim AS node-runtime
 ARG NPM_VERSION=12.2.3
 # Use npm's supported self-upgrade at build time, without altering its bundle.
 # Keep npm's patched upstream bundle intact; do not override private packages.
@@ -7,8 +7,8 @@ RUN npm install --global "npm@${NPM_VERSION}" \
 
 # Build the unchanged upstream scheduler with a patched supported Go runtime.
 # Keep the compiler runtime explicit; no vendor code is patched.
-FROM golang:1.27.4-bookworm AS scheduler-build
-ARG SUPERCRONIC_VERSION=v0.2.51
+FROM golang:1.27.5-bookworm AS scheduler-build
+ARG SUPERCRONIC_VERSION=v0.2.52
 RUN CGO_ENABLED=0 GOTOOLCHAIN=local go install \
     -ldflags="-X main.Version=${SUPERCRONIC_VERSION}" \
     "github.com/aptible/supercronic@${SUPERCRONIC_VERSION}"
@@ -73,18 +73,18 @@ COPY plugins /fhold-plugins
 
 # Both native harnesses install the same immutable upstream marketplace.
 # Retain the release's bundled CLI: local marketplaces do not install dependencies.
-ADD --checksum=sha256:35881c88c73511bcb7242cc6e95a3bf2019d355f7e38ded49c4262e85e2cca91 \
-    https://codeload.github.com/itlackey/akm-plugins/tar.gz/25c02d08810ba5491464ab52ee8c6e2d027dd6dc /tmp/akm-claude.tar.gz
+ADD --checksum=sha256:a28e3d8d646b1f83eb1a512c1e7f9b940575d79043f3f870cc4f989f3fdd5690 \
+    https://codeload.github.com/itlackey/akm-plugins/tar.gz/c9204d52a16f8befe56a8745efbd469e78255b63 /tmp/akm-claude.tar.gz
 RUN mkdir -p /akm-marketplace/claude \
-    && plugin_root=akm-plugins-25c02d08810ba5491464ab52ee8c6e2d027dd6dc/claude \
+    && plugin_root=akm-plugins-c9204d52a16f8befe56a8745efbd469e78255b63/claude \
     && tar -xzf /tmp/akm-claude.tar.gz -C /akm-marketplace/claude --strip-components=2 \
       "$plugin_root/.claude-plugin" "$plugin_root/.codex-plugin" "$plugin_root/commands" "$plugin_root/hooks" \
       "$plugin_root/shared" "$plugin_root/skills" "$plugin_root/package.json" "$plugin_root/README.md" \
       "$plugin_root/bun.lock" "$plugin_root/node_modules" \
     && tar -xzf /tmp/akm-claude.tar.gz -C /akm-marketplace --strip-components=1 \
-      akm-plugins-25c02d08810ba5491464ab52ee8c6e2d027dd6dc/.agents/plugins/marketplace.json \
-      akm-plugins-25c02d08810ba5491464ab52ee8c6e2d027dd6dc/.claude-plugin/marketplace.json \
-      akm-plugins-25c02d08810ba5491464ab52ee8c6e2d027dd6dc/LICENSE
+      akm-plugins-c9204d52a16f8befe56a8745efbd469e78255b63/.agents/plugins/marketplace.json \
+      akm-plugins-c9204d52a16f8befe56a8745efbd469e78255b63/.claude-plugin/marketplace.json \
+      akm-plugins-c9204d52a16f8befe56a8745efbd469e78255b63/LICENSE
 # The published Codex catalog selects a Git source. This image distributes the
 # same verified files locally, using Codex's native local marketplace source.
 RUN bun -e 'const file = "/akm-marketplace/.agents/plugins/marketplace.json"; const catalog = await Bun.file(file).json(); const plugin = catalog.plugins.find(p => p.name === "akm"); if (!plugin) throw new Error("AKM marketplace entry missing"); plugin.source = {source: "local", path: "./claude"}; await Bun.write(file, JSON.stringify(catalog, null, 2) + "\n");'
@@ -139,6 +139,7 @@ RUN apt-get update \
       bash ca-certificates curl git libatomic1 libnss-wrapper tzdata tini tree util-linux \
       ripgrep jq python3 python3-venv python3-pip sqlite3 zip unzip \
       poppler-utils file less procps \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge '2.39-0ubuntu8.13' \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=scheduler-build /go/bin/supercronic /usr/local/bin/supercronic
@@ -218,7 +219,7 @@ RUN test -n "$PLATFORM_VERSION" \
     && chmod -R a+rX /assistant-defaults /fhold-bundle /fhold-plugins /akm-marketplace /etc/opencode /etc/codex /etc/claude-code \
     && ln -s /fhold-plugins/fhold/scripts/activity.mjs /usr/local/bin/fhold-keepalive \
     && chmod 0555 /fhold-plugins/fhold/scripts/activity.mjs \
-    && for command in opencode akm akm-migrate akm-web playwright; do \
+    && for command in opencode akm akm-web playwright; do \
       test -x "/opt/fhold/tools/node_modules/.bin/$command" || exit 1; \
       ln -s "/opt/fhold/tools/node_modules/.bin/$command" "/usr/local/bin/$command" || exit 1; \
     done \
