@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.4.1203-beta — Admin overhaul and safe management commands
+
+Publish Linux CLI and Admin, AIO/Slim Assistant and Guardian. Portal and the
+Claude Desktop extension retain their previously published versions. Guardian
+requires Debian's fixed OpenSSL 3.5.10 packages. Include the reviewed temporary
+upstream dependency exceptions documented in the December 8 merge audit.
+
+Scoped dependency review on December 8 confirms the existing AKM CLI/Web
+0.10.261138 and plugins 0.10.261201 are still the latest stable versions.
+Newer AKM prereleases are deferred to a dependency update; OpenCode remains
+held at 2.2.6 pending the upstream async/cancellation work (#122).
+
 Full-instance backups return a concise summary with destination, manifest path,
 entry count, bytes and warnings in CLI JSON and Admin. The complete inventory
 remains in `fhold-backup.json`; SSH exports report paths on the receiving computer.
