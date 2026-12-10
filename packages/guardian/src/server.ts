@@ -345,7 +345,12 @@ export function createGuardianHandler(
 }
 
 export function startGuardian(
-	options: { port?: number; hostname?: string; dependencies?: Partial<GuardianDependencies> } = {}
+	options: {
+		port?: number;
+		hostname?: string;
+		idleTimeout?: number;
+		dependencies?: Partial<GuardianDependencies>;
+	} = {}
 ): ReturnType<typeof Bun.serve> {
 	const port = options.port ?? validPort(Bun.env.PORT, 8080);
 	const hostname = options.hostname ?? '0.0.0.0';
@@ -355,6 +360,7 @@ export function startGuardian(
 		port,
 		hostname,
 		maxRequestBodySize: MAX_REQUEST_BYTES,
+		...(options.idleTimeout === undefined ? {} : { idleTimeout: options.idleTimeout }),
 		fetch(request, bunServer) {
 			return handle(request, bunServer.requestIP(request)?.address ?? '', () =>
 				bunServer.timeout(request, 0)

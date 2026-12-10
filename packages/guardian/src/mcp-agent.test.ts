@@ -287,9 +287,13 @@ describe('full fhold MCP gateway', () => {
 				handleKey: 'k'.repeat(64),
 				moderate: allow
 			});
+			// A 1 s socket idle timeout stands in for Bun's 10 s default. Bun checks
+			// idle sockets on a 4 s tick, so an unprotected stream closes at about
+			// 4 s; the 5 s quiet run outlasts that without waiting 13 s.
 			const server = startGuardian({
 				port: 0,
 				hostname: '127.0.0.1',
+				idleTimeout: 1,
 				dependencies: {
 					authenticate: (request) =>
 						request.headers.get('authorization') === 'Bearer test' ? principal : null,
@@ -328,13 +332,13 @@ describe('full fhold MCP gateway', () => {
 								timer = setTimeout(() => {
 									const sessionId = [...assistant.sessions.keys()][0];
 									assistant.complete(sessionId, 'Quiet work completed');
-								}, 13_000);
+								}, 5_000);
 							}
 						}
 					}
 				);
 				expect(body(result)).toMatchObject({ status: 'completed', text: 'Quiet work completed' });
-				expect(Date.now() - started).toBeGreaterThan(12_000);
+				expect(Date.now() - started).toBeGreaterThan(4_500);
 				expect(submitted).toHaveBeenCalledTimes(1);
 			} finally {
 				clearTimeout(timer);
