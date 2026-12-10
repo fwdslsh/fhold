@@ -18,7 +18,6 @@ export function createAdminState() {
 		providerLoadError: undefined,
 		providerWriteUnconfirmed: false,
 		providerLoadPromise: undefined,
-		providerCatalogExpanded: false,
 		providerHome: undefined,
 		providerEpoch: 0,
 		providerCatalogEpoch: 0,
@@ -45,7 +44,6 @@ export function createAdminState() {
 		lastReadiness: null,
 		lastReadinessProvider: null,
 		lastReadinessModel: null,
-		lastReadinessAuthSaved: false,
 		awaitingSetupFinish: false,
 		renderingSnapshot: false,
 		dirtyForms: new Set()
