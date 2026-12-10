@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -322,6 +322,16 @@ describe('Native OpenCode v2 setup', () => {
 		expect(text).toContain('X-Team');
 		expect(text).toContain('/bin/bash');
 		expect(text).toContain('http://edited/v1');
+	});
+
+	it('keeps the operator file mode of native preferences when patching them', async () => {
+		const root = home();
+		const path = join(root, 'config/assistant/opencode.json');
+		writeFileSync(path, '{}\n');
+		chmodSync(path, 0o640);
+		await localProviderSettings(root, localNativeAgent(root)).writePreferences({ model: 'team/exact/model' });
+		expect(statSync(path).mode & 0o777).toBe(0o640);
+		expect(readFileSync(path, 'utf8')).toContain('team/exact/model');
 	});
 
 	it('tests the exact selected model without tools, a session, reload, or default change', async () => {
