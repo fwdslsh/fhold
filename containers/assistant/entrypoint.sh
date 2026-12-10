@@ -64,6 +64,8 @@ export FH_RECOVERY_OPERATION_TIMEOUT_SECONDS="$RECOVERY_OPERATION_SECONDS"
 # separate stopped-writer checkpoint and release ownership. The writer budget
 # must not truncate these two operations. External hosts must allow the sum of
 # both phases (plus the two-second killed-writer settling interval).
+# recoveryStopGrace in packages/lib/src/control-plane/recovery-config.ts derives
+# the stack's stop grace from these same inputs; keep the two in step.
 RECOVERY_CACHE_SECONDS=0
 if [ "${FH_RECOVERY_AKM_INDEX_CAPTURE:-0}" = 1 ]; then RECOVERY_CACHE_SECONDS=5; fi
 readonly RECOVERY_SHUTDOWN_SECONDS=$((2 * (RECOVERY_OPERATION_SECONDS + RECOVERY_CACHE_SECONDS) + 30))
@@ -208,7 +210,7 @@ prepare_filesystem() {
     /home/fhold/.config/opencode \
     /home/fhold/.local/share/opencode \
     /home/fhold/.local/state/opencode \
-    /opt/akm/cache /opt/akm/data/state /stash/tasks /stash/inbox /stash/disabled-tasks /work
+    /opt/akm/cache /opt/akm/data/state /stash/tasks /stash/disabled-tasks /work
 
   # Compose mounts the operator's writable cache over /opt/akm/cache. Retain
   # baked assets outside it and seed missing files, just like native defaults.
@@ -307,6 +309,7 @@ prepare_native_defaults() {
 }
 
 native_included() {
+  # Fail closed like healthcheck.sh and fhold-remote's remoteIncluded.
   jq -e --arg tool "$1" '.harnesses | index($tool) != null' /opt/fhold/tools/package.json >/dev/null
 }
 

@@ -2,7 +2,7 @@
 // Read-only, redacted container diagnostics. No host/cloud authority.
 import { hostname } from 'node:os';
 import { existsSync, readFileSync } from 'node:fs';
-import { remoteAccount, remoteEnvironment, remoteIncluded } from '/usr/local/bin/fhold-remote.mjs';
+import { editionManifest, remoteAccount, remoteEnvironment, remoteIncluded } from '/usr/local/bin/fhold-remote.mjs';
 
 function run(args, env = remoteEnvironment(process.env)) {
 	const result = Bun.spawnSync(args, {
@@ -60,17 +60,6 @@ function worker(tool) {
 		return { state: 'not-started' };
 	}
 }
-function claudeAccount() {
-	try {
-		const result = JSON.parse(run(['claude', 'auth', 'status']).output);
-		return {
-			signedIn: result.loggedIn === true && result.authMethod === 'claude.ai',
-			method: result.authMethod
-		};
-	} catch {
-		return { signedIn: false, status: 'unavailable' };
-	}
-}
 function recovery() {
 	const runtime = process.env.FH_RUNTIME_DIR || '/tmp/fhold-runtime';
 	// The Assistant deliberately does not inherit storage selectors/credentials.
@@ -94,7 +83,7 @@ console.log(
 	JSON.stringify(
 		{
 			version: process.env.PLATFORM_VERSION,
-				edition: JSON.parse(readFileSync('/opt/fhold/tools/package.json', 'utf8')).fholdEdition ?? 'unknown',
+				edition: editionManifest()?.fholdEdition ?? 'unknown',
 			hostname: hostname(),
 			uid: process.getuid(),
 			workspace: '/work',
@@ -117,7 +106,7 @@ console.log(
 				sandbox: process.env.FH_CODEX_SANDBOX || 'workspace-write',
 				signedIn: remoteAccount('codex') === 'signed-in'
 				} : { state: 'not-included', installed: false },
-				claude: remoteIncluded('claude') ? { ...worker('claude'), ...claudeAccount(), plugins: plugins('claude') } : { state: 'not-included', installed: false },
+				claude: remoteIncluded('claude') ? { ...worker('claude'), signedIn: remoteAccount('claude') === 'signed-in', plugins: plugins('claude') } : { state: 'not-included', installed: false },
 			note: 'Account, local worker and pairing are prerequisites; verify a real native-client tool request separately.'
 		},
 		null,

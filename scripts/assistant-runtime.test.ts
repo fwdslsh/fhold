@@ -7,6 +7,7 @@ import {
 	readFileSync,
 	readdirSync,
 	rmSync,
+	statSync,
 	writeFileSync
 } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -109,6 +110,37 @@ describe('Assistant readiness and optional-feature degradation', () => {
 		} finally {
 			server.stop(true);
 		}
+	});
+});
+
+describe('crontab shim', () => {
+	it('replaces the watched crontab atomically and explains a missing spool', () => {
+		const root = home();
+		const spool = join(root, 'crontabs');
+		const script = join(root, 'crontab');
+		writeFileSync(
+			script,
+			readFileSync(join(import.meta.dir, '../containers/assistant/crontab.sh'), 'utf8').replace(
+				'dir=/tmp/fhold-crontabs',
+				`dir=${spool}`
+			)
+		);
+		const crontab = (args: string[], stdin = '') =>
+			Bun.spawnSync(['sh', script, ...args], { stdin: Buffer.from(stdin), stdout: 'pipe', stderr: 'pipe' });
+		const missing = crontab(['-'], '* * * * * true\n');
+		expect(missing.exitCode).toBe(1);
+		expect(missing.stderr.toString()).toContain('is missing; the Assistant scheduler is not running');
+		mkdirSync(spool);
+		writeFileSync(join(spool, 'fhold'), 'old\n');
+		const before = statSync(join(spool, 'fhold')).ino;
+		expect(crontab(['-'], 'new\n').exitCode).toBe(0);
+		expect(readFileSync(join(spool, 'fhold'), 'utf8')).toBe('new\n');
+		// A new inode, never a truncated file that Supercronic could read half-written.
+		expect(statSync(join(spool, 'fhold')).ino).not.toBe(before);
+		writeFileSync(join(root, 'source'), 'from file\n');
+		expect(crontab([join(root, 'source')]).exitCode).toBe(0);
+		expect(crontab(['-l']).stdout.toString()).toBe('from file\n');
+		expect(readdirSync(spool)).toEqual(['fhold']);
 	});
 });
 
@@ -347,6 +379,13 @@ describe('published AKM scheduler compatibility', () => {
 		expect(existsSync(join(writeBundle, 'tasks', 'alternate.yml'))).toBe(true);
 		expect(JSON.parse(readFileSync(configFile, 'utf8')).scheduler.enabled).toEqual(['other//tasks/alternate']);
 		expect(run('pause', 'other//tasks/alternate').exitCode).toBe(0);
+		// Removal resolves the same native write bundle, not the knowledge root.
+		expect(run('remove', 'alternate').exitCode).toBe(0);
+		expect(existsSync(join(writeBundle, 'tasks', 'alternate.yml'))).toBe(false);
+		expect(readdirSync(join(writeBundle, 'disabled-tasks'))).toEqual([
+			expect.stringMatching(/^alternate-.*\.yml$/)
+		]);
+		expect(existsSync(join(knowledge, 'disabled-tasks'))).toBe(true);
 		// Native enable returns sync failures as data. fhold create must also
 		// check native sync's exit status and preserve the source for repair.
 		const failed = run('create', 'unschedulable', '--schedule', '@daily', '--prompt', 'Needs a missing harness', '--harness', 'missing-fixture');

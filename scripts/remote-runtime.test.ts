@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { claudePrompt, remoteAccount, remoteCommand, remoteEnvironment } from '../containers/assistant/fhold-remote.mjs';
+import { claudePrompt, editionManifest, remoteAccount, remoteCommand, remoteEnvironment, remoteIncluded } from '../containers/assistant/fhold-remote.mjs';
 
 async function until(check: () => boolean, timeoutMs = 4_000): Promise<void> {
 	const deadline = Date.now() + timeoutMs;
@@ -20,7 +20,45 @@ async function until(check: () => boolean, timeoutMs = 4_000): Promise<void> {
 	}
 }
 
+// The command entry point reads the image's edition manifest. Run a copy that
+// reads a fixture manifest instead, as the entrypoint runtime tests do.
+function editionCommand(root: string, harnesses: string[]) {
+	const manifest = join(root, 'edition.json');
+	writeFileSync(manifest, JSON.stringify({ harnesses }));
+	const command = join(root, 'fhold-remote.mjs');
+	writeFileSync(
+		command,
+		readFileSync(join(import.meta.dir, '../containers/assistant/fhold-remote.mjs'), 'utf8').replaceAll(
+			'/opt/fhold/tools/package.json',
+			manifest
+		)
+	);
+	return command;
+}
+
 describe('optional native remote workers', () => {
+	it('includes only harnesses the edition manifest lists and fails closed without one', () => {
+		const root = mkdtempSync(join(tmpdir(), 'fhold-remote-edition-test-'));
+		try {
+			const manifest = join(root, 'edition.json');
+			writeFileSync(manifest, JSON.stringify({ harnesses: ['opencode', 'claude'] }));
+			expect(remoteIncluded('claude', manifest)).toBe(true);
+			expect(remoteIncluded('codex', manifest)).toBe(false);
+			for (const invalid of ['{', JSON.stringify({ harnesses: 'claude' }), JSON.stringify({})]) {
+				writeFileSync(manifest, invalid);
+				expect(remoteIncluded('claude', manifest)).toBe(false);
+			}
+			expect(remoteIncluded('claude', join(root, 'missing.json'))).toBe(false);
+			expect(editionManifest(join(root, 'missing.json'))).toBeUndefined();
+			const status = Bun.spawnSync([process.execPath, join(import.meta.dir, '../containers/assistant/fhold-remote.mjs'), 'claude', 'status'], {
+				env: { ...process.env, FH_RUNTIME_DIR: root },
+				stdout: 'pipe'
+			});
+			expect(JSON.parse(status.stdout.toString())).toMatchObject({ tool: 'claude', state: 'not-included' });
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
 	it('uses native subscription-account status, not file presence, and preserves unknown failures', () => {
 		const check = (tool: string, exitCode: number, stdout = '', stderr = '', signalCode = 0) =>
 			remoteAccount(tool, { run: () => ({ exitCode, stdout: Buffer.from(stdout), stderr: Buffer.from(stderr), signalCode }) });
@@ -61,7 +99,7 @@ fs.appendFileSync('workers','1'); setInterval(()=>{},1000);`, {mode:0o700});
 				writeFileSync(join(root, 'signed-in'), 'synthetic native account fixture');
 				await until(() => snapshot().state === 'process-running' && existsSync(join(root, 'workers')));
 				expect(readFileSync(join(root, 'workers'), 'utf8')).toBe('1');
-				const restart = Bun.spawn([process.execPath, module, tool, 'restart'], {env, stdout:'pipe', stderr:'pipe'});
+				const restart = Bun.spawn([process.execPath, editionCommand(root, ['opencode', tool]), tool, 'restart'], {env, stdout:'pipe', stderr:'pipe'});
 				expect(await restart.exited).toBe(0);
 				await until(() => readFileSync(join(root, 'workers'), 'utf8') === '11');
 				child.kill('SIGTERM');
@@ -258,8 +296,9 @@ setInterval(()=>{},1000);`, { mode: 0o700 });
 		const env = { ...process.env, FH_RUNTIME_DIR: root, PATH: `${root}:${process.env.PATH}` };
 		const child = Bun.spawn([process.execPath, '--eval', `import {superviseRemote} from ${JSON.stringify(module)}; await superviseRemote('claude', {workdir:${JSON.stringify(root)}});`], { env, stdout:'pipe', stderr:'pipe' });
 		const snapshot = () => JSON.parse(readFileSync(state,'utf8'));
+		const edition = editionCommand(root, ['opencode', 'claude']);
 		const command = async (action: string, answer = '') => {
-			const proc = Bun.spawn([process.execPath, module, 'claude', action], { env, stdin: Buffer.from(answer), stdout:'pipe', stderr:'pipe' });
+			const proc = Bun.spawn([process.execPath, edition, 'claude', action], { env, stdin: Buffer.from(answer), stdout:'pipe', stderr:'pipe' });
 			const code = await proc.exited;
 			return { code, output: await new Response(proc.stdout).text() + await new Response(proc.stderr).text() };
 		};

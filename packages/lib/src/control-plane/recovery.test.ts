@@ -54,7 +54,7 @@ describe('managed runtime recovery', () => {
 		for (const capture of [false, true]) for (const restore of [false, true]) {
 			const settings = { ...base.recovery, enabled: true, destination: 'file:///tmp/cache-artifacts', akmIndexCapture: capture, akmIndexRestore: restore };
 			expect(recoveryEnvironment(settings)).toMatchObject({ FH_RECOVERY_AKM_INDEX_CAPTURE: capture ? '1' : '0', FH_RECOVERY_AKM_INDEX_RESTORE: restore ? '1' : '0' });
-			expect(recoveryStopGrace(settings)).toBe(capture ? 307 : 297);
+			expect(recoveryStopGrace(settings)).toBe(capture ? 310 : 300);
 			expect(parseStackConfig({ ...base, recovery: settings }).ok).toBe(true);
 		}
 		for (const key of ['akmIndexCapture', 'akmIndexRestore'])
@@ -186,7 +186,7 @@ describe('managed runtime recovery', () => {
 			expect(parseStackConfig({ ...base, recovery: { ...base.recovery, ...recovery } }).ok).toBe(
 				false
 			);
-		expect(recoveryStopGrace({ ...base.recovery, enabled: true })).toBe(297);
+		expect(recoveryStopGrace({ ...base.recovery, enabled: true })).toBe(300);
 		expect(recoveryStopGrace(base.recovery)).toBe(30);
 		expect(parseStackConfig({ ...base, recovery: { ...base.recovery, intervalSeconds: 3600 } }).ok).toBe(true);
 	});
@@ -212,7 +212,7 @@ describe('managed runtime recovery', () => {
 		const env = readEnvFile(stackEnvFile(home));
 		expect(env.FH_RECOVERY_DIRECTORY).toBe(join(root, 'backups'));
 		expect(env.FH_RECOVERY_URL).toBe('file:///recovery');
-		expect(env.FH_ASSISTANT_STOP_GRACE).toBe('297s');
+		expect(env.FH_ASSISTANT_STOP_GRACE).toBe('300s');
 		expect(existsSync(join(root, 'backups/descriptor.json'))).toBe(false);
 		const resolved = await composeConfigJson(buildComposeOptions(createFholdState(home)));
 		if (!resolved.ok) throw new Error(resolved.stderr);

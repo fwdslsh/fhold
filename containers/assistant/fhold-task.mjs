@@ -13,13 +13,10 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, join, relative } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 
 const KNOWLEDGE = process.env.FH_KNOWLEDGE_DIR || '/stash';
-const TASKS = join(KNOWLEDGE, 'tasks');
 const IMPORTED = join(KNOWLEDGE, 'imported-tasks');
-const DISABLED = join(KNOWLEDGE, 'disabled-tasks');
-const INBOX = join(KNOWLEDGE, 'inbox');
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const MAX_TASK_BYTES = 1024 * 1024;
 
@@ -39,10 +36,6 @@ function taskId(value) {
 	if (!ID_RE.test(value ?? ''))
 		fail('task id must contain only letters, digits, dot, underscore, or dash');
 	return value;
-}
-
-function taskFile(id) {
-	return join(TASKS, `${taskId(id)}.yml`);
 }
 
 function run(command, args) {
@@ -87,7 +80,6 @@ function create(id, args) {
 		timeout: 15 * 60 * 1000,
 		schedule
 	};
-	mkdirSync(join(INBOX, id), { recursive: true, mode: 0o700 });
 	// AKM's native authoring path: import a task file (validated, no overwrite,
 	// published disabled), then enable it. Scheduler sync owns rebinding.
 	const staging = mkdtempSync(join(tmpdir(), 'fhold-task-'));
@@ -107,11 +99,24 @@ function create(id, args) {
 }
 
 function remove(id) {
-	const source = taskFile(id);
-	if (!existsSync(source) || !lstatSync(source).isFile()) fail(`task not found: ${id}`);
-	mkdirSync(DISABLED, { recursive: true, mode: 0o700 });
-	const destination = join(DISABLED, `${id}-${new Date().toISOString().replaceAll(':', '-')}.yml`);
-	runChecked('akm', ['task', 'disable', id, '--quiet']);
+	// Resolve the task in AKM's write bundle, where create imports it: the
+	// explicit defaultWriteTarget, otherwise the default bundle.
+	const setting = (key) =>
+		JSON.parse(runChecked('akm', ['config', 'get', key, '--format', 'json', '--quiet'], 'pipe'));
+	const ref = `${setting('defaultWriteTarget') ?? setting('defaultBundle')}//tasks/${id}`;
+	let source;
+	try {
+		source = JSON.parse(runChecked('akm', ['show', ref, '--format', 'json', '--quiet'], 'pipe')).path;
+	} catch {
+		fail(`task not found: ${id}`);
+	}
+	if (typeof source !== 'string' || !lstatSync(source, { throwIfNoEntry: false })?.isFile())
+		fail(`task not found: ${id}`);
+	// Preserve the definition beside the bundle's tasks directory.
+	const disabled = join(dirname(dirname(source)), 'disabled-tasks');
+	mkdirSync(disabled, { recursive: true, mode: 0o700 });
+	const destination = join(disabled, `${id}-${new Date().toISOString().replaceAll(':', '-')}.yml`);
+	runChecked('akm', ['task', 'disable', ref, '--quiet']);
 	renameSync(source, destination);
 	try {
 		runChecked('akm', ['doctor', 'scheduler', 'sync', '--rebind', '--quiet']);

@@ -84,8 +84,16 @@ describe('Linux mount namespace visibility', () => {
 });
 
 describe('versioned recovery mount policy', () => {
-	test('keeps legacy selectors unchanged and normalizes only explicitly versioned policies', () => {
-		expect(normalizeSelection({})).toEqual({ paths: [], sqlite: [] });
+	test('rejects unversioned selectors and normalizes versioned policies', () => {
+		expect(normalizeSelection()).toEqual({
+			version: 1,
+			paths: [],
+			sqlite: [],
+			excludePaths: [],
+			externalMounts: [],
+			recoverMounts: [],
+			autoExcludeNetworkMounts: false
+		});
 		expect(
 			normalizeSelection({ version: 1, excludePaths: ['/work/tmp/a', '/work/tmp', '/work/tmp'] })
 		).toEqual({
@@ -98,6 +106,8 @@ describe('versioned recovery mount policy', () => {
 			autoExcludeNetworkMounts: false
 		});
 		for (const value of [
+			{},
+			{ paths: [], sqlite: [] },
 			{ excludePaths: [] },
 			{ version: 2 },
 			{ version: 1, autoExcludeNetworkMounts: 'yes' },
@@ -515,7 +525,7 @@ describe('accepted policy and topology fencing', () => {
 	test('supports a reviewed stopped-writer transition through a fresh namespace without editing old authority', async () => {
 		const f = await fixture();
 		await fs.writeFile(path.join(f.roots.work, 'state'), 'retain');
-		const old = f.engine({});
+		const old = f.engine({ version: 1 });
 		await old.initialize();
 		await old.acquireRestore();
 		await old.checkpoint();

@@ -9,7 +9,10 @@ function fixture(tool: string, source: string) {
 	const root = mkdtempSync(join(tmpdir(), 'fhold-native-setup-test-'));
 	writeFileSync(join(root, tool), `#!/usr/bin/env node\n${source}`);
 	chmodSync(join(root, tool), 0o700);
-	return { root, env: { PATH: `${root}:${process.env.PATH}` } };
+	// Fixture edition manifest that includes the tool under test.
+	const manifest = join(root, 'edition.json');
+	writeFileSync(manifest, JSON.stringify({ harnesses: ['opencode', tool] }));
+	return { root, manifest, env: { PATH: `${root}:${process.env.PATH}` } };
 }
 
 describe('guided native prompt bridge', () => {
@@ -30,7 +33,7 @@ describe('guided native prompt bridge', () => {
 		]);
 	});
 	it('explicit container isolation skips only bubblewrap, retains native account verification and explains access', async () => {
-		const { root, env } = fixture(
+		const { root, manifest, env } = fixture(
 			'codex',
 			`
 if (process.argv[2] !== 'login') process.exit(11);
@@ -41,6 +44,7 @@ process.exit(12);`
 		const events: Array<Record<string, unknown>> = [];
 		await guidedSetup('codex', 'danger-full-access', {
 			workdir: root,
+			manifest,
 			env,
 			input: new PassThrough(),
 			emit: (event: Record<string, unknown>) => events.push(event),
@@ -54,13 +58,14 @@ process.exit(12);`
 		expect(events.some((event) => event.ready === true)).toBe(true);
 	});
 	it('container isolation still refuses API-key-only sign-in', async () => {
-		const { root, env } = fixture(
+		const { root, manifest, env } = fixture(
 			'codex',
 			'console.log("Logged in with an API key"); process.exit(0);'
 		);
 		await expect(
 			guidedSetup('codex', 'danger-full-access', {
 				workdir: root,
+				manifest,
 				env,
 				input: new PassThrough(),
 				emit: () => {},
@@ -69,11 +74,12 @@ process.exit(12);`
 		).rejects.toThrow('requires ChatGPT account sign-in');
 	});
 	it('fails sandbox preflight before opening sign-in', async () => {
-		const { root, env } = fixture('codex', 'console.log("namespace denied"); process.exit(1);');
+		const { root, manifest, env } = fixture('codex', 'console.log("namespace denied"); process.exit(1);');
 		const events: Array<Record<string, unknown>> = [];
 		await expect(
 			guidedSetup('codex', 'workspace-write', {
 				workdir: root,
+				manifest,
 				env,
 				input: new PassThrough(),
 				emit: (event: Record<string, unknown>) => events.push(event),
@@ -84,7 +90,7 @@ process.exit(12);`
 		expect(events.some((event) => event.ready)).toBe(false);
 	});
 	it('provides a real PTY and relays explicit human trust and consent answers', async () => {
-		const { root, env } = fixture(
+		const { root, manifest, env } = fixture(
 			'claude',
 			`
 if (!process.stdin.isTTY || !process.stdout.isTTY) process.exit(11);
@@ -108,6 +114,7 @@ reader.on('line', line => {
 		let consentAnswered = false;
 		await guidedSetup('claude', 'workspace-write', {
 			workdir: root,
+			manifest,
 			env,
 			input,
 			timeoutMs: 6000,
@@ -130,7 +137,7 @@ reader.on('line', line => {
 		);
 	});
 	it('cancels a waiting prompt on channel close', async () => {
-		const { root, env } = fixture(
+		const { root, manifest, env } = fixture(
 			'claude',
 			'if(process.argv[2] === "auth") process.exit(0); console.log("Trust /work?"); setInterval(()=>{},1000);'
 		);
@@ -138,6 +145,7 @@ reader.on('line', line => {
 		await expect(
 			guidedSetup('claude', 'workspace-write', {
 				workdir: root,
+				manifest,
 				env,
 				input,
 				timeoutMs: 4000,
@@ -148,7 +156,7 @@ reader.on('line', line => {
 		).rejects.toThrow('cancelled');
 	});
 	it('reuses native account sign-in without silently accepting workspace trust', async () => {
-		const { root, env } = fixture(
+		const { root, manifest, env } = fixture(
 			'claude',
 			`
 if (process.argv[2] === 'auth') {
@@ -166,6 +174,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
 		await expect(
 			guidedSetup('claude', 'workspace-write', {
 				workdir: root,
+				manifest,
 				env,
 				input,
 				timeoutMs: 4000,

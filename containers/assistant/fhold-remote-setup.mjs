@@ -30,11 +30,12 @@ export async function guidedSetup(
 		workdir = '/work',
 		emit = (value) => console.log(JSON.stringify(value)),
 		input = process.stdin,
-		timeoutMs = 900_000
+		timeoutMs = 900_000,
+		manifest
 	} = {}
 ) {
 	const commands = setupCommands(tool, sandbox);
-	if (!remoteIncluded(tool)) throw new Error(`${tool} is not included in this Assistant edition. Select an edition containing it.`);
+	if (!remoteIncluded(tool, manifest)) throw new Error(`${tool} is not included in this Assistant edition. Select an edition containing it.`);
 	if (tool === 'codex' && sandbox === 'danger-full-access')
 		emit({
 			stage: 'container-isolation',

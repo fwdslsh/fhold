@@ -46,11 +46,13 @@ function fixture(mode = 'waiting', sandbox?: string) {
 		join(root, 'fhold-remote-setup'),
 		`#!${process.execPath} --no-env-file --config=/dev/null
 import {guidedSetup} from ${JSON.stringify(helper)};
-try { await guidedSetup(process.argv[2], process.argv[3], {workdir:process.env.HOME}); }
+try { await guidedSetup(process.argv[2], process.argv[3], {workdir:process.env.HOME, manifest:${JSON.stringify(join(root, 'edition.json'))}}); }
 catch (error) { console.log(JSON.stringify({error:error.message})); process.exitCode=1; }
 `,
 		{ mode: 0o700 }
 	);
+	// Fixture edition manifest that includes Codex.
+	writeFileSync(join(root, 'edition.json'), JSON.stringify({ harnesses: ['opencode', 'codex'] }));
 	writeFileSync(
 		join(root, 'codex'),
 		`#!/usr/bin/env node

@@ -9,12 +9,19 @@ import { setTimeout as pause } from 'node:timers/promises';
 
 export const remoteDirectory = join(process.env.FH_RUNTIME_DIR || '/tmp/fhold-runtime', 'remote');
 export const codexSandboxes = ['workspace-write', 'read-only', 'danger-full-access'];
-export function remoteIncluded(tool, manifest = '/opt/fhold/tools/package.json') {
+// The image's edition manifest, without a development fallback. Missing or
+// invalid metadata includes no optional harness and no package provenance;
+// entrypoint.sh native_included and healthcheck.sh fail closed the same way.
+export function editionManifest(manifest = '/opt/fhold/tools/package.json') {
 	try {
-		const { harnesses } = JSON.parse(readFileSync(manifest, 'utf8'));
-		if (!Array.isArray(harnesses) || !harnesses.includes('opencode')) return true;
-		return harnesses.includes(tool);
-	} catch { return true; }
+		return JSON.parse(readFileSync(manifest, 'utf8'));
+	} catch {
+		return undefined;
+	}
+}
+export function remoteIncluded(tool, manifest) {
+	const harnesses = editionManifest(manifest)?.harnesses;
+	return Array.isArray(harnesses) && harnesses.includes(tool);
 }
 export function remoteCommand(tool, sandbox = process.env.FH_CODEX_SANDBOX ?? 'workspace-write') {
 	if (!codexSandboxes.includes(sandbox))

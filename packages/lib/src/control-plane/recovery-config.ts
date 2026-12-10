@@ -161,8 +161,19 @@ export function recoveryEnvironment(config: RecoverySettings): Record<string, st
 	};
 }
 
+/**
+ * Compose stop grace for containers/assistant/entrypoint.sh stop_children:
+ * SHUTDOWN_SECONDS (writer stop, its default 25; FH_SHUTDOWN_SECONDS is not a
+ * stack setting), the 2 s killed-writer settle, then RECOVERY_SHUTDOWN_SECONDS
+ * = 2 * (operation timeout + 5 s AKM index capture) + 30 when recovery runs.
+ * Keep both in step. The small margin covers process exit after the deadlines.
+ */
 export function recoveryStopGrace(config: RecoverySettings): number {
-	return config.enabled
-		? 25 + 2 + 2 * (config.operationTimeoutSeconds + (config.akmIndexCapture ? 5 : 0)) + 30
-		: 30;
+	const writerStop = 25;
+	const settle = 2;
+	const margin = 3;
+	const recovery = config.enabled
+		? 2 * (config.operationTimeoutSeconds + (config.akmIndexCapture ? 5 : 0)) + 30
+		: 0;
+	return writerStop + settle + recovery + margin;
 }

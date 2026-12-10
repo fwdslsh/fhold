@@ -88,7 +88,7 @@ describe('Assistant task helper', () => {
 		const task = Bun.YAML.parse(readFileSync(join(root.knowledge, 'tasks', 'morning-news.yml'), 'utf8')) as Record<string, unknown>;
 		expect(task).toMatchObject({ version: 4, uses: 'akm/command', with: { content: 'Summarize local news' }, schedule: '0 8 * * *' });
 		expect(task).not.toHaveProperty('harness');
-		expect(existsSync(join(root.knowledge, 'inbox', 'morning-news'))).toBe(true);
+		expect(existsSync(join(root.knowledge, 'inbox'))).toBe(false);
 		expect(run(root, ['create', 'codex-news', '--schedule', '@daily', '--prompt', 'p', '--harness', 'codex']).exitCode).toBe(0);
 		expect(Bun.YAML.parse(readFileSync(join(root.knowledge, 'tasks', 'codex-news.yml'), 'utf8'))).toHaveProperty('harness', 'codex');
 

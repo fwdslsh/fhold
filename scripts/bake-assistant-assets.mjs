@@ -10,7 +10,6 @@ const locations = [
 	['system/assistant/', '/etc/opencode/'],
 	['config/assistant/', '/home/fhold/.config/opencode/'],
 	['system/codex/', '/etc/codex/'],
-	['system/claude/', '/etc/claude-code/'],
 	['config/akm/', '/etc/akm/'],
 	['knowledge/', '/stash/']
 ];
@@ -42,9 +41,14 @@ export function bakeAssistantAssets(skeleton, output, edition = 'aio') {
 		mkdirSync(dirname(target), { recursive: true });
 		copyFileSync(join(skeleton, source), target);
 	}
+	// The entrypoint seeds only missing operator-owned files. Release-owned
+	// system/ files are baked by the Dockerfile's COPY lines or mounted read-only.
 	writeFileSync(
 		join(output, 'manifest.tsv'),
-		assets.map(({ source, target }) => `${source}\t${target}\n`).join('')
+		assets
+			.filter(({ source }) => /^(config|knowledge)\//.test(source))
+			.map(({ source, target }) => `${source}\t${target}\n`)
+			.join('')
 	);
 	return assets;
 }

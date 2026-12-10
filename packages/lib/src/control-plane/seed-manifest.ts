@@ -12,17 +12,31 @@ export const RETIRED_MANAGED_FILES: Readonly<Record<string, readonly string[]>> 
 		'f1b7a37218015a23bd865fd1d3ef051c511d28a029fef5aa41d0af4cba2b0ad4',
 		'0323edd045328e325bdf8486a972ddc79020f62ee99ffee29a592fce5f4ff1af',
 		'd241d0b8e6e79bd3b0c75a74da4168e5b50bde37cc9dedd0becd94d8f3a9c2bc'
+	],
+	'system/assistant/opencode.json': [
+		'ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356',
+		'5661f4a892ecd124e72e5d89ee1f08b431e78912950cdfaeddb699eb255a6cd3',
+		'571a0730c86bde522edf63516b7fa69cb9cbf2ff8730e15e2a8ce064c33ad905'
+	],
+	'system/assistant/opencode.jsonc': [
+		'a3601ea88535d5c572a088c7acef42373f8cbe001991cd16284f0352a66ca090',
+		'4e069658fea085381af3563ba1db75340a618c7e6b63f9f4b290311ffd0a7527',
+		'571a0730c86bde522edf63516b7fa69cb9cbf2ff8730e15e2a8ce064c33ad905'
+	],
+	'system/codex/requirements.toml': [
+		'63ed864bef4d23105858e8a0cfa7b9e7f8b141ec446f15a6e156424f8ee31e01',
+		'07498369bd4de7d454fc7e121c4bcd7775d3cd906e6295e24fb2e9813312ee93'
+	],
+	'system/claude/managed-settings.json': [
+		'79e5c11ece7a333c146c2d9b98b10ea279f1e038ebc1ed21d4aac48c2d80ed31',
+		'ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356'
 	]
 };
 
 export const MANAGED_FILES = [
 	'system/stack/stack.compose.yml',
 	'system/assistant/.gitignore',
-	'system/assistant/opencode.jsonc',
-	'system/assistant/opencode.json',
 	'system/codex/config.toml',
-	'system/codex/requirements.toml',
-	'system/claude/managed-settings.json',
 	'system/assistant/AGENTS.md',
 	'system/assistant/agents/remote.md',
 	'system/assistant/agents/remote-read.md',

@@ -1,13 +1,17 @@
-import { describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { rename, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { readRecoveryStatus, recoveryConfig } from '../containers/assistant/fhold-recovery.mjs';
 import { createRecoveryStore } from '../containers/assistant/recovery/storage.mjs';
 
 const base = { FH_RECOVERY_URL: 'file:///tmp/synthetic-backup', FH_INSTANCE_ID: 'synthetic-owner' };
+// Fixture edition manifest; the wrapper has no development fallback.
+const manifest = join(mkdtempSync(join(tmpdir(), 'fhold-recovery-edition-')), 'package.json');
+writeFileSync(manifest, JSON.stringify({ dependencies: { 'akm-cli': '0.0.0-fixture' } }));
+afterAll(() => rmSync(dirname(manifest), { recursive: true, force: true }));
 const wrapper = join(import.meta.dir, '../containers/assistant/fhold-recovery.mjs');
 
 describe('recovery wrapper configuration and private status', () => {
@@ -144,6 +148,14 @@ describe('recovery wrapper configuration and private status', () => {
 			);
 		}
 	});
+	it('reads package provenance only from the edition manifest', () => {
+		expect(recoveryConfig(base, manifest).versions['akm-cli']).toBe('0.0.0-fixture');
+		const missing = recoveryConfig(base, join(tmpdir(), 'fhold-missing-edition', 'package.json'));
+		expect(missing.versions['akm-cli']).toBeUndefined();
+		expect(missing.warnings).toEqual([
+			'Native package provenance is unavailable; recovery still operates. Review the Assistant image.'
+		]);
+	});
 	it('rejects secret-bearing destinations but falls back from invalid numeric tuning', () => {
 		for (const url of [
 			'file:///tmp/backup?secret=fake-private-value',
@@ -153,7 +165,7 @@ describe('recovery wrapper configuration and private status', () => {
 			expect(() => recoveryConfig({ ...base, FH_RECOVERY_URL: url })).toThrow();
 		}
 		for (const interval of ['0', 'false', '-1', '1.5', '999999']) {
-			const config = recoveryConfig({ ...base, FH_RECOVERY_INTERVAL_SECONDS: interval });
+			const config = recoveryConfig({ ...base, FH_RECOVERY_INTERVAL_SECONDS: interval }, manifest);
 			expect(config.intervalSeconds).toBe(60);
 			expect(config.warnings).toHaveLength(1);
 			expect(config.warnings[0]).toContain('FH_RECOVERY_INTERVAL_SECONDS');
@@ -301,7 +313,7 @@ describe('recovery wrapper configuration and private status', () => {
 		};
 		writeFileSync(
 			includeFile,
-			JSON.stringify({ paths: [join(root, 'custom')], sqlite: [join(root, 'custom.db')] })
+			JSON.stringify({ version: 1, paths: [join(root, 'custom')], sqlite: [join(root, 'custom.db')] })
 		);
 		const initialized = spawnSync(
 			process.execPath,

@@ -1,11 +1,9 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { readRegular } from './directory-store.mjs';
-import { canonicalPath, containsPath, overlapsPath, normalizeSelection, boundaryPolicy } from './selection.mjs';
+import { canonicalList, canonicalPath, containsPath, overlapsPath, normalizeSelection, boundaryPolicy } from './selection.mjs';
 export { canonicalPath, containsPath, overlapsPath, validPathCharacters, normalizeSelection, boundaryPolicy } from './selection.mjs';
 
-export const CATALOG_VERSION = 1;
-export const CUSTOM_CATALOG_VERSION = 2;
 export const BOUNDARY_CATALOG_VERSION = 3;
 export const DEFAULT_ROOTS = Object.freeze({
 	home: '/home/fhold',
@@ -40,7 +38,7 @@ const TREES = [
 ];
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 export function normalizeNetworkMounts(value) {
-	return normalizeSelection({ paths: value }).paths;
+	return canonicalList(value);
 }
 
 export async function readSelection(file, maximum) {
@@ -176,15 +174,10 @@ export function createCatalog(
 	);
 	if ([...sqliteFiles].some((item) => exclusions.some((root) => containsPath(root, item))))
 		throw new Error('recovery exclusions overlap required SQLite state');
-	const metadata =
-		selection.version === 1
-			? {
-					catalog: BOUNDARY_CATALOG_VERSION,
-					selectionHash: hash(JSON.stringify({ selection, networkMounts: networkRoots }))
-				}
-			: selection.paths.length || selection.sqlite.length
-				? { catalog: CUSTOM_CATALOG_VERSION, selectionHash: hash(JSON.stringify(selection)) }
-				: { catalog: CATALOG_VERSION };
+	const metadata = {
+		catalog: BOUNDARY_CATALOG_VERSION,
+		selectionHash: hash(JSON.stringify({ selection, networkMounts: networkRoots }))
+	};
 	const excludedPath = (target) => {
 		return (
 			exclusions.some((item) => containsPath(item, target)) ||
