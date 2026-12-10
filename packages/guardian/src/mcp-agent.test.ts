@@ -526,6 +526,44 @@ describe('full fhold MCP gateway', () => {
 		}
 	});
 
+	it('keeps an accepted job running when the Assistant cannot be inspected', async () => {
+		const assistant = new FakeAssistant();
+		assistant.runMode = 'running';
+		const { client, server } = await connect({
+			assistant,
+			handleKey: 'k'.repeat(64),
+			policy: 'full',
+			moderate: allow
+		});
+		const pendingQuestions = assistant.pendingQuestions.bind(assistant);
+		assistant.pendingQuestions = async () => {
+			throw new Error('Assistant restarting');
+		};
+		const run = await client.callTool({
+			name: 'fhold.agent.run',
+			arguments: { message: 'long task', waitMs: 0 }
+		});
+		expect(run.isError).not.toBe(true);
+		const accepted = body(run);
+		expect(accepted).toMatchObject({ status: 'running' });
+		expect(typeof accepted.job).toBe('string');
+		const polled = await client.callTool({
+			name: 'fhold.job.get',
+			arguments: { job: accepted.job, waitMs: 0 }
+		});
+		expect(body(polled)).toMatchObject({ status: 'running', job: accepted.job });
+
+		assistant.pendingQuestions = pendingQuestions;
+		assistant.complete([...assistant.sessions.keys()][0], 'done');
+		const finished = await client.callTool({
+			name: 'fhold.job.get',
+			arguments: { job: accepted.job, waitMs: 0 }
+		});
+		expect(body(finished)).toMatchObject({ status: 'completed', text: 'done' });
+		await client.close();
+		await server.close();
+	});
+
 	it('admits only one of two concurrent runs on the same session', async () => {
 		const assistant = new FakeAssistant();
 		const { client, server } = await connect({

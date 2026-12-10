@@ -529,7 +529,14 @@ export class GatewayService {
 		progress?: AgentProgress
 	): Promise<AgentRunResult> {
 		const stopAt = this.now() + bounded(waitMs, DEFAULT_WAIT_MS, MAX_WAIT_MS);
-		let result = await this.inspectJob(job, jobHandle, signal);
+		// The job is already accepted. An Assistant inspection failure does not
+		// mean the job failed, so report it as running and let the caller poll.
+		const inspect = () =>
+			this.inspectJob(job, jobHandle, signal).catch((error): AgentRunResult => {
+				if (error instanceof GatewayError || signal.aborted) throw error;
+				return { status: 'running', session: this.sessionHandle(job.sessionId), job: jobHandle };
+			});
+		let result = await inspect();
 		let previous = '';
 		const report = async () => {
 			// Refreshed opaque handles differ even when the work has not changed.
@@ -551,7 +558,7 @@ export class GatewayService {
 			}).catch((error) => {
 				throw signal.aborted ? signal.reason : error;
 			});
-			result = await this.inspectJob(job, jobHandle, signal);
+			result = await inspect();
 			await report();
 		}
 		return result;
