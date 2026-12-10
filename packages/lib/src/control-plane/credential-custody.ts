@@ -1,7 +1,7 @@
 import { buildComposeCliArgs, buildComposeOptions } from './compose.js';
 import { assertProjectOwnership, composeProcessEnvironment, runDocker } from './docker.js';
 import type { FholdState } from './foundation.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import { requireInstall } from './state.js';
 import { readStackConfig } from './stack-config.js';
 
@@ -161,9 +161,7 @@ export async function manageCustody(
 	requireInstall(state.homeDir);
 	const config = readStackConfig(state.homeDir);
 	if (!config.ok) throw Error('Cannot read instance configuration.');
-	const lock = acquireStackLock(state.dataDir);
-	if (!lock) throw Error('Another instance operation is running.');
-	try {
+	return withStackLock(state.dataDir, async () => {
 		await assertProjectOwnership(config.config.deployment.projectName, state.stackDir);
 		const selected = await runDocker(
 			['compose', ...buildComposeCliArgs(state), 'ps', '-q', 'assistant'],
@@ -384,7 +382,5 @@ export async function manageCustody(
 			)
 		);
 		return { enabled: true, review: { ...output, approved: policy.approved } };
-	} finally {
-		releaseStackLock(lock);
-	}
+	});
 }

@@ -170,6 +170,35 @@ console.log(JSON.stringify({version:1,ok:true,value}));
 	expect(existsSync(env.FH_HOME)).toBe(false);
 });
 
+test('remote input uploads use the validated installation info and report a refused hello', async () => {
+	const { root, env } = fixture();
+	const bin = join(root, 'bin');
+	mkdirSync(bin);
+	writeFileSync(
+		join(bin, 'ssh'),
+		`#!/usr/bin/env node
+const { readFileSync } = require('node:fs');
+const command = process.argv.at(-1);
+if (command === 'uname -sm') console.log('Linux x86_64');
+else if (command.startsWith('if test -f ')) process.stdout.write('ready');
+else {
+const request = JSON.parse(readFileSync(0, 'utf8'));
+console.log(JSON.stringify(request.action === 'list' ? {version:1,ok:true,value:[]} : {version:1,ok:false,error:'Remote helper refused hello.'}));
+}
+`,
+		{ mode: 0o700 }
+	);
+	writeFileSync(join(root, 'stack.json'), '{}');
+	await run(['hosting', 'add', 'lab', '--provider', 'ssh-docker', '--host', 'lab'], env, root);
+	const result = await run(
+		['--connection', 'lab', '-n', 'agent', 'install', '--config', join(root, 'stack.json')],
+		{ ...env, PATH: `${bin}:${process.env.PATH}` },
+		root
+	);
+	expect(result.code).not.toBe(0);
+	expect(result.stderr).toContain('Remote helper refused hello.');
+});
+
 test('the CLI machine endpoint returns one envelope and never runs an unconfirmed change', async () => {
 	const { root, env } = fixture();
 	const hello = await run(['hosting', 'rpc'], env, root, '{"version":1,"action":"hello"}');

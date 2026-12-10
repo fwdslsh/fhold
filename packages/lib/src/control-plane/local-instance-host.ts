@@ -16,11 +16,6 @@ import { assistantEndpoint } from './opencode.js';
 import type { HostingAction, HostingLogOptions, HostingSnapshot } from '../dto/hosting.js';
 import { capabilities } from '../dto/hosting.js';
 
-/**
- * Concrete Docker-home operations shared by the local hosting adapter and the
- * native management server. The home directory is captured at construction;
- * no request can substitute a different target after parsing.
- */
 export async function inspectLocalInstance(homeDir: string): Promise<HostingSnapshot> {
 	const state = createFholdState(homeDir);
 	if (classifyInstall(state.homeDir) === 'not_installed') {
@@ -70,7 +65,7 @@ export async function operateLocalInstance(homeDir: string, action: HostingActio
 	if (!docker.ok) throw new Error(docker.message);
 	const state = createFholdState(homeDir);
 	requireInstall(state.homeDir);
-	// The existing activation path owns locking, recovery drain and pending intent.
+	// The existing activation path owns locking and pending intent.
 	if (action === 'stop') await deactivateComposeCommand(state);
 	else
 		await activateComposeCommand(state, [
@@ -97,7 +92,12 @@ export async function localInstanceLogs(
 	return result.stdout;
 }
 
-/** A bound local port prevents a parsed RPC request from retargeting its host calls. */
+/**
+ * Concrete Docker-home operations shared by the local hosting adapter and the
+ * native management server. The home directory is captured at construction;
+ * no request can substitute a different target after parsing.
+ * A bound local port prevents a parsed RPC request from retargeting its host calls.
+ */
 export function localDockerManagementHost(homeDir: string) {
 	return {
 		inspect: () => inspectLocalInstance(homeDir),

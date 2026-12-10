@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveFholdHome } from '@fhold/lib';
 
 import { main } from '../main.js';
 import { bootstrapInstall } from './install.js';
@@ -23,7 +24,7 @@ async function setup(): Promise<string> {
 	roots.push(root);
 	process.env.FH_HOME = join(root, 'home');
 	process.env.FH_REPO_ROOT = join(import.meta.dir, '../../../..');
-	await bootstrapInstall({ start: false });
+	await bootstrapInstall(resolveFholdHome(), { start: false });
 	return process.env.FH_HOME;
 }
 

@@ -21,8 +21,6 @@ import {
 	type SshCommandFiles
 } from '@fhold/lib';
 import { main } from '../main.js';
-import { sshHelperCommand, sshArgs } from '@fhold/lib';
-import { runHostingProcess } from '@fhold/lib';
 import { useEmbeddedSkeleton } from '../lib/embedded-assets.js';
 import { runSessionCommand } from '../lib/hosting-command.js';
 
@@ -401,16 +399,8 @@ export async function runHostedCommand(
 					localFile = join(stdinFile, 'input');
 				}
 				if (!uploader) {
-					const hello = JSON.parse(
-						await runHostingProcess(
-							'ssh',
-							[...sshArgs(connection), await sshHelperCommand(connection, 'rpc')],
-							{
-								input: JSON.stringify({ version: 1, action: 'hello' })
-							}
-						)
-					) as { value: { instancesDirectory: string } };
-					const home = name.startsWith('/') ? name : `${hello.value.instancesDirectory}/${name}`;
+					const { instancesDirectory } = await hostingProvider(connection).installation!.info();
+					const home = name.startsWith('/') ? name : `${instancesDirectory}/${name}`;
 					uploader = createSshCommandFiles(connection, home);
 				}
 				const remote = await uploader.uploadFile(localFile);

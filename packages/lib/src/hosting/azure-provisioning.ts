@@ -20,6 +20,34 @@ import {
 } from './azure-template.js';
 import { azureObject } from './azure-deployment.js';
 
+/**
+ * A redacted Azure failure: HTTP status, ARM/SDK code or credential error name only;
+ * SDK messages can carry request details and are never recorded. Sign-in, permission
+ * and validation failures are definite; anything else may be a lost response.
+ */
+function azureFailure(error: unknown): { definite: boolean; cause: string } {
+	const value = (error && typeof error === 'object' ? error : {}) as Record<string, unknown>;
+	const status = typeof value.statusCode === 'number' ? value.statusCode : undefined;
+	const code =
+		typeof value.code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(value.code)
+			? value.code
+			: undefined;
+	const credential =
+		typeof value.name === 'string' &&
+		['CredentialUnavailableError', 'AuthenticationRequiredError', 'AuthenticationError'].includes(
+			value.name
+		)
+			? value.name
+			: undefined;
+	return {
+		definite: credential !== undefined || [400, 401, 403, 422].includes(status ?? 0),
+		cause:
+			[status === undefined ? undefined : `HTTP ${status}`, code ?? credential]
+				.filter(Boolean)
+				.join(', ') || 'no Azure status'
+	};
+}
+
 export function azureProvisioning(
 	connection: Extract<HostingConnection, { kind: 'azure-container-apps' }>,
 	management: () => Promise<AzureManagement>,
@@ -178,9 +206,13 @@ export function azureProvisioning(
 			);
 			await poller.pollUntilDone({ abortSignal: AbortSignal.timeout(20 * 60_000) });
 			return saved;
-		} catch {
-			const rejected =
-				initial && initial.status >= 400 && initial.status < 500 && initial.status !== 408;
+		} catch (error) {
+			const failure = azureFailure(error);
+			// Without an initial response, a definite sign-in, permission or validation
+			// failure means Azure never accepted the request.
+			const rejected = initial
+				? initial.status >= 400 && initial.status < 500 && initial.status !== 408
+				: failure.definite;
 			const terminalFailure =
 				initial &&
 				initial.status >= 200 &&
@@ -191,10 +223,10 @@ export function azureProvisioning(
 				state: rejected || terminalFailure ? 'failed' : 'unknown',
 				...(rejected ? { initialRejected: true } : {}),
 				message: rejected
-					? `Azure rejected the initial deployment request (HTTP ${initial!.status}${initial!.code ? `, ${initial!.code}` : ''}). Inspect the Azure deployment or activity log for details, correct the problem, and explicitly retry the failed step.`
+					? `Azure rejected the initial deployment request (${initial ? `HTTP ${initial.status}${initial.code ? `, ${initial.code}` : ''}` : failure.cause}). Inspect the Azure deployment or activity log for details, correct the problem, and explicitly retry the failed step.`
 					: terminalFailure
 						? 'Azure reported the deployment failed or was canceled. Inspect the Azure deployment or activity log. Explicit retry reuses the recorded settings; correct an external cause first, or choose a new installation target if those settings are invalid.'
-						: 'Deployment submission/completion is unconfirmed. Resume observes the named deployment without replaying it.'
+						: `Deployment submission/completion is unconfirmed (${failure.cause}). Resume observes the named deployment without replaying it.`
 			});
 		}
 	}
@@ -319,12 +351,14 @@ export function azureProvisioning(
 			saved = save({ ...saved, state: 'submitted', step: 'initialization' });
 			try {
 				await sdk.startJob(names.job).pollUntilDone({ abortSignal: AbortSignal.timeout(120_000) });
-			} catch {
+			} catch (error) {
+				const failure = azureFailure(error);
 				return save({
 					...saved,
-					state: 'unknown',
-					message:
-						'Initialization submission is unconfirmed. Resume inspects the existing job executions without starting another.'
+					state: failure.definite ? 'failed' : 'unknown',
+					message: failure.definite
+						? `Azure refused to start initialization (${failure.cause}). Correct the sign-in, permission or request problem; resume inspects the existing job executions without starting another.`
+						: `Initialization submission is unconfirmed (${failure.cause}). Resume inspects the existing job executions without starting another.`
 				});
 			}
 		}
@@ -347,12 +381,14 @@ export function azureProvisioning(
 						{ signal }
 					);
 				} while (Date.now() < deadline);
-			} catch {
+			} catch (error) {
+				const failure = azureFailure(error);
 				return save({
 					...saved,
-					state: 'unknown',
-					message:
-						'Initialization observation ended. Resume inspects the existing execution; it does not start another.'
+					state: failure.definite ? 'failed' : 'unknown',
+					message: failure.definite
+						? `Azure refused to show initialization executions (${failure.cause}). Correct the sign-in or permission problem; resume inspects the existing execution and does not start another.`
+						: `Initialization observation ended (${failure.cause}). Resume inspects the existing execution; it does not start another.`
 				});
 			}
 			if (executions.length !== 1)
@@ -384,13 +420,15 @@ export function azureProvisioning(
 			let deployed: Record<string, unknown>;
 			try {
 				deployed = await sdk.deployment(`${reference}-app`);
-			} catch {
+			} catch (error) {
 				if (saved.initialRejected && saved.state === 'failed') return saved;
+				const failure = azureFailure(error);
 				return save({
 					...saved,
-					state: 'unknown',
-					message:
-						'Application submission is unconfirmed. Inspect the named Azure deployment before further action.'
+					state: failure.definite ? 'failed' : 'unknown',
+					message: failure.definite
+						? `Azure refused to show the application deployment (${failure.cause}). Correct the sign-in or permission problem, then inspect the named Azure deployment before further action.`
+						: `Application submission is unconfirmed (${failure.cause}). Inspect the named Azure deployment before further action.`
 				});
 			}
 			const status = azureObject(deployed.properties).provisioningState;
@@ -403,12 +441,12 @@ export function azureProvisioning(
 			// This exact generated job was shown in preview. Data/identity/infrastructure are retained.
 			try {
 				await sdk.deleteJob(names.job).pollUntilDone({ abortSignal: AbortSignal.timeout(120_000) });
-			} catch {
+			} catch (error) {
 				return save({
 					...saved,
 					state: 'completed',
 					step: 'deployed',
-					message: `Assistant deployed. Temporary job ${names.job} remains; review its cleanup in Azure. Connect explicitly to verify native readiness.`
+					message: `Assistant deployed. Temporary job ${names.job} remains (${azureFailure(error).cause}); review its cleanup in Azure. Connect explicitly to verify native readiness.`
 				});
 			}
 			return save({

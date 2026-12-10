@@ -3,6 +3,7 @@ import { createServer, connect, isIP } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { dialAddress } from '../control-plane/foundation.js';
 import { sshArgs } from '../control-plane/ssh-native.js';
 import {
 	hostingFailure,
@@ -82,8 +83,7 @@ export class SshTunnel {
 			? join((this.controlDirectory = mkdtempSync(join(tmpdir(), 'fh-ssh-'))), 'c')
 			: undefined;
 		const forwards = targets.flatMap((target, index) => {
-			const bind =
-				target.bind === '0.0.0.0' ? '127.0.0.1' : target.bind === '::' ? '::1' : target.bind;
+			const bind = dialAddress(target.bind);
 			return [
 				'-L',
 				`127.0.0.1:${ports[index]}:${isIP(bind) === 6 ? `[${bind}]` : bind}:${target.port}`

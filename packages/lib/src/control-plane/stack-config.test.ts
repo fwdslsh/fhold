@@ -149,10 +149,15 @@ describe('StackConfig', () => {
 		).toBe(false);
 		const existing = parseStackConfig({
 			...config,
-			assistant: { bindAddress: '127.0.0.1', port: 3810, automaticMemory: false }
+			assistant: { bindAddress: '127.0.0.1', port: 3810 }
 		});
 		expect(existing.ok && existing.config.assistant).toMatchObject({ timezone: hostTimezone() });
-		expect(existing.ok && existing.config.assistant).not.toHaveProperty('automaticMemory');
+		expect(
+			parseStackConfig({
+				...config,
+				assistant: { bindAddress: '127.0.0.1', port: 3810, automaticMemory: false }
+			})
+		).toEqual({ ok: false, error: 'stack config contains unsupported settings' });
 	});
 
 	it('rejects invalid versions, binds, credentials, and portal references', () => {

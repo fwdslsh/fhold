@@ -6,7 +6,7 @@ import {
 	runDocker
 } from './docker.js';
 import type { FholdState } from './foundation.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import { requireInstall } from './state.js';
 
 export type CodexRecallReview = {
@@ -106,11 +106,5 @@ export async function changeCodexRecall(
 	)
 		throw new Error('Review the current AKM hooks and explicitly confirm your choice first.');
 	requireInstall(state.homeDir);
-	const lock = acquireStackLock(state.dataDir);
-	if (!lock) throw new Error('Another stack operation is running.');
-	try {
-		return await invoke(state, action, digest);
-	} finally {
-		releaseStackLock(lock);
-	}
+	return withStackLock(state.dataDir, () => invoke(state, action, digest));
 }

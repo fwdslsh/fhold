@@ -29,7 +29,7 @@ import {
 	setProviderApiKey,
 	restartStatus
 } from '../packages/lib/src/index.js';
-import { readAssistantConfig } from '../packages/lib/src/control-plane/opencode.js';
+import { localNativeAgent } from '../packages/lib/src/control-plane/opencode.js';
 import { verifyNativeGuardian } from '../packages/guardian/scripts/native-test-helper.js';
 
 const MODEL_SERVER = String.raw`
@@ -316,7 +316,7 @@ it.skipIf(process.env.FH_NATIVE_PROVIDER_TESTS !== '1')(
 			]) assert.equal((await execute('docker', ['exec', cid, 'cat', target])).stdout, readFileSync(join(home, source), 'utf8'));
 			await execute('docker', ['exec', cid, 'test', '!', '-e', '/etc/codex/hooks.json']);
 			await execute('docker', ['exec', cid, 'test', '!', '-e', '/etc/claude-code/managed-settings.d/10-fhold.json']);
-			const effective = await readAssistantConfig(home);
+			const effective = await localNativeAgent(home).readConfig();
 			assert.deepEqual(effective.permissions, JSON.parse(readFileSync(managedPaths[0], 'utf8')).permissions);
 			const writableConfig = mounts.filter(
 				(item) => item.Destination === '/home/fhold/.config/opencode' && item.RW
@@ -327,7 +327,7 @@ it.skipIf(process.env.FH_NATIVE_PROVIDER_TESTS !== '1')(
 			stages.push(
 				'normal CLI install/start; writable native user settings directory, managed plugins and system policy read-only'
 			);
-			const before = await readAssistantConfig(home);
+			const before = await localNativeAgent(home).readConfig();
 			await setProviderApiKey(home, 'anthropic', 'synthetic-unrelated-key');
 			await syncRequests();
 			assert.equal(posts().length, 0);
@@ -342,7 +342,7 @@ it.skipIf(process.env.FH_NATIVE_PROVIDER_TESTS !== '1')(
 				const summary = settings.providers.find((item) => item.id === provider);
 				assert(summary?.models?.some((model) => model.id === 'team/qa-model'));
 				assert.equal(summary?.disabled, false);
-				assert.equal((await readAssistantConfig(home)).model, before.model);
+				assert.equal((await localNativeAgent(home).readConfig()).model, before.model);
 				await syncRequests();
 				assert.equal(posts().length, 0);
 			}
@@ -366,10 +366,10 @@ it.skipIf(process.env.FH_NATIVE_PROVIDER_TESTS !== '1')(
 				timeoutMs: 20000
 			});
 			assert.equal(tested.ok, true, JSON.stringify(tested));
-			assert.equal((await readAssistantConfig(home)).model, before.model);
+			assert.equal((await localNativeAgent(home).readConfig()).model, before.model);
 			const used = await useProviderModel(home, 'qa-ollama', 'team/qa-model');
 			assert.deepEqual(used.currentModel, { provider: 'qa-ollama', model: 'team/qa-model' });
-			assert.deepEqual((await readAssistantConfig(home)).model, {
+			assert.deepEqual((await localNativeAgent(home).readConfig()).model, {
 				providerID: 'qa-ollama',
 				model: 'team/qa-model'
 			});
@@ -388,7 +388,7 @@ it.skipIf(process.env.FH_NATIVE_PROVIDER_TESTS !== '1')(
 				url: editedUrl,
 				model: 'team/edited-model'
 			});
-			assert.deepEqual((await readAssistantConfig(home)).model, {
+			assert.deepEqual((await localNativeAgent(home).readConfig()).model, {
 				providerID: 'qa-ollama',
 				model: 'team/qa-model'
 			});
@@ -400,7 +400,7 @@ it.skipIf(process.env.FH_NATIVE_PROVIDER_TESTS !== '1')(
 			assert.equal(edited.ok, true, JSON.stringify(edited));
 			await syncRequests();
 			assert.equal(posts().at(-1)?.path, '/edited/v1/chat/completions');
-			assert.deepEqual((await readAssistantConfig(home)).model, {
+			assert.deepEqual((await localNativeAgent(home).readConfig()).model, {
 				providerID: 'qa-ollama',
 				model: 'team/qa-model'
 			});
@@ -475,7 +475,7 @@ it.skipIf(process.env.FH_NATIVE_PROVIDER_TESTS !== '1')(
 				removeProviderSetup(home, 'qa-ollama', { endpoint: true }),
 				/another model/i
 			);
-			assert.deepEqual((await readAssistantConfig(home)).model, {
+			assert.deepEqual((await localNativeAgent(home).readConfig()).model, {
 				providerID: 'qa-ollama',
 				model: 'team/qa-model'
 			});

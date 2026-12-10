@@ -1,6 +1,8 @@
 import { describe, expect, it, spyOn } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defaultFholdHome, resolveFholdHome } from '@fhold/lib';
+import { defaultFholdHome, installHome, markInstalled, resolveFholdHome } from '@fhold/lib';
 
 import { helpText, main } from './main.js';
 
@@ -83,6 +85,48 @@ describe('CLI help', () => {
 			if (previous === undefined) delete process.env.FH_HOME;
 			else process.env.FH_HOME = previous;
 			output.mockRestore();
+		}
+	});
+});
+
+describe('instance selection', () => {
+	it('passes the selected home to commands without setting FH_HOME while they run', async () => {
+		const previous = process.env.FH_HOME;
+		let seen: string | undefined = 'unset';
+		const output = spyOn(console, 'log').mockImplementation(() => {
+			seen = process.env.FH_HOME;
+		});
+		try {
+			delete process.env.FH_HOME;
+			await main(['config', 'path', '--name', 'selected-agent']);
+			expect(seen).toBeUndefined();
+			expect(output.mock.calls.at(-1)?.[0]).toBe(join(resolveFholdHome(defaultFholdHome('selected-agent')), 'state', 'stack.json'));
+		} finally {
+			if (previous === undefined) delete process.env.FH_HOME;
+			else process.env.FH_HOME = previous;
+			output.mockRestore();
+		}
+	});
+});
+
+describe('automatic start', () => {
+	it('reports a missing OpenCode password instead of treating the Assistant as not running', async () => {
+		const root = mkdtempSync(join(tmpdir(), 'fhold-autorun-test-'));
+		const previous = { home: process.env.FH_HOME, docker: process.env.FH_DOCKER_BIN };
+		try {
+			const home = join(root, 'home');
+			await installHome({ homeDir: home, automaticPorts: false });
+			markInstalled(home);
+			rmSync(join(home, 'state/secrets/fhold_opencode_password'));
+			process.env.FH_HOME = home;
+			process.env.FH_DOCKER_BIN = join(root, 'missing-docker');
+			await expect(main([])).rejects.toThrow('OpenCode password is missing');
+		} finally {
+			if (previous.home === undefined) delete process.env.FH_HOME;
+			else process.env.FH_HOME = previous.home;
+			if (previous.docker === undefined) delete process.env.FH_DOCKER_BIN;
+			else process.env.FH_DOCKER_BIN = previous.docker;
+			rmSync(root, { recursive: true, force: true });
 		}
 	});
 });

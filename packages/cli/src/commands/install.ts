@@ -34,7 +34,7 @@ async function readConfigFile(path: string): Promise<unknown> {
 	}
 }
 
-export async function bootstrapInstall(options: InstallOptions): Promise<void> {
+export async function bootstrapInstall(homeDir: string, options: InstallOptions): Promise<void> {
 	// Validate operator input before writing any installation state, so a typo
 	// remains a retryable fresh install rather than a half-materialized home.
 	const supplied = options.configFile
@@ -43,7 +43,7 @@ export async function bootstrapInstall(options: InstallOptions): Promise<void> {
 	if (supplied && !supplied.ok) throw new Error(supplied.error);
 	const name = supplied?.ok ? supplied.config.deployment.projectName : process.env.FH_PROJECT_NAME?.trim() || undefined;
 	if (name !== undefined) assertInstallInstanceName(name);
-	const state = createFholdState(undefined, name);
+	const state = createFholdState(homeDir);
 	if (classifyInstall(state.homeDir) !== 'not_installed') {
 		throw new Error('fhold is already installed. Use `fhold update` to refresh it.');
 	}
@@ -74,7 +74,7 @@ export async function bootstrapInstall(options: InstallOptions): Promise<void> {
 	);
 }
 
-export default defineCommand({
+export default (homeDir: string) => defineCommand({
 	meta: {
 		name: 'install',
 		description: 'Install fhold and guide provider readiness'
@@ -94,7 +94,7 @@ export default defineCommand({
 	},
 	async run({ args }) {
 		if (args.edition !== undefined && !isAssistantEdition(args.edition)) throw new Error('Unknown Assistant edition. Use aio, slim, claude or codex.');
-		await bootstrapInstall({
+		await bootstrapInstall(homeDir, {
 			start: args.start !== false,
 			edition: args.edition as AssistantEdition | undefined,
 			configFile: args.config ? String(args.config) : undefined

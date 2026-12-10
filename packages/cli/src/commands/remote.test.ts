@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveFholdHome } from '@fhold/lib';
 import {
 	beginRemoteEnable,
 	disableRemote,
@@ -45,7 +46,7 @@ async function guidedFixture(failure = false) {
 	const root = mkdtempSync(join(tmpdir(), 'fhold-guided-remote-fixture-'));
 	process.env.FH_HOME = join(root, 'home');
 	process.env.FH_REPO_ROOT = join(import.meta.dir, '../../../..');
-	await bootstrapInstall({ start: false });
+	await bootstrapInstall(resolveFholdHome(), { start: false });
 	const state = createFholdState();
 	// Keep the non-target worker off in this isolated native enable fixture.
 	const initial = readStackConfig(state.homeDir);
@@ -257,7 +258,7 @@ for (const tool of ['codex', 'claude'] as const) {
 				const root = mkdtempSync(join(tmpdir(), 'fhold-readonly-remote-'));
 				process.env.FH_HOME = join(root, 'home');
 				process.env.FH_REPO_ROOT = join(import.meta.dir, '../../../..');
-				await bootstrapInstall({ start: false });
+				await bootstrapInstall(resolveFholdHome(), { start: false });
 				const state = createFholdState();
 				const config = readStackConfig(state.homeDir);
 				if (!config.ok) throw new Error(config.error);

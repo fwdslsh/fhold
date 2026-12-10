@@ -38,7 +38,7 @@ export function describeRecall(review: CodexRecallReview): string {
 
 async function guideRecall(
 	reader: ReturnType<typeof createInterface>,
-	homeDir?: string
+	homeDir: string
 ): Promise<void> {
 	const state = createFholdState(homeDir);
 	const review = await reviewCodexRecall(state);
@@ -63,7 +63,7 @@ async function guideRecall(
 
 export async function enableRemote(
 	toolValue: unknown,
-	options: { homeDir?: string; trust?: boolean; browser?: boolean; sandbox?: string } = {}
+	options: { homeDir: string; trust?: boolean; browser?: boolean; sandbox?: string }
 ): Promise<void> {
 	const tool = remoteTool(toolValue);
 	if (options.sandbox !== undefined && !isCodexSandbox(options.sandbox))
@@ -161,7 +161,7 @@ export async function enableRemote(
 	}
 }
 
-const enable = defineCommand({
+const enable = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'enable',
 		description: 'Guide experimental native sign-in, trust, sandbox checks, and remote startup'
@@ -185,24 +185,24 @@ const enable = defineCommand({
 		}
 	},
 	run: async ({ args }) =>
-		enableRemote(args.tool, { trust: args.trust, browser: args.browser, sandbox: args.sandbox })
+		enableRemote(args.tool, { homeDir, trust: args.trust, browser: args.browser, sandbox: args.sandbox })
 });
 
-const disable = defineCommand({
+const disable = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'disable',
 		description: 'Save disabled remote startup; apply separately without removing account state'
 	},
 	args: { tool: { type: 'positional', required: true, description: 'codex or claude' } },
 	run: async ({ args }) => {
-		await disableRemote(createFholdState(), args.tool);
+		await disableRemote(createFholdState(homeDir), args.tool);
 		console.log(
 			'Remote startup disable saved. Running workers are unchanged until you explicitly apply with fhold restart (or fhold start for a stopped instance). Account state is retained; revoke devices through the vendor.'
 		);
 	}
 });
 
-const recall = defineCommand({
+const recall = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'recall',
 		description: 'Review and approve Codex automatic knowledge recall using native hook trust'
@@ -233,7 +233,7 @@ const recall = defineCommand({
 		if (args.tool !== 'codex') throw new Error('Knowledge hook review is for codex.');
 		if ((args.approve && args.off) || (args.status && (args.approve || args.off)))
 			throw new Error('Choose status, approve, or off.');
-		const state = createFholdState();
+		const state = createFholdState(homeDir);
 		if (args.approve || args.off) {
 			console.log(
 				JSON.stringify(
@@ -250,7 +250,7 @@ const recall = defineCommand({
 				);
 			const reader = createInterface({ input: process.stdin, output: process.stdout });
 			try {
-				await guideRecall(reader);
+				await guideRecall(reader, homeDir);
 			} finally {
 				reader.close();
 			}
@@ -271,7 +271,7 @@ export function remoteExecArguments(action: string, tool: string): string[] {
 	throw new Error('Choose setup, pair, status, or logs.');
 }
 
-function command(action: 'setup' | 'pair' | 'status' | 'logs') {
+function command(homeDir: string, action: 'setup' | 'pair' | 'status' | 'logs') {
 	return defineCommand({
 		meta: {
 			name: action,
@@ -287,7 +287,7 @@ function command(action: 'setup' | 'pair' | 'status' | 'logs') {
 		run: async ({ args }) => {
 			const tool = String(args.tool);
 			const nativeArgs = remoteExecArguments(action, tool);
-			const state = createFholdState();
+			const state = createFholdState(homeDir);
 			requireInstall(state.homeDir);
 			const parsed = readStackConfig(state.homeDir);
 			if (!parsed.ok) throw new Error(parsed.error);
@@ -351,7 +351,7 @@ function command(action: 'setup' | 'pair' | 'status' | 'logs') {
 			if (action === 'setup' && tool === 'codex') {
 				const reader = createInterface({ input: process.stdin, output: process.stdout });
 				try {
-					await guideRecall(reader);
+					await guideRecall(reader, homeDir);
 				} finally {
 					reader.close();
 				}
@@ -378,18 +378,18 @@ function command(action: 'setup' | 'pair' | 'status' | 'logs') {
 	});
 }
 
-export default defineCommand({
+export default (homeDir: string) => defineCommand({
 	meta: {
 		name: 'remote',
 		description: 'Set up experimental native Codex / Claude Code remote sessions'
 	},
 	subCommands: {
-		enable,
-		disable,
-		recall,
-		setup: command('setup'),
-		pair: command('pair'),
-		status: command('status'),
-		logs: command('logs')
+		enable: enable(homeDir),
+		disable: disable(homeDir),
+		recall: recall(homeDir),
+		setup: command(homeDir, 'setup'),
+		pair: command(homeDir, 'pair'),
+		status: command(homeDir, 'status'),
+		logs: command(homeDir, 'logs')
 	}
 });

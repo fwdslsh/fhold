@@ -1,11 +1,10 @@
 import { defineCommand } from 'citty';
-import { updateHome, createFholdState } from '@fhold/lib';
+import { updateHome } from '@fhold/lib';
 
 import { useEmbeddedSkeleton } from '../lib/embedded-assets.js';
-export async function updateStack(options: { start: boolean; pull?: boolean }): Promise<void> {
-	const state = createFholdState();
+export async function updateStack(homeDir: string, options: { start: boolean; pull?: boolean }): Promise<void> {
 	await useEmbeddedSkeleton();
-	await updateHome({ homeDir: state.homeDir, ...options });
+	await updateHome({ homeDir, ...options });
 	console.log(
 		options.start
 			? 'fhold managed assets refreshed and containers recreated successfully.'
@@ -13,7 +12,7 @@ export async function updateStack(options: { start: boolean; pull?: boolean }): 
 	);
 }
 
-export default defineCommand({
+export default (homeDir: string) => defineCommand({
 	meta: {
 		name: 'update',
 		description: 'Refresh an existing fhold stack without deleting user data'
@@ -31,6 +30,6 @@ export default defineCommand({
 		}
 	},
 	async run({ args }) {
-		await updateStack({ start: args.start !== false, pull: args.pull });
+		await updateStack(homeDir, { start: args.start !== false, pull: args.pull });
 	}
 });

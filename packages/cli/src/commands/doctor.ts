@@ -41,9 +41,10 @@ function fileCheck(
 }
 
 export async function diagnoseStack(
+	homeDir: string,
 	options: { readiness?: boolean } = {}
 ): Promise<{ ok: boolean; checks: Check[] }> {
-	const state = createFholdState();
+	const state = createFholdState(homeDir);
 	requireInstall(state.homeDir);
 	const checks: Check[] = [];
 	checks.push({
@@ -119,7 +120,7 @@ export async function diagnoseStack(
 	return { ok: checks.every((check) => check.ok || check.advisory), checks };
 }
 
-export default defineCommand({
+export default (homeDir: string) => defineCommand({
 	meta: { name: 'doctor', description: 'Check stack configuration, credentials, and Docker' },
 	args: {
 		json: { type: 'boolean', description: 'Print machine-readable JSON', default: false },
@@ -130,7 +131,7 @@ export default defineCommand({
 		}
 	},
 	run: async ({ args }) => {
-		const result = await diagnoseStack({ readiness: args.readiness === true });
+		const result = await diagnoseStack(homeDir, { readiness: args.readiness === true });
 		if (args.json) {
 			console.log(JSON.stringify(result, null, 2));
 		} else {

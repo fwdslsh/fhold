@@ -28,7 +28,7 @@ import { classifyInstall, ensureRuntime } from './state.js';
 import { createFholdState } from './foundation.js';
 import { readSeedFile } from './seed.js';
 import { importProviderCredentials, PROVIDER_CREDENTIAL_EXPORT } from './provider-transfer.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import {
 	assertSafePortablePath,
 	hasInlineProviderCredentials,
@@ -287,7 +287,6 @@ function pristineDestination(relativePath: string, path: string): boolean {
 		}
 	}
 	const text = readFileSync(path, 'utf8').trim();
-	if (relativePath === 'knowledge/secrets/auth.json') return text === '' || text === '{}';
 	if (relativePath === 'knowledge/env/user.env') return text === '';
 	return false;
 }
@@ -526,9 +525,6 @@ export function planRestore(options: RestoreOptions): RestorePlan {
 	if (options.includeProviderAuth) {
 		if (verifiedBackupFiles.files.has(PROVIDER_CREDENTIAL_EXPORT))
 			providerFiles.push(PROVIDER_CREDENTIAL_EXPORT);
-		const authPath = 'knowledge/secrets/auth.json';
-		assertSafePortablePath(sourceHome, authPath, true);
-		if (existsSync(join(sourceHome, authPath))) providerFiles.push(authPath);
 		for (const relativePath of new Set(providerFiles)) {
 			const source = join(sourceHome, relativePath);
 			readProviderSecretFile(sourceHome, relativePath);
@@ -679,13 +675,7 @@ export async function applyRestore(
 	const source = realDirectory(options.sourceHome, 'Restore source');
 	const destination = realDirectory(options.destinationHome, 'Restore destination');
 	assertDisjointHomes(source, destination);
-	const lock = acquireStackLock(join(destination, 'data'));
-	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
-	try {
-		return await applyRestoreLocked(options, expectedDigest);
-	} finally {
-		releaseStackLock(lock);
-	}
+	return withStackLock(join(destination, 'data'), () => applyRestoreLocked(options, expectedDigest));
 }
 
 async function applyRestoreLocked(

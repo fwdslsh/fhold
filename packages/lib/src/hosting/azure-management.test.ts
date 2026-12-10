@@ -2,24 +2,24 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { azureClient, type AzureManagement, type AzurePoller } from '../hosting/azure-client.js';
+import { azureClient, type AzureManagement, type AzurePoller } from './azure-client.js';
 import {
 	azureDeploymentOperations,
 	azureDeploymentPatch,
 	azureObject
-} from '../hosting/azure-deployment.js';
-import { azureProvisioning } from '../hosting/azure-provisioning.js';
-import { azureRecovery } from '../hosting/azure-recovery.js';
+} from './azure-deployment.js';
+import { azureProvisioning } from './azure-provisioning.js';
+import { azureRecovery } from './azure-recovery.js';
 import {
 	azureApplicationTemplate,
 	azureInfrastructureTemplate,
 	azureInstallNames,
 	type AzureInstallRequest
-} from '../hosting/azure-template.js';
-import { HostingPreferencesStore } from '../hosting/preferences.js';
+} from './azure-template.js';
+import { HostingPreferencesStore } from './preferences.js';
 import { invokeOperation, supportedOperation } from '../management/contracts.js';
-import { defaultRecoverySettings } from './recovery-config.js';
-import { parseProvisioningRequest } from './provisioning-input.js';
+import { defaultRecoverySettings } from '../control-plane/recovery-config.js';
+import { parseProvisioningRequest } from '../control-plane/provisioning-input.js';
 
 const connection = {
 	kind: 'azure-container-apps' as const,
@@ -854,6 +854,41 @@ test('unknown job submission is never started again by resume or retry', async (
 		)
 	).rejects.toThrow('confirmed failed');
 	expect(f.submissions.filter((item) => item === 'lost-start')).toHaveLength(1);
+});
+test('sign-in, permission and validation failures are failed with a redacted cause; lost responses stay unknown', async () => {
+	const signedOut = provisioningFixture();
+	signedOut.sdk.deploy = () => {
+		throw Object.assign(new Error('private token detail'), { name: 'CredentialUnavailableError' });
+	};
+	const deploy = await invokeOperation(signedOut.operations.install, input, confirm);
+	expect(deploy.state).toBe('failed');
+	expect(deploy.initialRejected).toBe(true);
+	expect(deploy.message).toContain('CredentialUnavailableError');
+	expect(deploy.message).not.toContain('private token detail');
+	for (const [error, expected, cause] of [
+		[Object.assign(new Error('private body'), { statusCode: 403, code: 'AuthorizationFailed' }), 'failed', 'HTTP 403, AuthorizationFailed'],
+		[Object.assign(new Error('private body'), { statusCode: 401 }), 'failed', 'HTTP 401'],
+		[Object.assign(new Error('private body'), { statusCode: 400, code: 'ValidationError' }), 'failed', 'HTTP 400, ValidationError'],
+		[Object.assign(new Error('private body'), { code: 'ECONNRESET' }), 'unknown', 'ECONNRESET'],
+		[new Error('private body'), 'unknown', 'no Azure status']
+	] as const) {
+		const f = provisioningFixture();
+		f.sdk.startJob = () => {
+			throw error;
+		};
+		f.sdk.jobExecutions = async () => [];
+		const result = await invokeOperation(f.operations.install, input, confirm);
+		expect(result.state).toBe(expected);
+		expect(result.message).toContain(cause);
+		expect(result.message).not.toContain('private body');
+	}
+	const cleanup = provisioningFixture();
+	cleanup.sdk.deleteJob = () => {
+		throw Object.assign(new Error('private body'), { statusCode: 403, code: 'AuthorizationFailed' });
+	};
+	const deployed = await invokeOperation(cleanup.operations.install, input, confirm);
+	expect(deployed.state).toBe('completed');
+	expect(deployed.message).toContain('HTTP 403, AuthorizationFailed');
 });
 test('an initial rejected deployment is persisted and only explicitly retried; uncertain submission is not', async () => {
 	for (const status of [400, 408, 500]) {

@@ -4,7 +4,6 @@ import {
 	directoryRecoveryDestination,
 	recoverySnapshot,
 	recoveryStatus,
-	resolveFholdHome,
 	runRecoveryOperation,
 	saveRecoveryCredential,
 	saveRecoverySettings
@@ -17,7 +16,7 @@ function inputFile(path: string, limit: number): string {
 	return readFileSync(path, 'utf8');
 }
 
-const configure = defineCommand({
+const configure = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'configure',
 		description: 'Save runtime recovery settings without restarting containers'
@@ -66,8 +65,7 @@ const configure = defineCommand({
 		if (args.directory && args.to) throw new Error('Use --directory or --to, not both.');
 		if (args.managedIdentity && args.connectionString)
 			throw new Error('Choose one storage authentication source.');
-		const home = resolveFholdHome();
-		const current = recoverySnapshot(home);
+		const current = recoverySnapshot(homeDir);
 		const settings = { ...current.settings };
 		if (args.directory || args.to) {
 			settings.destination = args.directory
@@ -93,7 +91,7 @@ const configure = defineCommand({
 		const selection = args.selectionFile
 			? (JSON.parse(inputFile(String(args.selectionFile), 4 * 1024 * 1024)) as unknown)
 			: current.selection;
-		const saved = saveRecoverySettings(home, {
+		const saved = saveRecoverySettings(homeDir, {
 			settings,
 			selection,
 			baselineDigest: current.digest
@@ -105,15 +103,14 @@ const configure = defineCommand({
 	}
 });
 
-const disable = defineCommand({
+const disable = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'disable',
 		description: 'Disable recovery on the next restart; preserve all checkpoints and credentials'
 	},
 	run() {
-		const home = resolveFholdHome();
-		const current = recoverySnapshot(home);
-		saveRecoverySettings(home, {
+		const current = recoverySnapshot(homeDir);
+		saveRecoverySettings(homeDir, {
 			settings: { ...current.settings, enabled: false },
 			selection: current.selection,
 			baselineDigest: current.digest
@@ -124,7 +121,7 @@ const disable = defineCommand({
 	}
 });
 
-const credential = defineCommand({
+const credential = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'credential',
 		description: 'Store a private standard Blob connection-string file without displaying it'
@@ -136,36 +133,36 @@ const credential = defineCommand({
 		const path = String(args.from);
 		if ((lstatSync(path).mode & 0o077) !== 0)
 			throw new Error('The storage credential input must be private (mode 600 or 400).');
-		saveRecoveryCredential(resolveFholdHome(), inputFile(path, 16_384));
+		saveRecoveryCredential(homeDir, inputFile(path, 16_384));
 		console.log('Private recovery credential saved. Restart to apply; the value was not printed.');
 	}
 });
 
-const inspect = defineCommand({
+const inspect = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'inspect',
 		description: 'Read-only private inspection of saved container coverage'
 	},
 	async run() {
-		console.log(await runRecoveryOperation(resolveFholdHome(), 'inspect'));
+		console.log(await runRecoveryOperation(homeDir, 'inspect'));
 	}
 });
-const status = defineCommand({
+const status = (homeDir: string) => defineCommand({
 	meta: { name: 'status', description: 'Read-only current Assistant checkpoint status' },
 	async run() {
-		console.log(JSON.stringify(await recoveryStatus(resolveFholdHome()), null, 2));
+		console.log(JSON.stringify(await recoveryStatus(homeDir), null, 2));
 	}
 });
-const show = defineCommand({
+const show = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'show',
 		description: 'Show recovery settings, selection and credential presence, never its value'
 	},
 	run() {
-		console.log(JSON.stringify(recoverySnapshot(resolveFholdHome()), null, 2));
+		console.log(JSON.stringify(recoverySnapshot(homeDir), null, 2));
 	}
 });
-const init = defineCommand({
+const init = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'init',
 		description: 'Initialize a genuinely unused recovery namespace while the instance is stopped'
@@ -178,11 +175,11 @@ const init = defineCommand({
 	},
 	async run({ args }) {
 		console.log(
-			await runRecoveryOperation(resolveFholdHome(), 'init', args.confirmNewInstance === true)
+			await runRecoveryOperation(homeDir, 'init', args.confirmNewInstance === true)
 		);
 	}
 });
-const restore = defineCommand({
+const restore = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'restore',
 		description:
@@ -196,24 +193,24 @@ const restore = defineCommand({
 	},
 	async run({ args }) {
 		console.log(
-			await runRecoveryOperation(resolveFholdHome(), 'restore', args.confirmStopped === true)
+			await runRecoveryOperation(homeDir, 'restore', args.confirmStopped === true)
 		);
 	}
 });
 
-export default defineCommand({
+export default (homeDir: string) => defineCommand({
 	meta: {
 		name: 'recovery',
 		description: 'Configure Assistant backups or export, preview and import checkpoint packages'
 	},
 	subCommands: {
-		configure,
-		disable,
-		credential,
-		show,
-		inspect,
-		status,
-		init,
-		restore
+		configure: configure(homeDir),
+		disable: disable(homeDir),
+		credential: credential(homeDir),
+		show: show(homeDir),
+		inspect: inspect(homeDir),
+		status: status(homeDir),
+		init: init(homeDir),
+		restore: restore(homeDir)
 	}
 });

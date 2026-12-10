@@ -24,10 +24,6 @@ async function credentialsJob({ snapshot, open, api }: NativeWorkerContext): Pro
 	if (!importing) {
 		fs.mkdirSync('/tmp/data/opencode', { recursive: true, mode: 0o700 });
 		snapshot('/source/opencode.db', '/tmp/data/opencode/opencode.db');
-		// OpenCode imports a legacy auth.json beside a database that predates its
-		// one-time credential migration; current databases ignore it.
-		if (fs.existsSync('/legacy/auth.json'))
-			fs.copyFileSync('/legacy/auth.json', '/tmp/data/opencode/auth.json');
 	}
 	await open(importing ? '/target' : '/tmp/data');
 	const current = ((await api('/credential')) as { data: Credential[] }).data;
@@ -106,11 +102,6 @@ async function transfer(home: string, contents?: Buffer): Promise<Buffer> {
 				? `type=bind,src=${join(home, 'data/assistant/.local/share')},dst=/target`
 				: `type=bind,src=${runtime},dst=/source,readonly`
 		];
-		const legacy = 'knowledge/secrets/auth.json';
-		if (!contents && existsSync(join(home, legacy))) {
-			assertSafePortablePath(home, legacy);
-			mounts.push('--mount', `type=bind,src=${join(home, legacy)},dst=/legacy/auth.json,readonly`);
-		}
 		await runNativeWorker(image, mounts, credentialsJob, [
 			`FH_NATIVE_TRANSFER=${contents ? 'import' : 'export'}`
 		]);

@@ -196,16 +196,18 @@ describe('fhold own-backup restore', async () => {
 			destinationHome: destination,
 			includeProviderAuth: true
 		});
-		expect(plan.entries.filter((entry) => entry.category === 'secret')).toHaveLength(2);
+		expect(plan.entries.filter((entry) => entry.category === 'secret')).toHaveLength(1);
 		expect(JSON.stringify(plan)).not.toContain('private-provider-key');
 		expect(JSON.stringify(plan)).not.toContain('auth-key');
 		const key = join(destination, 'knowledge', 'secrets', 'providers', 'personal.key');
 		expect(readFileSync(key, 'utf8')).toBe('private-provider-key');
 		if (process.platform !== 'win32') expect(lstatSync(key).mode & 0o777).toBe(0o600);
-		// Restored verbatim to the path the stack mounts as OpenCode's auth.json.
-		expect(readFileSync(join(destination, 'knowledge', 'secrets', 'auth.json'), 'utf8')).toBe(
-			legacy
+		// A legacy auth.json is never carried; native sign-ins transfer through OpenCode.
+		expect(plan.entries.some((entry) => entry.relativeSource.endsWith('secrets/auth.json'))).toBe(
+			false
 		);
+		const destinationAuth = join(destination, 'knowledge', 'secrets', 'auth.json');
+		expect(existsSync(destinationAuth) && readFileSync(destinationAuth, 'utf8')).not.toBe(legacy);
 		expect(existsSync(join(destination, 'knowledge', 'secrets', 'unrelated.key'))).toBe(false);
 	});
 
@@ -316,15 +318,12 @@ describe('fhold own-backup restore', async () => {
 			})
 		);
 		writeFileSync(join(source, 'knowledge', 'secrets', 'unused.key'), 'unused-provider-secret');
-		writeFileSync(join(source, 'knowledge', 'secrets', 'auth.json'), '{}');
 		const plan = await applyRestore({
 			sourceHome: source,
 			destinationHome: destination,
 			includeProviderAuth: true
 		});
-		expect(plan.entries.map((entry) => entry.relativeDestination)).toEqual([
-			'knowledge/secrets/auth.json'
-		]);
+		expect(plan.entries.map((entry) => entry.relativeDestination)).toEqual([]);
 		expect(JSON.stringify(plan)).not.toContain('unused-provider-secret');
 		expect(existsSync(join(destination, 'knowledge', 'secrets', 'unused.key'))).toBe(false);
 		expect(

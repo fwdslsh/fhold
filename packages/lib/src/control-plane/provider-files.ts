@@ -18,10 +18,6 @@ export type NativePreferenceDocument = {
 	text: string;
 	value: Record<string, unknown>;
 };
-export type NativePreferenceStore = {
-	read(): Promise<NativePreferenceDocument>;
-	write(text: string): Promise<void>;
-};
 export type NativeSettingsWriteResult = {
 	saved: true;
 	effective: 'verified' | 'unconfirmed';
@@ -62,15 +58,6 @@ export function editNativePreferenceJsonc(text: string, patch: Record<string, un
 	}
 	edit(patch);
 	return text;
-}
-
-export async function saveNativePreferences(
-	store: NativePreferenceStore,
-	patch: Record<string, unknown>
-): Promise<NativeSettingsWriteResult> {
-	const current = await store.read();
-	await store.write(editNativePreferenceJsonc(current.text, patch));
-	return { saved: true, effective: 'unconfirmed' };
 }
 
 /** Match OpenCode's preferred global write target; fresh homes seed opencode.json. */

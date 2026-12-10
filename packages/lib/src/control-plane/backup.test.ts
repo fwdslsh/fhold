@@ -103,7 +103,7 @@ describe('portable backup', async () => {
 		expect(manifest.files.every((entry) => /^[a-f0-9]{64}$/.test(entry.sha256))).toBe(true);
 	});
 
-	it('includes provider auth only through explicit opt-in and refuses overwrite', async () => {
+	it('never carries a legacy auth.json, even with provider opt-in, and refuses overwrite', async () => {
 		const source = join(root(), 'home');
 		const destination = join(root(), 'backup');
 		mkdirSync(join(source, 'knowledge', 'secrets'), { recursive: true });
@@ -111,8 +111,7 @@ describe('portable backup', async () => {
 		const legacy = '{"provider":{"type":"api","key":"synthetic-backup-key"}}';
 		writeFileSync(join(source, 'knowledge', 'secrets', 'auth.json'), legacy);
 		await createBackup({ sourceHome: source, destination, includeProviderAuth: true });
-		// Without a native database the file is carried as-is for OpenCode to own.
-		expect(readFileSync(join(destination, 'knowledge/secrets/auth.json'), 'utf8')).toBe(legacy);
+		expect(existsSync(join(destination, 'knowledge/secrets/auth.json'))).toBe(false);
 		expect(existsSync(join(destination, 'knowledge/secrets/opencode-credentials.json'))).toBe(
 			false
 		);
@@ -336,7 +335,6 @@ describe('portable backup', async () => {
 				...extraConfig
 			};
 			writeFileSync(join(source, 'config/assistant/opencode.json'), JSON.stringify(config));
-			writeFileSync(join(source, 'knowledge/secrets/auth.json'), '{}');
 			for (const includeProviderAuth of [false, true]) {
 				const destination = join(root(), 'backup');
 				const manifest = await createBackup({
@@ -344,9 +342,7 @@ describe('portable backup', async () => {
 					destination,
 					includeProviderAuth
 				});
-				expect(manifest.files.map((file) => file.path)).toEqual(
-					includeProviderAuth ? ['knowledge/secrets/auth.json'] : []
-				);
+				expect(manifest.files.map((file) => file.path)).toEqual([]);
 				expect(existsSync(join(destination, 'config/assistant/opencode.json'))).toBe(false);
 				expect(JSON.stringify(manifest)).not.toContain('unrelated-mcp-key');
 				expect(

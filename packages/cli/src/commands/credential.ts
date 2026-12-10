@@ -17,7 +17,6 @@ import {
 	readCredentialKey,
 	readOAuthIdentityMap,
 	readPortalCredentialMap,
-	resolveFholdHome,
 	type PortalName
 } from '@fhold/lib';
 
@@ -38,10 +37,10 @@ function suppliedKey(path: string | undefined): string {
 	return normalizeCredentialKey(content);
 }
 
-const list = defineCommand({
+const list = (homeDir: string) => defineCommand({
 	meta: { name: 'list', description: 'List credential usernames and policies without keys' },
 	run() {
-		const { homeDir, config } = current();
+		const { config } = current(homeDir);
 		for (const [username, credential] of Object.entries(config.credentials).sort(([a], [b]) =>
 			a.localeCompare(b)
 		)) {
@@ -56,7 +55,7 @@ const list = defineCommand({
 	}
 });
 
-const add = defineCommand({
+const add = (homeDir: string) => defineCommand({
 	meta: { name: 'add', description: 'Create a named Guardian/MCP credential' },
 	args: {
 		username: { type: 'positional', required: true },
@@ -73,7 +72,7 @@ const add = defineCommand({
 	},
 	run({ args }) {
 		const key = suppliedKey(args.keyFile ? String(args.keyFile) : undefined);
-		const { username, policy, keyFile } = createCredential(resolveFholdHome(), {
+		const { username, policy, keyFile } = createCredential(homeDir, {
 			username: positional(args, 0),
 			policy: positional(args, 1),
 			key
@@ -84,7 +83,7 @@ const add = defineCommand({
 	}
 });
 
-const setPolicy = defineCommand({
+const setPolicy = (homeDir: string) => defineCommand({
 	meta: { name: 'set-policy', description: 'Change a named credential policy' },
 	args: {
 		username: { type: 'positional', required: true },
@@ -93,12 +92,12 @@ const setPolicy = defineCommand({
 	run({ args }) {
 		const username = positional(args, 0);
 		const policy = positional(args, 1);
-		setCredentialPolicy(resolveFholdHome(), username, policy);
+		setCredentialPolicy(homeDir, username, policy);
 		console.log(`${username}: ${policy}`);
 	}
 });
 
-const rotate = defineCommand({
+const rotate = (homeDir: string) => defineCommand({
 	meta: { name: 'rotate', description: 'Replace a named credential key without changing identity' },
 	args: {
 		username: { type: 'positional', required: true },
@@ -115,14 +114,14 @@ const rotate = defineCommand({
 	run({ args }) {
 		const username = positional(args, 0);
 		const key = suppliedKey(args.keyFile ? String(args.keyFile) : undefined);
-		const keyFile = rotateCredential(resolveFholdHome(), username, key);
+		const keyFile = rotateCredential(homeDir, username, key);
 		console.log(`Rotated ${username}.`);
 		console.log(`Key file: ${keyFile}`);
 		if (args.showKey) console.log(key);
 	}
 });
 
-const show = defineCommand({
+const show = (homeDir: string) => defineCommand({
 	meta: { name: 'show', description: 'Show credential metadata and optionally its key' },
 	args: {
 		username: { type: 'positional', required: true },
@@ -130,7 +129,7 @@ const show = defineCommand({
 	},
 	run({ args }) {
 		const username = positional(args, 0);
-		const { homeDir, config } = current();
+		const { config } = current(homeDir);
 		const credential = Object.hasOwn(config.credentials, username)
 			? config.credentials[username]
 			: undefined;
@@ -150,17 +149,17 @@ const show = defineCommand({
 	}
 });
 
-const remove = defineCommand({
+const remove = (homeDir: string) => defineCommand({
 	meta: { name: 'remove', description: 'Revoke and remove a named credential' },
 	args: { username: { type: 'positional', required: true } },
 	run({ args }) {
 		const username = positional(args, 0);
-		removeCredential(resolveFholdHome(), username);
+		removeCredential(homeDir, username);
 		console.log(`Removed ${username}.`);
 	}
 });
 
-const map = defineCommand({
+const map = (homeDir: string) => defineCommand({
 	meta: { name: 'map', description: 'Map a portal or OAuth identity to a named credential' },
 	args: {
 		target: { type: 'positional', required: true, description: 'discord, slack, or oauth' },
@@ -177,7 +176,7 @@ const map = defineCommand({
 		const username = positional(args, target === 'oauth' ? 3 : 2);
 		// The shared map operations treat an empty username as removal; that is unmap.
 		if (!username) throw new Error('Choose a credential username. Use unmap to remove a mapping.');
-		const { homeDir, config } = current();
+		const { config } = current(homeDir);
 		if (target === 'oauth') {
 			const issuer = positional(args, 1);
 			const subject = positional(args, 2);
@@ -194,7 +193,7 @@ const map = defineCommand({
 	}
 });
 
-const unmap = defineCommand({
+const unmap = (homeDir: string) => defineCommand({
 	meta: { name: 'unmap', description: 'Remove a portal or OAuth credential mapping' },
 	args: {
 		target: { type: 'positional', required: true, description: 'discord, slack, or oauth' },
@@ -206,14 +205,14 @@ const unmap = defineCommand({
 		if (target === 'oauth') {
 			const issuer = positional(args, 1);
 			const subject = positional(args, 2);
-			const { homeDir } = current();
+			current(homeDir);
 			mapOAuthIdentity(homeDir, { issuer, subject });
 			console.log(`Removed OAuth mapping for ${issuer} subject ${subject}.`);
 			return;
 		}
 		const portal = requirePortal(target);
 		const userId = positional(args, 1);
-		const { homeDir } = current();
+		current(homeDir);
 		const mapping = readPortalCredentialMap(homeDir, portal);
 		if (!Object.hasOwn(mapping.users, userId)) {
 			throw new Error(`${portal} user ${userId} has no credential mapping.`);
@@ -223,7 +222,7 @@ const unmap = defineCommand({
 	}
 });
 
-const mappings = defineCommand({
+const mappings = (homeDir: string) => defineCommand({
 	meta: { name: 'mappings', description: 'List portal or OAuth credential mappings' },
 	args: {
 		target: { type: 'positional', required: true, description: 'discord, slack, or oauth' }
@@ -231,7 +230,7 @@ const mappings = defineCommand({
 	run({ args }) {
 		const target = positional(args, 0);
 		if (target === 'oauth') {
-			const { homeDir, config } = current();
+			const { config } = current(homeDir);
 			for (const identity of readOAuthIdentityMap(homeDir).identities) {
 				console.log(
 					`${identity.issuer}\t${identity.subject}\t${identity.username}\t${config.credentials[identity.username]?.policy}`
@@ -240,7 +239,7 @@ const mappings = defineCommand({
 			return;
 		}
 		const portal = requirePortal(target);
-		const { homeDir, config } = current();
+		const { config } = current(homeDir);
 		const mapping = readPortalCredentialMap(homeDir, portal);
 		const defaultUsername = config.portals[portal].credential;
 		console.log(`default\t${defaultUsername}\t${config.credentials[defaultUsername]?.policy}`);
@@ -250,7 +249,7 @@ const mappings = defineCommand({
 	}
 });
 
-export default defineCommand({
+export default (homeDir: string) => defineCommand({
 	meta: { name: 'credential', description: 'Manage reusable Guardian/MCP credentials' },
-	subCommands: { list, add, show, 'set-policy': setPolicy, rotate, remove, map, unmap, mappings }
+	subCommands: { list: list(homeDir), add: add(homeDir), show: show(homeDir), 'set-policy': setPolicy(homeDir), rotate: rotate(homeDir), remove: remove(homeDir), map: map(homeDir), unmap: unmap(homeDir), mappings: mappings(homeDir) }
 });

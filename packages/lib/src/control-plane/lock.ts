@@ -3,8 +3,10 @@ import {
 	constants,
 	lstatSync,
 	mkdirSync,
+	linkSync,
 	openSync,
 	readFileSync,
+	renameSync,
 	rmSync,
 	writeSync
 } from 'node:fs';
@@ -50,10 +52,46 @@ export function acquireStackLock(dataDir: string): StackLock | null {
 	if (create(path)) return { path };
 	if (holderIsAlive(path)) return null;
 	// Lifecycle lock files are generated coordination state, never user data.
-	rmSync(path, { force: true });
+	// Move the stale file aside atomically, then verify what was moved: another
+	// process may have taken it over first, and its live lock must be restored.
+	const stale = `${path}.${process.pid}.stale`;
+	try {
+		renameSync(path, stale);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+		return create(path) ? { path } : null;
+	}
+	if (holderIsAlive(stale)) {
+		try {
+			linkSync(stale, path);
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+		} finally {
+			rmSync(stale, { force: true });
+		}
+		return null;
+	}
+	rmSync(stale, { force: true });
 	return create(path) ? { path } : null;
 }
 
 export function releaseStackLock(lock: StackLock | null): void {
 	if (lock) rmSync(lock.path, { force: true });
+}
+
+/** Run one lifecycle operation under the per-home lock, releasing it when done. */
+export function withStackLock<T>(dataDir: string, fn: (lock: StackLock) => T): T {
+	const lock = acquireStackLock(dataDir);
+	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
+	let pending = false;
+	try {
+		const result = fn(lock);
+		if (result instanceof Promise) {
+			pending = true;
+			return result.finally(() => releaseStackLock(lock)) as T;
+		}
+		return result;
+	} finally {
+		if (!pending) releaseStackLock(lock);
+	}
 }

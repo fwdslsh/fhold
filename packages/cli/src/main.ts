@@ -1,15 +1,14 @@
 #!/usr/bin/env bun
 
 import { defineCommand, runCommand } from 'citty';
-import { readFileSync } from 'node:fs';
 import {
 	assistantEndpoint,
 	classifyInstall,
 	LOCAL_CONNECTION,
+	localAuthorization,
+	localNativeAgent,
 	openInstanceSession,
-	readStackConfig,
-	resolveFholdHome,
-	stateSecretFile
+	readStackConfig
 } from '@fhold/lib';
 
 import cliPackage from '../package.json' with { type: 'json' };
@@ -18,31 +17,23 @@ import { useEmbeddedSkeleton } from './lib/embedded-assets.js';
 import { configureSshHelperDirectory } from '@fhold/lib';
 import { join } from 'node:path';
 
-async function assistantHealthy(): Promise<boolean> {
-	const homeDir = resolveFholdHome();
+async function assistantHealthy(homeDir: string): Promise<boolean> {
+	// Configuration errors surface; only an unreachable Assistant reads as not running.
+	localAuthorization(homeDir);
+	const agent = localNativeAgent(homeDir);
 	try {
-		const password = readFileSync(
-			stateSecretFile(homeDir, 'fhold_opencode_password'),
-			'utf8'
-		).trim();
-		if (!password) return false;
-		const authorization = Buffer.from(`opencode:${password}`, 'utf8').toString('base64');
-		const response = await fetch(`${assistantEndpoint(homeDir)}/api/info`, {
-			headers: { authorization: `Basic ${authorization}` },
-			signal: AbortSignal.timeout(1_500)
-		});
-		return response.ok;
+		await agent.waitForReady({ timeoutMs: 1_500 });
+		return true;
 	} catch {
 		return false;
 	}
 }
 
-async function autoRun(): Promise<void> {
-	const homeDir = resolveFholdHome();
+async function autoRun(homeDir: string): Promise<void> {
 	const installState = classifyInstall(homeDir);
 	if (installState === 'not_installed') {
 		const { bootstrapInstall } = await import('./commands/install.js');
-		await bootstrapInstall({ start: true });
+		await bootstrapInstall(homeDir, { start: true });
 		return;
 	}
 	if (installState === 'incompatible_home') {
@@ -52,13 +43,13 @@ async function autoRun(): Promise<void> {
 	}
 	if (installState === 'setup_incomplete') {
 		const { completeSetup } = await import('./commands/setup.js');
-		await completeSetup({});
+		await completeSetup({ homeDir });
 		return;
 	}
 
-	if (!(await assistantHealthy())) {
+	if (!(await assistantHealthy(homeDir))) {
 		const { runStartAction } = await import('./commands/lifecycle.js');
-		await runStartAction();
+		await runStartAction(homeDir);
 	}
 
 	const config = readStackConfig(homeDir);
@@ -71,7 +62,8 @@ async function autoRun(): Promise<void> {
 	}
 }
 
-const subCommands = {
+/** Local commands receive the selected home explicitly; argument definitions do not depend on it. */
+const subCommands = (homeDir: string) => ({
 	console: defineCommand({
 		meta: { name: 'console', description: 'Open a hosted agent’s native console' },
 		run() {
@@ -79,22 +71,22 @@ const subCommands = {
 		}
 	}),
 	hosting: () => import('./commands/hosting.js').then((module) => module.default),
-	install: () => import('./commands/install.js').then((module) => module.default),
-	setup: () => import('./commands/setup.js').then((module) => module.default),
-	recovery: () => import('./commands/recovery.js').then((module) => module.default),
-	history: () => import('./commands/history.js').then((module) => module.default),
-	remote: () => import('./commands/remote.js').then((module) => module.default),
-	task: () => import('./commands/task.js').then((module) => module.default),
-	update: () => import('./commands/update.js').then((module) => module.default),
-	guardian: () => import('./commands/guardian.js').then((module) => module.default),
-	credential: () => import('./commands/credential.js').then((module) => module.default),
-	portal: () => import('./commands/portal.js').then((module) => module.default),
-	config: () => import('./commands/config.js').then((module) => module.default),
-	doctor: () => import('./commands/doctor.js').then((module) => module.default),
-	start: () => import('./commands/lifecycle.js').then((module) => module.startCommand),
-	stop: () => import('./commands/lifecycle.js').then((module) => module.stopCommand),
-	restart: () => import('./commands/lifecycle.js').then((module) => module.restartCommand)
-} as const;
+	install: () => import('./commands/install.js').then((module) => module.default(homeDir)),
+	setup: () => import('./commands/setup.js').then((module) => module.default(homeDir)),
+	recovery: () => import('./commands/recovery.js').then((module) => module.default(homeDir)),
+	history: () => import('./commands/history.js').then((module) => module.default(homeDir)),
+	remote: () => import('./commands/remote.js').then((module) => module.default(homeDir)),
+	task: () => import('./commands/task.js').then((module) => module.default(homeDir)),
+	update: () => import('./commands/update.js').then((module) => module.default(homeDir)),
+	guardian: () => import('./commands/guardian.js').then((module) => module.default(homeDir)),
+	credential: () => import('./commands/credential.js').then((module) => module.default(homeDir)),
+	portal: () => import('./commands/portal.js').then((module) => module.default(homeDir)),
+	config: () => import('./commands/config.js').then((module) => module.default(homeDir)),
+	doctor: () => import('./commands/doctor.js').then((module) => module.default(homeDir)),
+	start: () => import('./commands/lifecycle.js').then((module) => module.startCommand(homeDir)),
+	stop: () => import('./commands/lifecycle.js').then((module) => module.stopCommand(homeDir)),
+	restart: () => import('./commands/lifecycle.js').then((module) => module.restartCommand(homeDir))
+});
 
 /** Local commands that run the same named session operations as hosted instances. */
 const SESSION_COMMANDS = new Set(['provider', 'connect', 'backup', 'restore', 'logs', 'status']);
@@ -164,17 +156,18 @@ export function helpText(command?: string): string {
 	].join('\n');
 }
 
-export const mainCommand = defineCommand({
-	meta: {
-		name: 'fhold',
-		version: cliPackage.version,
-		description: 'Manage your self-hosted fhold personal agent'
-	},
-	subCommands
-});
+export const mainCommand = (homeDir: string) =>
+	defineCommand({
+		meta: {
+			name: 'fhold',
+			version: cliPackage.version,
+			description: 'Manage your self-hosted fhold personal agent'
+		},
+		subCommands: subCommands(homeDir)
+	});
 
 const commandNames = new Set([
-	...Object.keys(subCommands),
+	...Object.keys(subCommands('')),
 	...SESSION_COMMANDS,
 	'--help',
 	'-h',
@@ -182,7 +175,7 @@ const commandNames = new Set([
 ]);
 
 export async function main(argv = process.argv.slice(2)): Promise<void> {
-	const selected = await instanceArguments(argv, mainCommand);
+	const selected = await instanceArguments(argv, mainCommand(''));
 	argv = selected.argv;
 	if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-v')) {
 		console.log(cliPackage.version);
@@ -207,7 +200,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		// Host metadata and the SSH machine endpoint do not select or seed a local home.
 		if (selected.instance !== undefined)
 			throw new Error('--name selects an instance, not a hosting connection.');
-		await runCommand(mainCommand, {
+		await runCommand(mainCommand(''), {
 			rawArgs: [...argv, ...(selected.connection ? ['--connection', selected.connection] : [])]
 		});
 		return;
@@ -218,32 +211,25 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
 		return;
 	}
 	const homeDir = resolveInstanceHome(selected.instance);
-	const previousHome = process.env.FH_HOME;
-	process.env.FH_HOME = homeDir;
-	try {
-		if (argv.length === 0) await autoRun();
-		else if (
-			SESSION_COMMANDS.has(argv[0] ?? '') ||
-			(argv[0] === 'recovery' && ['export', 'preview', 'import'].includes(argv[1] ?? ''))
-		) {
-			// The same session handlers as Admin and hosted targets; never another host.
-			if (argv[0] === 'recovery') await useEmbeddedSkeleton();
-			const { runSessionCommand } = await import('./lib/hosting-command.js');
-			const session = openInstanceSession(LOCAL_CONNECTION, {
-				kind: 'local-docker',
-				connectionId: 'local',
-				homeDir
-			});
-			try {
-				await runSessionCommand(session, argv);
-			} finally {
-				await session.close();
-			}
-		} else await runCommand(mainCommand, { rawArgs: argv });
-	} finally {
-		if (previousHome === undefined) delete process.env.FH_HOME;
-		else process.env.FH_HOME = previousHome;
-	}
+	if (argv.length === 0) await autoRun(homeDir);
+	else if (
+		SESSION_COMMANDS.has(argv[0] ?? '') ||
+		(argv[0] === 'recovery' && ['export', 'preview', 'import'].includes(argv[1] ?? ''))
+	) {
+		// The same session handlers as Admin and hosted targets; never another host.
+		if (argv[0] === 'recovery') await useEmbeddedSkeleton();
+		const { runSessionCommand } = await import('./lib/hosting-command.js');
+		const session = openInstanceSession(LOCAL_CONNECTION, {
+			kind: 'local-docker',
+			connectionId: 'local',
+			homeDir
+		});
+		try {
+			await runSessionCommand(session, argv);
+		} finally {
+			await session.close();
+		}
+	} else await runCommand(mainCommand(homeDir), { rawArgs: argv });
 }
 
 if (import.meta.main) {

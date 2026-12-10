@@ -1,16 +1,17 @@
+import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildComposeCliArgs, buildComposeOptions } from './compose.js';
 import { composeProcessEnvironment, runDocker } from './docker.js';
 import { asRecord as record, createFholdState, writeFileAtomic } from './foundation.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import {
 	localNativeAgent,
 	type ProviderSummary,
 	type NativeAgentRequestOptions
 } from './opencode.js';
 import {
+	editNativePreferenceJsonc,
 	readNativePreferences,
-	saveNativePreferences,
 	type NativeSettingsWriteResult
 } from './provider-files.js';
 import type { NativeAgentService } from './native-agent.js';
@@ -38,24 +39,14 @@ export function localProviderSettings(
 		async writePreferences(patch) {
 			// v2 watches native preferences; its shell-only PATCH is not a generic settings API.
 			const saved = readNativePreferences(home);
-			return saveNativePreferences(
-				{
-					read: async () => saved,
-					write: async (text) => writeFileAtomic(saved.path, text, 0o600)
-				},
-				patch
-			);
+			const text = editNativePreferenceJsonc(saved.text, patch);
+			// Like the remote path: refuse a concurrent change and keep the operator's file mode.
+			if (readNativePreferences(home).text !== saved.text)
+				throw new Error('Native preferences changed. Refresh before saving.');
+			writeFileAtomic(saved.path, text, (lstatSync(saved.path, { throwIfNoEntry: false })?.mode ?? 0o600) & 0o777);
+			return { saved: true, effective: 'unconfirmed' };
 		},
-		async withLock(run) {
-			const lock = acquireStackLock(join(home, 'data'));
-			if (!lock)
-				throw new Error('Another instance operation is running. Try again when it finishes.');
-			try {
-				return await run();
-			} finally {
-				releaseStackLock(lock);
-			}
-		},
+		withLock: (run) => withStackLock(join(home, 'data'), run),
 		discoverModels: (input) => discoverLocalModels(home, input)
 	};
 }

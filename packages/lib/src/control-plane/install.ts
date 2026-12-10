@@ -5,11 +5,9 @@ import {
 	ensureHomeDirs,
 	managedComposeFile,
 	stackConfigFile,
-	writeFileAtomic,
 	type FholdState
 } from './foundation.js';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { FH_RELEASE_VERSION, FH_IMAGE_VERSIONS } from './release.js';
 import { applyHomeSeed, preflightHomeSeed } from './seed.js';
 import {
@@ -19,9 +17,10 @@ import {
 	writeStackConfig,
 	type StackConfig
 } from './stack-config.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import { chooseInstallPorts } from './install-ports.js';
 import { defaultRecoverySettings } from './recovery-config.js';
+import { writeInstallation } from './instance-backup.js';
 
 /** Fresh-install identity is also the container hostname. Existing homes keep their identity. */
 export function assertInstallInstanceName(name: string): void {
@@ -79,9 +78,7 @@ export async function installHome(
 			: check.config;
 	preflightHomeSeed(state.homeDir);
 	ensureHomeDirs(state.homeDir);
-	const lock = acquireStackLock(state.dataDir);
-	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
-	try {
+	await withStackLock(state.dataDir, async () => {
 		// Another initializer may have won after the read-only classification.
 		if (
 			existsSync(stackConfigFile(state.homeDir)) ||
@@ -96,12 +93,7 @@ export async function installHome(
 		if (restoreNativeState) await restoreNativeState(state, config);
 		await applyHomeSeed(state.homeDir);
 		ensureRuntime(state);
-		writeFileAtomic(
-			join(state.homeDir, 'state', 'installation.json'),
-			`${JSON.stringify({ product: 'fhold', homeDir: state.homeDir, release: FH_RELEASE_VERSION, managedImages: Object.fromEntries(Object.entries(config.deployment.images).filter(([component, tag]) => tag === FH_IMAGE_VERSIONS[component as keyof typeof FH_IMAGE_VERSIONS])) }, null, 2)}\n`
-		);
-	} finally {
-		releaseStackLock(lock);
-	}
+		writeInstallation(state.homeDir, { product: 'fhold', homeDir: state.homeDir, release: FH_RELEASE_VERSION, managedImages: Object.fromEntries(Object.entries(config.deployment.images).filter(([component, tag]) => tag === FH_IMAGE_VERSIONS[component as keyof typeof FH_IMAGE_VERSIONS])) });
+	});
 	return state.homeDir;
 }

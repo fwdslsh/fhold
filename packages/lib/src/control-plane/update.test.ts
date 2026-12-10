@@ -73,8 +73,7 @@ test('updates replace release-owned policies and preserve user settings and iner
 		'config/guardian/opencode.json': '{"model":"operator/moderator"}\n',
 		'data/assistant/.codex/config.toml': '# Existing native account preferences\n',
 		'data/assistant/.codex/auth.json': '{"token":"fixture-only"}\n',
-		'data/assistant/.claude/settings.json': '{"permissions":{"defaultMode":"plan"}}\n',
-		'knowledge/secrets/auth.json': '{"fixture":{"key":"fixture-only"}}\n'
+		'data/assistant/.claude/settings.json': '{"permissions":{"defaultMode":"plan"}}\n'
 	};
 	for (const [path, value] of Object.entries(preserved)) {
 		mkdirSync(dirname(join(home, path)), { recursive: true });

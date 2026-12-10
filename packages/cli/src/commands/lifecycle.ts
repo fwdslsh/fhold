@@ -4,20 +4,19 @@ import {
 	buildComposeOptions,
 	createFholdState,
 	operateLocalInstance,
-	resolveFholdHome,
 	runComposeStreaming
 } from '@fhold/lib';
 
-export async function runStartAction(homeDir?: string): Promise<void> {
-	await operateLocalInstance(resolveFholdHome(homeDir), 'start');
+export async function runStartAction(homeDir: string): Promise<void> {
+	await operateLocalInstance(homeDir, 'start');
 }
 
-export async function runStopAction(): Promise<void> {
-	await operateLocalInstance(resolveFholdHome(), 'stop');
+export async function runStopAction(homeDir: string): Promise<void> {
+	await operateLocalInstance(homeDir, 'stop');
 }
 
-export async function runRestartAction(homeDir?: string): Promise<void> {
-	await operateLocalInstance(resolveFholdHome(homeDir), 'restart');
+export async function runRestartAction(homeDir: string): Promise<void> {
+	await operateLocalInstance(homeDir, 'restart');
 }
 
 /** Run `docker compose exec <execArgs>` in the selected instance's Compose project. */
@@ -28,17 +27,17 @@ export async function execAssistant(homeDir: string, execArgs: string[]): Promis
 	});
 }
 
-export const startCommand = defineCommand({
+export const startCommand = (homeDir: string) => defineCommand({
 	meta: { name: 'start', description: 'Start the configured stack' },
-	run: () => runStartAction()
+	run: () => runStartAction(homeDir)
 });
 
-export const stopCommand = defineCommand({
+export const stopCommand = (homeDir: string) => defineCommand({
 	meta: { name: 'stop', description: 'Stop the stack without deleting volumes' },
-	run: runStopAction
+	run: () => runStopAction(homeDir)
 });
 
-export const restartCommand = defineCommand({
+export const restartCommand = (homeDir: string) => defineCommand({
 	meta: { name: 'restart', description: 'Recreate the configured stack' },
-	run: () => runRestartAction()
+	run: () => runRestartAction(homeDir)
 });
