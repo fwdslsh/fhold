@@ -295,7 +295,7 @@ prepare_native_defaults() {
   for tool in codex claude; do
     native_included "$tool" || continue
     mkdir -p "/home/fhold/.$tool/plugins/cache" || return
-    cp -R -n "/native-defaults/$tool/plugins/cache/." "/home/fhold/.$tool/plugins/cache/" || return
+    cp -R --update=none "/native-defaults/$tool/plugins/cache/." "/home/fhold/.$tool/plugins/cache/" || return
   done
   for file in claude/settings.json claude/plugins/installed_plugins.json claude/plugins/known_marketplaces.json codex/config.toml; do
     native_included "${file%%/*}" || continue
@@ -396,12 +396,15 @@ start_scheduler() {
   scheduler_pid=$!
   writer_pids+=("$scheduler_pid")
   printf '%s\n' "$scheduler_pid" >"$RUNTIME_DIR/scheduler.pid"
+  # Keep-alive alone also starts Supercronic; then no task row is installed.
+  [ "$SCHEDULER_ENABLED" = 1 ] || return 0
   # Install schedules once per boot, capturing the image's AKM runtime. The
   # crontab above holds no tasks until this succeeds, so retry a failure each
   # minute until it does; then stop. fhold task create/remove and native
-  # enable/disable sync their own changes.
+  # enable/disable sync their own changes. The crontab is rebuilt each boot, so
+  # install AKM's one dispatch row every time; per-task rows end in AKM 0.11.
   setsid env "${writer_env[@]}" bash -c '
-    until fhold-task sync --rebind >&2; do
+    until fhold-task sync --dispatch --rebind >&2; do
       echo "assistant: task sync failed; retrying in 60 seconds; OpenCode remains available" >&2
       printf "%s\n" "Scheduled tasks are not installed: task sync failed at startup and retries every minute. Review task definitions, AKM settings and recent logs." >"$1/degraded-task-sync"
       sleep 60
@@ -451,8 +454,14 @@ fi
 load_opencode_password
 # Restore and seed first; let AKM perform its own backed-up migrations before
 # any native agent or task writer starts. Blocked external assets are optional
-# degradation, not a reason to restart an otherwise usable Assistant.
-if ! env "${writer_env[@]}" timeout --kill-after=5s 60s akm migrate apply --format json >"$RUNTIME_DIR/akm-migration.json" 2>"$RUNTIME_DIR/akm-migration.log"; then
+# degradation, not a reason to restart an otherwise usable Assistant. A
+# one-time step can copy a large git bundle between the cache and data mounts,
+# so the limit only guards against a hung migration.
+migration_status=0
+env "${writer_env[@]}" timeout --kill-after=5s 10m akm migrate apply --format json >"$RUNTIME_DIR/akm-migration.json" 2>"$RUNTIME_DIR/akm-migration.log" || migration_status=$?
+if [ "$migration_status" = 124 ] || [ "$migration_status" = 137 ]; then
+  mark_degraded akm-migration 'AKM migration did not finish within 10 minutes and was stopped; the next start resumes it. Run akm migrate status for what remains.'
+elif [ "$migration_status" != 0 ]; then
   mark_degraded akm-migration 'AKM migration needs attention. Run akm migrate status for remaining blockers; native backups and private startup diagnostics are retained.'
 fi
 if ! refresh_native_plugins >"$RUNTIME_DIR/native-plugins.log" 2>&1; then

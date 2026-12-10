@@ -44,7 +44,7 @@ function fixture(extra: Record<string, string | undefined> = {}) {
 	if (extra.FIXTURE_MIGRATE_HANG === '1') {
 		// Exercise the real timeout/kill path with a shorter fixture deadline.
 		isolated = isolated.replace(
-			'timeout --kill-after=5s 60s akm',
+			'timeout --kill-after=5s 10m akm',
 			'timeout --kill-after=0.1s 0.1s akm'
 		);
 	}
@@ -235,7 +235,7 @@ describe('Assistant recovery lifecycle command fixtures', () => {
 		try {
 			await until(() => run.events().includes('native'));
 			expect(run.child.exitCode).toBeNull();
-			expect(run.stderr()).toContain('AKM migration needs attention');
+			expect(run.stderr()).toContain('AKM migration did not finish within 10 minutes');
 		} finally {
 			run.child.kill('SIGTERM');
 			await finished(run.child);
@@ -488,6 +488,14 @@ describe('Assistant recovery lifecycle command fixtures', () => {
 				expect(run.child.exitCode).toBeNull();
 			} finally { run.child.kill('SIGTERM'); await finished(run.child); }
 		});
+	it('keep-alive alone starts the scheduler without installing task rows', async () => {
+		const run = fixture({ FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'http://synthetic.invalid/tick' });
+		try {
+			await until(() => existsSync(join(run.root, 'runtime/scheduler.pid')));
+			await Bun.sleep(150);
+			expect(run.events()).not.toContain('sync');
+		} finally { run.child.kill('SIGTERM'); await finished(run.child); }
+	});
 	for (const recovery of ['', 'file:///fixture'])
 		it(`initializes native workspace once for unused keepalive with recovery ${Boolean(recovery)}`, async () => {
 			const run = fixture({
@@ -745,7 +753,7 @@ describe('Assistant recovery lifecycle command fixtures', () => {
 			await until(() => ['native', 'sync'].every((event) => run.events().includes(event)));
 			await Bun.sleep(150);
 			expect(run.events().filter((event) => event.startsWith('sync-args'))).toEqual([
-				'sync-args sync --rebind'
+				'sync-args sync --dispatch --rebind'
 			]);
 			expect(existsSync(join(run.root, 'runtime', 'scheduler.pid'))).toBe(true);
 			expect(existsSync(join(run.root, 'runtime', 'degraded-task-sync'))).toBe(false);

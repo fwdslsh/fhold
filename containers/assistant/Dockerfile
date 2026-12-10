@@ -253,7 +253,8 @@ ENV HOME=/home/fhold \
 
 WORKDIR /work
 EXPOSE 4096
-HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=5 \
+# OpenCode starts after the AKM migration, which may take up to 10 minutes once.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=11m --retries=5 \
   CMD fhold-healthcheck
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/fhold-assistant"]

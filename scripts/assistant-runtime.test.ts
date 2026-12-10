@@ -272,6 +272,10 @@ describe('published AKM scheduler compatibility', () => {
 		const header = '# fhold managed environment\nSHELL=/bin/bash';
 		const keepalive = '*/20 * * * * * * /usr/local/bin/fhold-keepalive tick';
 		writeFileSync(env.FH_TEST_CRONTAB, `${header}\n${keepalive}\n`);
+		// The boot sync installs AKM's dispatch row; later task syncs keep it.
+		const dispatch = '# akm:task dispatch BEGIN';
+		expect(run('sync', '--dispatch', '--rebind').exitCode).toBe(0);
+		expect(readFileSync(env.FH_TEST_CRONTAB, 'utf8')).toContain(dispatch);
 		const created = run(
 			'create',
 			'published-check',
@@ -367,6 +371,8 @@ describe('published AKM scheduler compatibility', () => {
 		expect(existsSync(join(knowledge, 'tasks', 'published-check.yml'))).toBe(false);
 		expect(readFileSync(env.FH_TEST_CRONTAB, 'utf8')).toContain(header);
 		expect(readFileSync(env.FH_TEST_CRONTAB, 'utf8')).toContain(keepalive);
+		expect(readFileSync(env.FH_TEST_CRONTAB, 'utf8')).toContain(dispatch);
+		expect(readFileSync(env.FH_TEST_CRONTAB, 'utf8').match(/# akm:task \S+ BEGIN/g)).toEqual([dispatch]);
 		// Native writes may target a different bundle from unqualified reads.
 		// Creation must activate the imported ref, leaving the default untouched.
 		const writeBundle = join(root, 'write-bundle');

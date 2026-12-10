@@ -6,6 +6,21 @@ Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,
 Portal and the Claude Desktop extension. Removing the root `css-what` override
 changes all of them.
 
+Give the Assistant's startup AKM migration 10 minutes instead of 60 seconds
+(#152). Moving a large git bundle between the cache and data mounts took longer
+than a minute, so the migration was stopped before its scheduler step and
+reported "AKM migration needs attention". A migration that hits the limit now
+says so, and the next start resumes it. The Assistant's health check allows for
+this: it waits up to 11 minutes for the first healthy start.
+
+Install AKM's single `akm task dispatch` scheduler row on every Assistant start
+(#153). The crontab is rebuilt at each boot, and startup wrote AKM's deprecated
+per-task rows again, undoing `akm migrate apply`'s switch. Per-task rows are
+removed in AKM 0.11.
+
+Seed native plugin caches with `cp --update=none`, removing the `cp -n`
+portability warning from every Assistant start (#154).
+
 Breaking: `stack.json` no longer accepts the retired `assistant.automaticMemory`
 key; remove it, or the CLI and Admin refuse the file. Recovery include files
 must declare `"version": 1`, and checkpoints from releases before alpha.5 are

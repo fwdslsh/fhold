@@ -317,7 +317,9 @@ if (process.argv[2] === 'prepare') {
 		run(['bash', '--login', '-c', 'command -v crontab']).trim(),
 		'/usr/local/bin/crontab'
 	);
-	assert.match(run(['crontab', '-l']), /['"]?stash\/\/tasks\/upgrade-command['"]?\s+['"]?--scheduled/);
+	// Startup installs AKM's one dispatch row, never per-task rows.
+	assert.match(run(['crontab', '-l']), /akm task dispatch/);
+	assert.doesNotMatch(run(['crontab', '-l']), /# akm:task (?!dispatch )\S+ BEGIN/);
 	const deadline = Date.now() + 70000;
 	while (!existsSync(`${fixture}/task-ran`) && Date.now() < deadline) await Bun.sleep(250);
 	assert.equal(readFileSync(`${fixture}/task-ran`, 'utf8'), 'native scheduler');
