@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveFholdHome } from '@fhold/lib';
 
 import {
 	acquireStackLock,
@@ -49,7 +50,7 @@ async function install(root: string): Promise<string> {
 	const home = join(root, 'home');
 	process.env.FH_HOME = home;
 	process.env.FH_REPO_ROOT = join(import.meta.dir, '../../../..');
-	await bootstrapInstall({ start: false });
+	await bootstrapInstall(resolveFholdHome(), { start: false });
 	return home;
 }
 
@@ -70,7 +71,7 @@ describe('operational command wiring', () => {
 		const binary = join(root, 'docker');
 		writeFileSync(binary, `#!${process.execPath}\nconst args = process.argv.slice(2);\nif (args.includes('config')) console.log(${JSON.stringify(JSON.stringify(resolved.config))});\n`, { mode: 0o700 });
 		process.env.FH_DOCKER_BIN = binary;
-		const diagnosis = await diagnoseStack();
+		const diagnosis = await diagnoseStack(resolveFholdHome());
 		expect(diagnosis.ok).toBe(true);
 		expect(diagnosis.checks.filter((check) => !check.ok && check.status !== 'not-checked')).toEqual([{
 			name: 'Compose security defaults', ok: false, advisory: true,
@@ -81,7 +82,7 @@ describe('operational command wiring', () => {
 		const root = fixture();
 		const home = await install(root);
 		await main(['guardian', 'enable', '--no-apply']);
-		await updateStack({ start: false });
+		await updateStack(resolveFholdHome(), { start: false });
 		const config = JSON.parse(readFileSync(join(home, 'state', 'stack.json'), 'utf8')) as {
 			gateway: { enabled: boolean };
 		};
@@ -110,12 +111,12 @@ describe('operational command wiring', () => {
 		process.env.FH_HOME = join(root, 'home');
 		const configFile = join(root, 'invalid.json');
 		writeFileSync(configFile, '{');
-		await expect(bootstrapInstall({ start: false, configFile })).rejects.toThrow(
+		await expect(bootstrapInstall(resolveFholdHome(), { start: false, configFile })).rejects.toThrow(
 			'Invalid stack config JSON'
 		);
 		expect(existsSync(process.env.FH_HOME)).toBe(false);
 		writeFileSync(configFile, JSON.stringify({ version: 999 }));
-		await expect(bootstrapInstall({ start: false, configFile })).rejects.toThrow();
+		await expect(bootstrapInstall(resolveFholdHome(), { start: false, configFile })).rejects.toThrow();
 		expect(existsSync(process.env.FH_HOME)).toBe(false);
 	});
 
@@ -127,7 +128,7 @@ describe('operational command wiring', () => {
 		const lock = acquireStackLock(join(home, 'data'));
 		expect(lock).not.toBeNull();
 		try {
-			await expect(updateStack({ start: false })).rejects.toThrow('lifecycle_in_progress');
+			await expect(updateStack(resolveFholdHome(), { start: false })).rejects.toThrow('lifecycle_in_progress');
 			expect(readFileSync(managed, 'utf8')).toBe('unchanged while lifecycle operation is active');
 		} finally {
 			releaseStackLock(lock);
@@ -191,7 +192,7 @@ if (args[0] === 'inspect') console.log(${JSON.stringify(JSON.stringify({ Id: 'te
 		// Make preflight select a different immutable ID than the recreated
 		// container actually reports. A successful `up` alone is not completion.
 		writeFileSync(fakeDocker, readFileSync(fakeDocker, 'utf8').replace(`sha256:${'a'.repeat(64)}`, `sha256:${'b'.repeat(64)}`));
-		await expect(updateStack({ start: true, pull: false })).rejects.toThrow('preflight-selected image identities');
+		await expect(updateStack(resolveFholdHome(), { start: true, pull: false })).rejects.toThrow('preflight-selected image identities');
 		expect(restartStatus(home).required).toBe(true);
 		const receipts = readdirSync(join(home, 'state/update-receipts')).map((directory) => JSON.parse(readFileSync(join(home, 'state/update-receipts', directory, 'receipt.json'), 'utf8')));
 		const failed = receipts.find((receipt) => receipt.phase === 'failed');
@@ -210,7 +211,7 @@ if (args[0] === 'inspect') console.log(${JSON.stringify(JSON.stringify({ Id: 'te
 		const root = fixture();
 		await install(root);
 		process.env.FH_DOCKER_BIN = join(root, 'missing-docker');
-		const diagnosis = await diagnoseStack();
+		const diagnosis = await diagnoseStack(resolveFholdHome());
 		expect(diagnosis.checks.find((check) => check.name === 'docker')?.ok).toBe(false);
 
 		const fakeDocker = join(root, 'docker');

@@ -2,7 +2,7 @@ import { defineCommand } from 'citty';
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { basename, join, relative, resolve, sep } from 'node:path';
 
-import { createFholdState, requireInstall } from '@fhold/lib';
+import { requireInstall } from '@fhold/lib';
 
 import { execAssistant } from './lifecycle.js';
 
@@ -17,24 +17,23 @@ function id(value: unknown): string {
 	return parsed;
 }
 
-async function runTask(args: string[]): Promise<void> {
-	const state = createFholdState();
-	requireInstall(state.homeDir);
+async function runTask(homeDir: string, args: string[]): Promise<void> {
+	requireInstall(homeDir);
 	// Task operations use the existing runtime; only explicit lifecycle actions reconcile it.
-	await execAssistant(state.homeDir, ['-T', 'assistant', 'fhold-task', ...args]);
+	await execAssistant(homeDir, ['-T', 'assistant', 'fhold-task', ...args]);
 }
 
 function positional(args: { _?: unknown[] }, index = 0): unknown {
 	return args._?.[index];
 }
 
-const list = defineCommand({
+const list = (homeDir: string) => defineCommand({
 	meta: { name: 'list', description: 'List recurring tasks' },
 	args: { json: { type: 'boolean', description: 'print JSON' } },
-	run: async ({ args }) => runTask(['list', ...(args.json ? ['--format', 'json'] : [])])
+	run: async ({ args }) => runTask(homeDir, ['list', ...(args.json ? ['--format', 'json'] : [])])
 });
 
-const create = defineCommand({
+const create = (homeDir: string) => defineCommand({
 	meta: { name: 'create', description: 'Create and schedule an autonomous prompt task' },
 	args: {
 		id: { type: 'positional', required: true, description: 'stable task id' },
@@ -46,7 +45,7 @@ const create = defineCommand({
 		}
 	},
 	run: async ({ args }) =>
-		runTask([
+		runTask(homeDir, [
 			'create',
 			id(positional(args)),
 			'--schedule',
@@ -57,13 +56,13 @@ const create = defineCommand({
 		])
 });
 
-const show = defineCommand({
+const show = (homeDir: string) => defineCommand({
 	meta: { name: 'show', description: 'Show one task definition' },
 	args: { id: { type: 'positional', required: true, description: 'task id or native AKM ref' } },
-	run: async ({ args }) => runTask(['show', String(positional(args))])
+	run: async ({ args }) => runTask(homeDir, ['show', String(positional(args))])
 });
 
-function oneIdCommand(name: string, description: string, localFile = false) {
+function oneIdCommand(homeDir: string, name: string, description: string, localFile = false) {
 	return defineCommand({
 		meta: { name, description },
 		args: {
@@ -74,16 +73,11 @@ function oneIdCommand(name: string, description: string, localFile = false) {
 			}
 		},
 		run: async ({ args }) =>
-			runTask([name, localFile ? id(positional(args)) : String(positional(args))])
+			runTask(homeDir, [name, localFile ? id(positional(args)) : String(positional(args))])
 	});
 }
 
-const pause = oneIdCommand('pause', 'Pause a task without deleting its history');
-const resume = oneIdCommand('resume', 'Enable a paused task');
-const run = oneIdCommand('run', 'Run a task now and retain its result');
-const remove = oneIdCommand('remove', 'Unschedule a task and preserve its definition', true);
-
-const history = defineCommand({
+const history = (homeDir: string) => defineCommand({
 	meta: { name: 'history', description: 'Show durable task run history' },
 	args: {
 		id: { type: 'positional', required: false, description: 'optional task id or native AKM ref' },
@@ -95,19 +89,18 @@ const history = defineCommand({
 		if (positional(args)) command.push(String(positional(args)));
 		if (args.limit) command.push('--limit', String(args.limit));
 		if (args.json) command.push('--format', 'json');
-		await runTask(command);
+		await runTask(homeDir, command);
 	}
 });
 
-const adopt = defineCommand({
+const adopt = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'adopt',
 		description: 'Validate and adopt one staged imported task in paused state'
 	},
 	args: { file: { type: 'positional', required: true, description: 'staged task file' } },
 	run: async ({ args }) => {
-		const state = createFholdState();
-		const stagedRoot = realpathSync(join(state.homeDir, 'knowledge', 'imported-tasks'));
+		const stagedRoot = realpathSync(join(homeDir, 'knowledge', 'imported-tasks'));
 		const requested = resolve(String(positional(args) ?? ''));
 		if (!existsSync(requested) || !lstatSync(requested).isFile()) {
 			throw new Error(`Staged task file not found: ${requested}`);
@@ -117,11 +110,21 @@ const adopt = defineCommand({
 		if (path === '..' || path.startsWith(`..${sep}`) || path.includes(sep)) {
 			throw new Error('Task adoption is limited to files directly under knowledge/imported-tasks.');
 		}
-		await runTask(['adopt', `/stash/imported-tasks/${basename(source)}`]);
+		await runTask(homeDir, ['adopt', `/stash/imported-tasks/${basename(source)}`]);
 	}
 });
 
-export default defineCommand({
+export default (homeDir: string) => defineCommand({
 	meta: { name: 'task', description: 'Create and manage durable recurring Assistant tasks' },
-	subCommands: { list, create, show, pause, resume, run, history, remove, adopt }
+	subCommands: {
+		list: list(homeDir),
+		create: create(homeDir),
+		show: show(homeDir),
+		pause: oneIdCommand(homeDir, 'pause', 'Pause a task without deleting its history'),
+		resume: oneIdCommand(homeDir, 'resume', 'Enable a paused task'),
+		run: oneIdCommand(homeDir, 'run', 'Run a task now and retain its result'),
+		history: history(homeDir),
+		remove: oneIdCommand(homeDir, 'remove', 'Unschedule a task and preserve its definition', true),
+		adopt: adopt(homeDir)
+	}
 });

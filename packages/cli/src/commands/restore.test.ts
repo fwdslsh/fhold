@@ -2,6 +2,7 @@ import { afterAll, afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveFholdHome } from '@fhold/lib';
 
 import {
 	acquireStackLock,
@@ -50,7 +51,7 @@ describe('restore command safety', () => {
 				process.env.FH_REPO_ROOT = join(import.meta.dir, '../../../..');
 				process.env.FH_DOCKER_BIN = join(root, 'docker');
 				writeFileSync(process.env.FH_DOCKER_BIN, `#!${process.execPath}\n`, { mode: 0o700 });
-				await bootstrapInstall({ start: false });
+				await bootstrapInstall(resolveFholdHome(), { start: false });
 				writeFileSync(
 					join(home, 'data/assistant/native-history'),
 					'native conversation and accounts'
@@ -127,7 +128,7 @@ describe('restore command safety', () => {
 			const home = join(root, 'fresh');
 			process.env.FH_HOME = home;
 			process.env.FH_REPO_ROOT = join(import.meta.dir, '../../../..');
-			await bootstrapInstall({ start: false });
+			await bootstrapInstall(resolveFholdHome(), { start: false });
 			mkdirSync(join(source, 'knowledge', 'secrets'), { recursive: true });
 			writeFileSync(join(source, 'knowledge', 'first.md'), 'source knowledge');
 			writeFileSync(join(source, 'knowledge', 'conflict.md'), 'source conflict');

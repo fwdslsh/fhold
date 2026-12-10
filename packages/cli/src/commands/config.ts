@@ -9,7 +9,6 @@ import {
 	readOAuthConfig,
 	readStackConfig,
 	requireInstall,
-	resolveFholdHome,
 	stackConfigFile,
 	writeOAuthConfig,
 	type OAuthAlgorithm,
@@ -20,8 +19,7 @@ import {
 import { runRestartAction } from './lifecycle.js';
 
 /** Read the selected installed instance's stack intent and its save baseline. */
-export function current() {
-	const homeDir = resolveFholdHome();
+export function current(homeDir: string) {
 	requireInstall(homeDir);
 	const result = readStackConfig(homeDir);
 	if (!result.ok) throw new Error(result.error);
@@ -43,25 +41,25 @@ async function save(homeDir: string, config: StackConfig, apply: boolean, baseli
 	const parsed = parseStackConfig(config);
 	if (!parsed.ok) throw new Error(parsed.error);
 	saveStackIntent(homeDir, parsed.config, baseline);
-	if (apply) await runRestartAction();
+	if (apply) await runRestartAction(homeDir);
 	return parsed.config;
 }
 
-const show = defineCommand({
+const show = (homeDir: string) => defineCommand({
 	meta: { name: 'show', description: 'Print the effective stack configuration JSON' },
 	run() {
-		console.log(JSON.stringify(current().config, null, 2));
+		console.log(JSON.stringify(current(homeDir).config, null, 2));
 	}
 });
 
-const path = defineCommand({
+const path = (homeDir: string) => defineCommand({
 	meta: { name: 'path', description: 'Print the authoritative stack config path' },
 	run() {
-		console.log(stackConfigFile(resolveFholdHome()));
+		console.log(stackConfigFile(homeDir));
 	}
 });
 
-export const guardianConfig = defineCommand({
+export const guardianConfig = (homeDir: string) => defineCommand({
 	meta: { name: 'configure', description: 'Set the Guardian MCP bind address or port' },
 	args: {
 		bind: { type: 'string', description: 'exact IPv4 or IPv6 address' },
@@ -74,7 +72,7 @@ export const guardianConfig = defineCommand({
 	},
 	async run({ args }) {
 		if (!args.bind && !args.port) throw new Error('Pass --bind, --port, or both.');
-		const { homeDir, config, baseline } = current();
+		const { config, baseline } = current(homeDir);
 		if (args.bind) config.gateway.bindAddress = String(args.bind);
 		if (args.port) config.gateway.port = Number(args.port);
 		warnExposure('Guardian MCP', config.gateway.bindAddress);
@@ -83,7 +81,7 @@ export const guardianConfig = defineCommand({
 	}
 });
 
-const assistant = defineCommand({
+const assistant = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'assistant',
 		description: 'Set Assistant access or schedule timezone'
@@ -105,7 +103,7 @@ const assistant = defineCommand({
 	async run({ args }) {
 		if (!args.bind && !args.port && !args.timezone && !args.edition)
 			throw new Error('Pass --bind, --port, --timezone, or --edition.');
-		const { homeDir, config, baseline } = current();
+		const { config, baseline } = current(homeDir);
 		if (args.bind) config.assistant.bindAddress = String(args.bind);
 		if (args.port) config.assistant.port = Number(args.port);
 		if (args.timezone) config.assistant.timezone = String(args.timezone);
@@ -120,7 +118,7 @@ const assistant = defineCommand({
 	}
 });
 
-export const portalCredential = defineCommand({
+export const portalCredential = (homeDir: string) => defineCommand({
 	meta: { name: 'credential', description: 'Select the named credential used by a portal' },
 	args: {
 		name: {
@@ -145,7 +143,7 @@ export const portalCredential = defineCommand({
 			throw new Error('Unknown portal. Choose: discord or slack.');
 		}
 		const credential = String(args.credential ?? '');
-		const { homeDir, config, baseline } = current();
+		const { config, baseline } = current(homeDir);
 		if (!Object.hasOwn(config.credentials, credential)) {
 			throw new Error(`Unknown credential: ${credential}. Create it first.`);
 		}
@@ -162,7 +160,7 @@ function commaList(value: unknown): string[] {
 		.filter(Boolean);
 }
 
-const oauth = defineCommand({
+const oauth = (homeDir: string) => defineCommand({
 	meta: { name: 'oauth', description: 'Configure Guardian as an OAuth MCP resource server' },
 	args: {
 		disable: { type: 'boolean', description: 'disable OAuth bearer-token authentication' },
@@ -179,7 +177,7 @@ const oauth = defineCommand({
 		}
 	},
 	async run({ args }) {
-		const { homeDir } = current();
+		current(homeDir);
 		const existing = readOAuthConfig(homeDir);
 		const hasSettings = Boolean(
 			args.resource ||
@@ -229,11 +227,11 @@ const oauth = defineCommand({
 			return writeOAuthConfig(homeDir, next);
 		});
 		console.log(JSON.stringify(written, null, 2));
-		if (args.apply !== false) await runRestartAction();
+		if (args.apply !== false) await runRestartAction(homeDir);
 	}
 });
 
-const web = defineCommand({
+const web = (homeDir: string) => defineCommand({
 	meta: { name: 'web', description: 'Configure optional persistent AKM Web hosting' },
 	args: {
 		enable: { type: 'boolean', description: 'Enable persistent hosting' },
@@ -246,7 +244,7 @@ const web = defineCommand({
 	},
 	async run({ args }) {
 		if (args.enable && args.disable) throw new Error('Choose --enable or --disable.');
-		const { homeDir, config, baseline } = current();
+		const { config, baseline } = current(homeDir);
 		const settings = config.assistant.web ?? { enabled: false, origin: '', publish: false, bindAddress: '127.0.0.1', port: 3811 };
 		const changed = args.enable || args.disable || args.origin !== undefined || args.publish !== undefined || args.bind !== undefined || args.port !== undefined;
 		if (!changed) { console.log(JSON.stringify(settings, null, 2)); return; }
@@ -263,7 +261,7 @@ const web = defineCommand({
 	}
 });
 
-export default defineCommand({
+export default (homeDir: string) => defineCommand({
 	meta: { name: 'config', description: 'Inspect or change the stack intent' },
-	subCommands: { show, path, assistant, oauth, web }
+	subCommands: { show: show(homeDir), path: path(homeDir), assistant: assistant(homeDir), oauth: oauth(homeDir), web: web(homeDir) }
 });

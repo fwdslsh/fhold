@@ -3,12 +3,11 @@ import { readFileSync, lstatSync } from 'node:fs';
 import {
 	exportHistory,
 	restoreHistory,
-	resolveFholdHome,
 	requireInstall,
 	validateHistoryDirectories
 } from '@fhold/lib';
 
-export default defineCommand({
+export default (homeDir: string) => defineCommand({
 	meta: {
 		name: 'history',
 		description:
@@ -77,7 +76,6 @@ export default defineCommand({
 				}
 			},
 			async run({ args }) {
-				const homeDir = resolveFholdHome();
 				requireInstall(homeDir);
 				const mapFile = String(args['directory-map']);
 				const stat = lstatSync(mapFile);

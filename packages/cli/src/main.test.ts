@@ -89,6 +89,26 @@ describe('CLI help', () => {
 	});
 });
 
+describe('instance selection', () => {
+	it('passes the selected home to commands without setting FH_HOME while they run', async () => {
+		const previous = process.env.FH_HOME;
+		let seen: string | undefined = 'unset';
+		const output = spyOn(console, 'log').mockImplementation(() => {
+			seen = process.env.FH_HOME;
+		});
+		try {
+			delete process.env.FH_HOME;
+			await main(['config', 'path', '--name', 'selected-agent']);
+			expect(seen).toBeUndefined();
+			expect(output.mock.calls.at(-1)?.[0]).toBe(join(resolveFholdHome(defaultFholdHome('selected-agent')), 'state', 'stack.json'));
+		} finally {
+			if (previous === undefined) delete process.env.FH_HOME;
+			else process.env.FH_HOME = previous;
+			output.mockRestore();
+		}
+	});
+});
+
 describe('automatic start', () => {
 	it('reports a missing OpenCode password instead of treating the Assistant as not running', async () => {
 		const root = mkdtempSync(join(tmpdir(), 'fhold-autorun-test-'));

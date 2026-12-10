@@ -94,7 +94,7 @@ export async function completeSessionSetup(
 }
 
 export async function completeSetup(options: {
-	homeDir?: string;
+	homeDir: string;
 	provider?: string;
 	method?: string;
 	claudeRemote?: boolean;
@@ -121,7 +121,7 @@ export async function completeSetup(options: {
 	if (options.codexRemote) await enableRemote('codex', { homeDir: state.homeDir });
 }
 
-export default defineCommand({
+export default (homeDir: string) => defineCommand({
 	meta: {
 		name: 'setup',
 		description: 'Start Assistant, sign in to a provider, and verify readiness'
@@ -140,6 +140,7 @@ export default defineCommand({
 	},
 	run: async ({ args }) => {
 		await completeSetup({
+			homeDir,
 			provider: args.provider ? String(args.provider) : undefined,
 			method: args.method ? String(args.method) : undefined,
 			claudeRemote: args['claude-remote'] === true,

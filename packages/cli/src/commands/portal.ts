@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import {
 	isPortalName,
 	portalSecretConfigured,
-	resolveFholdHome,
 	savePortalTokens,
 	saveStackIntent,
 	writeStackConfig,
@@ -32,12 +31,12 @@ function secret(path: string): string {
 	return path === '-' ? readFileSync(0, 'utf8') : readFileSync(path, 'utf8');
 }
 
-const show = defineCommand({
+const show = (homeDir: string) => defineCommand({
 	meta: { name: 'show', description: 'Show access scope and token status without secret values' },
 	args: { portal: { type: 'positional', required: true } },
 	run({ args }) {
 		const portal = positional(args);
-		const { homeDir, config } = current();
+		const { config } = current(homeDir);
 		console.log(
 			JSON.stringify(
 				{
@@ -51,7 +50,7 @@ const show = defineCommand({
 	}
 });
 
-const access = defineCommand({
+const access = (homeDir: string) => defineCommand({
 	meta: { name: 'access', description: 'Set a default-deny Discord or Slack allowlist' },
 	args: {
 		portal: { type: 'positional', required: true },
@@ -69,7 +68,7 @@ const access = defineCommand({
 	},
 	async run({ args }) {
 		const portal = positional(args);
-		const { homeDir, config, baseline } = current();
+		const { config, baseline } = current(homeDir);
 		const supplied = [args.guilds, args.roles, args.channels, args.users, args.blockedUsers].some(
 			(value) => value !== undefined
 		);
@@ -100,11 +99,11 @@ const access = defineCommand({
 		}
 		saveStackIntent(homeDir, config, baseline);
 		console.log(JSON.stringify(config.portals[portal].access, null, 2));
-		if (args.apply !== false && config.portals[portal].enabled) await runRestartAction();
+		if (args.apply !== false && config.portals[portal].enabled) await runRestartAction(homeDir);
 	}
 });
 
-const token = defineCommand({
+const token = (homeDir: string) => defineCommand({
 	meta: {
 		name: 'token',
 		description: 'Store portal tokens from files or stdin without printing them'
@@ -127,20 +126,19 @@ const token = defineCommand({
 		if (portal === 'discord' && args.appTokenFile) {
 			throw new Error('--app-token-file is valid only for Slack.');
 		}
-		const { homeDir, config } = current();
+		const { config } = current(homeDir);
 		const written = savePortalTokens(homeDir, { portal, ...(args.botTokenFile ? { botToken: secret(String(args.botTokenFile)) } : {}), ...(args.appTokenFile ? { appToken: secret(String(args.appTokenFile)) } : {}) });
 		for (const path of written) console.log(`Stored secret: ${path}`);
-		if (args.apply !== false && config.portals[portal].enabled) await runRestartAction();
+		if (args.apply !== false && config.portals[portal].enabled) await runRestartAction(homeDir);
 	}
 });
 
-function connectionToggle(enabled: boolean) {
+function connectionToggle(homeDir: string, enabled: boolean) {
  return defineCommand({
   meta: { name: enabled ? 'enable' : 'disable', description: enabled ? 'Enable a configured portal and Guardian' : 'Disable a portal' },
   args: { portal: { type: 'positional', required: true }, apply: { type: 'boolean', default: true } },
   async run({ args }) {
    const portal = positional(args);
-   const homeDir = resolveFholdHome();
    mutateStack(homeDir, (config) => {
     if (enabled) {
      const tokens = portalSecretConfigured(homeDir, portal);
@@ -150,12 +148,12 @@ function connectionToggle(enabled: boolean) {
     if (enabled) config.gateway.enabled = true;
     writeStackConfig(homeDir, config);
    });
-   if (args.apply !== false) await runRestartAction();
+   if (args.apply !== false) await runRestartAction(homeDir);
   }
  });
 }
 
-export default defineCommand({
+export default (homeDir: string) => defineCommand({
 	meta: { name: 'portal', description: 'Configure Slack and Discord access safely' },
-	subCommands: { show, access, token, credential: portalCredential, enable: connectionToggle(true), disable: connectionToggle(false) }
+	subCommands: { show: show(homeDir), access: access(homeDir), token: token(homeDir), credential: portalCredential(homeDir), enable: connectionToggle(homeDir, true), disable: connectionToggle(homeDir, false) }
 });

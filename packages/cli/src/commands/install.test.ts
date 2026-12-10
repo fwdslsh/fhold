@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveFholdHome } from '@fhold/lib';
 
 import { createCredentialId, defaultStackConfig } from '@fhold/lib';
 
@@ -44,7 +45,7 @@ describe('install', () => {
 					config.deployment.projectName = name;
 					writeFileSync(configFile, JSON.stringify(config));
 					await expect(
-						bootstrapInstall({ start: true, ...(source === 'configuration' ? { configFile } : {}) })
+						bootstrapInstall(resolveFholdHome(), { start: true, ...(source === 'configuration' ? { configFile } : {}) })
 					).rejects.toThrow('Instance name must be');
 					expect(existsSync(process.env.FH_HOME)).toBe(false);
 					expect(existsSync(calls)).toBe(false);
@@ -66,7 +67,7 @@ describe('install', () => {
 		intent.deployment.projectName = 'personal-agent';
 		const configFile = join(root, 'stack.json');
 		writeFileSync(configFile, JSON.stringify(intent));
-		await bootstrapInstall({ start: false, configFile });
+		await bootstrapInstall(resolveFholdHome(), { start: false, configFile });
 		const config = JSON.parse(
 			readFileSync(join(process.env.FH_HOME, 'state', 'stack.json'), 'utf8')
 		);
@@ -84,7 +85,7 @@ describe('install', () => {
 			const config = defaultStackConfig(process.env.FH_HOME);
 			config.deployment.projectName = name;
 			writeFileSync(configFile, JSON.stringify(config));
-			await expect(bootstrapInstall({ start: false, configFile })).rejects.toThrow('valid project');
+			await expect(bootstrapInstall(resolveFholdHome(), { start: false, configFile })).rejects.toThrow('valid project');
 			expect(existsSync(process.env.FH_HOME)).toBe(false);
 		}
 	});
@@ -94,7 +95,7 @@ describe('install', () => {
 		process.env.FH_HOME = join(root, 'home');
 		process.env.FH_REPO_ROOT = join(import.meta.dir, '../../../..');
 
-		await bootstrapInstall({ start: false });
+		await bootstrapInstall(resolveFholdHome(), { start: false });
 
 		const config = JSON.parse(
 			readFileSync(join(process.env.FH_HOME, 'state', 'stack.json'), 'utf8')
@@ -146,7 +147,7 @@ describe('install', () => {
 		const configFile = join(root, 'stack.json');
 		writeFileSync(configFile, JSON.stringify(config));
 
-		await bootstrapInstall({ start: false, configFile });
+		await bootstrapInstall(resolveFholdHome(), { start: false, configFile });
 		const persisted = JSON.parse(readFileSync(join(process.env.FH_HOME, 'state', 'stack.json'), 'utf8'));
 		expect(persisted.assistant.port).toBe(43110);
 		expect(persisted.gateway.port).toBe(43130);

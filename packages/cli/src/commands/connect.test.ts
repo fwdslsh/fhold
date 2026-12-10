@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveFholdHome } from '@fhold/lib';
 import { connectionDetails, readStackConfig } from '@fhold/lib';
 
 import bridgePackage from '../../../claude-desktop/package.json' with { type: 'json' };
@@ -25,7 +26,7 @@ async function setup(): Promise<string> {
 	roots.push(root);
 	process.env.FH_HOME = join(root, 'home');
 	process.env.FH_REPO_ROOT = join(import.meta.dir, '../../../..');
-	await bootstrapInstall({ start: false });
+	await bootstrapInstall(resolveFholdHome(), { start: false });
 	return process.env.FH_HOME;
 }
 
