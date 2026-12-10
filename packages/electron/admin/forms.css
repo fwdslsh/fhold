@@ -279,6 +279,7 @@
 }
 .field > .help-text,
 .field > small {
+	max-width: 51ch;
 	font-weight: var(--weight-normal);
 	color: var(--ink-soft);
 }

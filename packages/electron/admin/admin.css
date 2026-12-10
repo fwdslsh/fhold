@@ -84,7 +84,8 @@
 
 .form-note,
 .help-text {
-	max-width: 62ch;
+	/* About 72 characters a line at the 14px caption size. */
+	max-width: 51ch;
 	margin: 0;
 	color: var(--ink-soft);
 	font-size: var(--text-caption);
@@ -374,13 +375,6 @@ code {
 	color: var(--canvas);
 	font-weight: var(--weight-emphasis);
 	line-height: 1;
-}
-
-/* Keep-alive and Scheduling: supporting text stays near 72 characters a line.
-   At the 14px caption size that is 51ch; 62ch renders about 87. */
-#keepalive-edit-form :is(.help-text, .field > small),
-#deployment-timezone-hint {
-	max-width: 51ch;
 }
 
 .service-name small,
