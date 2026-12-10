@@ -19,7 +19,6 @@ const KNOWLEDGE = process.env.FH_KNOWLEDGE_DIR || '/stash';
 const TASKS = join(KNOWLEDGE, 'tasks');
 const IMPORTED = join(KNOWLEDGE, 'imported-tasks');
 const DISABLED = join(KNOWLEDGE, 'disabled-tasks');
-const INBOX = join(KNOWLEDGE, 'inbox');
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const MAX_TASK_BYTES = 1024 * 1024;
 
@@ -87,7 +86,6 @@ function create(id, args) {
 		timeout: 15 * 60 * 1000,
 		schedule
 	};
-	mkdirSync(join(INBOX, id), { recursive: true, mode: 0o700 });
 	// AKM's native authoring path: import a task file (validated, no overwrite,
 	// published disabled), then enable it. Scheduler sync owns rebinding.
 	const staging = mkdtempSync(join(tmpdir(), 'fhold-task-'));

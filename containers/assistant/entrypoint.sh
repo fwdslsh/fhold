@@ -210,7 +210,7 @@ prepare_filesystem() {
     /home/fhold/.config/opencode \
     /home/fhold/.local/share/opencode \
     /home/fhold/.local/state/opencode \
-    /opt/akm/cache /opt/akm/data/state /stash/tasks /stash/inbox /stash/disabled-tasks /work
+    /opt/akm/cache /opt/akm/data/state /stash/tasks /stash/disabled-tasks /work
 
   # Compose mounts the operator's writable cache over /opt/akm/cache. Retain
   # baked assets outside it and seed missing files, just like native defaults.
