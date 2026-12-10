@@ -56,7 +56,7 @@ upstream-owned.
 | Unsaved Cancel and saved-pending discard were conflated | Restore local draft baselines separately from discarding saved pending intent. Neither silently replaces newer edits. |
 | Backup initialization required stop/navigate/initialize/navigate/start | Stop, initialize/restore and Start are together, with the existing native confirmations and offline safety checks. |
 | Settings displaced observed protection status | Inspect status on entry and retain target/configuration-bound observations with their time; configuration alone is never proof of protection. |
-| Backup child pages said Done without saving | Coverage and expert pages submit the existing whole backup form with Save backup settings. Back preserves the draft; no extra write boundary is introduced. |
+| Backup child pages said Done without saving | Coverage and expert pages submit the existing whole backup form with Save changes; Cancel discards unsaved edits. Back preserves the draft; no extra write boundary is introduced. |
 | Backup goals added empty navigation levels | Back up, Restore and Transfer are section headings over their actual task rows on one screen. |
 | Checkpoint inspection demanded destinations first | Inspect source first; destinations are reviewed and rechecked before mutation. Offer Open restored assistant without starting it. |
 | Export warnings were buried in technical output | Actionable warnings appear in the result. |

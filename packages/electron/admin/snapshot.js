@@ -67,9 +67,9 @@ export function render(snapshot, options = {}) {
 		byId('scheduling-edit-form').hidden = true;
 		byId('workers-edit-form').hidden = true;
 		byId('keepalive-edit-form').hidden = true;
-		byId('runtime-recovery-details').value = 'No checkpoint operation has run for this instance.';
+		byId('runtime-recovery-details').value = 'No backup operation has run for this assistant.';
 		byId('recovery-maintenance-details').value =
-			'No maintenance operation has run for this instance.';
+			'No maintenance operation has run for this assistant.';
 		byId('runtime-recovery-connection-string').value = '';
 	}
 	state.renderingSnapshot = true;

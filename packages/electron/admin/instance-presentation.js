@@ -112,8 +112,8 @@ export function renderInstanceDetails(snapshot) {
 	setText(
 		'log-help',
 		sources.length
-			? 'Platform logs do not need a running agent. Console logs may be unavailable while the instance is idle.'
-			: 'Recent output from this instance’s services. Revision and container filters are not provided by this connection.'
+			? 'Platform logs do not need a running agent. Console logs may be unavailable while the assistant is idle.'
+			: 'Recent output from all of this assistant’s services together. This host cannot show one service or an earlier version on its own.'
 	);
 }
 

@@ -352,9 +352,19 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		await page.locator('#load-logs').click();
 		await page.waitForFunction('window.qa.logAttempts===2');
 		expect(await page.locator('#logs-scope').textContent()).toContain('Previous output');
-		expect(await page.locator('#recent-logs [data-action-status]').textContent()).toContain(
-			'Log connection failed'
+		// One error with its retry; the earlier output stays in place.
+		expect(await page.locator('#logs-error-message').textContent()).toBe(
+			'Logs could not be loaded. Log connection failed'
 		);
+		expect(await page.locator('#recent-logs [role=alert]:visible').count()).toBe(1);
+		expect(await page.locator('#logs').isVisible()).toBe(true);
+		await page.evaluate(() => {
+			window.qa.failLogs = false;
+		});
+		await page.locator('#retry-logs').click();
+		await page.waitForFunction('window.qa.logAttempts===3');
+		await page.waitForFunction(() => document.querySelector('#logs-error').hidden);
+		expect(await page.locator('#logs').inputValue()).toContain('Synthetic service output');
 		await page.evaluate(() => {
 			void window.qa.slow();
 		});

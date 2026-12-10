@@ -343,6 +343,28 @@ code {
 	overflow-wrap: anywhere;
 }
 
+/* A problem state carries a mark at least as prominent as the healthy dot. */
+.service > .status-badge.warning::before {
+	content: "!";
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+	border-radius: 50%;
+	background: var(--warning);
+	color: var(--canvas);
+	font-weight: var(--weight-emphasis);
+	line-height: 1;
+}
+
+/* Keep-alive and Scheduling: supporting text stays near 72 characters a line.
+   At the 14px caption size that is 51ch; 62ch renders about 87. */
+#keepalive-edit-form :is(.help-text, .field > small),
+#deployment-timezone-hint {
+	max-width: 51ch;
+}
+
 .service-name small,
 .empty-state {
 	color: var(--ink-soft);

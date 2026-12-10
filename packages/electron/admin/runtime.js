@@ -20,7 +20,7 @@ import {
 } from './ui.js';
 import { instanceCapability, instancePresentation } from './instance-presentation.js';
 import { bindProvisioningEvents, submitCloudInstall } from './provisioning.js';
-import { deploymentOutcomeNotice } from './configuration.js';
+import { deploymentOutcomeNotice, renderImageSettingsTitle } from './configuration.js';
 import { openPortableRestore, syncPortableRestore } from './backup.js';
 
 export function renderPhase(lifecycle) {
@@ -177,9 +177,29 @@ export function renderRuntimeControls(snapshot) {
 	if (snapshot.data?.recovery?.state === 'known') updateRecoveryFields();
 }
 
+// Service states in plain words. A stopped or unhealthy service is a problem
+// state: it carries the warning tone and mark, never the quiet neutral one.
+function serviceStatus(service) {
+	const healthy = isHealthy(service);
+	if (healthy)
+		return service.warnings?.length > 0
+			? ['Running · needs attention', 'warning']
+			: ['Healthy', 'success'];
+	const serviceState = service.state?.toLowerCase() || '';
+	const health = service.health?.toLowerCase() || '';
+	if (isRunning(service))
+		return health === 'starting' ? ['Starting', 'neutral'] : ['Unhealthy', 'warning'];
+	if (['exited', 'stopped', 'dead', 'created'].includes(serviceState)) return ['Stopped', 'warning'];
+	if (serviceState === 'restarting') return ['Restarting', 'warning'];
+	if (serviceState === 'paused') return ['Paused', 'warning'];
+	return [[service.state, service.health].filter(Boolean).join(' · ') || 'Not reported', 'neutral'];
+}
+
 export function renderServices(snapshot) {
 	renderOverview(snapshot);
 	const view = instancePresentation(snapshot);
+	// Docker hosts have no availability setting; saved settings refine this once read.
+	if (!state.deploymentSettings) renderImageSettingsTitle(!view.docker);
 	const reportedServices = view.services;
 	renderConnectionStatus(snapshot);
 	updateGuardianGuide();
@@ -243,17 +263,7 @@ export function renderServices(snapshot) {
 			image.append(label, tag);
 			identity.append(name);
 			const status = document.createElement('span');
-			const healthy = isHealthy(service);
-			const degraded = healthy && service.warnings?.length > 0;
-			setBadge(
-				status,
-				degraded
-					? 'Running · needs attention'
-					: healthy
-						? 'Healthy'
-						: [service.state, service.health].filter(Boolean).join(' · '),
-				degraded ? 'warning' : healthy ? 'success' : 'neutral'
-			);
+			setBadge(status, ...serviceStatus(service));
 			row.append(identity, image, status);
 			services.append(row);
 		}

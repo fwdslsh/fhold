@@ -212,6 +212,12 @@ beforeEach(() => {
 			return [element.id, element];
 		})
 	);
+	// The match above files this page under its `data-summary-id`. Services render
+	// its title, so register the page and its heading under the page's own id.
+	const imagePage = new Control();
+	imagePage.id = 'deployment-image-settings';
+	imagePage.append(new Control());
+	controls.set(imagePage.id, imagePage);
 	shortcuts = [...html.matchAll(/data-provider-shortcut="([^"]+)"/g)].map((match) => {
 		const button = new Control();
 		button.tagName = 'BUTTON';

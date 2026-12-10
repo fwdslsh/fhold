@@ -416,6 +416,10 @@ class Control {
 	reportValidity() {
 		return true;
 	}
+	validationMessage = '';
+	setCustomValidity(message: string) {
+		this.validationMessage = message;
+	}
 	reset() {
 		for (const child of this.children) {
 			child.value = '';
@@ -1243,7 +1247,7 @@ describe('Admin static security boundary', () => {
 		updateBackupScope();
 		expect(control('backup-full-help').hidden).toBe(false);
 		expect(control('backup-sensitive-options').hidden).toBe(true);
-		expect(control('export-backup').textContent).toBe('Export entire instance');
+		expect(control('export-backup').textContent).toBe('Export entire assistant');
 		expect(control('backup-scope-help').textContent).toContain('All writers must remain stopped');
 		let exported = false;
 		state.api = {
@@ -1302,6 +1306,22 @@ describe('Admin static security boundary', () => {
 		expect(control('instance-import-review').hidden).toBe(true);
 		expect(control('instance-import-choices').hidden).toBe(false);
 		await cancelSetupTask();
+	});
+	it('gives every backup settings page the shared Cancel and Save changes footer', () => {
+		const start = html.indexOf('<form id="runtime-recovery-form"');
+		const form = html.slice(start, html.indexOf('</form>', start));
+		const footers = [...form.matchAll(/<div class="form-actions[^>]*>(.*?)<\/div>/g)].map((match) =>
+			[...match[1].matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map((button) => [
+				button[2],
+				/\sdata-draft-action\b/.test(button[1])
+			])
+		);
+		expect(footers).toHaveLength(3);
+		for (const footer of footers)
+			expect(footer).toEqual([
+				['Cancel', false],
+				['Save changes', true]
+			]);
 	});
 	it('keeps the storage connection string in a password field', () => {
 		expect(html).toContain('id="runtime-recovery-connection-string" type="password"');
@@ -3449,6 +3469,10 @@ describe('Admin runtime recovery controls', () => {
 			'data.recovery.setCredential': unsupported('This instance uses an identity instead.')
 		};
 		renderRecovery(snapshot);
+		// Save waits for an edit, as in every other editor.
+		expect(control('save-recovery-settings').disabled).toBe(true);
+		state.dirtyForms.add('runtime-recovery-form');
+		updateRecoveryFields();
 		expect(control('save-recovery-settings').disabled).toBe(false);
 		expect(control('inspect-recovery').disabled).toBe(false);
 		expect(control('initialize-recovery').disabled).toBe(true);
@@ -3544,6 +3568,9 @@ describe('Admin runtime recovery controls', () => {
 		await control('inspect-recovery').listeners.get('click')?.({});
 		expect(actions).toEqual(['inspect']);
 		expect(control('runtime-recovery-form').hidden).toBe(false);
+		expect(control('save-recovery-settings').disabled).toBe(true);
+		state.dirtyForms.add('runtime-recovery-form');
+		updateRecoveryFields();
 		expect(control('save-recovery-settings').disabled).toBe(false);
 		expect(control('runtime-recovery-details').value).toContain('selection');
 	});

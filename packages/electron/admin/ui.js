@@ -385,6 +385,8 @@ async function loadRecentLogs() {
 	if (loadedLogTarget !== target) {
 		loadedLogScope = '';
 		byId('logs').value = '';
+		byId('logs').hidden = false;
+		byId('logs-error').hidden = true;
 		loadedLogTarget = target;
 	}
 	const options = selectedLogOptions() || {};
@@ -393,10 +395,12 @@ async function loadRecentLogs() {
 		.join(' · ');
 	const button = byId('load-logs');
 	button.disabled = true;
+	byId('retry-logs').disabled = true;
 	const label = byId('logs-scope');
 	label.textContent = loadedLogScope
 		? `Refreshing… Previous output: ${loadedLogScope}`
 		: 'Loading logs…';
+	label.className = 'loading-status';
 	try {
 		const logs = await state.api.operation('host.logs', { tail: 250, ...options });
 		if (request !== logRead || target !== JSON.stringify(state.currentSnapshot?.identity.ref))
@@ -404,14 +408,23 @@ async function loadRecentLogs() {
 		byId('logs').value = logs || 'No recent log entries.';
 		loadedLogScope = `${scope} · ${new Date().toLocaleTimeString()}`;
 		label.textContent = loadedLogScope;
-		notice('', 'success', { statusTarget: button });
+		byId('logs').hidden = false;
+		if (document.activeElement === byId('retry-logs')) button.focus();
+		byId('logs-error').hidden = true;
 	} catch (error) {
 		if (request !== logRead || target !== JSON.stringify(state.currentSnapshot?.identity.ref))
 			return;
-		label.textContent = loadedLogScope ? `Previous output: ${loadedLogScope}` : 'Logs unavailable.';
-		notice(message(error), 'error', { statusTarget: button, persist: true });
+		// One error with its retry. Earlier output stays; an empty box does not.
+		label.textContent = loadedLogScope ? `Previous output: ${loadedLogScope}` : '';
+		byId('logs').hidden = !loadedLogScope;
+		byId('logs-error-message').textContent = `Logs could not be loaded. ${message(error)}`;
+		byId('logs-error').hidden = false;
 	} finally {
-		if (request === logRead) button.disabled = false;
+		if (request === logRead) {
+			button.disabled = false;
+			byId('retry-logs').disabled = false;
+			label.className = 'help-text';
+		}
 	}
 }
 
@@ -475,6 +488,7 @@ export function bindUiEvents() {
 	}
 
 	byId('load-logs').addEventListener('click', () => void loadRecentLogs());
+	byId('retry-logs').addEventListener('click', () => void loadRecentLogs());
 	byId('recent-logs').addEventListener('detail-open', () => void loadRecentLogs());
 	for (const id of ['log-source', 'log-revision', 'log-container'])
 		byId(id).addEventListener('change', () => void loadRecentLogs());

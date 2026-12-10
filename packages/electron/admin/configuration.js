@@ -52,15 +52,47 @@ function selectSetting(id, value) {
 	field.value = value ?? '';
 }
 
-export async function loadDeploymentSettings({ quiet = false } = {}) {
+// The index row and the page carry one title, known before the settings load.
+export function renderImageSettingsTitle(hasAvailability) {
+	const imageTitle = hasAvailability ? 'Images and availability' : 'Container images';
+	byId('deployment-image-settings').dataset.title = imageTitle;
+	byId('deployment-image-settings').querySelector('h2').textContent = imageTitle;
+	const imageCard = document.querySelector('[data-detail-target="deployment-image-settings"]');
+	if (imageCard) imageCard.querySelector('strong').textContent = imageTitle;
+}
+
+let timezoneNames;
+// Accept only names the runtime's IANA data knows, in their exact spelling.
+function validateTimezone() {
+	const field = byId('deployment-timezone');
+	const zone = field.value.trim();
+	let valid = !zone || zone === state.deploymentSettings?.environment.FH_TIMEZONE;
+	if (!valid && timezoneNames?.has(zone.toLowerCase()))
+		valid = timezoneNames.get(zone.toLowerCase()) === zone;
+	else if (!valid && /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/.test(zone)) {
+		try {
+			new Intl.DateTimeFormat('en', { timeZone: zone });
+			valid = true;
+		} catch {
+			valid = false;
+		}
+	}
+	field.setCustomValidity(
+		valid ? '' : 'Choose a timezone from the list, for example America/Chicago.'
+	);
+}
+
+export async function loadDeploymentSettings({ quiet = false, statusTarget } = {}) {
 	if (!instanceCapability('host.deployment.inspect').supported) return;
 	const settings = await operation(
 		'Reading deployment settings',
 		() => state.api.operation('host.deployment.inspect'),
 		'',
-		{ quiet }
+		{ quiet, statusTarget }
 	);
 	if (!settings) {
+		// Nothing to show on Scheduling yet: offer the read again beside its error.
+		if (!quiet && !state.deploymentSettings) byId('scheduling-retry-row').hidden = false;
 		if (quiet) {
 			byId('keepalive-pending').hidden = false;
 			byId('deployment-current').hidden = false;
@@ -131,15 +163,12 @@ function renderDeploymentSettings(settings) {
 	selectSetting('deployment-availability', settings.pending?.availability ?? settings.availability);
 	const availabilityReason =
 		settings.unavailable?.availability ||
-		(!settings.availability ? 'Availability controls are not available for this instance.' : '');
+		(!settings.availability ? 'Availability controls are not available for this assistant.' : '');
 	byId('deployment-availability').disabled = Boolean(availabilityReason);
 	byId('deployment-availability-field').hidden = Boolean(availabilityReason);
-	const imageTitle = availabilityReason ? 'Container images' : 'Images and availability';
-	byId('deployment-image-settings').dataset.title = imageTitle;
-	byId('deployment-image-settings').querySelector('h2').textContent = imageTitle;
+	renderImageSettingsTitle(!availabilityReason);
 	const imageCard = document.querySelector('[data-detail-target="deployment-image-settings"]');
 	if (imageCard) {
-		imageCard.querySelector('strong').textContent = imageTitle;
 		imageCard.querySelector('span').textContent = availabilityReason
 			? 'Choose the image used by each container.'
 			: 'Choose container images and when this assistant runs.';
@@ -182,6 +211,9 @@ function renderDeploymentSettings(settings) {
 		!settings.pending || !instanceCapability('host.deployment.discard').supported;
 	byId('discard-deployment').hidden = byId('discard-deployment').disabled;
 	for (const id of Object.keys(editorKeys)) byId(id).hidden = false;
+	if (document.activeElement === byId('scheduling-retry'))
+		byId('deployment-scheduling').querySelector('h2').focus();
+	byId('scheduling-retry-row').hidden = true;
 	byId('discard-keepalive').disabled =
 		!keepalivePending || !instanceCapability('host.deployment.prepare').supported;
 	byId('discard-keepalive').hidden = byId('discard-keepalive').disabled;
@@ -207,6 +239,7 @@ function renderDeploymentSettings(settings) {
 	}
 	renderDeploymentRemovals();
 	renderKeepaliveHelp();
+	validateTimezone();
 }
 
 function renderDeploymentRemovals() {
@@ -233,13 +266,13 @@ function renderKeepaliveHelp() {
 		byId('deployment-keepalive-mode').value ||
 		state.deploymentSettings?.environment.FH_KEEPALIVE_MODE;
 	const descriptions = {
-		off: 'Never sends heartbeats. This is the default. Work may stop if your host scales an instance to zero.',
+		off: 'Never sends heartbeats. This is the default. Work may stop if your host scales the assistant to zero.',
 		confirmed:
 			'Sends only while work is confirmed. Stops if activity tracking is lost, allowing scale-to-zero even if unobserved work is running.',
 		aggressive:
-			'Sends while busy or when activity tracking is lost. An observation outage can keep the instance online and incurring charges.',
+			'Sends while busy or when activity tracking is lost. An observation outage can keep the assistant online and incurring charges.',
 		always:
-			'Sends continuously, even while idle. Can keep an on-demand instance online and incurring charges.'
+			'Sends continuously, even while idle. Can keep an on-demand assistant online and incurring charges.'
 	};
 	byId('deployment-keepalive-current').hidden =
 		!state.deploymentSettings?.unavailable?.FH_KEEPALIVE_MODE &&
@@ -314,6 +347,20 @@ export function bindConfigurationEvents() {
 	});
 	byId('deployment-keepalive-mode').addEventListener('change', renderKeepaliveHelp);
 	byId('deployment-timezone-remove').addEventListener('change', renderDeploymentRemovals);
+	const zones = Intl.supportedValuesOf?.('timeZone') || [];
+	timezoneNames = new Map(zones.map((zone) => [zone.toLowerCase(), zone]));
+	byId('deployment-timezone-options').replaceChildren(
+		...zones.map((zone) => {
+			const option = document.createElement('option');
+			option.value = zone;
+			return option;
+		})
+	);
+	byId('deployment-timezone').addEventListener('input', validateTimezone);
+	byId('scheduling-retry').addEventListener(
+		'click',
+		() => void loadDeploymentSettings({ statusTarget: byId('deployment-scheduling') })
+	);
 	byId('deployment-container').addEventListener('change', () => {
 		const settings = state.deploymentSettings;
 		if (!settings) return;
@@ -330,7 +377,10 @@ export function bindConfigurationEvents() {
 		'keepalive-settings'
 	])
 		byId(id).addEventListener('detail-open', () => {
-			if (!state.operationInFlight) void loadDeploymentSettings();
+			if (!state.operationInFlight)
+				void loadDeploymentSettings(
+					id === 'deployment-scheduling' ? { statusTarget: byId(id) } : undefined
+				);
 		});
 	byId('load-deployment-settings').addEventListener('click', () => void loadDeploymentSettings());
 	byId('load-keepalive-settings').addEventListener('click', () => void loadDeploymentSettings());
@@ -470,7 +520,7 @@ export function bindConfigurationEvents() {
 		if (state.operationInFlight || !instanceCapability('host.deployment.discard').supported) return;
 		if (
 			!window.confirm(
-				'Discard the saved deployment draft and unsaved keep-alive, image, scheduling and worker edits? Instance configuration and running resources are unchanged. If an earlier apply stopped the instance, use Start to bring it back online.'
+				'Discard the saved deployment draft and unsaved keep-alive, image, scheduling and worker edits? Assistant configuration and running resources are unchanged. If an earlier apply stopped the assistant, use Start to bring it back online.'
 			)
 		)
 			return;

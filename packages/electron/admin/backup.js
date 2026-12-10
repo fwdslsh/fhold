@@ -197,7 +197,7 @@ export function updateBackupScope() {
 		: 'Knowledge, workspace, selected settings and inactive task definitions. Conversations and remote sign-ins are not included.';
 	byId('backup-sensitive-options').hidden = full;
 	byId('backup-full-help').hidden = !full;
-	byId('export-backup').textContent = full ? 'Export entire instance' : 'Export selected content';
+	byId('export-backup').textContent = full ? 'Export entire assistant' : 'Export selected content';
 }
 
 export function invalidateInstanceRestorePreview() {
@@ -604,7 +604,7 @@ export function bindBackupEvents() {
 		const full = byId('backup-scope').value === 'instance';
 		if (full && !(await state.api.confirmRestart('instance-export'))) return;
 		const result = await operation(
-			full ? 'Exporting entire instance' : 'Exporting portable content',
+			full ? 'Exporting entire assistant' : 'Exporting selected content',
 			() =>
 				state.api.operation(
 					'data.backup',
@@ -622,7 +622,7 @@ export function bindBackupEvents() {
 					{ confirmed: full }
 				),
 			full
-				? 'Entire instance exported, including conversations. Containers remain stopped.'
+				? 'Entire assistant exported, including conversations. Containers remain stopped.'
 				: 'Export created. Native conversation history is not included.',
 			{ statusTarget: byId('backup-form') }
 		);

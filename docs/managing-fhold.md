@@ -352,7 +352,7 @@ and coverage.
 CLI and Admin use the same shared backup operations.
 Portable content can export while running; import it after installing a fresh
 instance, before provider setup completes. For an entire-instance export, stop
-the instance in Overview first and select **Entire instance (must be stopped)**.
+the instance in Overview first and select **Entire assistant (must be stopped)**.
 To import that export, choose **Import an instance…** directly at Welcome,
 **without installing first**. Choose the entire-instance export and a new/empty
 destination, then **Review import**. Review shows the saved name, both paths and

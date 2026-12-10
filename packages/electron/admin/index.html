@@ -1067,50 +1067,50 @@
                       </div>
                     </div>
                   </div>
-                  <section id="recovery-coverage" class="editor-page form-stack" data-detail-page data-title="Coverage and exclusions" data-description="Include extra files and databases; manage independently protected mounts." hidden>
+                  <section id="recovery-coverage" class="editor-page form-stack" data-detail-page data-title="Coverage and exclusions" data-description="Add extra files and databases, or leave folders out." hidden>
                     <h2 tabindex="-1" class="task-title">Coverage and exclusions</h2>
                     <p class="help-text">Native databases and Assistant state are included. Host settings, Guardian/Portal and external drives need separate protection.</p>
                     <div class="field-grid two-column">
                     <label class="field" for="runtime-recovery-paths"><span>Additional files or directories</span><textarea id="runtime-recovery-paths" rows="3" spellcheck="false" placeholder="/home/fhold/.my-client"></textarea></label>
-                    <label class="field" for="runtime-recovery-sqlite"><span>Additional SQLite database files</span><textarea id="runtime-recovery-sqlite" rows="3" spellcheck="false" placeholder="/home/fhold/.my-client/state.sqlite"></textarea></label>
+                    <label class="field" for="runtime-recovery-sqlite"><span>Additional database files (SQLite)</span><textarea id="runtime-recovery-sqlite" rows="3" spellcheck="false" placeholder="/home/fhold/.my-client/state.sqlite"></textarea></label>
                     </div>
-                    <p class="help-text">One absolute container path per line; no wildcards or ~ expansion. Register SQLite files separately for consistent snapshots. Listing a path does not mount it.</p>
+                    <p class="help-text">Enter one full path per line, starting with “/”, as the assistant sees it. Wildcards and “~” are not supported. List database files in their own box so they are copied safely while in use. Listing a path does not make it available to the assistant.</p>
                     <section class="form-section form-stack" aria-labelledby="recovery-mounts-heading">
-                      <h3 id="recovery-mounts-heading">Exclusions and mounts</h3>
-                      <label class="field" for="runtime-recovery-exclusions"><span>Exclude directory roots</span><textarea id="runtime-recovery-exclusions" rows="2" spellcheck="false" placeholder="/work/scratch"></textarea></label>
-                      <label class="field" for="runtime-recovery-external"><span>Required independently persistent mounts</span><textarea id="runtime-recovery-external" rows="2" spellcheck="false" placeholder="/work/shared-drive"></textarea></label>
-                      <label class="check-row"><input id="runtime-recovery-auto-network" type="checkbox" /> Exclude recognized SMB/NFS mounts automatically</label>
-                      <label class="field" for="runtime-recovery-recover-mounts"><span>Mounts to include despite automatic exclusion</span><textarea id="runtime-recovery-recover-mounts" rows="2" spellcheck="false"></textarea></label>
-                      <p class="help-text">Missing required mounts stop recovery. Native and registered SQLite databases cannot be excluded or stored on SMB/NFS. Local volumes remain covered.</p>
-                      <p class="help-text">Excluded paths stay untouched during restore. Previous checkpoints are retained.</p>
+                      <h3 id="recovery-mounts-heading">Folders left out or stored elsewhere</h3>
+                      <label class="field" for="runtime-recovery-exclusions"><span>Folders to leave out</span><textarea id="runtime-recovery-exclusions" rows="2" spellcheck="false" placeholder="/work/scratch"></textarea></label>
+                      <label class="field" for="runtime-recovery-external"><span>Folders kept on other storage that must be present</span><textarea id="runtime-recovery-external" rows="2" spellcheck="false" placeholder="/work/shared-drive"></textarea></label>
+                      <label class="check-row"><input id="runtime-recovery-auto-network" type="checkbox" /> Leave out network folders (SMB/NFS) automatically</label>
+                      <label class="field" for="runtime-recovery-recover-mounts"><span>Network folders to back up anyway</span><textarea id="runtime-recovery-recover-mounts" rows="2" spellcheck="false"></textarea></label>
+                      <p class="help-text">Recovery stops if a folder that must be present is missing. Databases cannot be left out or kept on a network folder. Local storage stays covered.</p>
+                      <p class="help-text">Folders left out are not touched during a restore. Earlier backups are kept.</p>
                     </section>
-                    <details class="disclosure technical-disclosure"><summary>Policy location</summary><code id="runtime-recovery-policy-path">config/recovery/include.json</code></details>
-                    <div class="form-actions"><button type="submit" class="primary">Save backup settings</button></div>
+                    <details class="disclosure technical-disclosure"><summary>Where this list is saved</summary><code id="runtime-recovery-policy-path">config/recovery/include.json</code></details>
+                    <div class="form-actions"><button class="secondary" type="button" data-recovery-cancel>Cancel</button><button type="submit" class="primary" data-draft-action>Save changes</button></div>
                   </section>
-                  <section id="recovery-expert" class="editor-page form-stack" data-detail-page data-title="Recovery options" data-description="Stable recovery identity, operation limits and experimental cache handling." hidden>
+                  <section id="recovery-expert" class="editor-page form-stack" data-detail-page data-title="Recovery options" data-description="Backup identity, time limits and the experimental search-index copy." hidden>
                     <h2 tabindex="-1" class="task-title">Recovery options</h2>
-                    <label class="field" for="runtime-recovery-instance-id"><span>Stable recovery instance ID</span><input id="runtime-recovery-instance-id" autocomplete="off" /><small>Keep this ID when replacing storage. Never share it between running replicas.</small></label>
+                    <label class="field" for="runtime-recovery-instance-id"><span>Backup identity</span><input id="runtime-recovery-instance-id" autocomplete="off" /><small>The name that ties this assistant to its backups. Keep it when you replace storage. Never run two assistants with the same one.</small></label>
                         <label class="field" for="runtime-recovery-max-unsaved"><span>Warn after no backup for</span><span class="duration-input"><input id="runtime-recovery-max-unsaved" type="number" min="5" max="604800" step="any" required /><select id="runtime-recovery-max-unsaved-unit" aria-label="Warn after no backup for unit"><option value="1">Seconds</option><option value="60">Minutes</option><option value="3600">Hours</option><option value="86400">Days</option></select></span></label>
-                    <label class="field" for="runtime-recovery-timeout"><span>Operation timeout</span><span class="duration-input"><input id="runtime-recovery-timeout" type="number" min="1" max="3600" step="any" required /><select id="runtime-recovery-timeout-unit" aria-label="Operation timeout unit"><option value="1">Seconds</option><option value="60">Minutes</option><option value="3600">Hours</option><option value="86400">Days</option></select></span></label>
-                    <p class="help-text">Limits recovery work; it cannot guarantee zero data loss. Backups run independently of scheduled tasks.</p>
-                    <section class="form-section form-stack" aria-labelledby="recovery-cache-heading"><h3 id="recovery-cache-heading">AKM index cache · Experimental</h3>
-                      <label class="check-row"><input id="runtime-recovery-akm-capture" type="checkbox" /> Capture the AKM index cache</label>
-                      <label class="check-row"><input id="runtime-recovery-akm-restore" type="checkbox" /> Restore an eligible AKM index cache</label>
-                      <p class="help-text">Off by default; may change or be removed. Caches contain searchable content and add startup validation. Rejected caches rebuild on first use. Disabling keeps existing indexes and checkpoints.</p>
+                    <label class="field" for="runtime-recovery-timeout"><span>Stop a backup or restore after</span><span class="duration-input"><input id="runtime-recovery-timeout" type="number" min="1" max="3600" step="any" required /><select id="runtime-recovery-timeout-unit" aria-label="Stop a backup or restore after unit"><option value="1">Seconds</option><option value="60">Minutes</option><option value="3600">Hours</option><option value="86400">Days</option></select></span></label>
+                    <p class="help-text">These limits bound how long a backup or restore may run; they cannot guarantee that nothing is lost. Backups run separately from scheduled tasks.</p>
+                    <section class="form-section form-stack" aria-labelledby="recovery-cache-heading"><h3 id="recovery-cache-heading">Knowledge search index · Experimental</h3>
+                      <label class="check-row"><input id="runtime-recovery-akm-capture" type="checkbox" /> Include the knowledge search index in backups</label>
+                      <label class="check-row"><input id="runtime-recovery-akm-restore" type="checkbox" /> Restore the knowledge search index when it is usable</label>
+                      <p class="help-text">Off by default; may change or be removed. The index contains searchable content and adds a check at startup. An index that fails the check is rebuilt on first use. Turning this off keeps existing indexes and backups.</p>
                     </section>
-                    <div class="form-actions"><button type="submit" class="primary">Save backup settings</button></div>
+                    <div class="form-actions"><button class="secondary" type="button" data-recovery-cancel>Cancel</button><button type="submit" class="primary" data-draft-action>Save changes</button></div>
                   </section>
-                  <div class="form-actions recovery-save-actions" data-task-summary><button id="cancel-recovery-edits" class="secondary" type="button">Cancel edits</button><button id="save-recovery-settings" class="primary" type="submit">Save backup settings</button></div>
+                  <div class="form-actions recovery-save-actions" data-task-summary><button id="cancel-recovery-edits" class="secondary" type="button" data-recovery-cancel>Cancel</button><button id="save-recovery-settings" class="primary" type="submit" data-draft-action>Save changes</button></div>
                 </form>
                 </fieldset>
                 <form id="runtime-recovery-credential-form" class="form-stack" data-task-summary hidden>
-                  <label class="field" for="runtime-recovery-connection-string"><span>Replace Blob connection string</span><input id="runtime-recovery-connection-string" type="password" autocomplete="off" maxlength="16384" /><small>Saved as a private file. Portable content omits it; an entire-instance export includes it.</small></label>
+                  <label class="field" for="runtime-recovery-connection-string"><span>Replace Blob connection string</span><input id="runtime-recovery-connection-string" type="password" autocomplete="off" maxlength="16384" /><small>Saved as a private file. An export of selected content leaves it out; an export of the entire assistant includes it.</small></label>
                   <div class="form-actions"><button id="save-recovery-credential" class="primary" type="submit">Save storage credential</button></div>
                 </form>
                 <div class="form-stack" data-task-summary>
                   <div class="button-row compact"><button id="prepare-backup-destination" class="secondary" type="button" aria-describedby="prepare-backup-help" hidden>Prepare backup destination</button></div>
                   <p id="prepare-backup-help" class="help-text" hidden>Destination not verified. Prepare it only if it is new and unused; start the assistant to resume existing backups.</p>
-                  <details class="disclosure technical-disclosure"><summary>Private checkpoint details</summary><textarea id="runtime-recovery-details" class="technical-output log-output" readonly spellcheck="false" aria-label="Private checkpoint status and selected container paths">No checkpoint operation has run.</textarea></details>
+                  <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="runtime-recovery-details" class="technical-output log-output" readonly spellcheck="false" aria-label="Private checkpoint status and selected container paths">No checkpoint operation has run.</textarea></details>
                 </div>
                 </fieldset>
               </section>
@@ -1120,7 +1120,7 @@
                 <fieldset id="checkpoint-fields" class="capability-fields" data-instance-feature="data.recovery.package" aria-describedby="checkpoint-fields-unavailable" aria-label="Assistant backup package export">
                   <p class="help-text">Exports the latest accepted backup, or captures one if backups are off. Includes credentials and task state; keep it private.</p>
                   <form id="checkpoint-export-form" class="form-stack">
-                    <label class="field" for="checkpoint-export-directory"><span>Export directory on the instance host</span><span class="input-action"><input id="checkpoint-export-directory" autocomplete="off" required /><button id="choose-checkpoint-export" type="button" class="icon-button" aria-label="Choose export folder" title="Choose export folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
+                    <label class="field" for="checkpoint-export-directory"><span>Export folder on this assistant’s host</span><span class="input-action"><input id="checkpoint-export-directory" autocomplete="off" required /><button id="choose-checkpoint-export" type="button" class="icon-button" aria-label="Choose export folder" title="Choose export folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
                     <div class="form-actions"><button id="export-checkpoint" class="primary" type="submit">Save backup package</button></div>
                   </form>
                   <section id="checkpoint-export-summary" class="editor-section review-summary" aria-live="polite" hidden></section>
@@ -1133,7 +1133,7 @@
                 <div id="initialize-lifecycle" class="button-row compact" data-action-feedback><button id="initialize-stop" class="secondary" type="button" hidden>Stop this assistant</button></div>
                 <p id="initialize-availability" class="capability-note" role="status"></p>
                 <div id="recovery-initialize-fields" class="form-stack">
-                  <div class="button-row compact"><button id="initialize-recovery" class="primary" type="button" disabled>Initialize new destination</button></div>
+                  <div class="form-actions"><button id="initialize-recovery" class="primary" type="button" disabled>Initialize new destination</button></div>
                   <p class="help-text">After initialization, start the assistant to create its first backup.</p>
                   <div id="initialize-finish" class="button-row compact" data-action-feedback><button id="initialize-start" class="secondary" type="button" hidden>Start this assistant</button></div>
                   <details class="disclosure technical-disclosure"><summary>Operation details</summary><textarea id="recovery-initialize-details" class="technical-output" readonly spellcheck="false" aria-label="Backup destination initialization result">No operation has run.</textarea></details>
@@ -1144,8 +1144,8 @@
                 <div id="recovery-lifecycle" class="button-row compact" data-action-feedback><button id="recovery-stop" class="secondary" type="button" hidden>Stop this assistant</button></div>
                 <p id="runtime-recovery-offline-availability" class="capability-note" role="status"></p>
                 <div id="recovery-maintenance-fields" class="form-stack">
-                  <p id="runtime-recovery-offline-help" class="help-text">Restores missing state, preserves surviving local data and leaves the assistant stopped. Never run another copy with the same recovery identity.</p>
-                  <div class="button-row compact"><button id="restore-runtime-recovery" class="primary" type="button" disabled>Validate and restore</button></div>
+                  <p id="runtime-recovery-offline-help" class="help-text">Restores missing state, preserves surviving local data and leaves the assistant stopped. Never run another copy with the same backup identity.</p>
+                  <div class="form-actions"><button id="restore-runtime-recovery" class="primary" type="button" disabled>Validate and restore</button></div>
                   <div id="recovery-finish" class="button-row compact" data-action-feedback><button id="recovery-start" class="secondary" type="button" hidden>Start this assistant</button></div>
                   <details class="disclosure technical-disclosure"><summary>Operation details</summary><p>Normal startup also restores automatically before writers run. Admin never takes over another writer’s lock. Keep the original disk and backups until recovery is verified.</p><textarea id="recovery-maintenance-details" class="technical-output" readonly spellcheck="false" aria-label="Offline recovery result">No operation has run.</textarea></details>
                 </div>
@@ -1155,12 +1155,12 @@
                 <p id="checkpoint-import-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="checkpoint-import-fields" class="capability-fields" data-instance-feature="data.recovery.package" aria-describedby="checkpoint-import-fields-unavailable" aria-label="Assistant backup package import">
                   <form id="checkpoint-import-form" class="form-stack">
-                    <label class="field" for="checkpoint-source"><span>Assistant backup package directory on the instance host</span><span class="input-action"><input id="checkpoint-source" autocomplete="off" required /><button id="choose-checkpoint-source" type="button" class="icon-button" aria-label="Choose backup source folder" title="Choose backup source folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
+                    <label class="field" for="checkpoint-source"><span>Backup package folder on this assistant’s host</span><span class="input-action"><input id="checkpoint-source" autocomplete="off" required /><button id="choose-checkpoint-source" type="button" class="icon-button" aria-label="Choose backup source folder" title="Choose backup source folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
                     <div class="button-row compact"><button id="preview-checkpoint" class="primary" type="button">Inspect backup</button></div>
                     <section id="checkpoint-package-summary" class="editor-section review-summary" aria-live="polite" hidden></section>
                     <div id="checkpoint-destinations" class="form-stack" hidden>
-                    <label class="field" for="checkpoint-home"><span>New empty instance home</span><span class="input-action"><input id="checkpoint-home" autocomplete="off" required /><button id="choose-checkpoint-home" type="button" class="icon-button" aria-label="Choose restored assistant folder" title="Choose restored assistant folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
-                    <label class="field" for="checkpoint-backups"><span>New unused backup directory</span><span class="input-action"><input id="checkpoint-backups" autocomplete="off" required /><button id="choose-checkpoint-backups" type="button" class="icon-button" aria-label="Choose new backup folder" title="Choose new backup folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
+                    <label class="field" for="checkpoint-home"><span>New, empty folder for the restored assistant</span><span class="input-action"><input id="checkpoint-home" autocomplete="off" required /><button id="choose-checkpoint-home" type="button" class="icon-button" aria-label="Choose restored assistant folder" title="Choose restored assistant folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
+                    <label class="field" for="checkpoint-backups"><span>New, unused backup folder</span><span class="input-action"><input id="checkpoint-backups" autocomplete="off" required /><button id="choose-checkpoint-backups" type="button" class="icon-button" aria-label="Choose new backup folder" title="Choose new backup folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
                     <p class="help-text">Keep the original assistant and other writers stopped. Import retains its identity and credentials and leaves containers stopped. Host settings, Guardian/Portal and external drives are not included.</p>
                     <div class="form-actions"><button id="import-checkpoint" type="submit" class="primary" disabled>Import reviewed backup</button></div>
                     </div>
@@ -1169,14 +1169,14 @@
                   <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="checkpoint-package-result" class="technical-output" readonly spellcheck="false" aria-label="Checkpoint backup preview and result">No checkpoint package operation has run.</textarea></details>
                 </fieldset>
               </section>
-              <section id="import-export" data-navigation-hidden class="editor-page" data-detail-page data-navigation-group="Transfer" data-title="Move or export" data-description="Transfer selected files or a whole stopped instance." hidden>
+              <section id="import-export" data-navigation-hidden class="editor-page" data-detail-page data-navigation-group="Transfer" data-title="Move or export" data-description="Transfer selected files or a whole stopped assistant." hidden>
                 <h2 tabindex="-1" id="backup-heading" class="task-title">Move or export</h2>
                 <p id="transfer-fields-unavailable" class="capability-note" hidden></p>
-                <fieldset id="transfer-fields" class="capability-fields" data-instance-feature="data.backup" aria-describedby="transfer-fields-unavailable" aria-label="Instance export">
+                <fieldset id="transfer-fields" class="capability-fields" data-instance-feature="data.backup" aria-describedby="transfer-fields-unavailable" aria-label="Assistant export">
                 <form id="backup-form" class="form-stack">
-                  <label class="field" for="backup-scope"><span>What do you want to transfer?</span><select id="backup-scope" aria-describedby="backup-scope-help"><option value="portable">Selected content</option><option value="instance">Entire instance (must be stopped)</option></select><small id="backup-scope-help">Knowledge, workspace, selected settings and inactive task definitions. Conversations and remote sign-ins are not included.</small></label>
-                  <p id="backup-full-help" class="help-text" hidden>Stop all containers and other writers before exporting. This unencrypted export contains credentials. Import only into an empty folder; never run both copies together. Export does not stop or restart the instance.</p>
-                  <label class="field" for="backup-destination"><span>Export directory</span><span class="input-action"><input id="backup-destination" autocomplete="off" placeholder="/path/to/fhold-export" /><button id="choose-backup-destination" type="button" class="icon-button" aria-label="Choose export folder" title="Choose export folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
+                  <label class="field" for="backup-scope"><span>What do you want to transfer?</span><select id="backup-scope" aria-describedby="backup-scope-help"><option value="portable">Selected content</option><option value="instance">Entire assistant (must be stopped)</option></select><small id="backup-scope-help">Knowledge, workspace, selected settings and inactive task definitions. Conversations and remote sign-ins are not included.</small></label>
+                  <p id="backup-full-help" class="help-text" hidden>Stop all containers and other writers before exporting. This unencrypted export contains credentials. Import only into an empty folder; never run both copies together. Export does not stop or restart the assistant.</p>
+                  <label class="field" for="backup-destination"><span>Export folder</span><span class="input-action"><input id="backup-destination" autocomplete="off" placeholder="/path/to/fhold-export" /><button id="choose-backup-destination" type="button" class="icon-button" aria-label="Choose export folder" title="Choose export folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
                   <details id="backup-sensitive-options" class="disclosure"><summary>Include sensitive data (optional)</summary>
                     <fieldset class="option-group">
                     <legend class="visually-hidden">Include sensitive data</legend>
@@ -1187,7 +1187,7 @@
                     </details>
                   <div class="form-actions"><button id="export-backup" class="primary" type="submit">Export selected content</button></div>
                 </form>
-                <details class="disclosure"><summary>Coverage and import options</summary><p>Entire instance retains conversations, credentials, permissions, plugins and active task settings. Portable content imports reviewed files into a fresh assistant; its tasks stay inactive.</p><p>Neither format includes external drives, named volumes, external symlink targets or container images.</p><p>Import an entire instance from Assistants → Import. For selected content, choose Assistants → Import → Transfer selected content, then import into a fresh assistant before completing setup.</p></details>
+                <details class="disclosure"><summary>Coverage and import options</summary><p>An entire-assistant export keeps conversations, credentials, permissions, plugins and active task settings. Selected content imports reviewed files into a fresh assistant; its tasks stay inactive.</p><p>Neither format includes external drives, named volumes, external symlink targets or container images.</p><p>Import an entire assistant from Assistants → Import. For selected content, choose Assistants → Import → Transfer selected content, then import into a fresh assistant before completing setup.</p></details>
                 <div id="backup-summary" class="inline-status neutral" hidden></div>
                 <details class="disclosure technical-disclosure"><summary>Export details</summary><textarea id="backup-result" class="technical-output" readonly spellcheck="false" aria-label="Export technical details">No export operation has run.</textarea></details>
                 </fieldset>
@@ -1203,7 +1203,7 @@
                     <label class="field" for="deployment-keepalive-mode"><span>Mode</span><select id="deployment-keepalive-mode" aria-describedby="deployment-keepalive-current deployment-keepalive-help"><option value="">Not reported</option><option value="off">Off — never send (default)</option><option value="confirmed">Confirmed — only confirmed work</option><option value="aggressive">Aggressive — work or uncertain activity</option><option value="always">Always — including while idle</option></select><small id="deployment-keepalive-current" hidden></small></label>
                     <p id="deployment-keepalive-help" class="help-text" role="status"></p>
                     <div id="keepalive-connection-fields" class="form-stack" hidden>
-                    <label class="field" for="deployment-keepalive-url"><span>Heartbeat URL</span><input id="deployment-keepalive-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-assistant.example/api/info" aria-describedby="deployment-keepalive-url-help" /><small id="deployment-keepalive-url-help">Required when enabled: this instance’s HTTP(S) endpoint, without credentials in the URL.</small></label>
+                    <label class="field" for="deployment-keepalive-url"><span>Heartbeat URL</span><input id="deployment-keepalive-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-assistant.example/api/info" aria-describedby="deployment-keepalive-url-help" /><small id="deployment-keepalive-url-help">Required when enabled: this assistant’s HTTP(S) endpoint, without credentials in the URL.</small></label>
                     <label class="field" for="deployment-keepalive-auth"><span>Authentication</span><select id="deployment-keepalive-auth" aria-describedby="deployment-keepalive-auth-current"><option value="">Not reported</option><option value="none">No built-in authentication</option><option value="opencode">OpenCode credentials</option></select><small id="deployment-keepalive-auth-current" hidden></small><small>Send OpenCode credentials only to this assistant’s trusted URL. Do not combine with a mounted authorization file.</small></label>
                     </div>
                   <div class="form-actions"><button id="discard-keepalive" class="secondary" type="button" hidden>Discard saved changes</button><button class="primary" type="submit">Save changes</button></div>
@@ -1211,12 +1211,12 @@
               </fieldset>
               <details class="disclosure technical-disclosure"><summary>Check runtime activity</summary><p>Run <code>fhold-keepalive status</code> in the Assistant terminal. This read-only command reports activity and the last heartbeat. Requires Assistant 0.4.1202-beta or newer; saved settings alone do not prove runtime activity.</p></details>
             </section>
-              <section id="deployment-edition" data-navigation-group="Run" class="editor-page" data-detail-page data-title="Included tools" data-description="AIO or Slim." hidden>
+              <section id="deployment-edition" data-navigation-group="Run" class="editor-page" data-detail-page data-title="Included tools" data-description="OpenCode alone, or with Claude Code and Codex." hidden>
                 <h2 tabindex="-1" class="task-title">Included tools</h2>
                 <p id="assistant-edition-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="assistant-edition-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="assistant-edition-fields-unavailable">
                   <form id="assistant-edition-form" class="form-stack" data-managed-form>
-                    <label class="field" for="assistant-edition"><span>Image edition</span><select id="assistant-edition"><option value="" disabled>Not reported</option><option value="aio">All-in-one — OpenCode, Claude Code and Codex</option><option value="slim">Slim — OpenCode</option><option value="claude">Claude (manual image)</option><option value="codex">Codex (manual image)</option></select><small>Restart to apply. Accounts and settings are preserved. Claude/Codex images require a manual build.</small></label>
+                    <label class="field" for="assistant-edition"><span>Image edition</span><select id="assistant-edition"><option value="" disabled>Not reported</option><option value="aio">All-in-one — OpenCode, Claude Code and Codex</option><option value="slim">Slim — OpenCode</option><option value="claude">Claude (manual image)</option><option value="codex">Codex (manual image)</option></select><small>Restart to apply. Accounts and settings are preserved. The Claude-only and Codex-only editions must be built by hand first.</small></label>
                     <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
                   </form>
                 </fieldset>
@@ -1239,11 +1239,13 @@
                 <fieldset id="scheduling-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="scheduling-fields-unavailable">
                 <form id="scheduling-edit-form" class="form-stack" hidden>
                   <label class="field" for="deployment-schedule"><span>Scheduled tasks</span><select id="deployment-schedule"><option value="">Not reported</option><option value="1">Enabled</option><option value="0">Disabled</option><option id="deployment-schedule-removal" value="remove" hidden>Use image default (pending)</option></select><small id="deployment-schedule-current" hidden></small></label>
-                  <label class="field" for="deployment-timezone"><span>Timezone</span><input id="deployment-timezone" placeholder="Not reported" aria-describedby="deployment-timezone-help" /><small id="deployment-timezone-help" hidden></small></label>
+                  <label class="field" for="deployment-timezone"><span>Timezone</span><input id="deployment-timezone" list="deployment-timezone-options" autocomplete="off" spellcheck="false" placeholder="Not reported" aria-describedby="deployment-timezone-hint deployment-timezone-help" /><datalist id="deployment-timezone-options"></datalist><small id="deployment-timezone-hint">Type a city or region and choose from the list, for example America/Chicago.</small><small id="deployment-timezone-help" hidden></small></label>
                   <label id="deployment-timezone-removal" class="check-row" hidden><input id="deployment-timezone-remove" type="checkbox" />Use image timezone default (pending)</label>
                   <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
                 </form>
                 </fieldset>
+                <p data-action-status hidden></p>
+                <div id="scheduling-retry-row" hidden><button id="scheduling-retry" class="secondary" type="button">Try again</button></div>
               </section>
               <section id="deployment-workers" data-navigation-group="Run" class="editor-page" data-detail-page data-title="Remote workers" data-description="Claude and Codex startup." hidden>
                 <h2 tabindex="-1" class="task-title">Remote workers</h2>
@@ -1252,7 +1254,7 @@
                 <form id="workers-edit-form" class="form-stack" hidden>
                   <label class="field" for="deployment-claude"><span>Claude</span><select id="deployment-claude"><option value="">Not reported</option><option value="1">Start automatically</option><option value="0">Off</option><option id="deployment-claude-removal" value="remove" hidden>Use image default (pending)</option></select><small id="deployment-claude-current" hidden></small></label>
                   <label class="field" for="deployment-codex"><span>Codex</span><select id="deployment-codex"><option value="">Not reported</option><option value="1">Start automatically</option><option value="0">Off</option><option id="deployment-codex-removal" value="remove" hidden>Use image default (pending)</option></select><small id="deployment-codex-current" hidden></small></label>
-                  <p class="help-text">Workers require native sign-in and consent. Outbound connections cannot wake an on-demand instance.</p>
+                  <p class="help-text">Workers require native sign-in and consent. Outbound connections cannot wake an on-demand assistant.</p>
                   <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
                 </form>
                 </fieldset>
@@ -1260,16 +1262,16 @@
             <section id="installation-details" data-navigation-group="Diagnose" class="panel" data-detail-page data-title="Installation details" data-description="Host, files and native access." hidden>
               <h2 tabindex="-1" id="diagnostics-heading" class="task-title">Installation details</h2>
               <dl class="detail-list">
-                <div><dt>Instance name</dt><dd id="instance-name">Loading…</dd></div>
-                <div><dt>Instance location</dt><dd id="home">Loading…</dd></div>
-                <div><dt>Stack configuration</dt><dd id="config-path">Loading…</dd></div>
+                <div><dt>Assistant name</dt><dd id="instance-name">Loading…</dd></div>
+                <div><dt>Assistant location</dt><dd id="home">Loading…</dd></div>
+                <div><dt>Settings file</dt><dd id="config-path">Loading…</dd></div>
                 <div><dt>Trusted OpenCode address</dt><dd><a id="assistant-url-detail" class="endpoint-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Open OpenCode in your browser</a></dd></div>
               </dl>
               <p class="help-text">Direct access bypasses Guardian. Find the OpenCode username and password in Apps.</p>
               <a id="deployment-portal" class="secondary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Open deployment tools</a>
               <pre id="deployment-revisions" class="help-text" hidden></pre>
             </section>
-            <section id="recent-logs" data-navigation-group="Diagnose" class="panel" data-detail-page data-title="Recent logs" data-description="" hidden>
+            <section id="recent-logs" data-navigation-group="Diagnose" class="panel" data-detail-page data-title="Recent logs" data-description="Recent output from this assistant’s services." hidden>
               <div class="section-heading"><h2 tabindex="-1" class="task-title">Recent logs</h2><button id="load-logs" type="button" class="icon-button" aria-label="Refresh logs" title="Refresh logs"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button></div>
               <p id="log-help" class="help-text"></p>
               <div class="field-grid three-column">
@@ -1279,25 +1281,27 @@
               </div>
 
               <p id="logs-scope" class="help-text" role="status"></p>
+              <div id="logs-error" class="form-stack" hidden><p id="logs-error-message" class="error-note" role="alert"></p><div><button id="retry-logs" class="secondary" type="button">Try again</button></div></div>
               <textarea id="logs" class="technical-output log-output" readonly spellcheck="false" aria-label="Recent fhold logs">Logs have not been loaded.</textarea>
             </section>
             <section id="custody-panel" data-navigation-group="Protect" class="panel" data-detail-page data-title="Private tasks &amp; secrets" data-description="Approve tasks that use isolated credentials." hidden>
               <div class="section-heading task-header"><h2 id="custody-heading" tabindex="-1" class="task-title"><span>Private tasks &amp; secrets</span><span class="card-label">Experimental</span></h2><div id="custody-load-actions"><button id="custody-load" type="button" class="icon-button" aria-label="Refresh tasks" title="Refresh tasks"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button></div></div>
-              <p id="custody-status" class="help-text" role="status">Loading private tasks…</p>
+              <p id="custody-status" class="loading-status" role="status">Loading private tasks…</p>
+              <div id="custody-retry-row" hidden><button id="custody-retry" class="secondary" type="button">Try again</button></div>
               <div id="custody-forms" class="form-stack" data-navigation="Private tasks &amp; secrets" hidden>
                 <section id="custody-task-inventory" class="form-stack" data-custody-page="list" data-task-summary data-action-feedback>
                   <div class="collection-toolbar"><div class="button-row"><button id="custody-add-task" class="primary" type="button">New task</button><button id="custody-add-credential" class="secondary" type="button">Add credential</button></div></div>
                   <h3>Tasks created in Admin</h3>
                   <div id="custody-task-list" class="collection-list"></div>
-              <details id="custody-risk" class="disclosure"><summary>Credential storage and access</summary><p>Requires the credential custody overlay; this experimental feature may change. Credentials are plaintext in a private volume outside fhold backups. Host administrators and approved scripts can read them. Approval permits repeated use.</p></details>
+              <details id="custody-risk" class="disclosure"><summary>Credential storage and access</summary><p>Needs the private-credentials add-on; this experimental feature may change. Credentials are stored unencrypted in a private area that fhold backups do not include. Host administrators and approved scripts can read them. Approval permits repeated use.</p></details>
                 </section>
                 <form id="custody-secret-form" class="editor-page form-stack" autocomplete="off" data-custody-page="secret" data-detail-page data-navigation-hidden data-title="Add or replace a credential" hidden>
                   <h2 id="custody-secret-heading" tabindex="-1" class="task-title">Add or replace a credential</h2>
                   <label class="field" for="custody-secret-name"><span>Credential name</span><input id="custody-secret-name" required pattern="[a-z][a-z0-9-]{0,47}" maxlength="48" placeholder="my-service"></label>
                   <label class="field" for="custody-secret-value"><span>Credential value</span><input id="custody-secret-value" type="password" autocomplete="new-password" required maxlength="16384" spellcheck="false" placeholder="Enter the credential privately"></label>
                   <p class="help-text">Values are cleared on submission and cannot be revealed here. Replacing a credential updates every task that uses its name.</p>
-                  <p class="help-text">Stored as plaintext in the private volume, outside assistant backups. Host administrators and approved scripts can read this credential.</p>
-                  <div class="form-actions"><button class="primary" type="submit">Save credential</button></div>
+                  <p class="warning-callout"><strong>This credential is stored unencrypted.</strong> It is kept in a private area that assistant backups do not include. Host administrators and approved scripts can read it.</p>
+                  <div class="form-actions"><button id="custody-secret-cancel" class="secondary" type="button">Cancel</button><button class="primary" type="submit">Save credential</button></div>
                   <button id="custody-use-credential" class="secondary" type="button" hidden>Create a task using this credential</button>
                 </form>
                 <form id="custody-task-form" class="editor-page form-stack" autocomplete="off" data-custody-page="task" data-detail-page data-navigation-hidden data-title="New task draft" hidden>
@@ -1307,7 +1311,7 @@
                   <label class="field" for="custody-task-credential"><span>Credential name to use</span><input id="custody-task-credential" required pattern="[a-z][a-z0-9-]{0,47}" maxlength="48" placeholder="my-service"></label>
                   <label class="field" for="custody-task-script"><span>Shell script</span><textarea id="custody-task-script" required rows="10" maxlength="32768" spellcheck="false" placeholder="#!/bin/sh&#10;set -eu&#10;# Use CREDENTIAL in a fixed, trusted operation."></textarea></label>
                   <p class="help-text">Start with <code>#!/bin/sh</code>; the secret arrives in <code>CREDENTIAL</code>. Never paste or print its value, pass it in arguments, or load assistant-writable code. Use fixed trusted destinations. For revisions, use a new task name and revoke the old grant.</p>
-                  <div class="form-actions"><button class="primary" type="submit">Save draft</button></div>
+                  <div class="form-actions"><button class="primary" type="submit" data-draft-action>Save draft</button></div>
                 </form>
                 <div id="custody-review-panel" class="editor-page form-stack" data-custody-page="review" data-detail-page data-navigation-hidden data-title="Review task access" hidden>
                   <h2 id="custody-review-heading" tabindex="-1" class="task-title">Review task access</h2>
@@ -1318,7 +1322,8 @@
                   <pre id="custody-review" class="custody-review"></pre></section>
                   <section class="review-summary"><h3>Task definition and credential reference</h3><pre id="custody-review-definition" class="custody-review"></pre></section>
                   <label class="check-row"><input id="custody-reviewed" type="checkbox"> I reviewed the script, dependencies and destinations and trust them to use this credential.</label>
-                  <div class="form-actions"><button id="custody-revise" class="secondary" type="button">Create revised task</button><button id="custody-approve" class="primary" type="button">Approve repeated use</button></div>
+                  <p id="custody-approve-help" class="help-text">Tick the box above to turn on “Approve repeated use”.</p>
+                  <div class="form-actions"><button id="custody-revise" class="secondary" type="button">Create revised task</button><button id="custody-approve" class="primary" type="button" aria-describedby="custody-approve-help">Approve repeated use</button></div>
                   <div class="destructive-actions"><button id="custody-revoke" class="secondary danger" type="button">Revoke task access</button></div>
                 </div>
               </div>

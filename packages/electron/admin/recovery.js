@@ -160,7 +160,9 @@ export function updateRecoveryFields() {
 			: recovery?.credentialConfigured && recovery.settings.authentication === 'connection-string'
 				? 'A private connection string is configured. Its value is not shown.'
 				: 'No connection string configured. Add one below, or select a deployment identity.';
-	byId('save-recovery-settings').disabled = !editable || state.operationInFlight || !canSave;
+	// The child pages' Save buttons follow the same draft state through setFormDirty.
+	byId('save-recovery-settings').disabled =
+		!editable || state.operationInFlight || !canSave || !state.dirtyForms.has(id('form'));
 	byId('save-recovery-credential').disabled =
 		state.operationInFlight || !recoveryOperation('setCredential');
 	byId('initialize-recovery').disabled =
@@ -306,7 +308,7 @@ export function renderRecoveryStatus(status) {
 	} else {
 		title.textContent =
 			status.state === 'stopped'
-				? 'Instance is stopped.'
+				? 'Assistant is stopped.'
 				: status.state === 'not-ready'
 					? 'Recovery needs attention.'
 					: 'Backup status not checked.';
@@ -387,14 +389,15 @@ export function bindRecoveryEvents() {
 	byId('prepare-backup-destination').addEventListener('click', () =>
 		openDetail('recovery-initialize')
 	);
-	byId('cancel-recovery-edits').addEventListener('click', () => {
-		if (state.operationInFlight) return;
-		setFormClean(id('form'));
-		render(state.currentSnapshot);
-		notice('Unsaved backup edits discarded. Saved settings are unchanged.', 'success', {
-			statusTarget: byId(id('form'))
+	for (const cancel of byId(id('form')).querySelectorAll('[data-recovery-cancel]'))
+		cancel.addEventListener('click', () => {
+			if (state.operationInFlight) return;
+			setFormClean(id('form'));
+			render(state.currentSnapshot);
+			notice('Unsaved backup edits discarded. Saved settings are unchanged.', 'success', {
+				statusTarget: byId(id('form'))
+			});
 		});
-	});
 	for (const prefix of ['recovery', 'initialize'])
 		for (const action of ['stop', 'start'])
 			byId(`${prefix}-${action}`).addEventListener('click', async () => {
@@ -430,7 +433,7 @@ export function bindRecoveryEvents() {
 		const previous =
 			known(state.currentSnapshot.data?.recovery)?.settings ||
 			state.currentSnapshot.docker?.config?.recovery;
-		if (!previous) throw new Error('Recovery settings are not available for this instance.');
+		if (!previous) throw new Error('Recovery settings are not available for this assistant.');
 		const submitted = JSON.stringify(formDraft(byId(id('form'))));
 		const saved = await operation(
 			'Saving backup settings',
@@ -610,9 +613,9 @@ function updateCheckpointPackageActions() {
 		for (const name of ['export-directory', 'source', 'home', 'backups'])
 			byId(`checkpoint-${name}`).value = '';
 		byId('checkpoint-package-result').value =
-			'No checkpoint package operation has run for this instance.';
+			'No backup package operation has run for this assistant.';
 		byId('checkpoint-export-result').value =
-			'No checkpoint export operation has run for this instance.';
+			'No backup export has run for this assistant.';
 		renderCheckpointSummary('checkpoint-package-summary', null);
 		renderCheckpointSummary('checkpoint-export-summary', null);
 	}
