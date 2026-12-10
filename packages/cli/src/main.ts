@@ -1,15 +1,15 @@
 #!/usr/bin/env bun
 
 import { defineCommand, runCommand } from 'citty';
-import { readFileSync } from 'node:fs';
 import {
 	assistantEndpoint,
 	classifyInstall,
 	LOCAL_CONNECTION,
+	localAuthorization,
+	localNativeAgent,
 	openInstanceSession,
 	readStackConfig,
-	resolveFholdHome,
-	stateSecretFile
+	resolveFholdHome
 } from '@fhold/lib';
 
 import cliPackage from '../package.json' with { type: 'json' };
@@ -20,18 +20,12 @@ import { join } from 'node:path';
 
 async function assistantHealthy(): Promise<boolean> {
 	const homeDir = resolveFholdHome();
+	// Configuration errors surface; only an unreachable Assistant reads as not running.
+	localAuthorization(homeDir);
+	const agent = localNativeAgent(homeDir);
 	try {
-		const password = readFileSync(
-			stateSecretFile(homeDir, 'fhold_opencode_password'),
-			'utf8'
-		).trim();
-		if (!password) return false;
-		const authorization = Buffer.from(`opencode:${password}`, 'utf8').toString('base64');
-		const response = await fetch(`${assistantEndpoint(homeDir)}/api/info`, {
-			headers: { authorization: `Basic ${authorization}` },
-			signal: AbortSignal.timeout(1_500)
-		});
-		return response.ok;
+		await agent.waitForReady({ timeoutMs: 1_500 });
+		return true;
 	} catch {
 		return false;
 	}

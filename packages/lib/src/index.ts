@@ -102,6 +102,8 @@ export {
 } from './control-plane/operations.js';
 export {
 	assistantEndpoint,
+	localAuthorization,
+	localNativeAgent,
 	setProviderApiKey,
 	testAssistantReadiness,
 	waitForAssistant
