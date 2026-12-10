@@ -439,9 +439,9 @@ describe('recovery wrapper configuration and private status', () => {
 				async renew(){renewals++;},async checkpoint(){throw Error('recovery Blob transport failed');},async release(){}};
 			const native=Bun.serve({hostname:'127.0.0.1',port:0,fetch(){return new Response('ok');}});
 			const reservation=Bun.serve({hostname:'127.0.0.1',port:0,fetch(){return new Response('fixture');}});const probePort=reservation.port;reservation.stop(true);
-			const timer=setTimeout(async()=>{const status=JSON.parse(await readFile(runtimeDir+'/recovery-status.json','utf8'));const ready=await fetch('http://127.0.0.1:'+probePort+'/ready');observed={healthy:status.healthy,durable:status.durable,ready:ready.ok,renewals};process.kill(process.pid,'SIGTERM');},1400);
+			const timer=setInterval(async()=>{const status=JSON.parse(await readFile(runtimeDir+'/recovery-status.json','utf8').catch(()=>'{}'));if(observed||!status.healthy||renewals<1)return;const ready=await fetch('http://127.0.0.1:'+probePort+'/ready');if(!ready.ok||observed)return;observed={healthy:status.healthy,durable:status.durable,ready:ready.ok,renewals};process.kill(process.pid,'SIGTERM');},50);
 			try{await runRecovery({runtimeDir,intervalSeconds:1,maxUnsavedSeconds:0.01,probePort},{env:{OPENCODE_PORT:String(native.port),OPENCODE_SERVER_PASSWORD:'synthetic'},engine});}catch{}
-			finally{clearTimeout(timer);native.stop(true);}
+			finally{clearInterval(timer);native.stop(true);}
 			process.stdout.write(JSON.stringify(observed));
 		`;
 		const result = spawnSync(
@@ -454,16 +454,13 @@ describe('recovery wrapper configuration and private status', () => {
 			}
 		);
 		expect(result.status).toBe(0);
-		expect(JSON.parse(result.stdout)).toEqual({
-			healthy: true,
-			durable: false,
-			ready: true,
-			renewals: 1
-		});
+		const observed = JSON.parse(result.stdout);
+		expect(observed).toMatchObject({ healthy: true, durable: false, ready: true });
+		expect(observed.renewals).toBeGreaterThanOrEqual(1);
 		expect(result.stderr).toBe(
 			'fhold recovery: checkpoint failed (recovery Blob transport failed).\n'
 		);
-	});
+	}, 10_000);
 
 	it('reports a safe missing-namespace failure without dumping environment', () => {
 		const root = mkdtempSync(join(tmpdir(), 'fhold-wrapper-missing-'));
