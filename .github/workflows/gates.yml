@@ -99,7 +99,7 @@ jobs:
             config --quiet
       - name: Audit dependencies with reviewed specific exceptions
         # Audit remains mandatory, but new advisories must not hide source-test failures.
-        # Exact reviewed exceptions are documented in docs/operations/release.md.
+        # Exact reviewed exceptions are listed in docs/operations/release.md#current-advisory-exceptions.
         run: bun run audit
 
       - name: Retain the qualified extension candidate

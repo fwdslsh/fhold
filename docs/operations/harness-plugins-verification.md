@@ -184,7 +184,7 @@ The fixable-high gate still reports three bundled npm dependency advisories:
 `CVE-2026-19534` (undici 6.28.0). npm is already the stable 12.2.0 release.
 No vendor dependency patch or security exception was part of this earlier
 candidate's verification. The subsequent public alpha includes the owner's
-explicitly approved [narrow release exceptions](release.md#reviewed-runtime-advisories);
+explicitly approved [narrow release exceptions](release.md#current-advisory-exceptions);
 that approval does not change this candidate's raw scan results.
 
 No real model-provider request, signed-in Claude/Codex remote session, ARM64

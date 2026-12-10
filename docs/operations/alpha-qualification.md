@@ -10,7 +10,7 @@ Release-specific gates run through the [GitHub release workflow](https://github.
 The workflow builds Linux x64/ARM64 CLI and AppImages, tests images on native x64
 and ARM64 runners, signs published images and checks uploaded asset bytes before
 publishing. ARM64 Admin is cross-built and is not native-startup-qualified.
-The scoped [reviewed advisories](release.md#reviewed-runtime-advisories) remain
+The scoped [reviewed advisories](release.md#current-advisory-exceptions) remain
 disclosed exceptions, not clean-scan claims.
 
 ## Beta.1 source qualification

@@ -162,7 +162,7 @@ extraction paths are unchanged.
 
 npm 12.2.1 bundles `brace-expansion` 5.0.12 and `undici` 6.29.0, fixing the three
 approved runtime findings. The Trivy exception file is removed (see
-[reviewed runtime advisories](release.md#reviewed-runtime-advisories)).
+[reviewed runtime advisories](release.md#current-advisory-exceptions)).
 `bun update --recursive --no-cache` also refreshes `body-parser` 2.4.0,
 `on-finished` 2.4.2 and `@electron-internal/extract-zip` 1.0.6, and dedupes
 `@effect/platform-node`'s shared package onto 4.0.1, matching its Effect 4.0.1 peer.
@@ -272,7 +272,7 @@ overrides, Actions, Trivy 0.76.1, cosign 3.1.4 and docs renderer/template
 0.11.16/0.5.0 remain current on their selected channels.
 
 The product owner approved a new, narrowly scoped
-[Brotli exception](release.md#brotli-security-update-october-28-2026):
+Brotli exception:
 only CVE-2026-111497 in Debian `libbrotli1` 1.1.0-2+b7, expiring November 6.
 The raw report remains visible and other critical/fixable-high findings still
 block publication. The old npm exceptions remain removed. No library is patched,
@@ -310,7 +310,7 @@ qualification, not silently shipped in a tools-only candidate. Their known-good
 lock records were retained and frozen installation reverified.
 
 The owner approved the two precise temporary MSAL/Zod exceptions described in
-the [release runbook](release.md#upstream-msal-fix-and-remaining-zod-exception),
+the [release runbook](release.md#current-advisory-exceptions),
 tracked by [#63](https://github.com/fwdslsh/fhold/issues/63). Azure Identity still
 requires MSAL 6; AKM and MCPB still require Zod 3. Re-review on the next AKM update,
 before release and by November 6; remove each exception when its supported chain
