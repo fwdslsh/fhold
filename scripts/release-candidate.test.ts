@@ -499,7 +499,7 @@ test('publication only promotes exact candidate IDs; ordinary PR gates do not ex
 		gates.jobs.quality.steps.find(
 			(step: { name?: string }) => step.name === 'Qualify the Admin renderer in Chromium'
 		).if
-	).toBe("inputs.candidate || inputs.scope == 'tools'");
+	).toBe("inputs.candidate || inputs.scope == 'tools' || inputs.admin");
 	const store = gates.jobs.images.steps.find((step: { uses?: string }) =>
 		step.uses?.startsWith('docker/setup-docker-action@')
 	);

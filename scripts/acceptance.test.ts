@@ -170,7 +170,7 @@ describe('fhold deterministic control-plane integration', () => {
 		process.env.FH_REPO_ROOT = join(import.meta.dir, '..');
 		const source = join(root, 'source');
 		process.env.FH_HOME = source;
-		await bootstrapInstall({ start: false });
+		await bootstrapInstall(source, { start: false });
 
 		const readiness = await testAssistantReadiness(source, { fetch: fakeReadinessFetch() });
 		expect(readiness).toMatchObject({
@@ -217,7 +217,7 @@ describe('fhold deterministic control-plane integration', () => {
 
 		const destination = join(root, 'destination');
 		process.env.FH_HOME = destination;
-		await bootstrapInstall({ start: false });
+		await bootstrapInstall(destination, { start: false });
 		await main(['credential', 'add', 'news-reader', 'read']);
 		const restoreOptions = {
 			sourceHome: backup,
