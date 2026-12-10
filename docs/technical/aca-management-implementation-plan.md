@@ -1,6 +1,6 @@
 # Azure hosting management implementation plan
 
-Status: implemented for review on `codex/aca-management`, not released.
+Status: released as experimental in 0.4.1002.
 Updated October 31, 2026. Live Azure qualification remains pending; see the
 [verification record](../operations/azure-management-verification.md).
 
