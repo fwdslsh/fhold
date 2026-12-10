@@ -273,7 +273,7 @@ Push the stamped candidate to a canonical `release/*` branch and wait for that
 exact commit's GitHub CI to pass. Release validation can reuse this canonical
 push run for 24 hours, checking the SHA, workflow, successful quality job,
 both native jobs for each selected image, final CLI/Admin jobs and complete candidate artifacts.
-Source checks run concurrently with image and binary jobs. Every required job must
+Image jobs start after source quality passes; final binary jobs run alongside them. Every required job must
 pass before publication; an image build or staged digest alone is not qualification.
 Tooling
 reuse needs explicit tooling-test evidence, or a complete full candidate with

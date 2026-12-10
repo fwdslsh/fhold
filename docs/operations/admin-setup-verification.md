@@ -201,7 +201,7 @@ evidence; account-free management success is not provider-readiness proof.
 
 Apps presents OpenCode first, followed
 by Claude, Codex, Discord, Slack and MCP, replacing the old client tabs/chat/native
-groups. Claude offers Desktop chat and Claude remote connection. Bot-specific tokens and user
+groups. Claude offers Claude Desktop and Claude remote connection. Bot-specific tokens and user
 mappings live with that app. Each app/network form saves only its own settings;
 bot enablement retains the existing shared MCP dependency. Credential handling,
 native consent and restart confirmation still use the existing APIs. Renderer
@@ -214,9 +214,9 @@ access / Access keys destinations, policy table and per-key cards are removed.
 Apps owns inline Chat only, Read files and Full access choices. Normal
 Discord/Slack setup never exposes a fhold key or offers a saved-access picker.
 Claude Desktop/MCP explicitly create a connection before showing the copy step
-required by the external app. A collapsed Advanced access section at the bottom
+required by the external app. The Saved connections page in the Connections group
 of Apps edits existing permissions through visible Manage buttons.
-Permission dialogs have no copy/replace/remove controls. System's collapsed
+Permission dialogs have no copy/replace/remove controls. Its
 Connection keys section provides confirmed rotation and then a copy-new-key
 action. Existing identities, values, bot mappings and policy contracts stay
 unchanged; no app registry or inferred external assignment is introduced. Tests
@@ -245,7 +245,7 @@ Product navigation must never resize the window.
 
 For Apps, open each app with keyboard and pointer at normal/narrow sizes
 and 200% zoom. Check that OpenCode is first, only the chosen app's controls appear,
-Claude offers Desktop chat / Claude remote connection, and no saved-access picker,
+Claude offers Claude Desktop / Claude remote connection, and no saved-access picker,
 shared token selector or separate remote
 group remains. In a disposable instance, edit two apps, save one and verify the
 other draft remains unsaved and the saved configuration is unchanged for that
@@ -261,7 +261,7 @@ account/pairing verification only after explicit sign-in and workspace consent;
 startup or a running container must never be presented as a connected client.
 
 After final design approval, manually review inline permission choices and the
-collapsed Advanced access list at narrow sizes and 200% zoom. There must be no
+Saved connections list at narrow sizes and 200% zoom. There must be no
 access-manager sidebar, policy matrix or credential cards. Check keyboard focus,
 native radio navigation, Cancel/Escape, duplicate/invalid labels for explicitly
 created separate access, and failed-write messages. In a disposable home, complete a
@@ -276,7 +276,7 @@ paste the copied key into the app (never into test output). Read-only refresh or
 opening setup must not create access. New external access keeps the prior Read
 files default and receives an automatic unique name. Confirm that reopening Admin
 does not infer an app assignment or create a key. Edit an existing connection's
-permissions through Advanced access → Manage instead of creating another. Names
+permissions through Saved connections → Manage instead of creating another. Names
 must not be presented as detected external assignments or connected-client readiness.
 Copy occurs only on request in connection details or after explicit System key
 rotation; there is no
@@ -293,7 +293,7 @@ transfer sessions or revoke old access. Concurrent changes reject stale saves.
 Full access still requires confirmation. OpenCode/Claude remote connection/Codex retain native
 consent and must never display Guardian restrictions as their own permissions.
 
-In System → Connection keys, select an existing connection and cancel rotation;
+In Apps → Saved connections → Connection keys, select an existing connection and cancel rotation;
 verify nothing changes. Confirm rotation and verify that only its key changes,
 permissions and conversations survive, bot keys use the normal deferred apply
 path and external apps must update. Copy new key must appear only after successful

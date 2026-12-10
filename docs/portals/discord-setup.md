@@ -73,7 +73,7 @@ permissions affects every use of that identity and requires confirmation;
 ordinary edits preserve the existing conversations and bot assignment. **Use bot
 permissions** removes an override, not access checks. Existing permission editing
 is under **Apps → Saved connections → Manage**. Key rotation, when needed,
-is under **System → Connection keys**; it is not part of bot setup.
+is under **Apps → Saved connections → Connection keys**; it is not part of bot setup.
 
 ## 3. Enable and verify
 

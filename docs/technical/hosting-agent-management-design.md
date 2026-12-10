@@ -418,7 +418,7 @@ behavior. Provider-specific API details stop at the adapter in either case.
 ## Acceptance tests and limits
 
 Use shared behavior tests parameterized by adapter factories. Reuse existing
-`hosting.test.ts`, `azure-hosting.test.ts`, `management/session.test.ts`,
+`hosting.test.ts`, `hosting/azure-hosting.test.ts`, `management/session.test.ts`,
 `management/ssh.test.ts`, `management/transfer.test.ts`, provider/native settings
 tests and Admin browser fixtures. Test observable behavior, not class/file names.
 

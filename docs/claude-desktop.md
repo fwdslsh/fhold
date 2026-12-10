@@ -32,7 +32,7 @@ In Claude Desktop:
 2. In **Extension Developer**, choose **Install Extension…**.
 3. Select the `.mcpb` file.
 4. In fhold Admin, open **Apps → Claude → Claude Desktop** and choose
-   **Enable access for Claude Desktop** if needed. Confirm whether to restart
+   **Enable app access** if needed. Confirm whether to restart
    now or apply the saved change later.
 5. Under **What can Claude Desktop do?**, choose Chat only, Read files or Full
    access and select **Create connection**. Use Full access only for a trusted app
@@ -52,7 +52,7 @@ confirmation; its key and conversations stay attached to the same identity.
 Creating a separate connection requires updating the extension and starts
 separate conversations; it does not replace or remove the old connection.
 **Apps → Saved connections → Manage** edits existing permissions.
-**System → Connection keys → Rotate key** replaces an exposed key, preserving
+**Apps → Saved connections → Connection keys → Replace key** replaces an exposed key, preserving
 permissions and conversations; update the extension with the new key afterward.
 The **Claude remote connection** uses native sign-in and permissions independently
 of this Desktop MCP connection.

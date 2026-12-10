@@ -307,7 +307,7 @@ destination. Permission dialogs do not include copy, replacement or removal.
 Only saved bot assignments are known, not external usage. Missing selected
 access never silently selects a more privileged identity.
 
-**System → Connection keys → Rotate key** is for advanced security maintenance,
+**Apps → Saved connections → Connection keys → Replace key** is for advanced security maintenance,
 such as replacing an exposed key. Confirmation explains that the old key stops
 working. Permissions and conversations stay unchanged. After rotation, **Copy
 new key** provides the replacement for each external app where it was pasted.

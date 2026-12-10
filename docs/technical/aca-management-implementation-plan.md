@@ -404,7 +404,7 @@ release. Verify dependency resolution scope before choosing that release path.
 
 Extend existing suites rather than constructing a second test framework:
 `scripts/management-architecture.test.ts`, `scripts/provider-settings-native.test.ts`,
-`packages/lib/src/control-plane/azure-hosting.test.ts`, management session/agent/host
+`packages/lib/src/hosting/azure-hosting.test.ts`, management session/agent/host
 tests, CLI hosting tests and Admin workflow tests.
 
 - Contract tests exercise local, SSH and ACA through the same consumer operations.
