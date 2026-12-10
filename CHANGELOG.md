@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased — release hygiene
+## 0.4.1206-beta — release hygiene, Admin design fixes and AKM 0.10.261204-beta.2
+
+Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,
+Portal and the Claude Desktop extension. Removing the root `css-what` override
+changes all of them.
 
 Breaking: `stack.json` no longer accepts the retired `assistant.automaticMemory`
 key; remove it, or the CLI and Admin refuse the file. Recovery include files
