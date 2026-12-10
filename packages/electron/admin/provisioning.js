@@ -22,17 +22,6 @@ function installStage(stage) {
 				? 'Review installation'
 				: 'Install fhold'
 	);
-	const cloud = state.installOptions?.kind === 'azure-container-apps';
-	for (const [index, label] of (cloud
-		? ['Configure', 'Review', 'Install']
-		: ['Install', 'Connect', 'Ready']
-	).entries()) {
-		const step = byId('install-progress').children[index];
-		step.querySelector('bdi').textContent = label;
-		if (index === (cloud ? ['configure', 'review', 'outcome'].indexOf(stage) : 0))
-			step.setAttribute('aria-current', 'step');
-		else step.removeAttribute('aria-current');
-	}
 }
 
 function installationHost() {
