@@ -29,6 +29,9 @@ await mkdir(backup, { mode: 0o700 });
 const nativeHome = join(root, 'native-home');
 if (survivingHome) await mkdir(nativeHome, { mode: 0o700 });
 const url = process.env.FH_RECOVERY_TEST_URL || 'file:///backup';
+// The harness and index-cache checks use fresh fixtures and the candidate image,
+// never the recovered or migrated state, so only the directory lane runs them.
+const directoryLane = url.startsWith('file:') && sourceImage === image && !survivingHome;
 const network = process.env.FH_RECOVERY_TEST_DOCKER_NETWORK;
 const credentialFile = process.env.FH_RECOVERY_TEST_CREDENTIAL_FILE;
 const instance = `smoke-${randomUUID().slice(0, 8)}`;
@@ -923,6 +926,9 @@ async function qualifyRuntimeRecovery() {
 	);
 	await released();
 	report.checks.offlineRestoreWithoutNativeWritersAndRelease = true;
+}
+
+async function qualifyAkmHarnesses() {
 	const harnessPath = join(dirname(fileURLToPath(import.meta.url)), 'smoke-akm-harnesses.mjs');
 	const harnessName = `fhold-recovery-smoke-${instance}-harnesses`;
 	created.add(harnessName);
@@ -952,7 +958,10 @@ async function qualifyRuntimeRecovery() {
 
 try {
 	await qualifyRuntimeRecovery();
-	await qualifyAkmIndexCache();
+	if (directoryLane) {
+		await qualifyAkmHarnesses();
+		await qualifyAkmIndexCache();
+	}
 	report.ok = true;
 } catch (error) {
 	report.ok = false;
