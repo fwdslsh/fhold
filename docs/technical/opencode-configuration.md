@@ -122,8 +122,9 @@ Supercronic and AKM run inside Assistant. Operator task definitions live in
 The native OpenCode harness in `config/akm/config.json` runs
 `opencode run --standalone`, using native provider credentials and configuration.
 
-Startup runs `akm doctor scheduler sync --rebind` once to capture the image's AKM
-runtime. There is no periodic reconciliation: `fhold task create`/`remove` and
+Startup runs `akm doctor scheduler sync --dispatch --rebind` once to capture the image's AKM
+runtime and install AKM's single `akm task dispatch` row; the crontab is rebuilt at
+each boot, and AKM 0.11 removes per-task rows. There is no periodic reconciliation: `fhold task create`/`remove` and
 native task enable/disable sync their own changes. A failed boot sync is
 reported as degraded and retried every minute until it succeeds, then stops. `fhold-task sync [flags]`
 passes flags through to the same native command. Operator-owned harness configuration, task sources and activation

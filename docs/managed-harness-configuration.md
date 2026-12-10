@@ -123,7 +123,9 @@ disabled Codex plugins are left alone until an enabled boot. No packages or
 marketplaces are downloaded at startup.
 After recovery and filesystem seeding, before native agents and task writers,
 startup invokes `akm migrate apply`. AKM owns conversion, eligibility, backups
-and idempotency. A blocked external asset reports degraded migration status
+and idempotency. A one-time step can copy a large git bundle between mounts, so
+startup allows it 10 minutes; one stopped at that limit is reported as degraded
+and resumes at the next start. A blocked external asset reports degraded migration status
 without stopping an otherwise usable Assistant. The combined native result and
 stderr remain private in the runtime directory. `akm migrate status` reports
 the current state after any manual repairs; the administration skill also
