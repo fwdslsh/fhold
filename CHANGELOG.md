@@ -1,5 +1,68 @@
 # Changelog
 
+## Unreleased — release hygiene
+
+Breaking: `stack.json` no longer accepts the retired `assistant.automaticMemory`
+key; remove it, or the CLI and Admin refuse the file. Recovery include files
+must declare `"version": 1`, and checkpoints from releases before alpha.5 are
+refused. Install, backup, restore and provider transfer no longer create, mount
+or carry `knowledge/secrets/auth.json`; OpenCode keeps sign-ins in its database,
+and an old file stays on disk untouched. Updates retire the empty managed files
+`system/assistant/opencode.json(c)`, `system/codex/requirements.toml` and
+`system/claude/managed-settings.json`: unchanged copies move to
+`state/retired-managed`, and an edited copy is kept with a warning.
+
+Scheduled tasks: `fhold task create` writes task source version 5
+(`5-beta.1`) and runs scheduler sync without the `--bundle` flag AKM 0.11
+removes (#156, #157). AKM now checks a task's harness when the task runs, so an
+unconfigured `--harness` shows up in the first run's log. `fhold task history`
+needs a task id (#158). `fhold task remove` finds tasks in AKM's configured
+write bundle, new tasks no longer create an empty `knowledge/inbox/<id>`
+folder, and crontab updates are written atomically.
+
+Guardian: the limit of 32 concurrent requests covers the whole of a streamed
+agent run, and audit entries record its real duration and status. Two
+simultaneous runs on one session can no longer both start. Workspace text
+search tolerates unreadable files and very large result sets. When Guardian
+cannot check an accepted job, it reports the job as still running instead of
+failed. Identity maps are sorted, and the usernames `constructor` and
+`prototype` are rejected, as in the CLI. The `opencode/big-pickle` moderator
+setting is no longer treated as unset. The Guardian image no longer makes its
+whole home directory world-writable.
+
+Portal: one Discord or Slack user's failed request no longer interrupts other
+users of the same credential, and Discord keeps a partial answer above a
+failure message, as Slack does.
+
+Assistant: startup seeds only operator config and knowledge files, so a missing
+release-owned system file no longer stops it. The stop grace covers the writer
+stop and final recovery checkpoint plus a margin: 300 seconds with recovery on,
+310 with AKM index capture. `keepalive.json` stores credential file paths, not
+Authorization values, and each heartbeat rereads the file, so a replaced
+credential is used without a restart. Codex no longer starts an extra Node
+process after every tool call.
+
+CLI and Admin: the stack lock can no longer be taken over by two processes at
+once, and every lock holder reports "Another stack operation is running." The
+installation receipt is validated the same way everywhere and written with mode
+0600; instance export and import reject an invalid one. Native history and
+credential transfers share one snapshot path with a SQLite integrity check and
+a 20 GiB cap. Native preference saves refuse to overwrite a concurrent change.
+Azure provisioning reports sign-in, permission and validation failures with a
+redacted cause. Admin allows one window per profile, runs an install chosen
+during the startup refresh once the refresh finishes, and builds its Linux
+updater for AppImage only.
+
+Security exceptions: the owner renewed every image advisory exception for 30
+days past its previous expiry (to February 2 and 6, 2027); see
+[current advisory exceptions](docs/operations/release.md#current-advisory-exceptions).
+
+Repository: GitHub Actions are pinned to commit SHAs, Dependabot watches them,
+and CI runs the Assistant image checks for credential-custody doc changes and
+the Admin renderer suite for Admin changes. Docs use the current Admin labels.
+Stale handoffs, proposals and unlinked reports were removed, as were duplicate
+image smoke checks and tests that only matched source text.
+
 ## 0.4.1205-beta — stable AKM 0.10.261203
 
 Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,
@@ -751,7 +814,7 @@ helper-build test budgets without weakening behavior assertions.
 Disclose the owner-approved temporary MSAL Node **GHSA-xcx6-jx8p-x3h5** and
 transitive Zod 3 **GHSA-mrhx-c7xc-m3w5** audit exceptions pending supported upstream
 fixes. Direct fhold Zod is already patched; the AKM/MCPB and Azure dependency
-chains are not. See the [scope and removal conditions](docs/operations/release.md#upstream-msal-fix-and-remaining-zod-exception)
+chains are not. See the [scope and removal conditions](docs/operations/release.md#current-advisory-exceptions)
 and [dependency review](docs/operations/dependency-refresh-0.3.md#tooling-only-03261007-beta-review).
 The retained runtime's previously disclosed Brotli exception is unchanged.
 
@@ -1525,7 +1588,7 @@ Linux x64/ARM64 CLI, Admin AppImages and the optional unsigned MCPB are built
 on GitHub with checksums and an asset manifest. Fresh installs select the
 matching pinned public images. Claude/Codex remote workers remain experimental;
 ARM64 Admin startup remains unqualified. The previously approved, scoped
-[dependency exceptions](docs/operations/release.md#reviewed-runtime-advisories)
+[dependency exceptions](docs/operations/release.md#current-advisory-exceptions)
 remain in effect; this is not a clean-audit claim. Publishing does not update
 existing running instances.
 
@@ -1553,7 +1616,7 @@ to public images. Native plugin customizations and consent are preserved.
 Claude/Codex remote workers remain experimental. ARM64 Admin is cross-built,
 not native-startup-qualified. The owner approved narrow, expiring exceptions for
 three npm-bundled denial-of-service advisories and the existing unsigned MCPB
-build-tool advisory; see [scope and expiry](docs/operations/release.md#reviewed-runtime-advisories).
+build-tool advisory; see [scope and expiry](docs/operations/release.md#current-advisory-exceptions).
 Raw reports remain visible; no upstream package internals were patched.
 
 ## 0.1.2610040740-alpha.3 — unreleased combined source candidate
