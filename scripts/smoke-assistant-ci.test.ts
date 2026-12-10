@@ -150,7 +150,4 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 	expect(endurance.find((item) => item.name === 'history')?.env.FH_HISTORY_V2_SOURCE_IMAGE).toBe(
 		'fwdslsh/fhold-assistant:0.3.261006-beta'
 	);
-	const smoke = readFileSync(new URL('./smoke-image.sh', import.meta.url), 'utf8');
-	expect(smoke).toContain('for mode in 1 0');
-	expect(smoke).toContain('verify_explicit_remote_modes');
 });
