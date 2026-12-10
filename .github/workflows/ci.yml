@@ -48,6 +48,7 @@ jobs:
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       images: ${{ steps.scope.outputs.images }}
+      admin: ${{ steps.scope.outputs.admin }}
       pr_images: ${{ steps.pr.outputs.images }}
       reused: ${{ steps.candidate.outputs.reused }}
     steps:
@@ -90,3 +91,4 @@ jobs:
       scope: ${{ needs.scope.outputs.scope }}
       images: ${{ github.event_name == 'pull_request' && needs.scope.outputs.pr_images || needs.scope.outputs.images }}
       draft: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
+      admin: ${{ needs.scope.outputs.admin == 'true' }}

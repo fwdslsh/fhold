@@ -359,6 +359,11 @@ test('base retarget runs scope checks; title/body edits neither build nor cancel
 		"${{ github.event.action == 'edited' && !github.event.changes.base && 'Ignored text edit (desktop)' || format('{0} installer and desktop integration', matrix.platform) }}"
 	);
 });
+test('changed Admin inputs run the Admin Chromium renderer suite in every scope', () => {
+	const step = workflow('gates').jobs.quality.steps?.find((item) => item.name === 'Qualify the Admin renderer in Chromium');
+	expect(step?.if).toBe("inputs.candidate || inputs.scope == 'tools' || inputs.admin");
+	expect(workflow('ci').jobs.gates.with?.admin).toBe("${{ needs.scope.outputs.admin == 'true' }}");
+});
 test('pull requests build AIO on amd64; release candidates build every image on both architectures', () => {
 	const yaml = workflow('gates');
 	expect(yaml.jobs.images.strategy?.matrix.platform).toBe(

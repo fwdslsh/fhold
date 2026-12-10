@@ -15,6 +15,9 @@ on:
       draft:
         type: boolean
         default: false
+      admin:
+        type: boolean
+        default: false
     secrets:
       DOCKERHUB_USERNAME:
         required: false
@@ -74,7 +77,7 @@ jobs:
         if: inputs.candidate != true
         run: bun run --cwd packages/electron bundle
       - name: Qualify the Admin renderer in Chromium
-        if: inputs.candidate || inputs.scope == 'tools'
+        if: inputs.candidate || inputs.scope == 'tools' || inputs.admin
         run: bun run --cwd packages/electron test:providers:browser
       - name: Validate shell entrypoints
         if: inputs.scope != 'tools'
