@@ -1,4 +1,4 @@
-import { createFholdState } from '../control-plane/foundation.js';
+import { createFholdState, dialAddress } from '../control-plane/foundation.js';
 import { runDocker } from '../control-plane/docker.js';
 import type { HostingSnapshot } from '../hosting/types.js';
 
@@ -42,12 +42,7 @@ export async function publishedConnections(
 		const name = service.name as 'assistant' | 'guardian';
 		const binding = container.ports?.[name === 'assistant' ? '4096/tcp' : '8080/tcp']?.[0];
 		if (!binding) continue;
-		const host =
-			binding.HostIp === '0.0.0.0' || !binding.HostIp
-				? '127.0.0.1'
-				: binding.HostIp === '::'
-					? '::1'
-					: binding.HostIp;
+		const host = dialAddress(binding.HostIp || '0.0.0.0');
 		endpoints[name] = `http://${host.includes(':') ? `[${host}]` : host}:${binding.HostPort}`;
 	}
 	return endpoints;

@@ -123,6 +123,11 @@ export function hasOnlyKeys(value: Record<string, unknown>, keys: readonly strin
 	return Object.keys(value).every((key) => allowed.has(key));
 }
 
+/** The loopback address that reaches a wildcard bind address; others are dialed as bound. */
+export function dialAddress(bindAddress: string): string {
+	return bindAddress === '0.0.0.0' ? '127.0.0.1' : bindAddress === '::' ? '::1' : bindAddress;
+}
+
 /** True when `path` is `root` or lexically below it. */
 export function contained(root: string, path: string): boolean {
 	const value = relative(root, path);

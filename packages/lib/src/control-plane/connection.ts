@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs';
-
 import { readCredentialKey } from './credential-store.js';
-import { assistantEndpoint } from './opencode.js';
+import { assistantEndpoint, localOpencodePassword } from './opencode.js';
 import { readStackConfig } from './stack-config.js';
 import { requireInstall } from './state.js';
 import { isCredentialUsername } from './stack-config.js';
-import { stateSecretFile } from './foundation.js';
+import { dialAddress, stateSecretFile } from './foundation.js';
 import { FH_BRIDGE_VERSION } from './release.js';
 
 export type ConnectionDetails = {
@@ -28,18 +26,8 @@ export type ConnectionDetailOptions = {
 };
 
 function guardianEndpoint(bindAddress: string, port: number): string {
-	const dialAddress =
-		bindAddress === '0.0.0.0' ? '127.0.0.1' : bindAddress === '::' ? '::1' : bindAddress;
-	return `http://${dialAddress.includes(':') ? `[${dialAddress}]` : dialAddress}:${port}/mcp`;
-}
-
-function assistantPassword(homeDir: string): string {
-	const value = readFileSync(stateSecretFile(homeDir, 'fhold_opencode_password'), 'utf8').replace(
-		/[\r\n]+$/,
-		''
-	);
-	if (!value) throw new Error('OpenCode password is empty.');
-	return value;
+	const address = dialAddress(bindAddress);
+	return `http://${address.includes(':') ? `[${address}]` : address}:${port}/mcp`;
 }
 
 export function connectionDetails(
@@ -56,7 +44,7 @@ export function connectionDetails(
 			url: assistantEndpoint(homeDir),
 			username: 'opencode',
 			passwordFile: stateSecretFile(homeDir, 'fhold_opencode_password'),
-			...(options.showAssistantPassword ? { password: assistantPassword(homeDir) } : {}),
+			...(options.showAssistantPassword ? { password: localOpencodePassword(homeDir) } : {}),
 			note: 'Trusted native access bypasses Guardian and should remain on loopback or a trusted private network.'
 		};
 	}

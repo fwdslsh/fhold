@@ -9,7 +9,7 @@ import {
 	type ProviderSummary
 } from './native-agent.js';
 import { readStackConfig } from './stack-config.js';
-import { stateSecretFile } from './foundation.js';
+import { dialAddress, stateSecretFile } from './foundation.js';
 
 export type {
 	AssistantReadiness,
@@ -24,17 +24,20 @@ type Options = NativeAgentRequestOptions;
 export function assistantEndpoint(home: string): string {
 	const result = readStackConfig(home);
 	if (!result.ok) throw new Error(result.error);
-	const bind = result.config.assistant.bindAddress;
-	const address = bind === '0.0.0.0' ? '127.0.0.1' : bind === '::' ? '::1' : bind;
+	const address = dialAddress(result.config.assistant.bindAddress);
 	return `http://${address.includes(':') ? `[${address}]` : address}:${result.config.assistant.port}`;
 }
-/** Basic authorization for a local home's native OpenCode password file. */
-export function localAuthorization(home: string): string {
+/** A local home's native OpenCode password. */
+export function localOpencodePassword(home: string): string {
 	const path = stateSecretFile(home, 'fhold_opencode_password');
 	if (!existsSync(path)) throw new Error(`OpenCode password is missing: ${path}`);
 	const password = readFileSync(path, 'utf8').replace(/[\r\n]+$/, '');
 	if (!password) throw new Error('OpenCode password is empty');
-	return `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`;
+	return password;
+}
+/** Basic authorization for a local home's native OpenCode password file. */
+export function localAuthorization(home: string): string {
+	return `Basic ${Buffer.from(`opencode:${localOpencodePassword(home)}`).toString('base64')}`;
 }
 /** A local home's native agent on its configured loopback route. */
 export function localNativeAgent(home: string, options: Options = {}) {
