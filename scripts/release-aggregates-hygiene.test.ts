@@ -319,7 +319,7 @@ describe('release workflows', () => {
 		]);
 	});
 
-	test('every runtime image is built, scanned, and smoked on both supported architectures', () => {
+	test('every release candidate image is built, scanned, and smoked on both supported architectures', () => {
 		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'gates.yml'), 'utf8')) as {
 			on: { workflow_call: { inputs: { images: { default: string } } } };
 			jobs: {
@@ -327,9 +327,9 @@ describe('release workflows', () => {
 					'runs-on': string;
 					strategy: {
 						matrix: {
-							platform: string[];
+							platform: string;
 							image: string;
-							include: Array<{ image?: string; file?: string; platform?: string; runner?: string }>;
+							include?: unknown;
 						};
 					};
 					steps: Array<{
@@ -342,7 +342,10 @@ describe('release workflows', () => {
 			};
 		};
 		const images = workflow.jobs.images;
-		expect(images.strategy.matrix.platform).toEqual(['linux/amd64', 'linux/arm64']);
+		// Pull requests build amd64 only; candidates (release pushes and dispatches) build both.
+		expect(images.strategy.matrix.platform).toBe(
+			`\${{ fromJSON(inputs.candidate && '["linux/amd64","linux/arm64"]' || '["linux/amd64"]') }}`
+		);
 		expect(images.strategy.matrix.image).toBe('${{ fromJSON(inputs.images) }}');
 		expect(JSON.parse(workflow.on.workflow_call.inputs.images.default)).toEqual([
 			'assistant',
@@ -350,21 +353,10 @@ describe('release workflows', () => {
 			'guardian',
 			'portal'
 		]);
-		expect(
-			images.strategy.matrix.include
-				.map((entry) => entry.image)
-				.filter(Boolean)
-				.sort()
-		).toEqual([]);
-		expect(images['runs-on']).toBe('${{ matrix.runner }}');
-		expect(images.strategy.matrix.include).toContainEqual({
-			platform: 'linux/arm64',
-			runner: 'ubuntu-24.04-arm'
-		});
-		expect(images.strategy.matrix.include).toContainEqual({
-			platform: 'linux/amd64',
-			runner: 'ubuntu-latest'
-		});
+		expect(images.strategy.matrix.include).toBeUndefined();
+		expect(images['runs-on']).toBe(
+			"${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}"
+		);
 		expect(images.steps.some((step) => step.uses?.startsWith('docker/setup-qemu-action@'))).toBe(
 			false
 		);

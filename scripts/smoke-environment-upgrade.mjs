@@ -141,7 +141,13 @@ async function verifyAgentAndProposal() {
 		assert.match(await native(['opencode', 'run', '--standalone', '--continue', '--', prompt]), /FH_UPGRADE_AGENT_COMPLETE/);
 		run(['akm', 'config', 'set', 'improve.enabled', 'true', '--silent']);
 		const extractionConfig = readFileSync(configPath, 'utf8');
-		const extracted = await native(['akm', 'proposal', 'extract', '--sessions', 'opencode', '--force', '--timeout', '30s', '--quiet']);
+		// The AKM OpenCode plugin extracts a finished session in the background and
+		// holds its lock meanwhile; wait for that run instead of losing the race.
+		let extracted;
+		for (const deadline = Date.now() + 60_000; ; await Bun.sleep(1000)) {
+			extracted = await native(['akm', 'proposal', 'extract', '--sessions', 'opencode', '--force', '--timeout', '30s', '--quiet']);
+			if (!JSON.parse(extracted).skipReasons?.locked_concurrent || Date.now() > deadline) break;
+		}
 		assert.ok(requests.some((request) => JSON.stringify(request.messages).includes('extracting durable engineering insights')), extracted);
 		// Do not trust the extraction aggregate alone: upstream #1290 can report
 		// success when persistence failed. The proposal must actually be present.

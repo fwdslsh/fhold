@@ -40,6 +40,7 @@ jobs:
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       images: ${{ steps.scope.outputs.images }}
+      pr_images: ${{ steps.pr.outputs.images }}
       reused: ${{ steps.candidate.outputs.reused }}
     steps:
       - uses: actions/checkout@v7.0.1
@@ -54,6 +55,13 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: bun scripts/ci-scope.mjs
+      - id: pr
+        name: Select the pull request image matrix
+        env:
+          IMAGES: ${{ steps.scope.outputs.images }}
+        # AIO is Slim plus the native harnesses, so a pull request builds AIO alone.
+        # Release candidates still build every edition (and both architectures).
+        run: echo "images=$(jq -c 'if index("assistant") then map(select(. != "assistant-slim")) else . end' <<<"$IMAGES")" >> "$GITHUB_OUTPUT"
       - id: candidate
         name: Reuse a qualified release candidate for its exact PR head
         if: github.event_name == 'pull_request' && steps.scope.outputs.scope != 'none'
@@ -72,5 +80,5 @@ jobs:
     with:
       candidate: ${{ github.repository == 'fwdslsh/fhold' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') }}
       scope: ${{ needs.scope.outputs.scope }}
-      images: ${{ needs.scope.outputs.images }}
+      images: ${{ github.event_name == 'pull_request' && needs.scope.outputs.pr_images || needs.scope.outputs.images }}
       draft: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}

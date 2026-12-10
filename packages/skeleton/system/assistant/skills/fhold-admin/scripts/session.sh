@@ -19,11 +19,13 @@ fi
 dir=${2:?Provide the exact session directory returned by start}
 [[ "$dir" =~ ^/tmp/fhold-(claude-login|codex-setup)\.[A-Za-z0-9]{8}$ ]] || { echo 'Invalid native session directory.' >&2; exit 1; }
 [ -d "$dir" ] && [ ! -L "$dir" ] && [ "$(stat -c %u "$dir")" = "$(id -u)" ] || exit 1
-for name in input output.log pid exit submitted; do [ ! -L "$dir/$name" ] || exit 1; done
+for name in input output.log pid exit exit.tmp submitted; do [ ! -L "$dir/$name" ] || exit 1; done
 case "$action" in
   run)
     printf '%s\n' "$BASHPID" >"$dir/pid"
-    trap 'printf "%s\n" 143 >"$dir/exit"; exit 143' TERM INT
+    # Publish the exit code whole: readers treat an existing exit file as final.
+    finish() { printf '%s\n' "$1" >"$dir/exit.tmp" && mv -f "$dir/exit.tmp" "$dir/exit"; }
+    trap 'finish 143; exit 143' TERM INT
     exec 9<>"$dir/input"
     set +e
     case "${3:-}" in
@@ -36,7 +38,7 @@ case "$action" in
           fhold-remote-setup codex "${4:?}" <"$dir/input" >"$dir/output.log" 2>&1 ;;
       *) exit 64 ;;
     esac
-    printf '%s\n' "$?" >"$dir/exit"
+    finish "$?"
     exec 9>&-
     ;;
   cancel|clean)

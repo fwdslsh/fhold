@@ -119,18 +119,14 @@ jobs:
   images:
     if: inputs.scope != 'tools' && inputs.images != '[]' && !inputs.draft
     name: Build ${{ matrix.image }} (${{ matrix.platform }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        platform: [linux/amd64, linux/arm64]
+        # Pull requests build amd64 only; release candidates qualify both architectures.
+        platform: ${{ fromJSON(inputs.candidate && '["linux/amd64","linux/arm64"]' || '["linux/amd64"]') }}
         image: ${{ fromJSON(inputs.images) }}
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-latest
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7.0.1
       - id: version

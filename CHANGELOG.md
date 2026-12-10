@@ -13,6 +13,10 @@ attention" (itlackey/akm#1919, #150). Under Node, AKM no longer prints the
 `module.register()` deprecation warning on every start of AKM Web
 (itlackey/akm#1923).
 
+Fix the Claude and Codex sign-in skills occasionally reading an empty exit code
+and reporting a finished sign-in as failed or expired: the exit code is now
+written whole.
+
 ## 0.4.1204-beta — keep-alive coverage fix and stable AKM 0.10.261201
 
 Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,

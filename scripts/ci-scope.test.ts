@@ -274,7 +274,7 @@ type Workflow = {
 			if?: string;
 			needs?: string;
 			with?: Record<string, string>;
-			strategy?: { matrix: { image: string; include: Array<Record<string, string>> } };
+			strategy?: { matrix: { image: string; platform: string; include?: Array<Record<string, string>> } };
 			steps?: Array<{
 				name?: string;
 				run?: string;
@@ -349,13 +349,32 @@ test('base retarget runs scope checks; title/body edits neither build nor cancel
 		"${{ github.event.action == 'edited' && !github.event.changes.base && 'Ignored text edit (desktop)' || format('{0} installer and desktop integration', matrix.platform) }}"
 	);
 });
+test('pull requests build AIO on amd64; release candidates build every image on both architectures', () => {
+	const yaml = workflow('gates');
+	expect(yaml.jobs.images.strategy?.matrix.platform).toBe(
+		`\${{ fromJSON(inputs.candidate && '["linux/amd64","linux/arm64"]' || '["linux/amd64"]') }}`
+	);
+	const select = workflow('ci').jobs.scope.steps?.find((step) => step.name === 'Select the pull request image matrix');
+	const pick = (images: string[]) =>
+		JSON.parse(
+			Bun.spawnSync(['bash', '-c', select?.run?.replace('>> "$GITHUB_OUTPUT"', '') ?? 'false'], {
+				env: { ...process.env, IMAGES: JSON.stringify(images) }
+			})
+				.stdout.toString()
+				.trim()
+				.replace(/^images=/, '')
+		);
+	expect(pick(['assistant', 'assistant-slim', 'guardian'])).toEqual(['assistant', 'guardian']);
+	expect(pick(['assistant-slim'])).toEqual(['assistant-slim']);
+	expect(pick([])).toEqual([]);
+});
 test('filtered image matrix does not reintroduce omitted images through include entries', () => {
 	const yaml = workflow('gates');
 	expect(yaml.jobs.images.strategy?.matrix.image).toBe('${{ fromJSON(inputs.images) }}');
-	expect(yaml.jobs.images.strategy?.matrix.include.every((entry) => !('image' in entry))).toBe(
-		true
+	expect(yaml.jobs.images.strategy?.matrix.include).toBeUndefined();
+	expect(workflow('ci').jobs.gates.with?.images).toBe(
+		"${{ github.event_name == 'pull_request' && needs.scope.outputs.pr_images || needs.scope.outputs.images }}"
 	);
-	expect(workflow('ci').jobs.gates.with?.images).toBe('${{ needs.scope.outputs.images }}');
 	// Publication uses validated stamped scope, not an unchecked PR path filter.
 	expect(workflow('release').jobs.gates.with?.images).toBe('${{ needs.validate.outputs.images }}');
 	const steps = yaml.jobs.images.steps ?? [];
