@@ -1111,9 +1111,6 @@ body[data-busy="true"] #main-content {
 #provider-model-step > #provider-status {
 	margin-top: 0;
 }
-#provider-model-fields .text-button {
-	min-height: var(--control-height);
-}
 .field-optional {
 	color: var(--ink-soft);
 	font-weight: var(--weight-normal);

@@ -129,7 +129,7 @@ export function notice(value, tone = 'success', options = {}) {
 	if (wizardStatus && !localVisible) {
 		wizardStatus.textContent = value;
 		wizardStatus.hidden = false;
-		wizardStatus.className = `help-text${tone === 'error' ? ' danger-text' : ''}`;
+		wizardStatus.className = tone === 'error' ? 'error-note' : 'help-text';
 		wizardStatus.setAttribute('role', tone === 'error' ? 'alert' : 'status');
 	}
 	element.className = `notice ${tone}`;

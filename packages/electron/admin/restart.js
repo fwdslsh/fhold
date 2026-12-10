@@ -98,7 +98,7 @@ export async function offerRestart(
 			status.dataset.pendingServiceAction = '';
 			const review = document.createElement('button');
 			review.type = 'button';
-			review.className = 'text-button inline-action';
+			review.className = 'secondary inline-action';
 			review.textContent = 'Review and apply';
 			review.addEventListener('click', () => {
 				showView('system', { reset: true, history: false });

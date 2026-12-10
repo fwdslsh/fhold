@@ -471,7 +471,7 @@ function renderEditorActions() {
 	]) {
 		const button = document.createElement('button');
 		button.type = 'button';
-		button.className = 'text-button danger';
+		button.className = 'secondary danger';
 		button.dataset.providerId = provider.id;
 		button.dataset.providerAction = kind;
 		button.textContent = label;

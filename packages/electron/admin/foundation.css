@@ -205,17 +205,14 @@ button.primary.large {
 	font-size: var(--text-section);
 }
 
-/* One secondary style for every supporting command. `text-button` is a retired
-   name for the same control; new markup uses `secondary`. */
-button.secondary,
-button.text-button {
+/* One secondary style for every supporting command. */
+button.secondary {
 	border-color: var(--border-soft);
 	background: var(--surface);
 	color: var(--ink);
 }
 
-button.secondary:hover:not(:disabled),
-button.text-button:hover:not(:disabled) {
+button.secondary:hover:not(:disabled) {
 	border-color: var(--border);
 	background: var(--surface-raised);
 }

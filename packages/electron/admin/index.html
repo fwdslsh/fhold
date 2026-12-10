@@ -549,7 +549,7 @@
                       <label class="field" for="provider-search"><span>Search providers</span><input id="provider-search" type="search" autocomplete="off" placeholder="Search by name" aria-describedby="provider-search-help" /></label>
                       <p id="provider-search-help" class="help-text" role="status" aria-live="polite">Loading provider choices…</p>
                       <label class="field" for="provider"><span>Provider</span><select id="provider" aria-describedby="provider-help provider-search-help"><option value="">Choose a provider</option></select></label>
-                      <button id="show-all-providers" class="text-button" type="button">Show all providers</button>
+                      <button id="show-all-providers" class="secondary" type="button">Show all providers</button>
                     </div>
                   </section>
 
@@ -780,7 +780,7 @@
                   <div id="discord-token-editor" class="portal-token-editor">
                 <p id="discord-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="discord-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="discord-fields-unavailable" aria-label="Discord token settings">
-                  <details class="disclosure" data-action-feedback><summary>Discord setup requirements</summary><ol><li>Create an application and bot in the Discord Developer Portal.</li><li>Enable <strong>Message Content Intent</strong>.</li><li>Invite the bot with View Channels, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads, and Add Reactions.</li></ol><button class="text-button" type="button" data-external-url="https://discord.com/developers/applications">Open Discord Developer Portal</button></details>
+                  <details class="disclosure" data-action-feedback><summary>Discord setup requirements</summary><ol><li>Create an application and bot in the Discord Developer Portal.</li><li>Enable <strong>Message Content Intent</strong>.</li><li>Invite the bot with View Channels, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads, and Add Reactions.</li></ol><button class="secondary" type="button" data-external-url="https://discord.com/developers/applications">Open Discord Developer Portal</button></details>
                   <form id="discord-token-form" class="form-stack" data-managed-form>
                     <label class="field" for="discord-bot-token"><span id="discord-bot-token-label">Discord bot token</span><input id="discord-bot-token" type="password" autocomplete="off" /></label>
                     <p id="discord-token-help" class="help-text">Stored privately. Leave a configured token blank to keep it.</p>
@@ -844,7 +844,7 @@
                   <div id="slack-token-editor" class="portal-token-editor">
                 <p id="slack-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="slack-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="slack-fields-unavailable" aria-label="Slack token settings">
-                  <details class="disclosure" data-action-feedback><summary>Slack setup requirements</summary><ol><li>Create a Slack app, enable Socket Mode, and create an app-level token with <code>connections:write</code>.</li><li>Grant the bot <code>app_mentions:read</code>, <code>chat:write</code>, and the history scopes your channels need. Add <code>reactions:write</code> for tool reactions.</li><li>Subscribe to <code>app_mention</code> and the message events those channels need.</li><li>Enable Interactivity &amp; Shortcuts for question, approval and Stop buttons. Socket Mode needs no public Request URL.</li><li>Install or reinstall the app to obtain its bot token.</li></ol><button class="text-button" type="button" data-external-url="https://api.slack.com/apps">Open Slack app setup</button></details>
+                  <details class="disclosure" data-action-feedback><summary>Slack setup requirements</summary><ol><li>Create a Slack app, enable Socket Mode, and create an app-level token with <code>connections:write</code>.</li><li>Grant the bot <code>app_mentions:read</code>, <code>chat:write</code>, and the history scopes your channels need. Add <code>reactions:write</code> for tool reactions.</li><li>Subscribe to <code>app_mention</code> and the message events those channels need.</li><li>Enable Interactivity &amp; Shortcuts for question, approval and Stop buttons. Socket Mode needs no public Request URL.</li><li>Install or reinstall the app to obtain its bot token.</li></ol><button class="secondary" type="button" data-external-url="https://api.slack.com/apps">Open Slack app setup</button></details>
                   <form id="slack-token-form" class="form-stack" data-managed-form>
                     <label class="field" for="slack-bot-token"><span id="slack-bot-token-label">Slack bot token</span><input id="slack-bot-token" type="password" autocomplete="off" /></label>
                     <label class="field" for="slack-app-token"><span id="slack-app-token-label">Slack app token</span><input id="slack-app-token" type="password" autocomplete="off" /></label>
@@ -1420,7 +1420,7 @@
           <details class="disclosure"><summary>Review the commands Codex will run</summary><textarea id="remote-recall-definitions" class="technical-output log-output" readonly spellcheck="false" aria-label="Actual AKM hook definitions"></textarea></details>
           <label class="check-row"><input id="remote-recall" type="checkbox" disabled /> Enable automatic knowledge recall. I approve the AKM commands shown above.</label>
           <p class="help-text">Saved across restarts for new sessions. Changed commands require another review. This does not approve tools or automatic memory writes.</p>
-          <button id="remote-recall-disable" class="text-button" type="button" hidden>Turn off automatic knowledge recall</button>
+          <button id="remote-recall-disable" class="secondary" type="button" hidden>Turn off automatic knowledge recall</button>
         </section>
         <details id="remote-advanced" class="disclosure"><summary>Advanced settings</summary><label id="remote-sandbox-field" class="field" for="remote-sandbox"><span>Execution isolation</span><select id="remote-sandbox" aria-describedby="remote-sandbox-help"><option value="workspace-write">Workspace sandbox (default)</option><option value="read-only">Read-only sandbox</option><option value="danger-full-access">Container isolation (full container access)</option></select></label><p id="remote-sandbox-help" class="help-text">Uses Codex’s native sandbox and the assistant’s task permission policy. This requires host sandbox support.</p></details>
         <p id="remote-stage" role="status" aria-live="polite">Ready to begin.</p>
