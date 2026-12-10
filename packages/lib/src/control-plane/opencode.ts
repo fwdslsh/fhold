@@ -61,13 +61,6 @@ export async function setProviderApiKey(
 ): Promise<void> {
 	return localNativeAgent(home, options).setProviderApiKey(provider, key, options);
 }
-/** Native normalized documents in precedence order; never invent provider configuration. */
-export async function readAssistantConfig(
-	home: string,
-	options: Options = {}
-): Promise<Record<string, unknown>> {
-	return localNativeAgent(home, options).readConfig(options);
-}
 export async function removeProviderAuth(
 	home: string,
 	provider: string,

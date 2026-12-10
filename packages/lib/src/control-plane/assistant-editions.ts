@@ -2,7 +2,6 @@ import editions from '../../../skeleton/assistant-editions.json' with { type: 'j
 
 export type AssistantEdition = keyof typeof editions;
 export const ASSISTANT_EDITIONS = Object.keys(editions) as AssistantEdition[];
-export const PUBLISHED_ASSISTANT_EDITIONS = ASSISTANT_EDITIONS.filter((name) => editions[name].publish);
 export function isAssistantEdition(value: unknown): value is AssistantEdition {
 	return typeof value === 'string' && Object.hasOwn(editions, value);
 }
