@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.1205-beta — stable AKM 0.10.261203
+
+Publish the CLI and Admin and the AIO/Slim Assistant. Guardian, Portal and the
+Claude Desktop extension stay at 0.4.1204-beta.
+
+Update to stable AKM CLI/Web 0.10.261203 and AKM plugins 0.10.261206. AKM's
+startup migration now moves a git bundle checkout into AKM's data directory
+when the cache and data directories are on different mounts, as in the
+Assistant; 0.10.261201 stopped with `EXDEV` and reported "AKM migration needs
+attention" (itlackey/akm#1919, #150). Under Node, AKM no longer prints the
+`module.register()` deprecation warning on every start of AKM Web
+(itlackey/akm#1923).
+
 ## 0.4.1204-beta — keep-alive coverage fix and stable AKM 0.10.261201
 
 Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,
