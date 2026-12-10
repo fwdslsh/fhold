@@ -526,6 +526,43 @@ describe('full fhold MCP gateway', () => {
 		}
 	});
 
+	it('admits only one of two concurrent runs on the same session', async () => {
+		const assistant = new FakeAssistant();
+		const { client, server } = await connect({
+			assistant,
+			handleKey: 'k'.repeat(64),
+			policy: 'full',
+			moderate: allow
+		});
+		const first = body(
+			await client.callTool({ name: 'fhold.agent.run', arguments: { message: 'hello', waitMs: 0 } })
+		);
+		assistant.runMode = 'running';
+		// A slow native status check widens the window between the busy check
+		// and the claim; both runs reach it before either one finishes it.
+		const status = assistant.sessionStatus.bind(assistant);
+		assistant.sessionStatus = async (sessionId) => {
+			const current = await status(sessionId);
+			await Bun.sleep(50);
+			return current;
+		};
+		const submitted = spyOn(assistant, 'runAsync');
+		const run = () =>
+			client.callTool({
+				name: 'fhold.agent.run',
+				arguments: { message: 'concurrent', session: first.session, waitMs: 0 }
+			});
+		const results = await Promise.all([run(), run()]);
+		expect(submitted).toHaveBeenCalledTimes(1);
+		expect(results.filter((result) => result.isError)).toHaveLength(1);
+		expect(results.map((result) => result.isError ? 'busy' : body(result).status).sort()).toEqual([
+			'busy',
+			'running'
+		]);
+		await client.close();
+		await server.close();
+	});
+
 	it('runs and resumes an owned agent session with opaque handles', async () => {
 		const assistant = new FakeAssistant();
 		const { client, server } = await connect({

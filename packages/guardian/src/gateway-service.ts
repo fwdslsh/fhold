@@ -584,10 +584,6 @@ export class GatewayService {
 		if (this.startingSessions.has(session.id)) {
 			throw new GatewayError('This session already has an active agent run.', 'busy');
 		}
-		const currentStatus = await this.assistant.sessionStatus(session.id, signal);
-		if (currentStatus.type !== 'idle') {
-			throw new GatewayError('This session already has an active agent run.', 'busy');
-		}
 		const startedAt = this.now();
 		const messageId = createMessageId(startedAt);
 		const job = {
@@ -596,8 +592,14 @@ export class GatewayService {
 			messageId
 		};
 		const jobHandle = createJobHandle(job, this.principal, this.handleKey, this.now());
+		// Claim the session before the first await, so a concurrent run on the
+		// same session sees it as busy.
 		this.startingSessions.add(session.id);
 		try {
+			const currentStatus = await this.assistant.sessionStatus(session.id, signal);
+			if (currentStatus.type !== 'idle') {
+				throw new GatewayError('This session already has an active agent run.', 'busy');
+			}
 			await progress?.(0.2, 'Submitting work to the agent');
 			// A credential can change policy while retaining the same principal and
 			// session handle. Refresh context authority before every native turn.
