@@ -38,7 +38,9 @@ workspace, responsive navigation and task collections. Its remaining rules are
 feature compositions. Change a component in its owner instead of appending a
 second global rule to a feature stylesheet. Do not add a parallel token JSON, theme service, component runtime,
 icon package or per-screen palette. Instrument Sans and its OFL license ship
-locally; there is no remote font dependency.
+locally; there is no remote font dependency. The native window background in
+`admin-app.ts` equals the `--canvas` token, so startup and resize never flash
+another color.
 
 Layout containers own spacing. `form-stack`, `field-grid`, capability fieldsets
 and app content use the shared `--form-gap`; pages/cards use `--section-gap`;
@@ -50,7 +52,12 @@ it on mobile as well as desktop. Section separators add only vertical spacing.
 
 Use `form-actions` for every commit footer, and `button-row` for adjacent
 utilities. Footers share alignment, gap and stretch behavior so wrapped labels
-do not leave mismatched button heights. Copy, refresh, folder selection and row
+do not leave mismatched button heights. A footer is left-aligned with its form,
+with Cancel before the commit action. An editor of saved settings keeps its
+footer visible: “Cancel” and “Save changes”. Mark the commit button
+`data-draft-action`; `setFormDirty` keeps it disabled until its managed form
+changes, and Cancel stays enabled. A button in a form or section is sized to
+its label, never stretched across the column. Copy, refresh, folder selection and row
 editing use the shared icon button. Keep task-specific choices and form commits
 text-labeled. Icon buttons have accessible names and tooltips; their hit areas
 remain 44px even though their glyphs are smaller. Do not
@@ -87,7 +94,7 @@ without copying platform-specific toolbar placement.
 | Body and field labels | 16px / 400 or 500, 1.5 line height |
 | Action labels | 16px / 500, shared across buttons, including Cancel |
 | Supporting text and metadata | 14px / 400; never substitute for a field label or action |
-| Mobile navigation labels | 12px paired with icons, inside targets at least 44px high |
+| Smallest text | 14px; no label, caption or navigation text is smaller |
 | Spacing | 4, 8, 12, 16, 24, 32, 48, 64px relationship scale |
 | Corners | 4px controls, 8px assistant cards and dialogs; no decorative capsules |
 | Color | Neutral graphite surfaces; green for the main action and positive state |
@@ -102,15 +109,16 @@ instructions and editable prose do not.
 
 | Component | Rule |
 | --- | --- |
-| Button | Primary for the main action; subtle bordered secondary for supporting commands, with a raised hover surface. Related actions share the control type role, at least 44px height and 8px spacing. Cancel and Done retain full text contrast and padding. Use icons only for familiar operations, with accessible names. |
+| Button | Primary for the main action; one subtle bordered `secondary` style for every supporting command, with a raised hover surface (`text-button` is a retired name for it). Related actions share the control type role, at least 44px height and 8px spacing. Cancel and Done retain full text contrast and padding. Use icons only for familiar operations, with accessible names. |
 | Field | Persistent visible label, filled surface and bottom boundary, full-width within its form, helper only where a choice needs context, common height with its adjacent button. A placeholder is not a label. Show invalid styling after interaction or submission, never because an untouched required field is empty. |
 | Checkbox/radio | 16px native mark and a generous clickable label. Never turn ordinary options into oversized colored switches or policy cards. |
+| Link | A destination, in the accent color and underlined. A link beside buttons keeps the control height. Do not style a command as a link. |
 | Navigation | Same icon/text alignment and neutral selected surface; `aria-current` identifies the active page. The agent picker has no brand mark or path. |
-| Detail navigation | Compact rows open tasks; optional section headings group destinations without adding a navigation level. One arrow-and-label Back control returns to the actual origin, including alternate entry points. Primary tabs open their index. Mounted drafts survive same-assistant navigation, including while a save completes. Setup and instance changes retain their native cancellation boundaries. History contains public location identifiers, never form values or secrets. |
+| Detail navigation | Compact rows open tasks; optional section headings group destinations without adding a navigation level. One Back control, `button.back-link`, reads “← Back to X” above the page title and returns to the actual origin, including alternate entry points. A page two or more levels below a main view shows the breadcrumb instead (see Screen composition). Primary tabs open their index. Mounted drafts survive same-assistant navigation, including while a save completes. Setup and instance changes retain their native cancellation boundaries. History contains public location identifiers, never form values or secrets. |
 | Disclosure | Reserve for optional technical output or advanced parameters. Do not use expanding cards or nested accordions as primary navigation. |
-| Status | Concise text on the page surface, optionally a small decorative dot. Errors and warnings retain an accent; normal results do not get a bordered box. Running is not authenticated or paired. Color alone never carries meaning. |
-| Feedback | Show outcomes within the initiating task, including after navigation. Preserve drafts on failure and acknowledged writes when a later read fails. Never show a global Apply panel. Complete a save through its existing native interruption confirmation; explain all pending scope there. Postponed startup settings remain visible in their editor and as service state in System. |
-| Dialog | Named native dialog, bounded width/height, ordinary form components and separated footer. Cancel precedes the final primary action. Escape and native focus containment remain available. |
+| Status | Concise text on the page surface, optionally a small decorative dot. Errors and warnings retain an accent; normal results do not get a bordered box. An error is one `error-note`: danger text with a danger edge on the page surface, no fill. An unavailable feature is one `capability-note` in place of its form. Loading is one `loading-status`: the shared spinner beside its text. Running is not authenticated or paired. Color alone never carries meaning. |
+| Feedback | Show outcomes within the initiating task, including after navigation. `notice` places one status beside its trigger: above the footer in a form or dialog, otherwise at the end of the nearest `data-action-feedback` container, page or view. A passing success message is cleared when its trigger leaves the screen. Preserve drafts on failure and acknowledged writes when a later read fails. Never show a global Apply panel. Complete a save through its existing native interruption confirmation; explain all pending scope there. Postponed startup settings remain visible in their editor and as service state in System. |
+| Dialog | Named native dialog with the `dialog` class: a fixed `dialog-header`, a scrolling `dialog-body` and a fixed, separated `dialog-footer`, bounded to the window with a 16px margin. Only the body scrolls; the footer and its result are always inside the dialog. Ordinary form components. Cancel precedes the final primary action. Escape and native focus containment remain available. |
 | Data row | Align service / observed image / status on desktop; wrap metadata under identity at narrow sizes. Never substitute desired state for observed state. |
 | Provider choice | Compact name/description list control, not a repeated promotional tile. Choosing a service must not change the active model. |
 
@@ -140,7 +148,9 @@ Empty action footers disappear along with their controls. Short related fields
 may share a desktop row, stacking in their reading order on phones.
 
 Use one visible page heading: an editor replaces the card index heading, with a
-parent destination to return. Admin settings uses a labeled gear button in the header
+parent destination to return. Every page and state exposes exactly one level-1
+heading; a page or editor title that is an `h2` in the markup carries
+`aria-level="1"`. Admin settings uses a labeled gear button in the header
 at every screen size. Do not repeat the task description at each nesting level.
 Prefer clear control names to paragraphs explaining how to use controls. Retain
 brief consequences for cost, credential access, destructive operations and
@@ -150,10 +160,11 @@ Every selected instance uses the same navigation: Overview, AI model,
 Knowledge, Apps and System. Knowledge retains its native embedded AKM browser,
 header and full-height layout. Card styles belong to management content, not
 the embedded browser or its shell. Hosting providers never replace the navigation or page layout.
-On phones, the five destinations occupy a reserved bottom grid row. The header
-and navigation do not overlay the scrolling workspace. CSS sizes that row,
-including text zoom and safe-area insets; do not measure it in JavaScript or
-compensate with guessed content padding. Settings restores both document and
+At 900px and narrower the sidebar stays in place as an icon rail: the same five
+destinations in the same order, 44px targets, each with its accessible name and
+a tooltip. The header and navigation do not overlay the scrolling workspace.
+CSS sizes the rail; do not measure it in JavaScript or compensate with guessed
+content padding. Settings restores both document and
 workspace scroll positions; selecting a primary tab starts its page at the top.
 Every
 tab selection opens its task index. Unsubmitted drafts remain available; a suspended
@@ -165,7 +176,14 @@ unsubmitted editor or ends an in-progress operation; it is never hidden in a
 breadcrumb. Once authentication or another native write completes, use Done rather
 than implying Cancel can undo it. Done also closes autosaved Admin settings. Destination links are named
 for where they go, rather than implying cancellation.
-Nested tasks show one explicit parent return control. Changing an existing model uses a connection
+Nested tasks show one explicit parent return control. One level below a main
+view that is the Back link. Two or more levels below, it is the breadcrumb:
+`navigation.js` builds it from the nesting of `data-detail-page` elements and
+their `data-title`, as a `nav` named Breadcrumb holding an ordered list, with
+ancestors as links and the current page marked `aria-current="page"`. The
+breadcrumb replaces Back there, so a page never has two controls for the same
+destination; Back appears with it only when the page was opened from somewhere
+outside its own trail, and then returns there. Changing an existing model uses a connection
 selector on the model screen, rather than restarting the add-connection wizard.
 The renderer maps the selected snapshot into one presentation contract; it does
 not branch on provider names. An unavailable management capability replaces its
@@ -275,7 +293,11 @@ Logs and installation details remain under System, not on a separate cloud page.
   Remove belongs in the connection editor, away from routine list actions.
   The page explains its Admin-wide scope; assistant settings stay in the workspace.
 - **Setup/import:** stable top anchor, compact task identity, one step at a
-  time, a visible exit and shared field/action components. Do not restore the
+  time, a visible exit and shared field/action components. Every wizard step
+  uses the editor rail as its one column width. Installation steps are always
+  named Install, Connect, Ready, for every host type. A `review-summary` groups
+  what is about to happen: headings 24px above and 8px below, lists and
+  preformatted text without extra margins. Do not restore the
   removed Welcome/Create headings.
 - **Loading/error:** calm status or actionable error, not a decorative hero.
   Opening errors say “Can’t open this instance,” show the actual location only
@@ -319,9 +341,9 @@ dialogs and warnings that need attention.
 
 ## Shared component ownership
 
-- `foundation.css` owns controls and their primary, secondary, text and icon variants. Commands are visibly buttons; navigation remains a link or a destination row. Do not restyle a command as plain body text.
-- `forms.css` owns field groups, non-sticky action footers, collection rows and startup setting rows. Hosts, model connections, saved access and private tasks use the same identity/actions anatomy. Parent gaps own spacing; statuses and lists do not add another top margin.
-- `layout.css` owns task headings, metadata badges and workspace navigation. A task heading does not also receive `section-heading` layout rules. All editors, including private credentials and task review, use the shared left-aligned editor rail.
+- `foundation.css` owns controls and their primary, secondary and icon variants, and link color. Commands are visibly buttons; navigation remains a link or a destination row. Do not restyle a command as plain body text.
+- `forms.css` owns field groups, non-sticky action footers, the dialog layout, error/loading statuses, review summaries, collection rows and startup setting rows. Hosts, model connections, saved access and private tasks use the same identity/actions anatomy. Parent gaps own spacing; statuses and lists do not add another top margin.
+- `layout.css` owns task headings, metadata badges, workspace navigation, the Back link and the breadcrumb. A task heading does not also receive `section-heading` layout rules. All editors, including private credentials and task review, use the shared left-aligned editor rail.
 - Image updates show their target separately from lifecycle controls. The update confirmation and pending-change review retain their native behavior.
 - Remote-worker startup is a saved setting, not evidence of authentication or pairing. Getting a native connection link remains an explicit operation. Failed private-task inspection removes stale mutation controls; refreshing must succeed before they reappear.
 
