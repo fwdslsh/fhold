@@ -2,8 +2,9 @@
 
 ## 0.4.1205-beta — stable AKM 0.10.261203
 
-Publish the CLI and Admin and the AIO/Slim Assistant. Guardian, Portal and the
-Claude Desktop extension stay at 0.4.1204-beta.
+Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,
+Portal and the Claude Desktop extension. The `css-what` override below is a
+root workspace override, so it changes all of them.
 
 Update to stable AKM CLI/Web 0.10.261203 and AKM plugins 0.10.261206. AKM's
 startup migration now moves a git bundle checkout into AKM's data directory

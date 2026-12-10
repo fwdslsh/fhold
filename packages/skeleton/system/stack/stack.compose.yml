@@ -84,7 +84,7 @@ services:
 
   guardian:
     profiles: [gateway, discord, slack]
-    image: ${FH_IMAGE_NAMESPACE:-fwdslsh}/fhold-guardian:${FH_GUARDIAN_VERSION:-0.4.1204-beta}
+    image: ${FH_IMAGE_NAMESPACE:-fwdslsh}/fhold-guardian:${FH_GUARDIAN_VERSION:-0.4.1205-beta}
     init: true
     restart: unless-stopped
     logging: *logging
@@ -138,7 +138,7 @@ services:
 
   discord:
     profiles: [discord]
-    image: ${FH_IMAGE_NAMESPACE:-fwdslsh}/fhold-portal:${FH_PORTAL_VERSION:-0.4.1204-beta}
+    image: ${FH_IMAGE_NAMESPACE:-fwdslsh}/fhold-portal:${FH_PORTAL_VERSION:-0.4.1205-beta}
     init: true
     restart: unless-stopped
     logging: *logging
@@ -175,7 +175,7 @@ services:
 
   slack:
     profiles: [slack]
-    image: ${FH_IMAGE_NAMESPACE:-fwdslsh}/fhold-portal:${FH_PORTAL_VERSION:-0.4.1204-beta}
+    image: ${FH_IMAGE_NAMESPACE:-fwdslsh}/fhold-portal:${FH_PORTAL_VERSION:-0.4.1205-beta}
     init: true
     restart: unless-stopped
     logging: *logging

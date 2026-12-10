@@ -225,7 +225,11 @@ Node binary, and read each exit status; push only when all pass. That includes
 read the whole log, fix every failure, and rerun the full local gate (an early
 failure hides later steps). Push one verified batch, not one push per fix. To
 push to a draft PR, wait until the push's run has started before marking it
-ready, or that run skips the image builds.
+ready, or that run skips the image builds. Before pushing a `release/*` branch,
+also run the scope check as that push runs it (`GITHUB_EVENT_NAME=push
+GITHUB_REF=refs/heads/release/<version> BASE_SHA=0000000000000000000000000000000000000000 HEAD_SHA=HEAD bun scripts/ci-scope.mjs`):
+it refuses a stamped scope that omits a changed component, and a root
+`overrides` or lockfile metadata change counts for every component.
 
 Docs and website-only changes use the documentation workflow rather than the
 full container matrix. Lockfile-only changes also skip product CI. Keep this
