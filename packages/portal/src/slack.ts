@@ -1,12 +1,13 @@
 import { App, SocketModeReceiver, type SayFn, type types } from '@slack/bolt';
 
-import { GuardianChatClient, PortalConnectionError, portalFailureText, type ChatUpdate, type ChatResult } from './chat-client.js';
-import { DeliveryAccess, PortalDelivery, UnconfirmedDeliveryError } from './delivery.js';
+import { GuardianChatClient } from './chat-client.js';
+import { DeliveryAccess, PortalDelivery } from './delivery.js';
 import { ConversationStore } from './conversations.js';
 import { PortalCredentialRegistry, credentialConversationKey, type PortalCredential } from './credential-registry.js';
 import { ConversationQueue } from './queue.js';
 import { PortalInteractions, promptView, type PendingPrompt } from './interactions.js';
 import { LiveReply, toolEmoji } from './live-reply.js';
+import { deliverReply } from './reply-delivery.js';
 import {
 	createLogger,
 	errorMessage,
@@ -250,226 +251,140 @@ export class SlackPortal {
 
 	private async runConversation(message: SlackMessage, say: SayFn, key: string, credential: PortalCredential, delivery: PortalDelivery): Promise<void> {
 		const threadTs = message.thread_ts ?? message.ts;
-		await this.queue.run(key, async () => {
-			const access = new DeliveryAccess(delivery, () => this.credentials.forUser(message.user));
-			const currentCredential = () => access.credential();
-			// Progress render failures are intentionally tolerated by the MCP client.
-			// Recheck at every platform write, including cached and terminal replies.
-			const withAccess = <T>(action: () => Promise<T>) => access.write(action);
-			currentCredential();
-			if (delivery.record.state === 'submitted' || delivery.record.state === 'blocked') {
-				await this.blockDelivery(delivery, message.channel, 'Submission could not be confirmed. Check the original session in OpenCode; it was not repeated.');
-				log.warn('delivery_recovery_blocked', { message: delivery.record.reason });
-				return;
-			}
-			let stopId = '';
-			const firstReceipt = delivery.record.messages.answer?.[0];
-			let head: { ts: string; text: string } | undefined = firstReceipt?.id ? { ts: firstReceipt.id, text: firstReceipt.text } : undefined;
-			let restoredControls = false;
-			let lastText = head?.text ?? '';
-			let delivered = false;
-			const stopBlocks = (text: string): SlackBlocks =>
-				stopId
-					? [
-							...this.answerBlocks(text),
-							{
-								type: 'actions',
-								elements: [
-									{
-										type: 'button',
-										action_id: 'fh:stop',
-										value: stopId,
-										text: { type: 'plain_text', text: 'Stop' }
-									}
-								]
-							}
-						]
-					: this.answerBlocks(text);
-			let live: LiveReply;
-			try { live = delivery.liveReply('answer', 2_900, async (text) => {
-				const first = !head;
-				const posted = await this.deliverAnswer(() => withAccess(() =>
-					say({
-						text,
-						thread_ts: threadTs,
-						blocks: first ? stopBlocks(text) : this.answerBlocks(text)
-					})
-				));
-				if (!posted.ts) throw new Error('Slack did not return the posted message timestamp.');
-				const ts = posted.ts;
-				if (first) {
-					head = { ts, text };
-					this.actionLocations.set(stopId, { key, access, channel: message.channel, ts });
-				}
-				return { id: ts };
-			}, async (ts, text) => {
-				const first = head?.ts === ts;
-				await this.deliverAnswer(() => withAccess(() => this.app.client.chat.update({ channel: message.channel, ts, text, blocks: first ? stopBlocks(text) : this.answerBlocks(text) })));
-				if (first) head = { ts, text };
-			}); } catch (error) {
-				await this.blockDelivery(delivery, message.channel, errorMessage(error));
-				log.warn('delivery_recovery_blocked', { error: errorMessage(error) });
-				return;
-			}
-			const activity = new LiveReply(async (text) => {
-				const blocks: SlackBlocks = [{ type: 'context', elements: [{ type: 'mrkdwn', text }] }];
-				const posted = await withAccess(() => say({ text, thread_ts: threadTs, blocks }));
-				if (!posted.ts) throw new Error('Slack did not return the activity message timestamp.');
+		await this.queue.run(key, () => deliverReply(
+			{ adapter: 'slack', limit: 2_900, chat: this.chat, conversations: this.conversations, interactions: this.interactions, log },
+			{ delivery, key, user: message.user, credential, resolveCredential: () => this.credentials.forUser(message.user), logFields: { channelId: message.channel } },
+			(access) => {
+				const withAccess = <T>(action: () => Promise<T>) => access.write(action);
+				let stopId = '';
+				const firstReceipt = delivery.record.messages.answer?.[0];
+				let head: { ts: string; text: string } | undefined = firstReceipt?.id ? { ts: firstReceipt.id, text: firstReceipt.text } : undefined;
+				let restoredControls = false;
+				const stopBlocks = (text: string): SlackBlocks =>
+					stopId
+						? [
+								...this.answerBlocks(text),
+								{
+									type: 'actions',
+									elements: [
+										{
+											type: 'button',
+											action_id: 'fh:stop',
+											value: stopId,
+											text: { type: 'plain_text', text: 'Stop' }
+										}
+									]
+								}
+							]
+						: this.answerBlocks(text);
+				const activity = new LiveReply(async (text) => {
+					const blocks: SlackBlocks = [{ type: 'context', elements: [{ type: 'mrkdwn', text }] }];
+					const posted = await withAccess(() => say({ text, thread_ts: threadTs, blocks }));
+					if (!posted.ts) throw new Error('Slack did not return the activity message timestamp.');
+					return {
+						edit: (text) =>
+							withAccess(() => this.app.client.chat.update({
+								channel: message.channel,
+								ts: posted.ts as string,
+								text,
+								blocks: [{ type: 'context', elements: [{ type: 'mrkdwn', text }] }]
+							}))
+					};
+				}, 2_800);
+				const reacted = new Set<string>();
+				let lastActivity = '';
+				const update = (ts: string, payload: { text: string; blocks: SlackBlocks }) =>
+					withAccess(() => this.app.client.chat.update({ channel: message.channel, ts, ...payload }));
 				return {
-					edit: (text) =>
-						withAccess(() => this.app.client.chat.update({
-							channel: message.channel,
-							ts: posted.ts as string,
-							text,
-							blocks: [{ type: 'context', elements: [{ type: 'mrkdwn', text }] }]
-						}))
-				};
-			}, 2_800);
-			const reacted = new Set<string>();
-			let lastActivity = '';
-			const onUpdate = async (update: ChatUpdate) => {
-				currentCredential();
-				delivery.accepted(update.job, update.conversation);
-				if (update.text) lastText = update.text;
-				this.conversations.set('slack', key, update.conversation);
-				stopId = this.interactions.working(key, message.user, credential, update.job);
-				if (head) {
-					this.actionLocations.set(stopId, { key, access, channel: message.channel, ts: head.ts });
-					if (!restoredControls) {
-						await this.deliverAnswer(() => withAccess(() => this.app.client.chat.update({ channel: message.channel, ts: head!.ts, text: head!.text, blocks: stopBlocks(head!.text) })));
-						restoredControls = true;
-					}
-				}
-				for (const tool of update.tools) {
-					const emoji = toolEmoji(tool.name).slack;
-					if (reacted.has(emoji)) continue;
-					reacted.add(emoji);
-					void this.app.client.reactions
-						.add({ name: emoji, channel: message.channel, timestamp: message.ts })
-						.catch((error) => log.warn('reaction_unavailable', { error: errorMessage(error) }));
-				}
-				lastActivity = update.tools
-					.map((tool) => `${toolEmoji(tool.name).discord} ${tool.name} — ${tool.status}`)
-					.join('\n');
-				await activity
-					.update(lastActivity)
-					.catch((error) => log.warn('activity_delivery_failed', { error: errorMessage(error) }));
-				await live.update(
-					update.text ||
-						(update.status === 'input_required'
-							? 'Waiting for your response…'
-							: update.status === 'running'
-								? 'Working…'
-								: '')
-				);
-			};
-			try {
-				let result: ChatResult;
-				if (delivery.record.state === 'complete') {
-					result = { text: delivery.record.result ?? '', conversation: delivery.record.conversation ?? '' };
-				} else if (delivery.record.job) {
-					result = await this.chat.resume(delivery.record.job, credential, onUpdate);
-				} else {
-					const input = delivery.record.input!;
-					await live.update('Working…', true);
-					delivery.submitting();
-					result = await this.chat.chat(input, credential, this.conversations.get('slack', key), onUpdate);
-				}
-				while (result.pending) {
-					currentCredential();
-					this.conversations.set('slack', key, result.conversation);
-					const previous = this.interactions.forKey(key);
-					const prompt = this.interactions.open(key, message.user, credential, result);
-					if (!prompt) break;
-					if (previous && previous.id !== prompt.id)
-						await this.refreshPrompt(previous).catch(() => {});
-					if (!this.actionLocations.has(prompt.id)) {
-						const post = (text: string) => withAccess(() => say({ text, thread_ts: threadTs }));
-						const view = promptView(prompt).text;
-						const last = splitMessage(view, 2_900).at(-1);
-						delivery.refreshPrompt();
-						const promptReply = delivery.liveReply('prompt', 2_900, async (text) => {
-							const sent = await withAccess(() => say({ ...(text === last ? this.promptPayload(prompt) : { text }), thread_ts: threadTs }));
-							if (!sent.ts) throw new Error('Slack did not return the question message timestamp.');
-							return { id: sent.ts };
-						}, (ts, text) => withAccess(() => this.app.client.chat.update({ channel: message.channel, ts, ...(text === last ? this.promptPayload(prompt) : { text, blocks: [] }) })));
-						await promptReply.update(view, true);
-						const lastIndex = splitMessage(view, 2_900).length - 1;
-						for (const receipt of delivery.record.messages.prompt.slice(lastIndex + 1))
-							await withAccess(() => this.app.client.chat.update({ channel: message.channel, ts: receipt.id!, text: 'Previous controls closed. Use the current controls above.', blocks: [] }));
-						const ts = delivery.record.messages.prompt[lastIndex].id!;
-						delivery.prompt(ts, prompt.questionIndex);
+					post: async (text) => {
+						const first = !head;
+						const posted = await this.deliverAnswer(() => withAccess(() =>
+							say({
+								text,
+								thread_ts: threadTs,
+								blocks: first ? stopBlocks(text) : this.answerBlocks(text)
+							})
+						));
+						if (!posted.ts) throw new Error('Slack did not return the posted message timestamp.');
+						const ts = posted.ts;
+						if (first) {
+							head = { ts, text };
+							this.actionLocations.set(stopId, { key, access, channel: message.channel, ts });
+						}
+						return { id: ts };
+					},
+					edit: async (ts, text) => {
+						const first = head?.ts === ts;
+						await this.deliverAnswer(() => update(ts, { text, blocks: first ? stopBlocks(text) : this.answerBlocks(text) }));
+						if (first) head = { ts, text };
+					},
+					postPrompt: async (prompt, text, controls) => {
+						const sent = await withAccess(() => say({ ...(controls ? this.promptPayload(prompt) : { text }), thread_ts: threadTs }));
+						if (!sent.ts) throw new Error('Slack did not return the question message timestamp.');
+						return { id: sent.ts };
+					},
+					editPrompt: (prompt, ts, text, controls) => update(ts, controls ? this.promptPayload(prompt) : { text, blocks: [] }),
+					closeControls: (ts, text) => update(ts, { text, blocks: [] }),
+					showPrompt: async (prompt, ts) => {
 						this.actionLocations.set(prompt.id, {
 							key,
 							access,
 							channel: message.channel,
 							ts,
 							questionIndex: prompt.questionIndex,
-							post
+							post: (text: string) => withAccess(() => say({ text, thread_ts: threadTs }))
 						});
-					}
-					if ((await this.interactions.wait(prompt)) === 'cancelled') break;
-					result = await this.chat.resume(prompt.job, currentCredential(), onUpdate);
-				}
-				currentCredential();
-				this.conversations.set('slack', key, result.conversation);
-				lastText = result.text;
-				const text = this.interactions.cancelled(key) ? 'Work stopped.' : result.text;
-				delivery.complete(text, result.conversation);
-				await live.update(text, true);
-				delivered = true;
-			} catch (error) {
-				log.warn('conversation_failed', {
-					userId: message.user,
-					channelId: message.channel,
-					error: errorMessage(error)
-				});
-				if (access.revoked) return;
-				if (error instanceof UnconfirmedDeliveryError) {
-					await this.blockDelivery(delivery, message.channel, error.message);
-				}
-				else if (delivery.record.state !== 'complete') {
-					const text = this.interactions.cancelled(key) ? 'Work stopped.' : `${lastText ? `${lastText}\n\n` : ''}${portalFailureText(error)}`;
-					const tracking = Boolean(error instanceof PortalConnectionError && delivery.record.job);
-					if (!tracking) delivery.complete(text);
-					await live.update(text, true);
-					delivered = !tracking;
-				}
-			} finally {
-				const prompt = this.interactions.forKey(key);
-				this.interactions.close(key);
-				this.actionLocations.delete(stopId);
-				try { currentCredential(); } catch { /* No private cleanup writes after access revocation. */ }
-				if (!access.revoked) {
-					if (prompt)
-						await this.refreshPrompt(prompt).catch((error) =>
-							log.warn('prompt_update_failed', { error: errorMessage(error) })
-						);
-					await activity
-						.update(lastActivity, true)
-						.catch((error) => log.warn('activity_delivery_failed', { error: errorMessage(error) }));
-					if (head && delivery.record.reason) head.text = delivery.record.reason;
-					const finalHead = head;
-					if (finalHead)
-						await this.deliverAnswer(() => withAccess(() =>
-							this.app.client.chat.update({
-								channel: message.channel,
-								ts: finalHead.ts,
-								text: finalHead.text,
-								blocks: this.answerBlocks(finalHead.text)
-							})
-						)).catch((error) =>
-							log.warn('stop_control_cleanup_failed', { error: errorMessage(error) })
-						);
-					const savedPrompt = delivery.record.prompt;
-					if (!prompt && savedPrompt)
-						await withAccess(() => this.app.client.chat.update({ channel: message.channel, ts: savedPrompt.message, text: 'Previous controls closed. Use the current response or controls.', blocks: [] }))
-							.catch((error) => log.warn('prompt_update_failed', { error: errorMessage(error) }));
-					if (delivered && !access.revoked) delivery.finish();
-				}
-				if (prompt && access.revoked) this.actionLocations.delete(prompt.id);
+					},
+					hasPrompt: (id) => this.actionLocations.has(id),
+					forgetPrompt: (id) => this.actionLocations.delete(id),
+					refreshPrompt: (prompt) => this.refreshPrompt(prompt),
+					progress: async (progress, id) => {
+						stopId = id;
+						if (head) {
+							this.actionLocations.set(stopId, { key, access, channel: message.channel, ts: head.ts });
+							if (!restoredControls) {
+								await this.deliverAnswer(() => update(head!.ts, { text: head!.text, blocks: stopBlocks(head!.text) }));
+								restoredControls = true;
+							}
+						}
+						for (const tool of progress.tools) {
+							const emoji = toolEmoji(tool.name).slack;
+							if (reacted.has(emoji)) continue;
+							reacted.add(emoji);
+							void this.app.client.reactions
+								.add({ name: emoji, channel: message.channel, timestamp: message.ts })
+								.catch((error) => log.warn('reaction_unavailable', { error: errorMessage(error) }));
+						}
+						lastActivity = progress.tools
+							.map((tool) => `${toolEmoji(tool.name).discord} ${tool.name} — ${tool.status}`)
+							.join('\n');
+						await activity
+							.update(lastActivity)
+							.catch((error) => log.warn('activity_delivery_failed', { error: errorMessage(error) }));
+						return progress.text ||
+							(progress.status === 'input_required'
+								? 'Waiting for your response…'
+								: progress.status === 'running'
+									? 'Working…'
+									: '');
+					},
+					end: (id) => {
+						this.actionLocations.delete(id);
+					},
+					cleanup: async () => {
+						await activity
+							.update(lastActivity, true)
+							.catch((error) => log.warn('activity_delivery_failed', { error: errorMessage(error) }));
+						if (head && delivery.record.reason) head.text = delivery.record.reason;
+						const finalHead = head;
+						if (finalHead)
+							await this.deliverAnswer(() => update(finalHead.ts, { text: finalHead.text, blocks: this.answerBlocks(finalHead.text) }))
+								.catch((error) => log.warn('stop_control_cleanup_failed', { error: errorMessage(error) }));
+					},
+					block: (reason) => this.blockDelivery(delivery, message.channel, reason)
+				};
 			}
-		});
+		));
 	}
 
 	private async blockDelivery(delivery: PortalDelivery, channel: string, reason: string): Promise<void> {
