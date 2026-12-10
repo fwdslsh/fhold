@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -81,6 +81,8 @@ process.on('SIGTERM', () => { fs.writeFileSync(file('native-stopped'), '1'); pro
 		{ mode: 0o700 }
 	);
 	chmodSync(join(root, 'claude'), 0o700);
+	// The image installs this shared account check on PATH.
+	symlinkSync(join(import.meta.dir, '../containers/assistant/fhold-remote.mjs'), join(root, 'fhold-remote.mjs'));
 	const env = {
 		...process.env,
 		HOME: root,
