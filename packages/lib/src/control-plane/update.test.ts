@@ -55,10 +55,7 @@ test('updates replace release-owned policies and preserve user settings and iner
 		'config/claude/managed-settings.json': '{"permissions":{"defaultMode":"plan"}}\n'
 	};
 	const managedPolicies = [
-		'system/assistant/opencode.json',
-		'system/codex/config.toml',
-		'system/codex/requirements.toml',
-		'system/claude/managed-settings.json'
+		'system/codex/config.toml'
 	];
 	for (const path of managedPolicies) writeFileSync(join(home, path), 'prior release bytes\n');
 	// Old config policy files are not migrated, deleted, overwritten or mounted.

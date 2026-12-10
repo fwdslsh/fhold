@@ -400,7 +400,7 @@ test('image selection never redirects Assistant preferences or recovery to a sid
 			container: 'other',
 			image: 'custom/sidecar:new',
 			environment: { FH_TIMEZONE: 'Asia/Tokyo' },
-			recovery: { settings, selection: { paths: [], sqlite: [] } }
+			recovery: { settings, selection: { version: 1 } }
 		},
 		[]
 	);
@@ -709,7 +709,7 @@ test('ACA directory settings preserve the exact selected path and unrelated moun
 	};
 	const patch = azureDeploymentPatch(
 		current,
-		{ recovery: { settings, selection: { paths: [], sqlite: [] } } },
+		{ recovery: { settings, selection: { version: 1 } } },
 		[{ name: 'other', value: 'private' }]
 	);
 	const template = azureObject(patch.template);

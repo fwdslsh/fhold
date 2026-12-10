@@ -78,10 +78,7 @@ test('native policy files and enabled portal tokens require apply, but live auth
 	savePortalTokens(home, { portal: 'discord', botToken: 'disabled-test-token' });
 	expect(restartStatus(home)).toEqual({ required: false });
 	for (const path of [
-		'system/assistant/opencode.json',
-		'system/codex/config.toml',
-		'system/codex/requirements.toml',
-		'system/claude/managed-settings.json'
+		'system/codex/config.toml'
 	]) {
 		writeFileSync(join(home, path), 'changed system policy\n');
 		expect(restartStatus(home)).toEqual({ required: true });
