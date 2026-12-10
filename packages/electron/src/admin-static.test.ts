@@ -8,20 +8,25 @@ import {
 	copyAccessKey,
 	renderCredentials,
 	updateAppPermissions
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/access.js';
 import {
 	restoreInput,
 	restoreSignature,
 	invalidateRestorePreview,
 	renderRestorePlan
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/backup.js';
+// @ts-expect-error: untyped JavaScript module.
 import { bindBackupEvents, bindInstanceRestoreEvents, updateBackupScope } from '../admin/backup.js';
 import {
 	bindConnectionsEvents,
 	renderConnectionDetails,
 	renderNetworkDetails,
 	showPortalTokenForm
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/connections.js';
+// @ts-expect-error: untyped JavaScript module.
 import { bindConfigurationEvents, loadDeploymentSettings } from '../admin/configuration.js';
 import {
 	parseDeploymentPatch,
@@ -29,12 +34,14 @@ import {
 } from '../../lib/src/control-plane/provisioning-input.js';
 import type { DeploymentPatch } from '../../lib/src/dto/hosting.js';
 import { azureDeploymentPatch } from '../../lib/src/hosting/azure-deployment.js';
+// @ts-expect-error: untyped JavaScript module.
 import { offerRestart, renderRestartStatus, requestStackAction } from '../admin/restart.js';
 import {
 	isHealthy,
 	known as observationValue,
 	promptVisible,
 	serviceImageDetails
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/model.js';
 import {
 	bindRecoveryEvents,
@@ -42,12 +49,14 @@ import {
 	renderRecovery,
 	renderRecoveryStatus,
 	updateRecoveryFields
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/recovery.js';
 import {
 	bindRemoteEvents,
 	renderRemoteStatus,
 	remoteStageText,
 	recallStatusLabel
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/remote.js';
 import {
 	resetOAuthAttempt,
@@ -56,13 +65,16 @@ import {
 	loadProviders,
 	openProviderEditor,
 	verifyProvider
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/providers.js';
+// @ts-expect-error: untyped JavaScript module.
 import { bindRuntimeEvents, renderPhase, renderServices } from '../admin/runtime.js';
 import {
 	bindProvisioningEvents,
 	cloudInstallRequest,
 	renderInstallPlacement,
 	submitCloudInstall
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/provisioning.js';
 import {
 	bindSnapshotEvents,
@@ -70,9 +82,13 @@ import {
 	refresh,
 	refreshVisibleStatus,
 	showFatalError
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/snapshot.js';
+// @ts-expect-error: untyped JavaScript module.
 import { createAdminState, state } from '../admin/state.js';
+// @ts-expect-error: untyped JavaScript module.
 import { targetKey, bindHostingEvents, loadSetupHosts, changeSetupHost } from '../admin/hosting.js';
+// @ts-expect-error: untyped JavaScript module.
 import { loadInstanceLibrary, renderInstanceLibrary } from '../admin/library.js';
 
 it('shows all connected hosts progressively, deduplicates recents and filters by host without lifecycle operations', async () => {
@@ -89,7 +105,7 @@ it('shows all connected hosts progressively, deduplicates recents and filters by
 			{ id: 'krang', kind: 'ssh-docker', label: 'Krang', host: 'krang.lab' },
 			{ id: 'azure', kind: 'azure-container-apps', label: 'Azure', resourceGroup: 'test' }
 		],
-		hostingInstances: async (id) =>
+		hostingInstances: async (id: string) =>
 			id === 'krang'
 				? slow
 				: id === 'azure'
@@ -201,6 +217,7 @@ it('shows Azure instances and deduplicates case-insensitive resource IDs against
 	expect(control('recent-instances').children).toHaveLength(1);
 	expect(control('recent-instances').children[0].dataset.homeDir).toBe(ref.resourceId);
 });
+// @ts-expect-error: untyped JavaScript module.
 import { chooseManagedDirectory } from '../admin/directories.js';
 import {
 	instanceCapability,
@@ -209,7 +226,9 @@ import {
 	renderInstanceDetails,
 	renderPlatformAccess,
 	selectedLogOptions
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/instance-presentation.js';
+// @ts-expect-error: untyped JavaScript module.
 import { openAdminSettings, closeAdminSettings, renderAdminSettings } from '../admin/settings.js';
 import {
 	initializeAdmin,
@@ -219,6 +238,7 @@ import {
 	bindInstanceEvents,
 	cancelSetupTask,
 	showInstances
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/instances.js';
 import {
 	captureDirtyForms,
@@ -228,13 +248,14 @@ import {
 	setFormClean,
 	showConnectionApp,
 	showView
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/ui.js';
 
 const admin = join(import.meta.dir, '..', 'admin');
 const html = readFileSync(join(admin, 'index.html'), 'utf8');
 
 /** Synthetic IPC: route `operation(name, input, context)` to per-operation handlers. */
-function operations(handlers: Record<string, (input?: never, context?: never) => unknown>) {
+function operations(handlers: Record<string, (input: never, context: never) => unknown>) {
 	return async (name: string, input?: unknown, context?: unknown) => {
 		const handler = handlers[name];
 		if (!handler) throw new Error(`Unexpected operation ${name}`);
@@ -298,6 +319,8 @@ class Control {
 	checked = false;
 	disabled = false;
 	hidden = false;
+	required = false;
+	title = '';
 	textContent = '';
 	className = '';
 	dataset: Record<string, string> = {};
@@ -475,7 +498,15 @@ function normalizedSnapshot({
 	connections?: Record<string, unknown>;
 	data?: Record<string, unknown>;
 } = {}) {
-	const docker = config
+	const docker:
+		| {
+				homeDir: string;
+				configPath: string;
+				config: ReturnType<typeof defaultStackConfig>;
+				installationReadiness?: { ok: boolean; message?: string };
+				updateImageTag?: string;
+		  }
+		| undefined = config
 		? {
 				homeDir: String((ref as { homeDir?: string }).homeDir || '/personal-agent'),
 				configPath: '/personal-agent/state/stack.json',
@@ -484,7 +515,7 @@ function normalizedSnapshot({
 			}
 		: undefined;
 	const defaultApps = {
-		credentials: {},
+		credentials: {} as Record<string, Record<string, unknown>>,
 		portalMappings: { discord: { default: '', users: {} }, slack: { default: '', users: {} } },
 		portalSecrets: { discord: {}, slack: {} }
 	};
@@ -531,14 +562,14 @@ function normalizedSnapshot({
 					}
 				: {}),
 			...operations
-		},
+		} as Record<string, unknown>,
 		pendingChanges: known({ pending }),
 		agent: {
 			access: { state: 'not-inspected', reason: 'Connect explicitly.' },
 			account: { state: 'not-inspected', reason: 'Connect explicitly.' },
 			models: { state: 'not-inspected', reason: 'Connect explicitly.' },
 			readiness: { state: 'not-inspected', reason: 'Connect explicitly.' }
-		},
+		} as Record<'access' | 'account' | 'models' | 'readiness', unknown>,
 		apps: {
 			config: known({ ...defaultApps, ...apps }),
 			connections: connections
@@ -649,7 +680,7 @@ describe('Admin static security boundary', () => {
 		state.api = {
 			snapshot: async () => snapshot,
 			operation: operations({
-				'agent.connect': async (input) => {
+				'agent.connect': async (input: { password?: string }) => {
 					inputs.push(input);
 					expect(control('native-agent-password').value).toBe('');
 					if (!input.password)
@@ -697,7 +728,7 @@ describe('Admin static security boundary', () => {
 		const preview = cloudSetup();
 		let installs = 0;
 		state.api = {
-			provisioningPreview: async ({ request }) => {
+			provisioningPreview: async ({ request }: { request: { kind: string } }) => {
 				expect(request.kind).toBe('azure-container-apps');
 				return preview;
 			},
@@ -795,7 +826,7 @@ describe('Admin static security boundary', () => {
 			expect(control('install-retry-saved-step').hidden).toBe(false);
 			const calls: unknown[] = [];
 			state.api = {
-				provisioningResume: async (input) => {
+				provisioningResume: async (input: unknown) => {
 					calls.push(input);
 					return failed;
 				}
@@ -909,7 +940,7 @@ describe('Admin static security boundary', () => {
 		state.currentSnapshot = snapshot;
 		let opened = 0;
 		state.api = {
-			openKnowledge: async (...args) => {
+			openKnowledge: async (...args: unknown[]) => {
 				expect(args).toEqual([]);
 				opened++;
 			}
@@ -1238,7 +1269,7 @@ describe('Admin static security boundary', () => {
 				return false;
 			},
 			operation: operations({
-				'data.restoreInstance': async ({ apply }) => {
+				'data.restoreInstance': async ({ apply }: { apply?: boolean }) => {
 					if (apply) imported = true;
 					return {
 						projectName: 'restored',
@@ -1501,7 +1532,7 @@ describe('Admin static security boundary', () => {
 	it('choosing or cancelling a new folder does not install or select it', async () => {
 		let prepared = false;
 		state.api = {
-			chooseDirectory: async ({ purpose }) => {
+			chooseDirectory: async ({ purpose }: { purpose: string }) => {
 				expect(purpose).toBe('new-instance');
 				return '/new-instance';
 			},
@@ -1531,7 +1562,7 @@ describe('Admin static security boundary', () => {
 		const config = defaultStackConfig();
 		let installs = 0;
 		state.api = {
-			prepareNewInstance: async (value) => {
+			prepareNewInstance: async (value: unknown) => {
 				target = value;
 			},
 			openInstance: async () => {
@@ -1579,7 +1610,7 @@ describe('Admin static security boundary', () => {
 		const names: string[] = [];
 		let release: ((value: typeof snapshot) => void) | undefined;
 		state.api = {
-			prepareNewInstance: async ({ name }) => {
+			prepareNewInstance: async ({ name }: { name: string }) => {
 				names.push(name);
 			},
 			snapshot: async () =>
@@ -1749,7 +1780,7 @@ describe('Admin static security boundary', () => {
 		const calls: unknown[] = [];
 		let installed = false;
 		state.api = {
-			prepareNewInstance: async ({ name }) => {
+			prepareNewInstance: async ({ name }: { name: string }) => {
 				config.deployment.projectName = name;
 			},
 			snapshot: async () => {
@@ -1761,7 +1792,7 @@ describe('Admin static security boundary', () => {
 				installed = false;
 				return snapshot;
 			},
-			provisioningInstall: async (value) => {
+			provisioningInstall: async (value: unknown) => {
 				calls.push(value);
 				installed = true;
 				return { state: 'completed' };
@@ -1813,7 +1844,7 @@ describe('Admin static security boundary', () => {
 					...defaultStackConfig(),
 					gateway: { enabled: false },
 					portals: { discord: { enabled: false }, slack: { enabled: false } }
-				}
+				} as ReturnType<typeof defaultStackConfig>
 			})
 		);
 		expect(control('setup-recovery').hidden).toBe(false);
@@ -2480,9 +2511,9 @@ describe('Admin instance picker and automatic status', () => {
 			reload: () => {
 				reloads++;
 			}
-		} as unknown as Location;
+		} as never;
 		state.api = {
-			openInstance: async (target) => {
+			openInstance: async (target: unknown) => {
 				opened = target;
 			}
 		};
@@ -2500,7 +2531,7 @@ describe('Admin instance picker and automatic status', () => {
 			reload: () => {
 				reloads++;
 			}
-		} as unknown as Location;
+		} as never;
 		state.api = {
 			welcome: async () => ({
 				defaultInstance: { kind: 'local', homeDir: '/default', available: false },
@@ -2585,7 +2616,7 @@ describe('Admin instance picker and automatic status', () => {
 			finish = resolve;
 		});
 		let closed = false;
-		window.location = { reload() {} } as unknown as Location;
+		window.location = { reload() {} } as never;
 		state.api = {
 			closeInstance: async () => {
 				closed = true;
@@ -2600,22 +2631,22 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('instance-picker').disabled).toBe(false);
 	});
 	it('selects remote creation and import inside their workflows without discovering instances', async () => {
-		const calls = [];
+		const calls: unknown[] = [];
 		state.api = {
 			hostingConnections: async () => [
 				{ id: 'local', label: 'This computer', kind: 'local-docker' },
 				{ id: 'lab', label: 'Lab', kind: 'ssh-docker' },
 				{ id: 'cloud', label: 'Cloud', kind: 'azure-container-apps' }
 			],
-			hostingFeatures: async (id) => ({ installation: true, directory: id !== 'cloud' }),
-			provisioningOptions: async (id) => {
+			hostingFeatures: async (id: string) => ({ installation: true, directory: id !== 'cloud' }),
+			provisioningOptions: async (id: string) => {
 				calls.push(['options', id]);
 				return {
 					kind: id === 'cloud' ? 'azure-container-apps' : 'directory',
 					instancesDirectory: '/remote/instances'
 				};
 			},
-			hostingInfo: async (id) => {
+			hostingInfo: async (id: string) => {
 				calls.push(['info', id]);
 				return { instancesDirectory: '/remote/instances' };
 			},
@@ -2655,10 +2686,6 @@ describe('Admin instance picker and automatic status', () => {
 		snapshot: ReturnType<typeof runtimeSnapshot>,
 		values: Array<Record<string, unknown>>
 	) => ({ ...snapshot, services: known(values) });
-	const withDocker = (
-		snapshot: ReturnType<typeof runtimeSnapshot>,
-		config: ReturnType<typeof defaultStackConfig>
-	) => ({ ...snapshot, docker: { ...snapshot.docker!, config } });
 	const withPending = (snapshot: ReturnType<typeof runtimeSnapshot>, pending: boolean) => ({
 		...snapshot,
 		pendingChanges: known({ pending })
@@ -2989,7 +3016,7 @@ describe('Admin instance picker and automatic status', () => {
 			[[{ name: 'assistant', state: 'restarting', health: '' }], 'Needs attention'],
 			[[], 'Stopped']
 		] as const) {
-			renderServices(withServices(snapshot, services));
+			renderServices(withServices(snapshot, [...services]));
 			expect(control('assistant-summary').textContent).toBe(label);
 			expect(control('assistant-summary').textContent).not.toContain('ready');
 		}
@@ -3103,7 +3130,7 @@ describe('Admin instance picker and automatic status', () => {
 		const snapshot = runtimeSnapshot();
 		render(snapshot);
 		state.currentSnapshot = snapshot;
-		state.currentConfig = snapshot.docker.config;
+		state.currentConfig = snapshot.docker!.config;
 		state.dirtyForms.add('opencode-network-form');
 		control('assistant-port').value = '3910';
 		control('direct-password').value = 'transient-password';
@@ -3112,8 +3139,8 @@ describe('Admin instance picker and automatic status', () => {
 			snapshot: async () => ({
 				...snapshot,
 				docker: {
-					...snapshot.docker,
-					config: { ...snapshot.docker.config, assistant: { timezone: 'other writer' } }
+					...snapshot.docker!,
+					config: { ...snapshot.docker!.config, assistant: { timezone: 'other writer' } }
 				},
 				pendingChanges: known({ pending: true })
 			})
@@ -3122,7 +3149,7 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('assistant-port').value).toBe('3910');
 		expect(control('direct-password').value).toBe('transient-password');
 		expect(control('codex-recall-status').textContent).toBe('Managed · ready');
-		expect(state.currentConfig).toBe(snapshot.docker.config);
+		expect(state.currentConfig).toBe(snapshot.docker!.config);
 		expect(control('runtime-pending-note').hidden).toBe(false);
 	});
 	it('retains loaded provider UI on same-instance status renders and resets it after a target change', () => {
@@ -3234,14 +3261,14 @@ describe('Admin instance picker and automatic status', () => {
 			}
 		};
 		const events = new Map<string, () => void>();
-		window.addEventListener = ((name, callback) => {
+		window.addEventListener = ((name: string, callback: () => void) => {
 			events.set(name, callback);
 		}) as typeof window.addEventListener;
-		document.addEventListener = ((name, callback) => {
+		document.addEventListener = ((name: string, callback: () => void) => {
 			events.set(name, callback);
 		}) as typeof document.addEventListener;
 		let poll!: () => void;
-		window.setInterval = ((callback, interval) => {
+		window.setInterval = ((callback: () => void, interval: number) => {
 			expect(interval).toBe(15_000);
 			poll = callback;
 			return 1;
@@ -3291,7 +3318,10 @@ describe('Admin runtime recovery controls', () => {
 			policyPath: '/home/config/recovery/include.json'
 		};
 		state.currentSnapshot = normalizedSnapshot({
-			config: { ...defaultStackConfig(), recovery: settings },
+			config: {
+				...defaultStackConfig(),
+				recovery: settings as ReturnType<typeof defaultStackConfig>['recovery']
+			},
 			services: running ? [{ name: 'assistant', state: 'running', health: 'healthy' }] : [],
 			data: { recovery: known(recovery) }
 		});
@@ -3304,12 +3334,15 @@ describe('Admin runtime recovery controls', () => {
 			confirmations: string[] = [];
 		let approved = false;
 		state.api = {
-			confirmRestart: async (action) => {
+			confirmRestart: async (action: string) => {
 				confirmations.push(action);
 				return approved;
 			},
 			operation: operations({
-				'data.recovery.package': async (input, context) => {
+				'data.recovery.package': async (
+					input: { operation: string; destinationHome?: string },
+					context: unknown
+				) => {
 					calls.push({ input, context });
 					return {
 						product: 'fhold',
@@ -3886,7 +3919,7 @@ describe('Admin renderer behavior', () => {
 			},
 			unavailable: { FH_KEEPALIVE_AUTH: 'Authentication is not inspectable.' }
 		};
-		let prepared;
+		let prepared: unknown;
 		state.api = {
 			snapshot: async () => snapshot,
 			operation: operations({
@@ -3978,7 +4011,7 @@ describe('Admin renderer behavior', () => {
 			};
 			const calls: unknown[] = [];
 			state.api = {
-				confirmRestart: async (action) => {
+				confirmRestart: async (action: string) => {
 					calls.push(action);
 					return false;
 				},
@@ -4063,7 +4096,7 @@ describe('Admin renderer behavior', () => {
 		};
 		const calls: unknown[] = [];
 		state.api = {
-			confirmRestart: async (action) => {
+			confirmRestart: async (action: string) => {
 				calls.push(['confirm', action]);
 				return false;
 			},
@@ -4157,11 +4190,11 @@ describe('Admin renderer behavior', () => {
 		};
 		const calls: unknown[] = [];
 		state.api = {
-			confirmRestart: async (action) => {
+			confirmRestart: async (action: string) => {
 				calls.push(action);
 				return true;
 			},
-			action: async (...args) => {
+			action: async (...args: unknown[]) => {
 				calls.push(args);
 				throw new Error('Startup failed');
 			},
@@ -4174,7 +4207,7 @@ describe('Admin renderer behavior', () => {
 		await offerRestart();
 		expect(calls).toEqual(['apply', ['start', true]]);
 		expect(control('runtime-pending-note').hidden).toBe(false);
-		state.api.action = async (...args) => {
+		state.api.action = async (...args: unknown[]) => {
 			calls.push(args);
 			return { ok: true };
 		};
@@ -4312,12 +4345,13 @@ describe('Admin renderer behavior', () => {
 		expect(control('claude-extension-download').getAttribute('href')).toBe(extension);
 		expect(control('claude-extension-download').hidden).toBe(false);
 		expect(html).toContain('data-copy-field="claude-extension-help"');
+		const links = snapshot.apps.connections as { value: Record<string, Record<string, unknown>> };
 		renderConnectionDetails(
 			normalizedSnapshot({
 				connections: {
-					opencode: snapshot.apps.connections.value.opencode,
-					claude: { ...snapshot.apps.connections.value.claude, extension: undefined },
-					mcp: snapshot.apps.connections.value.mcp
+					opencode: links.value.opencode,
+					claude: { ...links.value.claude, extension: undefined },
+					mcp: links.value.mcp
 				}
 			})
 		);
@@ -4673,10 +4707,10 @@ describe('Admin form ownership and capability regressions', () => {
 			const snapshot = normalizedSnapshot({ ref, config, pending: true });
 			render(snapshot);
 			control('assistant-edition').value = 'slim';
-			let saved;
+			let saved: unknown;
 			let actions = 0;
 			state.api = {
-				saveConfig: async (input) => {
+				saveConfig: async (input: { config: ReturnType<typeof defaultStackConfig> }) => {
 					saved = input;
 					return normalizedSnapshot({ ref, config: input.config, pending: true });
 				},
@@ -4709,16 +4743,16 @@ describe('Admin form ownership and capability regressions', () => {
 		const config = defaultStackConfig();
 		render(normalizedSnapshot({ config }));
 		control('assistant-edition').value = 'slim';
-		let saved;
+		let saved: ReturnType<typeof defaultStackConfig> | undefined;
 		state.api = {
-			saveConfig: async (input) => {
+			saveConfig: async (input: { config: ReturnType<typeof defaultStackConfig> }) => {
 				saved = input.config;
 				return normalizedSnapshot({ config: input.config });
 			}
 		};
 		bindConfigurationEvents();
 		await control('opencode-network-form').listeners.get('submit')?.({ preventDefault() {} });
-		expect(saved.assistant.edition).toBe(config.assistant.edition);
+		expect(saved?.assistant.edition).toBe(config.assistant.edition);
 	});
 	it('gates Claude Desktop separately from remote access and reflects create versus update permissions', () => {
 		state.currentSnapshot = normalizedSnapshot({
@@ -4754,7 +4788,7 @@ it('keeps setup edits and the previous host when preparation races newer input',
 	const home = control('install-home');
 	home.value = '/local/original';
 	control('install-form').elements = [home];
-	let finish;
+	let finish: ((value: unknown) => void) | undefined;
 	state.api = {
 		hostingConnections: async () => [
 			{ id: 'local', label: 'This computer', kind: 'local-docker' },

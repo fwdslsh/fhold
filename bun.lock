@@ -69,6 +69,7 @@
         "@fhold/lib": "workspace:*",
         "@types/node": "^26.6.11",
         "axe-core": "4.14.1",
+        "bun-types": "^1.4.5",
         "electron": "45.7.0",
         "electron-builder": "^26.18.1",
         "playwright-core": "1.65.2",

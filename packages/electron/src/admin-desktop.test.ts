@@ -275,7 +275,7 @@ test('desktop identity matches packaging and handles Exec reserved characters wi
 test('native packages use the same identity and OS installers own Windows/macOS integration', async () => {
 	const config = Bun.YAML.parse(
 		await readFile(join(import.meta.dir, '../electron-builder.yml'), 'utf8')
-	);
+	) as { appId: string } & Record<'linux' | 'win' | 'nsis' | 'mac', Record<string, unknown>>;
 	expect(config.appId).toBe(ADMIN_DESKTOP_ID);
 	expect(config.linux.syncDesktopName).toBe(true);
 	expect(config.win.target).toBe('nsis');

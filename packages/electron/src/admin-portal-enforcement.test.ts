@@ -112,12 +112,12 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(await state.api
 			void dialog.accept();
 		});
 		await page.goto(renderer.url);
-		await page.waitForFunction(() => (window as TestWindow).qa?.ready, undefined, {
+		await page.waitForFunction(() => (window as unknown as TestWindow).qa?.ready, undefined, {
 			timeout: 10_000
 		});
 		const save = async (portal: string) => {
 			await page.locator(`button[form="${portal}-connections-form"]`).click();
-			await page.waitForFunction(() => !(window as TestWindow).qa.state.operationInFlight);
+			await page.waitForFunction(() => !(window as unknown as TestWindow).qa.state.operationInFlight);
 		};
 		await page.locator('#discord-guilds').fill('11111');
 		await page.locator('#discord-roles').fill('22222,33333');
@@ -171,7 +171,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(await state.api
 		await save('discord');
 		expect(saves).toBe(3);
 		expect(discordAllowed('44444', undefined, [])).toBe(false);
-		await page.evaluate(() => (window as TestWindow).qa.open('slack-connection'));
+		await page.evaluate(() => (window as unknown as TestWindow).qa.open('slack-connection'));
 		await page.locator('#slack').check();
 		await page.locator('#slack-channels').fill('C12345');
 		await page.locator('#slack-users').fill('U12345,U67890');

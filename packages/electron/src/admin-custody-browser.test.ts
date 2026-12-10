@@ -82,7 +82,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.locator('#custody-add-task').click();
 		await page.locator('#custody-task-script').fill('#!/bin/sh\necho discarded');
 		await page.locator('#custody-task-discard').click();
-		await page.waitForFunction(() => document.querySelector('#custody-task-inventory').checkVisibility());
+		await page.waitForFunction(() => document.querySelector('#custody-task-inventory')?.checkVisibility());
 		expect(await page.evaluate(() => history.state.fholdIndex)).toBe(listHistory);
 		expect(await page.locator('#page-location').innerText()).not.toContain('New task draft');
 		expect(await page.locator('#custody-task-script').inputValue()).toBe('');
@@ -110,10 +110,10 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 			'unsaved-secret-canary'
 		);
 		await page.goBack();
-		await page.waitForFunction(() => !document.querySelector('#custody-task-inventory').hidden);
+		await page.waitForFunction(() => document.querySelector<HTMLElement>('#custody-task-inventory')?.hidden === false);
 		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
 		await page.goForward();
-		await page.waitForFunction(() => !document.querySelector('#custody-secret-form').hidden);
+		await page.waitForFunction(() => document.querySelector<HTMLElement>('#custody-secret-form')?.hidden === false);
 		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
 		await page.locator('#page-location button').click();
 		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
@@ -128,16 +128,16 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		expect(await page.locator('#custody-task-discard').isVisible()).toBe(true);
 		// Nested task pages own one parent return, preserve nonsecret drafts, and use normal history.
 		await page.goBack();
-		await page.waitForFunction(() => !document.querySelector('#custody-task-inventory').hidden);
+		await page.waitForFunction(() => document.querySelector<HTMLElement>('#custody-task-inventory')?.hidden === false);
 		expect(await page.locator('#custody-task-script').inputValue()).toBe(script);
 		await page.goForward();
-		await page.waitForFunction(() => !document.querySelector('#custody-task-form').hidden);
+		await page.waitForFunction(() => document.querySelector<HTMLElement>('#custody-task-form')?.hidden === false);
 		expect(await page.locator('#custody-task-script').inputValue()).toBe(script);
 		expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(script);
 		expect(await page.locator('#page-location button').count()).toBe(1);
 		await page.locator('#instance-picker').click();
 		await page.locator('#library-back').click();
-		await page.waitForFunction(() => document.querySelector('#instance-welcome').hidden);
+		await page.waitForFunction(() => document.querySelector<HTMLElement>('#instance-welcome')?.hidden === true);
 		expect(await page.locator('#custody-task-script').inputValue()).toBe(script);
 		acceptDialog = false;
 		await page.evaluate('window.qa.switch()');
@@ -193,19 +193,19 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.locator('#page-location button').click();
 		await page.getByRole('button', { name: 'Review second', exact: true }).click();
 		await page.waitForFunction(
-			() => document.querySelector('#custody-review-heading').textContent === 'Review second'
+			() => document.querySelector('#custody-review-heading')?.textContent === 'Review second'
 		);
 		await page.goBack();
 		await page.waitForFunction(
 			() =>
-				document.querySelector('#custody-task-inventory').checkVisibility() &&
+				document.querySelector('#custody-task-inventory')?.checkVisibility() &&
 				!(window as any).qa.state.operationInFlight
 		);
 		await page.goForward();
 		await page.waitForFunction(
 			() =>
-				document.querySelector('#custody-review-panel').checkVisibility() &&
-				document.querySelector('#custody-review-heading').textContent === 'Review second'
+				document.querySelector('#custody-review-panel')?.checkVisibility() &&
+				document.querySelector('#custody-review-heading')?.textContent === 'Review second'
 		);
 		expect(
 			await page.evaluate(
@@ -227,7 +227,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.goBack();
 		await page.waitForFunction(
 			() =>
-				document.querySelector('#custody-task-inventory').checkVisibility() &&
+				document.querySelector('#custody-task-inventory')?.checkVisibility() &&
 				!(window as any).qa.state.operationInFlight
 		);
 		await page.getByRole('button', { name: 'Review probe', exact: true }).click();
@@ -246,14 +246,14 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		});
 		await page.getByRole('button', { name: 'Review probe', exact: true }).click();
 		await page.waitForFunction(() =>
-			document.querySelector('#custody-review-panel').checkVisibility()
+			document.querySelector('#custody-review-panel')?.checkVisibility()
 		);
 		// Visit another task via the hub, then restore the earlier review through history.
 		await page.locator('[data-view="system"]').click();
 		await page.locator('[data-detail-target="custody-panel"]').click();
 		await page.getByRole('button', { name: 'Review second', exact: true }).click();
 		await page.waitForFunction(
-			() => document.querySelector('#custody-review-heading').textContent === 'Review second'
+			() => document.querySelector('#custody-review-heading')?.textContent === 'Review second'
 		);
 		// A late read cannot reopen its task after the user leaves the screen.
 		await page.evaluate(() => {
@@ -263,11 +263,11 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		});
 		await page.goBack();
 		await page.waitForFunction(() =>
-			document.querySelector('#custody-task-inventory').checkVisibility()
+			document.querySelector('#custody-task-inventory')?.checkVisibility()
 		);
 		await page.goBack();
 		await page.waitForFunction(() =>
-			document.querySelector('#view-system > nav').checkVisibility()
+			document.querySelector('#view-system > nav')?.checkVisibility()
 		);
 		await page.goBack();
 		await page.waitForFunction(() => (window as any).qa.state.operationInFlight);
@@ -284,7 +284,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.locator('[data-detail-target="custody-panel"]').click();
 		await page.getByRole('button', { name: 'Review probe', exact: true }).click();
 		await page.waitForFunction(() =>
-			document.querySelector('#custody-review-panel').checkVisibility()
+			document.querySelector('#custody-review-panel')?.checkVisibility()
 		);
 		expect(await page.locator('#custody-approve').isDisabled()).toBe(true);
 		expect(

@@ -25,7 +25,7 @@ type QaWindow = Window & {
 
 it('completes reconnect, partial credential writes, bot configuration and remote observation without duplicate mutations', async () => {
 	const config = defaultStackConfig();
-	config.credentials['existing-desktop'] = { policy: 'read' };
+	config.credentials['existing-desktop'] = { id: 'existing-desktop', policy: 'read' };
 	config.gateway.enabled = true;
 	config.assistant.claudeRemote = true;
 	const script = `
