@@ -49,6 +49,8 @@ export function setBadge(element, text, tone = 'neutral') {
 }
 
 const statusTimers = new WeakMap();
+/** Successful notices hide after this many milliseconds unless persistent. */
+export const NOTICE_DURATION = 3500;
 
 function actionStatus(source, value, tone) {
 	const owner =
@@ -133,11 +135,11 @@ export function notice(value, tone = 'success', options = {}) {
 				localStatus,
 				setTimeout(() => {
 					localStatus.hidden = true;
-				}, 3500)
+				}, NOTICE_DURATION)
 			);
 		state.noticeTimer = setTimeout(() => {
 			element.hidden = true;
-		}, 3500);
+		}, NOTICE_DURATION);
 	}
 	return localStatus;
 }
