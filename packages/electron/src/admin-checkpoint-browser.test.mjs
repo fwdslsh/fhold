@@ -308,7 +308,7 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 		expect(await page.locator('#apply-instance-restore').isEnabled()).toBe(false);
 		expect(await page.locator('#instance-restore-backups').isEnabled()).toBe(false);
 		expect(await page.locator('#instance-restore-source-label').textContent()).toBe(
-			'Entire-instance export folder on this computer'
+			'Entire-assistant export folder on this computer'
 		);
 		expect(await page.locator('#instance-restore-source-help').textContent()).toContain(
 			'Keep the original assistant stopped'

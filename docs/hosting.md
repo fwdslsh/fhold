@@ -121,9 +121,9 @@ show this status before creating resources.
 
 Install the native Azure CLI on this computer and explicitly sign in with
 `az login` or `fhold hosting login azure-container-apps`. In Admin, choose
-**Settings → Host connections → Add connection → Azure Container Apps**. **Sign in
+**Settings → Hosts → Add host → Azure Container Apps**. **Sign in
 to Azure** opens the native browser flow; **Load subscriptions** uses an existing
-login. Choose a subscription and resource group, then save the connection.
+login. Choose a subscription and resource group, then save the host.
 Add a scoped connection; fhold never changes your global Azure account
 selection and does not install extensions or create resources automatically.
 
@@ -355,7 +355,7 @@ AI model has a **Connect to agent** action. For HTTPS ingress, enter the
 existing native OpenCode password if automatic resolution is unavailable. A denied
 secret read leaves a manual password fallback; it does not require broadening
 your Azure permissions. This is separate from Azure sign-in and is
-kept only for the selected session, not in host connections, recents or backups.
+kept only for the selected session, not in saved hosts, recents or backups.
 Connecting is explicit and can wake an idle replica. Closing Admin or switching
 instances discards the credential and pending native auth attempt, not the agent.
 
@@ -406,7 +406,7 @@ Choose **Open another instance…**, then select a **Location**. On first launch
 use **Open an instance…**. Instances are discovered automatically; the folder
 action opens an unlisted local/SSH installation. Browsing keeps the selected
 instance and unsaved drafts intact; Back returns without a switch. **Settings →
-Host connections** offers the same SSH/ACA metadata as the CLI. Settings is
+Hosts** offers the same SSH/ACA metadata as the CLI. Settings is
 available from Welcome and the management sidebar, without selecting an instance.
 The instance picker contains only recent instances and Open another instance. The page
 offers Add, Edit, Check and Remove; **Open instances** browses that host. SSH

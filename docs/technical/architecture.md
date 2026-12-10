@@ -36,7 +36,7 @@ CLI and Admin call the same host library for install, configuration, credential
 changes and own-backup restore. Per-home locks serialize mutations. Inspection
 does not reconcile or create keys. Admin has no server, tray, standalone background
 service or automatic window resizing; recent instances are local preferences only.
-Its Settings page manages host connections and the app's standard Electron
+Its Settings page manages hosts and the app's standard Electron
 AppImage updater. Stable is the default channel, and automatic checks/downloads
 run only while Admin is open. Applying an app update does not update containers,
 change an instance or install a remote CLI.

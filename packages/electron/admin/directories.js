@@ -1,6 +1,8 @@
 import { state } from './state.js';
 import { byId, message } from './ui.js';
 
+const svg = (name) => document.createElementNS('http://www.w3.org/2000/svg', name);
+
 /** Host paths use a remote directory picker; exports and source archives stay on this computer. */
 export async function chooseManagedDirectory(purpose) {
 	const connectionId =
@@ -12,28 +14,43 @@ export async function chooseManagedDirectory(purpose) {
 	const status = byId('remote-directory-status');
 	let epoch = 0,
 		parent = '';
+	// One line for loading, an empty folder or a failed read, each in its shared style.
+	const report = (text, kind = 'help-text') => {
+		status.textContent = text;
+		status.className = kind;
+		status.hidden = !text;
+		status.setAttribute('role', kind === 'error-note' ? 'alert' : 'status');
+	};
 	async function load(requested) {
 		const current = ++epoch;
-		status.textContent = 'Loading folders…';
+		report('Loading folders…', 'loading-status');
 		try {
 			const listing = await state.api.hostingDirectory({ connectionId, path: requested });
 			if (current !== epoch) return;
 			path.value = listing.path;
 			parent = listing.parent;
-			status.textContent = '';
+			report('');
 			const list = byId('remote-directory-list');
 			list.replaceChildren();
 			for (const directory of listing.directories) {
 				const button = document.createElement('button');
 				button.type = 'button';
 				button.className = 'directory-choice';
-				button.textContent = directory.name;
+				const icon = svg('svg');
+				icon.setAttribute('class', 'icon');
+				icon.setAttribute('aria-hidden', 'true');
+				const use = svg('use');
+				use.setAttribute('href', '#icon-folder');
+				icon.append(use);
+				const name = document.createElement('span');
+				name.textContent = directory.name;
+				button.append(icon, name);
 				button.addEventListener('click', () => void load(directory.path));
 				list.append(button);
 			}
-			if (!listing.directories.length) status.textContent = 'No folders here.';
+			if (!listing.directories.length) report('No folders here.');
 		} catch (error) {
-			if (current === epoch) status.textContent = message(error);
+			if (current === epoch) report(message(error), 'error-note');
 		}
 	}
 	const title = state.installConnection?.label || 'Remote computer';

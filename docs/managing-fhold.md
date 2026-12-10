@@ -187,7 +187,7 @@ folder-selection step and separate review screen, without new-agent name or port
 **Install fhold** follows Advanced and is the explicit installation confirmation.
 The first step has only **Cancel setup**, returning to the instance choices
 without installing. Import likewise has only **Cancel import** on its first
-step; **Back** appears on review and preserves both folder choices.
+step; **Edit choices** appears on review and preserves both folder choices.
 After installation, **Finish later** leaves the agent running;
 reopening its home resumes account setup. Ports are chosen automatically:
 3810/3830 when available, otherwise a generated free pair. Saved ports remain
@@ -354,9 +354,9 @@ Portable content can export while running; import it after installing a fresh
 instance, before provider setup completes. For an entire-instance export, stop
 the instance in Overview first and select **Entire instance (must be stopped)**.
 To import that export, choose **Import an instance…** directly at Welcome,
-**without installing first**. Choose the entire-instance export and a new/empty
+**without installing first**. Choose the entire-assistant export and a new/empty
 destination, then **Review import**. Review shows the saved name, both paths and
-warnings. **Back** preserves those choices for editing and requires another
+warnings. **Edit choices** preserves those choices for editing and requires another
 preview; **Cancel import** exits without copying files. Folder choices are
 independent of new-agent setup and never hidden under Advanced. The native confirmation
 explains downtime, credentials, active tasks and external-storage limitations.

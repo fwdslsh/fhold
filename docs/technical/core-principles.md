@@ -310,7 +310,7 @@ or update. Availability checks are preflight, not a reservation until Compose st
 Welcome starts with setup/open choices, or a compact named recent list, without
 a redundant welcome heading. Open another instance leads directly to one location
 chooser for local/SSH/cloud discovery; local and remote folders use their native
-pickers. Host connections live in app Settings, separately from agent Apps. Returning
+pickers. Hosts live in app Settings, separately from agent Apps. Returning
 from Settings refreshes discovery without selecting a target. Button-state updates
 never navigate between screens. New setup is an Install → Connect → Ready wizard;
 naming is requested once and optional folder/port settings share collapsed Advanced.

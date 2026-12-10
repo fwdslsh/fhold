@@ -187,7 +187,7 @@ bun run --cwd packages/electron start
 ```
 
 Admin opens to one searchable card list of assistants across this computer and
-all saved host connections. Each card shows its host and location. Search by
+all saved hosts. Each card shows its host and location. Search by
 name, host or path; a slow or unavailable host does not hide other results.
 The header instance picker returns to this library without discarding drafts.
 **New assistant** and **Import assistant** each include a destination host
@@ -211,9 +211,9 @@ location and optional manual ports. Confirm **Install fhold** below it.
 Successful prerequisite checks show no extra status message. If Docker or Compose
 is unavailable, setup shows the problem, official setup guides and **Check again**.
 **Import an instance…** opens its own Choose folders → Review & import workflow.
-Select an entire-instance export and a new/empty destination, then choose
+Select an entire-assistant export and a new/empty destination, then choose
 **Review import**. The next screen shows the saved identity, both paths and any
-warnings before the native import confirmation. **Back** edits the folder
+warnings before the native import confirmation. **Edit choices** edits the folder
 choices without losing them; **Cancel import** leaves the flow. Import never
 runs installation first and leaves containers stopped.
 New setup refuses non-empty folders and rejects a
