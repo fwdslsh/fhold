@@ -1,4 +1,4 @@
-import { parseStackConfig, type GuardianPolicy } from '../control-plane/stack-config.js';
+import { isGuardianPolicy, parseStackConfig, type GuardianPolicy } from '../control-plane/stack-config.js';
 import { parseCustodyRequest } from '../control-plane/credential-custody.js';
 import { parseRecoverySettings } from '../control-plane/recovery-config.js';
 import { normalizeSelection } from '../../../../containers/assistant/recovery/selection.mjs';
@@ -89,8 +89,7 @@ function optionalBoolean(value: unknown, error: string): boolean | undefined {
 	return value;
 }
 function policy(value: unknown): GuardianPolicy {
-	if (value !== 'chat' && value !== 'read' && value !== 'full')
-		throw new Error('Policy must be chat, read, or full.');
+	if (!isGuardianPolicy(value)) throw new Error('Policy must be chat, read, or full.');
 	return value;
 }
 function optionalStringMap(value: unknown, error: string): Record<string, string> | undefined {
