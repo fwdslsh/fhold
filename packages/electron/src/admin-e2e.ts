@@ -26,9 +26,9 @@ import {
 	deactivateComposeCommand,
 	runDocker,
 	testAssistantReadiness,
-	configureSshHelperDirectory
+	configureSshHelperDirectory,
+	installFromAdmin
 } from '@fhold/lib';
-import { installFromAdmin } from './admin-domain.js';
 
 import {
 	adminSnapshot as readAdminSnapshot,

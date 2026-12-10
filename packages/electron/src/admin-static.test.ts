@@ -447,7 +447,7 @@ const supported = () => ({
 	availability: { state: 'ready' as const }
 });
 function normalizedSnapshot({
-	ref = { kind: 'local-docker', homeDir: '/personal-agent' },
+	ref = { kind: 'local-docker', connectionId: 'local', homeDir: '/personal-agent' },
 	name,
 	location,
 	lifecycle = 'ready',
@@ -1409,7 +1409,7 @@ describe('Admin static security boundary', () => {
 			prepareNewInstance: async () => {
 				throw new Error('Cancel must not prepare a home');
 			},
-			install: async () => {
+			provisioningInstall: async () => {
 				throw new Error('Cancel must not install');
 			}
 		};
@@ -1563,14 +1563,16 @@ describe('Admin static security boundary', () => {
 				throw new Error('must use the fresh-setup boundary');
 			},
 			snapshot: async () =>
-				normalizedSnapshot({
-					lifecycle: 'not-installed',
-					config,
-					installationReadiness: { ok: true }
-				}),
-			install: async () => {
+				installs
+					? normalizedSnapshot({ config })
+					: normalizedSnapshot({
+							lifecycle: 'not-installed',
+							config,
+							installationReadiness: { ok: true }
+						}),
+			provisioningInstall: async () => {
 				installs++;
-				return normalizedSnapshot({ config });
+				return { state: 'completed' };
 			}
 		};
 		state.currentView = 'system';
@@ -1611,9 +1613,9 @@ describe('Admin static security boundary', () => {
 							release = resolve;
 						})
 					: snapshot,
-			install: async () => {
+			provisioningInstall: async () => {
 				if (++installs === 1) throw new Error('Instance name is already in use.');
-				return normalizedSnapshot({ config });
+				return { state: 'completed' };
 			}
 		};
 		selector('button', control('install'));
@@ -1642,7 +1644,8 @@ describe('Admin static security boundary', () => {
 		await submit?.({ preventDefault() {} });
 		expect(names).toEqual(['duplicate-name', 'distinct-name']);
 		expect(installs).toBe(2);
-		expect(reads).toBe(3);
+		// Two prepared reads, the failure recovery read and the post-install read.
+		expect(reads).toBe(4);
 	});
 	it('suggests a named default folder and leaves manually chosen folders alone', () => {
 		bindInstanceEvents();
@@ -1771,40 +1774,57 @@ describe('Admin static security boundary', () => {
 		control('install-assistant-port').value = '49110';
 		control('install-gateway-port').value = '49130';
 		const calls: unknown[] = [];
+		let installed = false;
 		state.api = {
 			prepareNewInstance: async ({ name }) => {
 				config.deployment.projectName = name;
 			},
-			snapshot: async () =>
-				normalizedSnapshot({
-					lifecycle: 'not-installed',
+			snapshot: async () => {
+				const snapshot = normalizedSnapshot({
+					lifecycle: installed ? 'ready' : 'not-installed',
 					config: structuredClone(config) as ReturnType<typeof defaultStackConfig>,
 					installationReadiness: { ok: true }
-				}),
-			install: async (...args) => {
-				calls.push(args);
-				return normalizedSnapshot({ config: config as ReturnType<typeof defaultStackConfig> });
+				});
+				installed = false;
+				return snapshot;
+			},
+			provisioningInstall: async (value) => {
+				calls.push(value);
+				installed = true;
+				return { state: 'completed' };
 			}
 		};
 		control('install-section').hidden = false;
 		bindRuntimeEvents();
 		await control('install-form').listeners.get('submit')?.({ preventDefault() {} });
-		expect(calls[0]).toEqual([{ ...config, deployment: { projectName: 'my-agent' } }, true]);
+		expect(calls[0]).toEqual({
+			connectionId: 'local',
+			request: {
+				kind: 'directory',
+				name: 'my-agent',
+				directory: '/personal-agent',
+				config: { ...config, deployment: { projectName: 'my-agent' } },
+				automaticPorts: true
+			},
+			confirmed: true
+		});
 		control('install-section').hidden = false;
 		control('install-automatic-ports').checked = false;
 		control('install-automatic-ports').listeners.get('change')?.({});
 		expect(control('install-assistant-port').disabled).toBe(false);
 		expect(control('install-gateway-port').disabled).toBe(false);
 		await control('install-form').listeners.get('submit')?.({ preventDefault() {} });
-		expect(calls[1]).toEqual([
-			{
-				...config,
-				deployment: { projectName: 'my-agent' },
-				assistant: { port: 49110 },
-				gateway: { port: 49130 }
-			},
-			false
-		]);
+		expect(calls[1]).toMatchObject({
+			request: {
+				config: {
+					...config,
+					deployment: { projectName: 'my-agent' },
+					assistant: { port: 49110 },
+					gateway: { port: 49130 }
+				},
+				automaticPorts: false
+			}
+		});
 		control('install-gateway-port').value = '49110';
 		await control('install-form').listeners.get('submit')?.({ preventDefault() {} });
 		expect(calls).toHaveLength(2);

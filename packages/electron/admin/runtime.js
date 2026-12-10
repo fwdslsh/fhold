@@ -392,8 +392,24 @@ export function bindRuntimeEvents() {
 					config.assistant.port = assistantPort;
 					config.gateway.port = gatewayPort;
 				}
+				const ref = snapshot.identity.ref;
+				if (ref.kind === 'azure-container-apps')
+					throw new Error('Choose cloud placement before installation.');
 				try {
-					return await state.api.install(config, automaticPorts);
+					const result = await state.api.provisioningInstall({
+						connectionId: ref.connectionId,
+						request: {
+							kind: 'directory',
+							name: config.deployment.projectName,
+							directory: ref.kind === 'local-docker' ? ref.homeDir : ref.remoteHome,
+							config,
+							automaticPorts
+						},
+						confirmed: true
+					});
+					if (result.state !== 'completed')
+						throw new Error(result.message || `Installation ${result.state}: ${result.step}`);
+					return await state.api.snapshot();
 				} catch (error) {
 					// Preparing selected the target. Finish its failure-recovery read
 					// before operation() re-enables Install or permits another target.

@@ -1,7 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 import { ADMIN_CHANNELS, type AdminApi, type StackAction } from './admin-types.js';
-import type { StackConfig } from '@fhold/lib';
 
 const api: AdminApi = {
 	operation: (name, input, context) =>
@@ -45,8 +44,6 @@ const api: AdminApi = {
 	installationReadiness: (id) => ipcRenderer.invoke(ADMIN_CHANNELS.installationReadiness, id),
 	snapshot: () => ipcRenderer.invoke(ADMIN_CHANNELS.snapshot),
 	selectedHome: () => ipcRenderer.invoke(ADMIN_CHANNELS.selectedHome),
-	install: (config: StackConfig, automaticPorts = true) =>
-		ipcRenderer.invoke(ADMIN_CHANNELS.install, config, automaticPorts),
 	saveConfig: (value) => ipcRenderer.invoke(ADMIN_CHANNELS.saveConfig, value),
 	confirmRestart: (action) => ipcRenderer.invoke(ADMIN_CHANNELS.confirmRestart, action),
 	action: (action: StackAction, confirmed = false) =>

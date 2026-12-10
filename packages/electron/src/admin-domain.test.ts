@@ -25,7 +25,12 @@ import {
 	mapAdminPortalUser,
 	removeAdminCredential,
 	rotateAdminCredential,
-	saveAdminConfig
+	saveAdminConfig,
+	confirmedAdminAction,
+	interruptionPrompt,
+	externalAdminUrl,
+	installFromAdmin,
+	isAdminPageUrl
 } from '@fhold/lib';
 import { stageAdminAssets, DISTRIBUTION_ASSETS } from '../scripts/stage-assets.js';
 import { retainAdminE2eHome } from '../scripts/admin-e2e-retention.mjs';
@@ -46,14 +51,6 @@ it('describes all pending scope without exposing credentials or arbitrary enviro
 		'Container resources (portal)'
 	);
 });
-
-import {
-	confirmedAdminAction,
-	interruptionPrompt,
-	externalAdminUrl,
-	installFromAdmin,
-	isAdminPageUrl
-} from './admin-domain.js';
 
 const roots: string[] = [];
 const originalHome = process.env.FH_HOME;
