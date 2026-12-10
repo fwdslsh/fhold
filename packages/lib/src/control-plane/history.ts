@@ -18,7 +18,7 @@ import { contained, createFholdState, writeFileAtomic } from './foundation.js';
 import { withStackLock } from './lock.js';
 import { assertSafePortablePath } from './provider-files.js';
 import { nativeHistoryJob } from './history-native.js';
-import { nativeWorker } from './native-worker.js';
+import { nativeWorker, type NativeWorkerContext } from './native-worker.js';
 
 export type HistoryExportOptions = {
 	sourceHome: string;
@@ -117,9 +117,9 @@ async function imageId(image: string): Promise<string> {
 	return result.stdout.trim();
 }
 
-// This self-contained function is serialized into a one-off Bun process. It never
+// This self-contained job is serialized into a one-off Bun process. It never
 // starts an agent, loads original configuration, runs a prompt, or uses a network.
-export async function historyWorker(): Promise<void> {
+export async function historyWorker({ snapshot }: NativeWorkerContext): Promise<void> {
 	const fs = await import('node:fs');
 	const crypto = await import('node:crypto');
 	const { execFileSync } = await import('node:child_process');
@@ -206,35 +206,6 @@ export async function historyWorker(): Promise<void> {
 			if (descriptor !== undefined) fs.closeSync(descriptor);
 		}
 	};
-	const snapshot = (source: string, destination: string) => {
-		const stat = fs.lstatSync(source);
-		if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 20 * 1024 ** 3)
-			throw new Error('History database must be a regular file at most 20 GiB.');
-		let opened = source;
-		if (!fs.existsSync(`${source}-wal`)) {
-			// A cold WAL-mode database without sidecars can need temporary SHM creation
-			// even on a read-only connection. Do that on a private copy, never the source.
-			opened = `/tmp/cold-${crypto.randomUUID()}.sqlite`;
-			fs.copyFileSync(source, opened);
-			const after = fs.lstatSync(source);
-			if (
-				after.size !== stat.size ||
-				after.mtimeMs !== stat.mtimeMs ||
-				fs.existsSync(`${source}-wal`)
-			)
-				throw new Error('Source changed during cold snapshot; stop it and retry.');
-		}
-		const db = new Database(opened, { readonly: true });
-		try {
-			if (Object.values(object(db.query('PRAGMA integrity_check').get()))[0] !== 'ok')
-				throw new Error('History database integrity check failed.');
-			// VACUUM INTO produces a consistent standalone SQLite snapshot, including WAL.
-			db.run(`VACUUM INTO '${destination.replaceAll("'", "''")}'`);
-		} finally {
-			db.close();
-		}
-		fs.chmodSync(destination, 0o600);
-	};
 	const dbPath = '/tmp/native/.local/share/opencode/opencode.db';
 	const fileIntegrity = async (file: string) => {
 		const digest = crypto.createHash('sha256');
@@ -319,7 +290,7 @@ async function worker(
 			'bun',
 			image,
 			'-e',
-			`(async () => { const { execFileSync } = await import('node:child_process'); const version = String(execFileSync('opencode', ['--version'])).trim(); if (version.startsWith('2.') || version.startsWith('opencode v2.')) await (${nativeWorker.toString()})(${nativeHistoryJob.toString()}); else await (${historyWorker.toString()})(); })().catch((error) => { console.error(error.message); process.exit(1); });`
+			`(async () => { const { execFileSync } = await import('node:child_process'); const version = String(execFileSync('opencode', ['--version'])).trim(); await (${nativeWorker.toString()})(version.startsWith('2.') || version.startsWith('opencode v2.') ? (${nativeHistoryJob.toString()}) : (${historyWorker.toString()})); })().catch((error) => { console.error(error.message); process.exit(1); });`
 		],
 		{ timeoutMs: 30 * 60_000 }
 	);

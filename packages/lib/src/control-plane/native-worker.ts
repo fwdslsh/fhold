@@ -65,10 +65,12 @@ export async function nativeWorker(
 			close,
 			snapshot(source, destination) {
 				const stat = fs.lstatSync(source);
-				if (!stat.isFile() || stat.isSymbolicLink())
-					throw new Error('Native database must be a regular file.');
+				if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 20 * 1024 ** 3)
+					throw new Error('Native database must be a regular file at most 20 GiB.');
 				let opened = source;
 				if (!fs.existsSync(`${source}-wal`)) {
+					// A cold WAL-mode database without sidecars can need temporary SHM creation
+					// even on a read-only connection. Do that on a private copy, never the source.
 					opened = `/tmp/cold-${randomUUID()}.sqlite`;
 					fs.copyFileSync(source, opened);
 					const after = fs.lstatSync(source);
@@ -81,6 +83,9 @@ export async function nativeWorker(
 				}
 				const db = new Database(opened, { readonly: true });
 				try {
+					if (Object.values(db.query('PRAGMA integrity_check').get() as Record<string, unknown>)[0] !== 'ok')
+						throw new Error('Native database integrity check failed.');
+					// VACUUM INTO produces a consistent standalone SQLite snapshot, including WAL.
 					db.run(`VACUUM INTO '${destination.replaceAll("'", "''")}'`);
 				} finally {
 					db.close();
