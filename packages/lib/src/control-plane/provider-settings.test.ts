@@ -498,7 +498,7 @@ describe('Native provider manager settings', () => {
 		expect(native.modelRequests).toHaveLength(0);
 	});
 
-	it('reports managed policy constraints with deliberate override guidance instead of overwriting them', async () => {
+	it('reports constraints from a kept policy file instead of overwriting them', async () => {
 		const current = fixture();
 		const native = nativeFixture(current.home, current.configPath);
 		const operatorPath = join(current.home, 'system', 'assistant', 'opencode.json');
@@ -506,7 +506,7 @@ describe('Native provider manager settings', () => {
 		writeFileSync(operatorPath, JSON.stringify(operator));
 		await expect(
 			useProviderModel(current.home, 'native-catalog', 'text-model', native)
-		).rejects.toThrow('config/stack/custom.compose.yml');
+		).rejects.toThrow('system/assistant/opencode.json, an edited policy file kept from an earlier release');
 		expect(readConfiguration(operatorPath)).toEqual(operator);
 		expect(readConfiguration(current.configPath)).toEqual(current.configuration);
 		expect(native.modelRequests).toHaveLength(0);
