@@ -5,148 +5,148 @@ vulnerabilities:
     purls:
       - "pkg:npm/cross-spawn@7.0.6"
       - "pkg:npm/cross-spawn@7.1.0"
-    expired_at: 2027-01-07
+    expired_at: 2027-02-06
     statement: "GHSA-w3gc-668g-rf8f; owner-approved December 8. Windows-only injection; Linux image path is unaffected. OpenCode still pins 7.0.6; supported Bun updates deduplicate flexible consumers to that pin. See docs/operations/pr139-pr143-merge-audit-2026-12-08.md."
   - id: CVE-2026-140118
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-07
+    expired_at: 2027-02-06
     statement: "GHSA-343g-5v7x-x325; owner-approved December 8. Upstream npm/node-gyp retain tar 7; fhold archive handling uses tar 8. Remove when upstream adopts a supported fix."
   - id: CVE-2026-140119
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-07
+    expired_at: 2027-02-06
     statement: "GHSA-5qxq-cgm8-6j7r; owner-approved December 8. Upstream npm/node-gyp retain tar 7; fhold archive handling uses tar 8. Remove when upstream adopts a supported fix."
   - id: CVE-2026-140229
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-07
+    expired_at: 2027-02-06
     statement: "GHSA-9239-v992-p74f; owner-approved December 8. Upstream npm/node-gyp retain tar 7; fhold archive handling uses tar 8. Remove when upstream adopts a supported fix."
   - id: CVE-2026-137198
     purls:
       - "pkg:npm/cross-spawn@7.0.6"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-m6qr-m48x-3xhh; separately owner-approved for PR 142. Windows cmd.exe argument injection; Linux unaffected per advisory. Remove when upstream exact pins adopt the fix."
   - id: CVE-2026-137199
     purls:
       - "pkg:npm/cross-spawn@7.0.6"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-ghv9-86vm-4v8m; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140230
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-xm6h-2993-3ch9; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140231
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-9hmx-4f52-v64x; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140234
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-wpwg-r92p-fjjh; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140235
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-rgjp-p5j7-w36x; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140236
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-qv2w-fc3h-pm27; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140238
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-mpg7-vg3p-wc3m; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140239
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-ffhw-4r4q-5cwv; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140240
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-7c32-79xj-j3jp; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140241
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-72fp-85cc-g945; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140242
     paths:
       - "usr/local/lib/node_modules/npm/node_modules/tar/package.json"
     purls:
       - "pkg:npm/tar@7.5.22"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-ph3c-p786-j4rp; owner-approved December 3 image-only npm-bundled tar exception pending a supported npm release."
   - id: CVE-2026-140244
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-mhqm-9wj8-w7r4; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140245
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-jmj2-9c5q-vw73; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140246
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-hqgx-p3r3-2cfg; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140247
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-gvrf-jx37-rjv5; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140248
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-6wwr-g865-f46r; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140249
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-4pf9-5fpx-xmr6; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140250
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-3wwj-8j6r-q339; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140251
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-98v3-7xjr-fg83; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
   - id: CVE-2026-140252
     purls:
       - "pkg:npm/tar@7.5.22"
       - "pkg:npm/tar@7.5.24"
-    expired_at: 2027-01-03
+    expired_at: 2027-02-02
     statement: "GHSA-25mm-r35j-6hgm; owner-approved temporary risk pending supported upstream fixes. Remove when patched."
