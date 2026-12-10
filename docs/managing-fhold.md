@@ -429,7 +429,6 @@ Guardian moderates suspicious requests with the Assistant's model. An optional
 `model` in `config/guardian/opencode.json` selects another; Guardian reads it on
 each moderation call, so changes need no restart, and falls back to the
 Assistant's model when that model is unavailable, retrying it after five minutes.
-The `opencode/big-pickle` placeholder seeded by earlier releases counts as not set.
 
 Restart tracking covers stack intent, release/seeded startup files, native
 harness policy and enabled portal tokens. It excludes agent data and provider
@@ -500,9 +499,7 @@ reasons remain `NOT CHECKED`. These AKM checks are advisory and never restart or
 Task-binding status comes from the same read-only report's native `scheduler`
 field; run `akm doctor` in Assistant when you want binding details, and
 `akm doctor scheduler sync --rebind` to repair them. Doctor does not start a stopped
-Assistant, run an agent/task, apply migrations or write proposals. Legacy
-`knowledge/secrets/auth.json` is legacy OpenCode input, not proof of current sign-in;
-connected endpoints can also work without credentials.
+Assistant, run an agent/task, apply migrations or write proposals.
 
 AKM configuration and executable availability do not prove successful agent
 execution. Review [native migration and harness selection](managed-harness-configuration.md#existing-beta-installations)
