@@ -114,7 +114,7 @@ describe('native transient process state recovery boundary', () => {
 			const f = await fixture();
 			const config = {
 				...f.config,
-				selection: explicitParents ? { paths: [f.roots.home, f.roots.akmData, f.roots.akmConfig] } : {}
+				selection: explicitParents ? { version: 1, paths: [f.roots.home, f.roots.akmData, f.roots.akmConfig] } : { version: 1 }
 			};
 			for (const [root, name] of durable) {
 				const target = path.join(f.roots[root], name);
@@ -128,7 +128,7 @@ describe('native transient process state recovery boundary', () => {
 				await symlink('/does-not-exist', target);
 				for (const key of ['paths', 'sqlite'])
 					expect(() =>
-						createEngine({ ...f.config, selection: { [key]: [target] } }, f.options)
+						createEngine({ ...f.config, selection: { version: 1, [key]: [target] } }, f.options)
 					).toThrow('protected state');
 			}
 			const db = new Database(path.join(f.roots.akmData, 'state.db'));
@@ -166,20 +166,20 @@ describe('native transient process state recovery boundary', () => {
 			const { head, manifest } = await savedManifest(f);
 			const selection =
 				variant === 'exact'
-					? { paths: [path.join(f.roots.akmData, 'index.rebuild.lock')] }
+					? { version: 1, paths: [path.join(f.roots.akmData, 'index.rebuild.lock')] }
 					: variant === 'claude-backup'
-						? { paths: [path.join(f.roots.home, '.claude/backups/.claude.json.backup.1793143699072')] }
+						? { version: 1, paths: [path.join(f.roots.home, '.claude/backups/.claude.json.backup.1793143699072')] }
 					: variant === 'sqlite'
-						? { sqlite: [path.join(f.roots.akmData, 'index.rebuild.lock')] }
+						? { version: 1, sqlite: [path.join(f.roots.akmData, 'index.rebuild.lock')] }
 						: variant === 'alias'
-							? { paths: [path.join(f.dir, 'live')] }
+							? { version: 1, paths: [path.join(f.dir, 'live')] }
 							: variant === 'versioned'
 								? { version: 1, paths: [f.roots.akmData] }
-								: {};
+								: { version: 1 };
 			const saved = createCatalog(f.roots, selection, { historicalProcessState: true });
 			Object.assign(manifest, saved.metadata);
-			if (manifest.catalog !== 1) manifest.selection = saved.selection;
-			if (manifest.catalog === 3) manifest.networkMounts = [];
+			manifest.selection = saved.selection;
+			manifest.networkMounts = [];
 			for (const [root, name] of locks) {
 				// index writer lock only had historical coverage through an explicit parent.
 				if (name.startsWith('index.db.') && variant !== 'versioned' && variant !== 'alias')
@@ -540,7 +540,7 @@ describe('Claude transient capture', () => {
 		await writeFile(path.join(extra, 'note'), 'no-longer-selected');
 		await writeFile(path.join(independent, 'note'), 'old-drive-content');
 		await writeFile(path.join(f.roots.work, 'note'), 'keep-selected');
-		const original = createEngine({ ...f.config, selection: { paths: [extra] } }, f.options);
+		const original = createEngine({ ...f.config, selection: { version: 1, paths: [extra] } }, f.options);
 		await original.initialize();
 		await original.acquireRestore();
 		await original.checkpoint();
@@ -570,25 +570,33 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		const configFile = path.join(f.dir, 'include.json');
 		await writeFile(
 			configFile,
-			JSON.stringify({ paths: ['/custom/b', '/custom/a', '/custom/b'], sqlite: ['/custom/db'] })
+			JSON.stringify({ version: 1, paths: ['/custom/b', '/custom/a', '/custom/b'], sqlite: ['/custom/db'] })
 		);
 		expect(await readSelection(configFile, 4096)).toEqual({
+			version: 1,
 			paths: ['/custom/a', '/custom/b'],
-			sqlite: ['/custom/db']
+			sqlite: ['/custom/db'],
+			excludePaths: [],
+			externalMounts: [],
+			autoExcludeNetworkMounts: false,
+			recoverMounts: []
 		});
 		for (const value of [
 			null,
 			[],
-			{ folders: [] },
-			{ paths: null },
-			{ sqlite: 'db' },
-			{ paths: ['relative'] },
-			{ paths: ['/'] },
-			{ paths: ['/custom/../else'] },
-			{ paths: ['/custom//a'] },
-			{ paths: ['/custom/a/'] },
-			{ paths: ['/custom/line\nbreak'] },
-			{ sqlite: ['/custom\\alias'] }
+			{},
+			{ paths: [], sqlite: [] },
+			{ version: 2, paths: [] },
+			{ version: 1, folders: [] },
+			{ version: 1, paths: null },
+			{ version: 1, sqlite: 'db' },
+			{ version: 1, paths: ['relative'] },
+			{ version: 1, paths: ['/'] },
+			{ version: 1, paths: ['/custom/../else'] },
+			{ version: 1, paths: ['/custom//a'] },
+			{ version: 1, paths: ['/custom/a/'] },
+			{ version: 1, paths: ['/custom/line\nbreak'] },
+			{ version: 1, sqlite: ['/custom\\alias'] }
 		])
 			expect(() => normalizeSelection(value)).toThrow();
 		await writeFile(configFile, '{broken-json');
@@ -627,6 +635,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		const config = {
 			...f.config,
 			selection: {
+				version: 1,
 				paths: [
 					extra,
 					individual,
@@ -643,7 +652,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		await engine.checkpoint();
 		await engine.release();
 		const { head, manifest } = await savedManifest(f);
-		expect(head.value.catalog).toBe(2);
+		expect(head.value.catalog).toBe(3);
 		expect(head.value.selectionHash).toBe(manifest.selectionHash);
 		expect(manifest.members.filter((member) => member.kind === 'sqlite')).toHaveLength(3);
 		expect(manifest.members.some((member) => /-wal$|-shm$|not-selected/.test(member.path))).toBe(
@@ -659,7 +668,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		const replacement = createEngine(
 			{
 				...config,
-				selection: { paths: [...config.selection.paths].reverse(), sqlite: [...dbPaths].reverse() }
+				selection: { version: 1, paths: [...config.selection.paths].reverse(), sqlite: [...dbPaths].reverse() }
 			},
 			f.options
 		);
@@ -689,7 +698,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		const paths = Array.from({ length: 300 }, (_, i) => path.join(f.dir, `custom-${i}.txt`));
 		const sqlite = Array.from({ length: 300 }, (_, i) => path.join(f.dir, `optional-${i}.sqlite`));
 		await Promise.all(paths.map((file) => writeFile(file, file)));
-		const engine = createEngine({ ...f.config, selection: { paths, sqlite } }, f.options);
+		const engine = createEngine({ ...f.config, selection: { version: 1, paths, sqlite } }, f.options);
 		await engine.initialize();
 		await engine.acquireRestore();
 		await engine.checkpoint();
@@ -704,13 +713,13 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		await mkdir(retained);
 		await Promise.all(paths.map((file) => rename(file, path.join(retained, path.basename(file)))));
 		await rename(path.join(f.dir, 'live'), path.join(f.dir, 'retained-live'));
-		const replacement = createEngine({ ...f.config, selection: { paths, sqlite } }, f.options);
+		const replacement = createEngine({ ...f.config, selection: { version: 1, paths, sqlite } }, f.options);
 		await replacement.acquireRestore();
 		for (const file of paths) expect(await readFile(file, 'utf8')).toBe(file);
 		await replacement.release();
 	}, 30_000); // Real 300-file capture/restore; the five-second unit default is too short.
 
-	test('lets existing default and custom checkpoints gain additional selections without reinitialization', async () => {
+	test('lets an existing checkpoint gain additional selections without reinitialization', async () => {
 		const f = await fixture();
 		await writeFile(path.join(f.roots.work, 'original'), 'preserve-original');
 		const original = f.engine();
@@ -718,24 +727,24 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		await original.acquireRestore();
 		await original.checkpoint();
 		await original.release();
-		expect((await savedManifest(f)).head.value.catalog).toBe(1);
+		expect((await savedManifest(f)).head.value.catalog).toBe(3);
 		const extra = path.join(f.dir, 'extra');
 		await mkdir(extra);
 		await writeFile(path.join(extra, 'first'), 'newly-included');
 		let config = {
 			...f.config,
-			selection: { paths: [path.join(extra, 'first')], sqlite: [] as string[] }
+			selection: { version: 1, paths: [path.join(extra, 'first')], sqlite: [] as string[] }
 		};
 		const firstAddition = createEngine(config, f.options);
 		await firstAddition.acquireRestore();
 		await firstAddition.checkpoint();
 		await firstAddition.release();
-		expect((await savedManifest(f)).head.value.catalog).toBe(2);
+		expect((await savedManifest(f)).head.value.catalog).toBe(3);
 		const databasePath = path.join(extra, 'app.db');
 		const db = new Database(databasePath);
 		db.exec("CREATE TABLE marker(value TEXT); INSERT INTO marker VALUES('new-db')");
 		db.close();
-		config = { ...config, selection: { paths: [extra], sqlite: [databasePath] } };
+		config = { ...config, selection: { version: 1, paths: [extra], sqlite: [databasePath] } };
 		const secondAddition = createEngine(config, f.options);
 		await secondAddition.acquireRestore();
 		await secondAddition.checkpoint();
@@ -764,6 +773,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		const config = {
 			...f.config,
 			selection: {
+				version: 1,
 				paths: [path.join(f.dir, 'new-directory')],
 				sqlite: [path.join(f.dir, 'new.sqlite')]
 			}
@@ -773,7 +783,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		expect(await readFile(path.join(f.roots.work, 'original'), 'utf8')).toBe('previous-checkpoint');
 		await replacement.checkpoint();
 		await replacement.release();
-		expect((await savedManifest(f)).head.value.catalog).toBe(2);
+		expect((await savedManifest(f)).head.value.catalog).toBe(3);
 	});
 
 	test('rejects forged saved selection identity before claiming or restoring', async () => {
@@ -785,7 +795,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		const db = new Database(databasePath);
 		db.exec('CREATE TABLE marker(value TEXT)');
 		db.close();
-		const config = { ...f.config, selection: { paths: [extra], sqlite: [databasePath] } };
+		const config = { ...f.config, selection: { version: 1, paths: [extra], sqlite: [databasePath] } };
 		const engine = createEngine(config, f.options);
 		await engine.initialize();
 		await engine.acquireRestore();
@@ -801,6 +811,22 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 			'selection identity'
 		);
 		expect(await stat(extra).catch(() => null)).toBeNull();
+	});
+
+	test('rejects checkpoints written with the pre-alpha.5 catalog formats', async () => {
+		for (const catalog of [1, 2]) {
+			const f = await fixture();
+			const engine = f.engine();
+			await engine.initialize();
+			await engine.acquireRestore();
+			await engine.checkpoint();
+			await engine.release();
+			await rename(path.join(f.dir, 'live'), path.join(f.dir, 'retained-live'));
+			const { head } = await savedManifest(f);
+			head.value.catalog = catalog;
+			await writeFile(path.join(f.dir, 'backup/descriptor.json'), JSON.stringify(head.value));
+			await expect(f.engine().acquireRestore()).rejects.toThrow('identity/format rejected');
+		}
 	});
 
 	test('rejects protected paths, destinations, transport credentials and inclusion of its own config', async () => {
@@ -828,7 +854,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 			for (const key of ['paths', 'sqlite'])
 				expect(() =>
 					createEngine(
-						{ ...f.config, runtimeDir, includeFile, selection: { [key]: [selected] } },
+						{ ...f.config, runtimeDir, includeFile, selection: { version: 1, [key]: [selected] } },
 						{ ...f.options, store: { ...store, privatePaths: [secret] } }
 					)
 				).toThrow('protected state');
@@ -849,12 +875,12 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 			await mkdir(folder, { recursive: true });
 			await symlink(cache, path.join(folder, 'native-wrapper'));
 			for (const key of ['paths', 'sqlite'])
-				expect(() => createEngine({ ...f.config, selection: { [key]: [path.join(folder, 'native-wrapper')] } }, f.options)).toThrow('protected state');
+				expect(() => createEngine({ ...f.config, selection: { version: 1, [key]: [path.join(folder, 'native-wrapper')] } }, f.options)).toThrow('protected state');
 		}
 		const akmLock = path.join(f.roots.akmData, 'locks');
 		await mkdir(akmLock);
 		await symlink(cache, path.join(akmLock, 'process'));
-		const config = { ...f.config, selection: { paths: [f.roots.home, f.roots.akmData] } };
+		const config = { ...f.config, selection: { version: 1, paths: [f.roots.home, f.roots.akmData] } };
 		const engine = createEngine(config, f.options);
 		await engine.initialize();
 		await engine.acquireRestore();
@@ -878,10 +904,10 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		await writeFile(path.join(runtimeDir, 'status'), 'never-capture');
 		await mkdir(f.config.privateDir);
 		const includeFile = path.join(f.config.privateDir, 'include.json');
-		await writeFile(includeFile, JSON.stringify({ paths: [f.roots.home] }));
+		await writeFile(includeFile, JSON.stringify({ version: 1, paths: [f.roots.home] }));
 		await writeFile(path.join(f.roots.home, 'custom-file'), 'included');
 		const engine = createEngine(
-			{ ...f.config, runtimeDir, includeFile, selection: { paths: [f.roots.home] } },
+			{ ...f.config, runtimeDir, includeFile, selection: { version: 1, paths: [f.roots.home] } },
 			f.options
 		);
 		await engine.initialize();
@@ -900,7 +926,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		const db = new Database(file);
 		db.exec('CREATE TABLE marker(value TEXT)');
 		db.close();
-		const unknown = createEngine({ ...f.config, selection: { paths: [extra] } }, f.options);
+		const unknown = createEngine({ ...f.config, selection: { version: 1, paths: [extra] } }, f.options);
 		await unknown.initialize();
 		await unknown.acquireRestore();
 		await unknown.checkpoint();
@@ -908,7 +934,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		expect((await savedManifest(f)).manifest.members[0].kind).toBe('sqlite');
 		const config = {
 			...f.config,
-			selection: { paths: [extra], sqlite: [file] }
+			selection: { version: 1, paths: [extra], sqlite: [file] }
 		};
 		const engine = createEngine(config, f.options);
 		await engine.acquireRestore();
@@ -925,14 +951,14 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		const f = await fixture();
 		const file = path.join(f.dir, 'invalid.sqlite');
 		await writeFile(file, 'not a SQLite database');
-		const engine = createEngine({ ...f.config, selection: { sqlite: [file] } }, f.options);
+		const engine = createEngine({ ...f.config, selection: { version: 1, sqlite: [file] } }, f.options);
 		await engine.initialize();
 		await engine.acquireRestore();
 		await expect(engine.checkpoint()).rejects.toThrow('snapshot/validation');
 		await engine.release();
 		expect(() =>
 			createEngine(
-				{ ...f.config, selection: { paths: [file] } },
+				{ ...f.config, selection: { version: 1, paths: [file] } },
 				{ ...f.options, limits: { maxManifestBytes: 5 } }
 			)
 		).toThrow('manifest exceeds budget');
@@ -941,7 +967,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 				...f.config,
 				url: pathToFileURL(path.join(f.dir, 'bounded-backup')).href,
 				privateDir: path.join(f.dir, 'bounded-private'),
-				selection: { paths: [path.join(f.dir, 'oversized-file')] }
+				selection: { version: 1, paths: [path.join(f.dir, 'oversized-file')] }
 			},
 			{ ...f.options, limits: { maxFileBytes: 5 } }
 		);
@@ -987,7 +1013,7 @@ describe('operator-selected recovery paths and SQLite databases', () => {
 		const extra = path.join(f.dir, 'extra');
 		await mkdir(path.join(extra, 'nested'), { recursive: true });
 		await writeFile(path.join(extra, 'nested/note'), 'one-target');
-		const config = { ...f.config, selection: { paths: [extra, path.join(extra, 'nested')] } };
+		const config = { ...f.config, selection: { version: 1, paths: [extra, path.join(extra, 'nested')] } };
 		const engine = createEngine(config, f.options);
 		await engine.initialize();
 		await engine.acquireRestore();
@@ -1242,7 +1268,7 @@ describe('same-instance local recovery engine', () => {
 	});
 	for (const includeHome of [false, true]) test(`preserves existing native control metadata and excludes live sockets (whole-home selection: ${includeHome})`, async () => {
 		const f = await fixture();
-		const config = { ...f.config, ...(includeHome ? { selection: { paths: [f.roots.home], sqlite: [] } } : {}) };
+		const config = { ...f.config, ...(includeHome ? { selection: { version: 1, paths: [f.roots.home], sqlite: [] } } : {}) };
 		const control = path.join(f.roots.home, '.codex/app-server-control');
 		await mkdir(control, { recursive: true });
 		await writeFile(path.join(control, 'app-server-startup.lock'), '');
@@ -1396,7 +1422,7 @@ describe('same-instance local recovery engine', () => {
 		}
 		await writeFile(path.join(ephemeral, 'settings.json'), 'restore this missing account-style file');
 		await writeFile(path.join(f.roots.work, 'note.txt'), 'checkpoint');
-		const config = { ...f.config, selection: { paths: [ephemeral], sqlite: [extraDatabase] } };
+		const config = { ...f.config, selection: { version: 1, paths: [ephemeral], sqlite: [extraDatabase] } };
 		const first = createEngine(config, f.options);
 		await first.initialize(); await first.acquireRestore(); await first.checkpoint(); await first.release();
 		const newer = new Database(durableDatabase);
@@ -1426,7 +1452,7 @@ describe('same-instance local recovery engine', () => {
 			const db = new Database(extraDatabase); db.exec('CREATE TABLE marker(value TEXT)'); db.close();
 			await writeFile(path.join(ephemeral, 'settings.json'), 'checkpoint');
 			await writeFile(path.join(f.roots.work, 'note.txt'), 'checkpoint');
-			const config = { ...f.config, selection: { paths: [ephemeral], sqlite: [extraDatabase] } };
+			const config = { ...f.config, selection: { version: 1, paths: [ephemeral], sqlite: [extraDatabase] } };
 			const first = createEngine(config, f.options);
 			await first.initialize(); await first.acquireRestore(); await first.checkpoint(); await first.release();
 			await rm(ephemeral, { recursive: true });

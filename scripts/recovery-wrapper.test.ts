@@ -313,7 +313,7 @@ describe('recovery wrapper configuration and private status', () => {
 		};
 		writeFileSync(
 			includeFile,
-			JSON.stringify({ paths: [join(root, 'custom')], sqlite: [join(root, 'custom.db')] })
+			JSON.stringify({ version: 1, paths: [join(root, 'custom')], sqlite: [join(root, 'custom.db')] })
 		);
 		const initialized = spawnSync(
 			process.execPath,

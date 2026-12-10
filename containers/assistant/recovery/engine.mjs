@@ -7,8 +7,6 @@ import { constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { assertNoLinks, createDirectoryStore, readRegular } from './directory-store.mjs';
 import {
-	CATALOG_VERSION,
-	CUSTOM_CATALOG_VERSION,
 	BOUNDARY_CATALOG_VERSION,
 	DEFAULT_ROOTS,
 	canonicalPath,
@@ -26,7 +24,7 @@ import {
 } from './akm-index-cache.mjs';
 
 export const FORMAT_VERSION = 1;
-export { CATALOG_VERSION, DEFAULT_ROOTS };
+export { DEFAULT_ROOTS };
 export const DEFAULT_LIMITS = Object.freeze({
 	maxFiles: 10000,
 	maxFileBytes: 64 * 1024 * 1024,
@@ -353,38 +351,22 @@ export function createEngine(config, options = {}) {
 			value.format !== FORMAT_VERSION ||
 			value.product !== 'fhold' ||
 			value.kind !== 'assistant-instance' ||
-			![CATALOG_VERSION, CUSTOM_CATALOG_VERSION, BOUNDARY_CATALOG_VERSION].includes(
-				value.catalog
-			) ||
+			value.catalog !== BOUNDARY_CATALOG_VERSION ||
 			value.instanceId !== instanceId ||
 			!Number.isSafeInteger(value.epoch) ||
 			value.epoch < 0 ||
 			(value.generation !== null && !/^[a-f0-9]{64}$/.test(value.generation))
 		)
 			throw new Error('recovery descriptor identity/format rejected');
-		if (
-			(value.catalog !== CATALOG_VERSION && !/^[a-f0-9]{64}$/.test(value.selectionHash)) ||
-			(value.catalog === CATALOG_VERSION && value.selectionHash !== undefined)
-		)
+		if (!/^[a-f0-9]{64}$/.test(value.selectionHash))
 			throw new Error('recovery selection identity rejected');
 	};
 	function savedCatalog(manifest, descriptor) {
-		let selection;
-		if (manifest.catalog === CATALOG_VERSION) {
-			if (manifest.selection !== undefined || manifest.selectionHash !== undefined)
-				throw new Error('recovery selection identity rejected');
-			selection = normalizeSelection();
-		} else if ([CUSTOM_CATALOG_VERSION, BOUNDARY_CATALOG_VERSION].includes(manifest.catalog)) {
-			selection = normalizeSelection(manifest.selection);
-			if (!same(selection, manifest.selection))
-				throw new Error('recovery selection identity rejected');
-		} else throw new Error('recovery selection identity rejected');
-		let networkMounts = [];
-		if (manifest.catalog === BOUNDARY_CATALOG_VERSION) {
-			networkMounts = normalizeNetworkMounts(manifest.networkMounts);
-			if (selection.version !== 1 || !same(networkMounts, manifest.networkMounts))
-				throw new Error('recovery selection identity rejected');
-		} else if (manifest.networkMounts !== undefined || selection.version !== undefined)
+		if (manifest.catalog !== BOUNDARY_CATALOG_VERSION)
+			throw new Error('recovery selection identity rejected');
+		const selection = normalizeSelection(manifest.selection);
+		const networkMounts = normalizeNetworkMounts(manifest.networkMounts);
+		if (!same(selection, manifest.selection) || !same(networkMounts, manifest.networkMounts))
 			throw new Error('recovery selection identity rejected');
 		// Older checkpoints may contain native locks or Claude spawn files. Validate their
 		// original catalog/identity normally, then omit them through the current
@@ -595,9 +577,7 @@ export function createEngine(config, options = {}) {
 			manifest.format !== FORMAT_VERSION ||
 			manifest.product !== 'fhold' ||
 			manifest.kind !== 'assistant-instance' ||
-			![CATALOG_VERSION, CUSTOM_CATALOG_VERSION, BOUNDARY_CATALOG_VERSION].includes(
-				manifest.catalog
-			) ||
+			manifest.catalog !== BOUNDARY_CATALOG_VERSION ||
 			manifest.instanceId !== instanceId ||
 			!Array.isArray(manifest.members) ||
 			manifest.members.length > limits.maxFiles ||
@@ -708,7 +688,7 @@ export function createEngine(config, options = {}) {
 			createdAt: manifest.finishedAt,
 			files: manifest.members.length,
 			totalBytes: manifest.members.reduce((total, member) => total + member.bytes, 0),
-			selection: manifest.selection ?? normalizeSelection(),
+			selection: manifest.selection,
 			warnings: [
 				'Private Assistant backup: includes native sign-ins, approvals and task intent. Restore only the same Assistant; original writers must remain stopped.',
 				'Host deployment settings, Guardian/Portal state and independently persistent drives are not included.',
@@ -1221,10 +1201,8 @@ export function createEngine(config, options = {}) {
 					product: 'fhold',
 					kind: 'assistant-instance',
 					...catalog.metadata,
-					...(catalog.metadata.catalog !== CATALOG_VERSION ? { selection: catalog.selection } : {}),
-					...(catalog.metadata.catalog === BOUNDARY_CATALOG_VERSION
-						? { networkMounts: catalog.networkMounts }
-						: {}),
+					selection: catalog.selection,
+					networkMounts: catalog.networkMounts,
 					instanceId,
 					versions,
 					...(config.image ? { image: config.image } : {}),
