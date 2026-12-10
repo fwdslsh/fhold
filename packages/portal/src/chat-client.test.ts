@@ -257,6 +257,33 @@ describe('Guardian portal job tracking', () => {
 		expect(callTool).toHaveBeenCalledTimes(2);
 	});
 
+	it('keeps the shared client for other in-flight calls when one call fails', async () => {
+		const { chat, callTool, close } = fixture();
+		const connect = spyOn(Client.prototype, 'connect').mockResolvedValue(undefined);
+		let finishOther: (() => void) | undefined;
+		callTool
+			.mockImplementationOnce(async () => {
+				await new Promise<void>((resolve) => {
+					finishOther = resolve;
+				});
+				return response('completed', { text: 'Other user result' });
+			})
+			.mockRejectedValueOnce(new SdkError(SdkErrorCode.RequestTimeout, 'Request timed out'))
+			.mockResolvedValueOnce(response('completed', { text: 'Next result' }));
+
+		const other = chat.chat('Other work', credential);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await expect(chat.respond(credential, { interaction: 'x', decision: 'reject' })).rejects.toThrow(
+			'Work may still be running'
+		);
+		expect(close).not.toHaveBeenCalled();
+		finishOther?.();
+		expect((await other).text).toBe('Other user result');
+		expect((await chat.chat('Next', credential)).text).toBe('Next result');
+		expect(connect).toHaveBeenCalledTimes(1);
+		expect(close).not.toHaveBeenCalled();
+	});
+
 	it('reconnects to the same job after transport failure without repeating the agent run', async () => {
 		const { chat, callTool, close } = fixture();
 		callTool
