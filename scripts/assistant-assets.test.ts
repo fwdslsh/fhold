@@ -34,9 +34,14 @@ test('standalone Assistant uses the same allowlisted bytes without host or ingre
 			/^\/(etc\/(opencode|akm|codex|claude-code)|home\/fhold\/\.config\/opencode|stash)\//
 		);
 	}
+	// Boot seeding must never write release-owned system/ targets: they are
+	// image-baked or read-only mounts, and a failed copy would abort startup.
+	const seeded = assets.filter((asset: { source: string }) => /^(config|knowledge)\//.test(asset.source));
+	expect(seeded.length).toBeGreaterThan(0);
 	expect(readFileSync(join(output, 'manifest.tsv'), 'utf8')).toBe(
-		assets
+		seeded
 			.map((asset: { source: string; target: string }) => `${asset.source}\t${asset.target}\n`)
 			.join('')
 	);
+	expect(readFileSync(join(output, 'manifest.tsv'), 'utf8')).not.toMatch(/\t\/etc\/(opencode|codex|claude-code)\//);
 });
