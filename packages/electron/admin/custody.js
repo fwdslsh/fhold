@@ -20,6 +20,10 @@ function renderPage(page, { focus = true } = {}) {
 	byId('custody-task-revision').textContent = revisionFrom
 		? `Revising ${revisionFrom}. Choose a new task name and its credential. The original task and approval stay unchanged.`
 		: '';
+	byId('custody-task-heading').textContent = revisionFrom
+		? `New revision of ${revisionFrom}`
+		: 'New task draft';
+	byId('custody-task-form').dataset.title = byId('custody-task-heading').textContent;
 	if (page !== 'secret') byId('custody-secret-value').value = '';
 	for (const node of byId('custody-forms').querySelectorAll('[data-custody-page]'))
 		node.hidden = node.dataset.custodyPage !== page;
@@ -322,7 +326,6 @@ export function bindCustodyEvents() {
 		// The native review exposes the exact task text, not a parsed credential API.
 		// Ask for the public credential name rather than interpreting its YAML here.
 		showPage('task');
-		byId('custody-task-heading').textContent = `New revision of ${review.name}`;
 		byId('custody-task-name').focus();
 	});
 	byId('custody-panel').addEventListener('detail-open', (event) => {

@@ -3031,16 +3031,22 @@ describe('Admin instance picker and automatic status', () => {
 		const snapshot = {
 			...runtimeSnapshot()
 		};
-		for (const [services, label] of [
-			[[{ name: 'assistant', state: 'running', health: 'healthy' }], 'Running'],
-			[[{ name: 'assistant', state: 'running', health: 'unhealthy' }], 'Needs attention'],
-			[[{ name: 'assistant', state: 'exited', health: '' }], 'Stopped'],
-			[[{ name: 'assistant', state: 'stopped', health: '' }], 'Stopped'],
-			[[{ name: 'assistant', state: 'restarting', health: '' }], 'Needs attention'],
-			[[], 'Stopped']
+		// A stopped or unhealthy assistant carries the warning tone, as on Services.
+		for (const [services, label, tone] of [
+			[[{ name: 'assistant', state: 'running', health: 'healthy' }], 'Running', 'success'],
+			[
+				[{ name: 'assistant', state: 'running', health: 'unhealthy' }],
+				'Needs attention',
+				'warning'
+			],
+			[[{ name: 'assistant', state: 'exited', health: '' }], 'Stopped', 'warning'],
+			[[{ name: 'assistant', state: 'stopped', health: '' }], 'Stopped', 'warning'],
+			[[{ name: 'assistant', state: 'restarting', health: '' }], 'Needs attention', 'warning'],
+			[[], 'Stopped', 'warning']
 		] as const) {
 			renderServices(withServices(snapshot, [...services]));
 			expect(control('assistant-summary').textContent).toBe(label);
+			expect(control('assistant-summary').className).toBe(`status-badge ${tone}`);
 			expect(control('assistant-summary').textContent).not.toContain('ready');
 		}
 		renderServices({

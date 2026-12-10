@@ -325,6 +325,15 @@ bindUiEvents();bindConfigurationEvents();bindRuntimeEvents();render(snapshot);sh
 		]);
 		expect(await page.locator('#services').innerText()).not.toMatch(/exited|unhealthy|running/);
 
+		// A failed read on Remote workers shows one error and a retry beside it.
+		await page.locator('#page-location').getByRole('button', { name: 'Back to System' }).click();
+		await page.locator('[data-detail-target=deployment-workers]').click();
+		await idle();
+		expect(await page.locator('#deployment-workers [role=alert]:visible').allInnerTexts()).toEqual([
+			'Saved service settings could not be read.'
+		]);
+		expect(await page.locator('#workers-retry').isVisible()).toBe(true);
+
 		// A failed read on Scheduling shows one error and a retry beside it.
 		await page.locator('#page-location').getByRole('button', { name: 'Back to System' }).click();
 		await page.locator('[data-detail-target=deployment-scheduling]').click();
@@ -338,8 +347,10 @@ bindUiEvents();bindConfigurationEvents();bindRuntimeEvents();render(snapshot);sh
 		});
 		await page.locator('#scheduling-retry').click();
 		await idle();
-		expect(await page.evaluate(() => window.qa.reads)).toBe(2);
+		// One failed read on each of the two pages above, then this retry.
+		expect(await page.evaluate(() => window.qa.reads)).toBe(3);
 		expect(await page.locator('#scheduling-retry').isVisible()).toBe(false);
+		expect(await page.locator('#workers-retry-row').isHidden()).toBe(true);
 		expect(await page.locator('#deployment-scheduling [role=alert]:visible').count()).toBe(0);
 		expect(await page.locator('#scheduling-edit-form').isVisible()).toBe(true);
 
@@ -360,8 +371,13 @@ bindUiEvents();bindConfigurationEvents();bindRuntimeEvents();render(snapshot);sh
 		}
 		await page.locator('#scheduling-edit-form [type=submit]').click();
 		expect(await page.evaluate(() => window.qa.patches)).toEqual([]);
+		// The message stays under the field until the value is corrected.
+		expect(await page.locator('#deployment-timezone-error').innerText()).toContain(
+			'Choose a timezone from the list'
+		);
 		await timezone.fill('America/Chicago');
 		expect(await timezone.evaluate((field) => field.validity.valid)).toBe(true);
+		expect(await page.locator('#deployment-timezone-error').isHidden()).toBe(true);
 		await page.locator('#scheduling-edit-form [type=submit]').click();
 		await idle();
 		expect(await page.evaluate(() => window.qa.patches.map((patch) => patch.environment))).toEqual([

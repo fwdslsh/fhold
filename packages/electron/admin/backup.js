@@ -684,7 +684,8 @@ export function bindBackupEvents() {
 		const result = await operation(
 			'Previewing import',
 			() => state.api.operation('data.restoreData', restoreInput(false)),
-			'Import preview is ready for review.'
+			// The review that replaces the form is the result; no second notice under it.
+			''
 		);
 		if (!result) return;
 		if (signature !== restoreSignature()) {

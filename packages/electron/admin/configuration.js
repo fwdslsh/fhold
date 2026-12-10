@@ -6,6 +6,7 @@ import {
 	byId,
 	captureDirtyForms,
 	formDraft,
+	inlineValidation,
 	notice,
 	operation,
 	restoreDirtyForms,
@@ -91,8 +92,9 @@ export async function loadDeploymentSettings({ quiet = false, statusTarget } = {
 		{ quiet, statusTarget }
 	);
 	if (!settings) {
-		// Nothing to show on Scheduling yet: offer the read again beside its error.
-		if (!quiet && !state.deploymentSettings) byId('scheduling-retry-row').hidden = false;
+		// Nothing to show on these pages yet: offer the read again beside its error.
+		if (!quiet && !state.deploymentSettings)
+			for (const id of ['scheduling', 'workers']) byId(`${id}-retry-row`).hidden = false;
 		if (quiet) {
 			byId('keepalive-pending').hidden = false;
 			byId('deployment-current').hidden = false;
@@ -211,9 +213,11 @@ function renderDeploymentSettings(settings) {
 		!settings.pending || !instanceCapability('host.deployment.discard').supported;
 	byId('discard-deployment').hidden = byId('discard-deployment').disabled;
 	for (const id of Object.keys(editorKeys)) byId(id).hidden = false;
-	if (document.activeElement === byId('scheduling-retry'))
-		byId('deployment-scheduling').querySelector('h2').focus();
-	byId('scheduling-retry-row').hidden = true;
+	for (const id of ['scheduling', 'workers']) {
+		if (document.activeElement === byId(`${id}-retry`))
+			byId(`deployment-${id}`).querySelector('h2').focus();
+		byId(`${id}-retry-row`).hidden = true;
+	}
 	byId('discard-keepalive').disabled =
 		!keepalivePending || !instanceCapability('host.deployment.prepare').supported;
 	byId('discard-keepalive').hidden = byId('discard-keepalive').disabled;
@@ -357,10 +361,12 @@ export function bindConfigurationEvents() {
 		})
 	);
 	byId('deployment-timezone').addEventListener('input', validateTimezone);
-	byId('scheduling-retry').addEventListener(
-		'click',
-		() => void loadDeploymentSettings({ statusTarget: byId('deployment-scheduling') })
-	);
+	inlineValidation(byId('scheduling-edit-form'));
+	for (const id of ['scheduling', 'workers'])
+		byId(`${id}-retry`).addEventListener(
+			'click',
+			() => void loadDeploymentSettings({ statusTarget: byId(`deployment-${id}`) })
+		);
 	byId('deployment-container').addEventListener('change', () => {
 		const settings = state.deploymentSettings;
 		if (!settings) return;
@@ -379,7 +385,9 @@ export function bindConfigurationEvents() {
 		byId(id).addEventListener('detail-open', () => {
 			if (!state.operationInFlight)
 				void loadDeploymentSettings(
-					id === 'deployment-scheduling' ? { statusTarget: byId(id) } : undefined
+					['deployment-scheduling', 'deployment-workers'].includes(id)
+						? { statusTarget: byId(id) }
+						: undefined
 				);
 		});
 	byId('load-deployment-settings').addEventListener('click', () => void loadDeploymentSettings());

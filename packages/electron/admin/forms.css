@@ -538,7 +538,7 @@ input[type="checkbox"] {
 	border-radius: var(--control-radius) var(--control-radius) 0 0;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 640px) {
 	.collection-row:has(.button-row > :nth-child(2)) {
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-sm);

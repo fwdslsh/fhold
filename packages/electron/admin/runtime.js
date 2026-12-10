@@ -290,7 +290,7 @@ export function renderServices(snapshot) {
 				? 'warning'
 				: isHealthy(assistant)
 					? 'success'
-					: 'neutral'
+					: 'warning'
 	);
 	renderRuntimeControls(snapshot);
 	const needsRecovery =

@@ -1,6 +1,6 @@
 // Placement is the only provider-specific part of the common installation wizard.
 import { state } from './state.js';
-import { byId, all, notice, operation, setOptions, setText } from './ui.js';
+import { byId, all, inlineValidation, notice, operation, setOptions, setText } from './ui.js';
 import { refresh } from './snapshot.js';
 import { targetKey } from './hosting.js';
 import { openPortableRestore } from './backup.js';
@@ -413,6 +413,7 @@ export function bindProvisioningEvents() {
 			showInstallOption();
 			document.querySelector(`[data-install-option="${name}"]`)?.focus();
 		});
+	inlineValidation(byId('install-cloud-advanced'), byId('install-form'));
 	byId('install-add-mount').addEventListener('click', addMount);
 	byId('install-form').addEventListener('input', (event) => {
 		if (event.target.id !== 'install-cloud-confirm') invalidatePreview();

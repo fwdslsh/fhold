@@ -49,6 +49,11 @@ function appEntryStatus(id, description) {
 	if (entry) entry.textContent = description;
 }
 
+// A stopped or unhealthy app is a problem state on every page: the warning
+// tone, as on Services and Overview.
+const problemTone = (status) =>
+	status === 'Stopped' || status === 'Needs attention' ? 'warning' : 'neutral';
+
 export function renderConnectionStatus(snapshot) {
 	renderOverviewChatLink(snapshot);
 	const services = known(snapshot.services);
@@ -70,7 +75,7 @@ export function renderConnectionStatus(snapshot) {
 	setBadge(
 		byId('opencode-connection-status'),
 		openCodeStatus,
-		!connectionError && isHealthy(assistant) ? 'success' : 'neutral'
+		!connectionError && isHealthy(assistant) ? 'success' : problemTone(openCodeStatus)
 	);
 	appEntryStatus('opencode-connection', openCodeStatus);
 	const mcpStatus = config
@@ -99,7 +104,11 @@ export function renderConnectionStatus(snapshot) {
 									? 'Disabled'
 									: 'Not configured'
 								: 'Configuration unavailable';
-		setBadge(byId(`${portal}-connection-status`), status, healthy ? 'success' : 'neutral');
+		setBadge(
+			byId(`${portal}-connection-status`),
+			status,
+			healthy ? 'success' : problemTone(status)
+		);
 		appEntryStatus(`${portal}-connection`, status);
 		const users = known(snapshot.apps?.config)?.portalMappings?.[portal]?.users;
 		appEntryStatus(

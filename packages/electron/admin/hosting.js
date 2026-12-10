@@ -2,6 +2,7 @@ import { state } from './state.js';
 import {
 	byId,
 	formDraft,
+	inlineValidation,
 	message,
 	notice,
 	setBusy,
@@ -420,10 +421,7 @@ export function bindHostingEvents() {
 	byId('hosting-id').addEventListener('input', () => {
 		byId('hosting-id').dataset.manual = 'true';
 	});
-	for (const id of ['hosting-id', 'hosting-port'])
-		byId(id).addEventListener('invalid', () => {
-			byId('hosting-advanced').open = true;
-		});
+	inlineValidation(byId('hosting-add-form'));
 	byId('hosting-provider').addEventListener('change', () => {
 		providerFields();
 		if (byId('hosting-provider').value === 'azure-container-apps') void discoverAzure();

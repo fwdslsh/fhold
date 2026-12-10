@@ -101,6 +101,10 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 			renderConnectionStatus(value);
 		});
 		expect(await page.locator('#overview-opencode-link').isVisible()).toBe(false);
+		// Stopped is a problem state on Apps too: the same warning tone as Services.
+		expect(
+			await page.evaluate(() => document.getElementById('opencode-connection-status').className)
+		).toBe('status-badge warning');
 		await page.evaluate(async () => {
 			const { renderConnectionStatus } = await import('./connections.js');
 			const value = structuredClone(window.qa.snapshot);

@@ -139,8 +139,16 @@ await initializeAdmin();qa.ready=true;
 		expect(await page.locator('#install-instance-name-error').isHidden()).toBe(true);
 		await page.locator('#install-add-host').click();
 		await page.waitForFunction(() => !document.getElementById('hosting-add-form').hidden);
-		await page.locator('#hosting-label').fill('Sample SSH');
+		// A missing host name is explained under its field, as in the installer.
 		await page.locator('#hosting-host').fill('sample.invalid');
+		await page.locator('#hosting-add-form button[type=submit]').click();
+		expect(await page.locator('#hosting-label-error').isVisible()).toBe(true);
+		expect(await page.locator('#hosting-label-error').getAttribute('class')).toBe('error-note');
+		expect(await page.evaluate(() => document.activeElement?.id)).toBe('hosting-label');
+		await page.locator('#hosting-label').fill('Sample SSH');
+		expect(await page.locator('#hosting-label-error').isHidden()).toBe(true);
+		// The CLI name derives from the label, so its message clears with it.
+		expect(await page.locator('#hosting-add-form .error-note:visible').count()).toBe(0);
 		await page.evaluate(() => (window.qa.failHostsAfterSave = true));
 		await page.locator('#hosting-add-form button[type=submit]').click();
 		await idle();

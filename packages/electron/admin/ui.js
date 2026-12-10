@@ -231,6 +231,50 @@ export async function operation(
 	}
 }
 
+/**
+ * Keeps each validation message under its field as an `error-note`. The native
+ * bubble covers the help text and disappears.
+ */
+export function inlineValidation(fields, form = fields) {
+	fields.addEventListener(
+		'invalid',
+		(event) => {
+			const input = event.target;
+			if (!input.id) return;
+			event.preventDefault();
+			let note = byId(`${input.id}-error`);
+			if (!note) {
+				note = document.createElement('p');
+				note.id = `${input.id}-error`;
+				note.className = 'error-note';
+				note.setAttribute('role', 'alert');
+				note.dataset.inlineValidation = '';
+				(input.closest('.field') || input).after(note);
+				input.setAttribute(
+					'aria-describedby',
+					[note.id, input.getAttribute('aria-describedby')].filter(Boolean).join(' ')
+				);
+			}
+			note.textContent =
+				input.validity.patternMismatch && input.title ? input.title : input.validationMessage;
+			note.hidden = false;
+			if (form.querySelector('input:invalid, select:invalid, textarea:invalid') !== input) return;
+			for (const panel of all('details:not([open])')) if (panel.contains(input)) panel.open = true;
+			input.focus();
+		},
+		true
+	);
+	for (const eventName of ['input', 'change'])
+		fields.addEventListener(eventName, () => {
+			// One edit can correct another field, such as a name derived from a label.
+			for (const note of fields.querySelectorAll('[data-inline-validation]'))
+				if (byId(note.id.slice(0, -'-error'.length))?.validity.valid) note.hidden = true;
+		});
+	form.addEventListener('reset', () => {
+		for (const note of fields.querySelectorAll('[data-inline-validation]')) note.hidden = true;
+	});
+}
+
 export function setOptions(select, values, selected) {
 	select.replaceChildren();
 	for (const entry of values) {
