@@ -178,6 +178,38 @@ function readJson(home: string, path: string, maximum: number): unknown {
 	}
 }
 
+export type InstallationReceipt = {
+	product: 'fhold';
+	homeDir: string;
+	release?: string;
+	managedImages: Record<string, string>;
+};
+
+/** The one bounded read and validation of `state/installation.json`. */
+export function readInstallation(home: string, expectedHome = home): InstallationReceipt {
+	const value = readJson(home, 'state/installation.json', 1024 * 1024) as Record<string, unknown> | null;
+	const images = value?.managedImages;
+	if (
+		value?.product !== 'fhold' ||
+		value.homeDir !== expectedHome ||
+		!images ||
+		typeof images !== 'object' ||
+		Array.isArray(images) ||
+		Object.entries(images).some(
+			([component, tag]) =>
+				!['assistant', 'guardian', 'portal'].includes(component) ||
+				typeof tag !== 'string' ||
+				!/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(tag)
+		)
+	)
+		throw new Error('Installation receipt is invalid for this fhold home');
+	return value as InstallationReceipt;
+}
+
+export function writeInstallation(home: string, installation: InstallationReceipt): void {
+	writeFileAtomic(join(home, 'state/installation.json'), `${JSON.stringify(installation, null, 2)}\n`);
+}
+
 function omitted(path: string): boolean {
 	return INSTANCE_BACKUP_EXCLUSIONS.some((root) => path === root || path.startsWith(`${root}/`));
 }
@@ -389,15 +421,8 @@ export async function exportInstance(
 	const project = validateHome(source);
 	return withStackLock(join(source, 'data'), async () => {
 		await stopped(project, source);
-		const installation = readJson(source, 'state/installation.json', 1024 * 1024) as Record<
-			string,
-			unknown
-		>;
-		if (
-			installation.product !== 'fhold' ||
-			installation.homeDir !== source ||
-			readEnvFile(join(source, 'state/stack.env')).FH_HOME !== source
-		)
+		readInstallation(source);
+		if (readEnvFile(join(source, 'state/stack.env')).FH_HOME !== source)
 			throw new Error(
 				'Reconcile this installation’s home metadata before a full-instance export. Nothing was copied.'
 			);
@@ -511,16 +536,8 @@ function readManifest(source: string): InstanceBackupManifest {
 		throw new Error('Instance export size mismatch.');
 	if (validateHome(join(source, PAYLOAD)) !== value.projectName)
 		throw new Error('Instance export identity mismatch.');
-	const installation = readJson(
-		join(source, PAYLOAD),
-		'state/installation.json',
-		1024 * 1024
-	) as Record<string, unknown>;
-	if (
-		installation.product !== 'fhold' ||
-		installation.homeDir !== value.sourceHome ||
-		readEnvFile(join(source, PAYLOAD, 'state/stack.env')).FH_HOME !== value.sourceHome
-	)
+	readInstallation(join(source, PAYLOAD), value.sourceHome);
+	if (readEnvFile(join(source, PAYLOAD, 'state/stack.env')).FH_HOME !== value.sourceHome)
 		throw new Error(
 			'Instance export installation receipt or generated home metadata does not match its source.'
 		);
@@ -610,18 +627,7 @@ export async function restoreInstance(
 			if (recoveryDirectory && contained(manifest.sourceHome, recoveryDirectory))
 				updates.FH_RECOVERY_DIRECTORY = join(home, relative(manifest.sourceHome, recoveryDirectory));
 			writeFileAtomic(envPath, mergeEnvContent(oldEnv, updates), 0o600);
-			const receiptPath = join(home, 'state/installation.json');
-			const installation = readJson(home, 'state/installation.json', 1024 * 1024) as Record<
-				string,
-				unknown
-			>;
-			if (installation.product !== 'fhold' || installation.homeDir !== manifest.sourceHome)
-				throw new Error('Original installation receipt does not match the exported home.');
-			writeFileAtomic(
-				receiptPath,
-				`${JSON.stringify({ ...installation, homeDir: home }, null, 2)}\n`,
-				0o600
-			);
+			writeInstallation(home, { ...readInstallation(home, manifest.sourceHome), homeDir: home });
 			recordRuntimeActivation(home, runtimeRevision(home));
 			await stopped(manifest.projectName, home);
 			writeFileAtomic(

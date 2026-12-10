@@ -13,6 +13,7 @@ import { FH_RELEASE_VERSION, FH_IMAGE_VERSIONS } from './release.js';
 import { parseStackConfig, writeStackConfig } from './stack-config.js';
 import { assertSafePortablePath, nativePreferencesFile } from './provider-files.js';
 import { recordAppliedRuntime, rememberRuntimeBeforeChange } from './runtime-revision.js';
+import { readInstallation, writeInstallation } from './instance-backup.js';
 
 /** Ordinary managed-file update, not native-data rollback or a migration engine. */
 export async function updateHome(options: { homeDir?: string; start: boolean; pull?: boolean }): Promise<{ receipt: string; activated: boolean }> {
@@ -33,14 +34,8 @@ export async function updateHome(options: { homeDir?: string; start: boolean; pu
 			const localImages = read.config.deployment.imageNamespace === 'fhold';
 			if (localImages && options.pull === true) throw new Error('This installation uses locally built images. Build the reviewed images locally; --pull is unavailable for this namespace.');
 			const shouldPull = options.pull ?? !localImages;
-			const installationPath = join(state.homeDir, 'state', 'installation.json');
-			for (const path of ['state/stack.env', 'state/installation.json', 'state/update-receipts']) assertSafePortablePath(state.homeDir, path, true);
-			let managedImages: Record<string, string> = {};
-			if (existsSync(installationPath)) {
-				const installation = JSON.parse(readFileSync(installationPath, 'utf8')) as { product?: unknown; homeDir?: unknown; managedImages?: Record<string, string> };
-				if (installation.product !== 'fhold' || installation.homeDir !== state.homeDir || !installation.managedImages || typeof installation.managedImages !== 'object' || Array.isArray(installation.managedImages) || Object.entries(installation.managedImages).some(([component, tag]) => !['assistant', 'guardian', 'portal'].includes(component) || typeof tag !== 'string' || !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(tag))) throw new Error('Installation receipt is invalid for this fhold home');
-				managedImages = installation.managedImages;
-			}
+				for (const path of ['state/stack.env', 'state/installation.json', 'state/update-receipts']) assertSafePortablePath(state.homeDir, path, true);
+			const managedImages = existsSync(join(state.homeDir, 'state', 'installation.json')) ? readInstallation(state.homeDir).managedImages : {};
 			const candidateConfig = structuredClone(read.config);
 			for (const component of ['assistant', 'guardian', 'portal'] as const) {
 				if (candidateConfig.deployment.images[component] === managedImages[component]) candidateConfig.deployment.images[component] = FH_IMAGE_VERSIONS[component];
@@ -120,7 +115,7 @@ export async function updateHome(options: { homeDir?: string; start: boolean; pu
 				evidence = { ...evidence, runningContainersUpgraded: true, runningImages: rows };
 				recordAppliedRuntime(state.homeDir, revision);
 			}
-			writeFileAtomic(installationPath, `${JSON.stringify({ product: 'fhold', homeDir: state.homeDir, release: FH_RELEASE_VERSION, managedImages: Object.fromEntries(Object.entries(candidateConfig.deployment.images).filter(([component, tag]) => tag === FH_IMAGE_VERSIONS[component as keyof typeof FH_IMAGE_VERSIONS] && Object.hasOwn(managedImages, component))) }, null, 2)}\n`);
+			writeInstallation(state.homeDir, { product: 'fhold', homeDir: state.homeDir, release: FH_RELEASE_VERSION, managedImages: Object.fromEntries(Object.entries(candidateConfig.deployment.images).filter(([component, tag]) => tag === FH_IMAGE_VERSIONS[component as keyof typeof FH_IMAGE_VERSIONS] && Object.hasOwn(managedImages, component))) });
 			phase = options.start ? 'completed' : 'files-refreshed-not-activated'; record();
 			return { receipt, activated: options.start };
 		} catch (error) {

@@ -173,6 +173,17 @@ describe('stopped full-instance import/export', () => {
 		expect(existsSync(destination)).toBe(false);
 	});
 
+	it('validates the installation receipt like update does before copying', async () => {
+		const { home, destination } = await fixture();
+		const path = join(home, 'state/installation.json');
+		const receipt = JSON.parse(readFileSync(path, 'utf8'));
+		writeFileSync(path, JSON.stringify({ ...receipt, managedImages: { assistant: '../unsafe' } }));
+		await expect(
+			exportInstance({ sourceHome: home, destination, confirmedStopped: true })
+		).rejects.toThrow('Installation receipt is invalid for this fhold home');
+		expect(existsSync(destination)).toBe(false);
+	});
+
 	it('refuses import without confirmation, to any nonempty home, or while the named source project still belongs elsewhere', async () => {
 		const { home, destination, restored, control } = await fixture();
 		await exportInstance({ sourceHome: home, destination, confirmedStopped: true });
