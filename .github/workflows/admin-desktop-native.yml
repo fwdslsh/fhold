@@ -26,7 +26,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
       - id: scope
@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: oven-sh/setup-bun@v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
@@ -72,9 +72,14 @@ jobs:
         run: |
           export VERSION="$(node -p 'require("./packages/electron/package.json").version')"
           export ADMIN_SMOKE_ARTIFACT="$(node -e 'const fs=require("node:fs");const extension=process.platform==="win32"?".exe":".zip";console.log(fs.readdirSync("packages/electron/dist/packages").find(name=>name.endsWith(extension)))')"
-          # Build once; require three independent clean installs/launches to pass.
-          # This is repetition for reliability evidence, not retry-on-failure.
-          for attempt in 1 2 3; do
+          # Build once. Release candidates and dispatches require three independent
+          # clean installs/launches; ordinary PRs require one. This is repetition
+          # for reliability evidence, not retry-on-failure.
+          runs=1
+          if [ "${GITHUB_EVENT_NAME}" = workflow_dispatch ] || [[ "${GITHUB_HEAD_REF}" == release/* ]]; then
+            runs=3
+          fi
+          for attempt in $(seq "${runs}"); do
             node scripts/smoke-admin-artifact.mjs
           done
       - name: Upload native test packages

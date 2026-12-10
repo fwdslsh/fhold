@@ -56,7 +56,7 @@ jobs:
         with:
           ref: ${{ steps.source.outputs.sha }}
           fetch-depth: 0
-      - uses: oven-sh/setup-bun@v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
       - id: version
@@ -182,8 +182,8 @@ jobs:
           run-id: ${{ needs.candidates.outputs.run_id }}
           path: candidate
           digest-mismatch: error
-      - uses: docker/setup-buildx-action@v4.4.1
-      - uses: docker/login-action@v4.8.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: inputs.dry_run != true
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -198,7 +198,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           RELEASE_SOURCE_SHA: ${{ needs.validate.outputs.source_sha }}
         run: GITHUB_SHA="$RELEASE_SOURCE_SHA" node scripts/release-candidate.mjs promote candidate "${COMPONENT}"
-      - uses: sigstore/cosign-installer@v4.1.4
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: inputs.dry_run != true
         with:
           cosign-release: v3.1.4
@@ -222,7 +222,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.validate.outputs.source_sha }}
-      - uses: oven-sh/setup-bun@v2.2.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
       - uses: actions/download-artifact@v8.0.2
@@ -256,9 +256,9 @@ jobs:
         with:
           name: fhold-release-assets
           path: dist
-      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: inputs.dry_run != true && needs.validate.outputs.images != '[]'
-      - uses: docker/login-action@v4.8.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: inputs.dry_run != true && needs.validate.outputs.images != '[]'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}

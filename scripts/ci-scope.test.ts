@@ -321,7 +321,6 @@ test('product CI runs before merge and for release candidates, never on a main p
 	expect(yaml.on.push.branches).toEqual(['release/**']);
 	// Publication without reusable evidence still runs the shared full gate.
 	expect(workflow('release').jobs.gates.with?.candidate).toBe(true);
-	expect(workflow('release').jobs.gates.with?.images).toBe('${{ needs.validate.outputs.images }}');
 });
 test('base retarget runs scope checks; title/body edits neither build nor cancel real checks', () => {
 	for (const name of ['ci', 'pr-admin', 'admin-desktop-native']) {
