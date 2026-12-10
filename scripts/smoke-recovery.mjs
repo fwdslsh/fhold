@@ -30,8 +30,10 @@ const nativeHome = join(root, 'native-home');
 if (survivingHome) await mkdir(nativeHome, { mode: 0o700 });
 const url = process.env.FH_RECOVERY_TEST_URL || 'file:///backup';
 // The harness and index-cache checks use fresh fixtures and the candidate image,
-// never the recovered or migrated state, so only the directory lane runs them.
-const directoryLane = url.startsWith('file:') && sourceImage === image && !survivingHome;
+// never the recovered or migrated state, so the upgrade lanes skip them. The
+// index cache also runs in the Blob lane, where it qualifies Blob transport.
+const candidateLane = sourceImage === image && !survivingHome;
+const directoryLane = candidateLane && url.startsWith('file:');
 const network = process.env.FH_RECOVERY_TEST_DOCKER_NETWORK;
 const credentialFile = process.env.FH_RECOVERY_TEST_CREDENTIAL_FILE;
 const instance = `smoke-${randomUUID().slice(0, 8)}`;
@@ -958,10 +960,8 @@ async function qualifyAkmHarnesses() {
 
 try {
 	await qualifyRuntimeRecovery();
-	if (directoryLane) {
-		await qualifyAkmHarnesses();
-		await qualifyAkmIndexCache();
-	}
+	if (directoryLane) await qualifyAkmHarnesses();
+	if (candidateLane) await qualifyAkmIndexCache();
 	report.ok = true;
 } catch (error) {
 	report.ok = false;

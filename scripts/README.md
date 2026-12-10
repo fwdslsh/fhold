@@ -15,7 +15,7 @@ Only a small script surface remains active.
 | `smoke-client-mcp-origin.mjs` | Real OpenCode client-MCP connections from a browser origin set with `FH_OPENCODE_CORS`: the configured origin completes the MCP tools exchange; an unlisted origin and invalid or reused tickets are refused; invoked by `smoke-image.sh` |
 | `smoke-native-akm-policy.mjs` | Native custom/default/subagent context, Guardian confidentiality and native proposal extraction against a controlled model |
 | `smoke-managed-policy.mjs` | Fresh image with supplied task policies; native Codex/Claude/OpenCode configuration and precedence checks |
-| `smoke-recovery.mjs` | Real-image directory checkpoints, required/excluded mounts, cold replacement and offline restore; without an upgrade source, surviving home or Blob URL it also runs the AKM harness and index-cache checks |
+| `smoke-recovery.mjs` | Real-image directory checkpoints, required/excluded mounts, cold replacement and offline restore; without an upgrade source or surviving home it also runs the AKM index-cache check (over Blob too), and in the directory lane the AKM harness check |
 | `smoke-blob-recovery.mjs` | Standard Blob transport conformance and native recovery against Azurite or an explicitly scoped live destination |
 | `smoke-admin-artifact.mjs` | Extract a freshly packaged Admin on its build runner and drive its startup journey through Playwright's Electron support |
 | `test-isolate-fh-home.ts` | Force every Bun test into a throwaway `FH_HOME` |
