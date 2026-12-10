@@ -62,15 +62,6 @@ RUN bun install --frozen-lockfile --production --linker hoisted --filter @fhold/
       *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
     esac
 
-COPY packages/skeleton /repo/packages/skeleton
-COPY packages/lib/src/control-plane/seed-manifest.ts packages/lib/src/control-plane/assistant-editions.ts /repo/packages/lib/src/control-plane/
-COPY scripts/bake-assistant-assets.mjs /repo/scripts/bake-assistant-assets.mjs
-
-
-# One source of built-in skills, exposed through AKM and each native plugin.
-COPY plugins /fhold-plugins
-
-
 # Both native harnesses install the same immutable upstream marketplace.
 # Retain the release's bundled CLI: local marketplaces do not install dependencies.
 ADD --checksum=sha256:a8eb0e1f37157e81b98700c587390121c7aca9fdd9ac7044f1fa69427a8d37ca \
@@ -108,6 +99,13 @@ FROM tools-core AS tools
 ARG ASSISTANT_EDITION=aio
 COPY --from=native-tools /repo/node_modules /native-tools/node_modules
 ENV PATH="/native-tools/node_modules/.bin:${PATH}"
+# Copy frequently edited sources after the download layers so their changes
+# do not invalidate the marketplace and AKM runtime caches.
+COPY packages/skeleton /repo/packages/skeleton
+COPY packages/lib/src/control-plane/seed-manifest.ts packages/lib/src/control-plane/assistant-editions.ts /repo/packages/lib/src/control-plane/
+COPY scripts/bake-assistant-assets.mjs /repo/scripts/bake-assistant-assets.mjs
+# One source of built-in skills, exposed through AKM and each native plugin.
+COPY plugins /fhold-plugins
 COPY containers/assistant/build-edition.mjs /repo/containers/assistant/build-edition.mjs
 RUN bun /repo/containers/assistant/build-edition.mjs "$ASSISTANT_EDITION" \
     && bun /repo/scripts/bake-assistant-assets.mjs /repo/packages/skeleton /assistant-defaults "$ASSISTANT_EDITION" \
