@@ -111,6 +111,16 @@ test('docs and lock-only policy cannot suppress runtime Markdown or unknown inpu
 		'plugins/fhold/prompts/example.md'
 	])
 		expect(plan([file]).images).toEqual(['assistant', 'assistant-slim']);
+	// The credential-custody image smoke executes this guide and its overlay.
+	for (const file of ['docs/credential-custody.md', 'docs/examples/credential-custody.compose.yml']) {
+		expect(plan([file])).toEqual({ scope: 'full', images: ['assistant', 'assistant-slim'], admin: false });
+		// GitHub applies path filters in order: a later positive pattern re-includes.
+		for (const event of ['pull_request', 'push']) {
+			const paths = workflow('ci').on[event]?.paths ?? [];
+			expect(paths.indexOf(file)).toBeGreaterThan(paths.indexOf('!docs/**'));
+			expect(paths.indexOf('!docs/**')).toBeGreaterThan(0);
+		}
+	}
 });
 test('Admin qualification includes shared code, embedded Skeleton, helpers and install inputs', () => {
 	for (const file of [
@@ -265,7 +275,7 @@ test('PR merge-base, deletions, renames and missing bases select conservative re
 });
 
 type Workflow = {
-	on: Record<string, { types?: string[]; branches?: string[] }>;
+	on: Record<string, { types?: string[]; branches?: string[]; paths?: string[] }>;
 	concurrency: { group: string };
 	jobs: Record<
 		string,
