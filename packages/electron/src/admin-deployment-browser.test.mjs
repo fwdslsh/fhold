@@ -372,7 +372,7 @@ bindUiEvents();bindConfigurationEvents();bindRuntimeEvents();render(snapshot);sh
 		await page.locator('#scheduling-edit-form [type=submit]').click();
 		expect(await page.evaluate(() => window.qa.patches)).toEqual([]);
 		// The message stays under the field until the value is corrected.
-		expect(await page.locator('#deployment-timezone-error').innerText()).toContain(
+		expect(await page.locator('#deployment-timezone-error').textContent()).toContain(
 			'Choose a timezone from the list'
 		);
 		await timezone.fill('America/Chicago');
