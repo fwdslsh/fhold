@@ -92,6 +92,47 @@ describe('Guardian HTTP boundary', () => {
 		expect(allowed.headers.get('access-control-expose-headers')).toContain('mcp-session-id');
 	});
 
+	it('holds the concurrency slot until a streamed response body completes', async () => {
+		let finishStream: (() => void) | undefined;
+		const events: Record<string, unknown>[] = [];
+		const handle = createGuardianHandler({
+			audit: (event) => events.push(event),
+			authenticate: () => ({ id: 'owner', username: 'owner', policy: 'full' }),
+			handleMcp: async () =>
+				new Response(
+					new ReadableStream<Uint8Array>({
+						start(controller) {
+							controller.enqueue(new TextEncoder().encode('event: message\n\n'));
+							finishStream = () => controller.close();
+						}
+					}),
+					{ headers: { 'content-type': 'text/event-stream' } }
+				),
+			allowPreAuth: () => true,
+			allowPrincipal: () => true,
+			allowedOrigins: new Set(),
+			maxConcurrency: 1,
+			oauth: null
+		});
+		const post = () => handle(new Request('http://guardian/mcp', { method: 'POST' }));
+
+		const streaming = await post();
+		expect(streaming.status).toBe(200);
+		expect((await post()).status).toBe(503);
+		expect(events.filter((event) => event.event === 'mcp_request')).toEqual([]);
+
+		const body = streaming.text();
+		finishStream?.();
+		expect(await body).toBe('event: message\n\n');
+		expect(events.filter((event) => event.event === 'mcp_request')).toMatchObject([
+			{ status: 200 }
+		]);
+		const next = await post();
+		expect(next.status).toBe(200);
+		await next.body?.cancel();
+		expect((await post()).status).toBe(200);
+	});
+
 	it('rejects wildcard and non-origin CORS configuration', () => {
 		expect(() => parseAllowedOrigins('*')).toThrow();
 		expect(() => parseAllowedOrigins('https://client.example/path')).toThrow();

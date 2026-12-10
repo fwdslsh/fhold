@@ -34,13 +34,16 @@ const tick = (options: Parameters<typeof keepaliveTick>[0]) =>
 			Response.json(new URL(url).pathname === '/api/session/active' ? { data: {} } : []),
 		...options
 	});
+// The native password lives in a file, as in the shipped stack; ticks read it.
+const passwordFile = (root: string) => join(root, 'opencode-password');
 function fixture() {
 	const root = mkdtempSync(join(tmpdir(), 'fhold-activity-'));
 	roots.push(root);
+	writeFileSync(passwordFile(root), 'native-fixture\n', { mode: 0o600 });
 	initialize(
 		{
 			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/api/info',
-			OPENCODE_SERVER_PASSWORD: 'native-fixture',
+			OPENCODE_SERVER_PASSWORD_FILE: passwordFile(root),
 			FH_CODEX_REMOTE: '0',
 			FH_CLAUDE_REMOTE: '0'
 		},
@@ -262,7 +265,7 @@ test('unknown startup, unobserved native workers and consent waits fail awake', 
 		{
 			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/',
 			FH_CLAUDE_REMOTE: '0',
-			OPENCODE_SERVER_PASSWORD: 'native-fixture'
+			OPENCODE_SERVER_PASSWORD_FILE: passwordFile(root)
 		},
 		root
 	);
@@ -293,7 +296,7 @@ test('unsigned-in remotes are inactive, but observed work and unknown activated 
 	const root = fixture();
 	mkdirSync(join(root, 'remote'));
 	initialize(
-		{ FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/', OPENCODE_SERVER_PASSWORD: 'native-fixture' },
+		{ FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/', OPENCODE_SERVER_PASSWORD_FILE: passwordFile(root) },
 		root
 	);
 	coverage('opencode', true, root);
@@ -567,7 +570,7 @@ test.each([undefined, 'off'])('mode %s disables keep-alive even with a URL and u
 test.each(['confirmed', 'aggressive'])('%s keeps confirmed work alive and applies its uncertainty policy', async (mode) => {
 	const root = fixture();
 	initialize({ FH_KEEPALIVE_MODE: mode, FH_KEEPALIVE_URL: 'https://example.invalid/',
-		OPENCODE_SERVER_PASSWORD: 'synthetic', FH_CODEX_REMOTE: '0', FH_CLAUDE_REMOTE: '0' }, root);
+		OPENCODE_SERVER_PASSWORD_FILE: passwordFile(root), FH_CODEX_REMOTE: '0', FH_CLAUDE_REMOTE: '0' }, root);
 	let requests = 0;
 	const fetch = async () => { requests++; return new Response(null); };
 	for (const fault of ['initial-coverage', 'native-api']) {
@@ -720,7 +723,7 @@ test('retained work cannot conceal a lost OpenCode subscription or failed native
 	initialize(
 		{
 			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/api/info',
-			OPENCODE_SERVER_PASSWORD: 'native-fixture',
+			OPENCODE_SERVER_PASSWORD_FILE: passwordFile(root),
 			FH_CODEX_REMOTE: '0',
 			FH_CLAUDE_REMOTE: '0'
 		},
@@ -878,21 +881,30 @@ test('Codex native busy observations override missing hook markers and stale obs
 	expect(activityStatus(root, ['codex'])).toBe('idle');
 });
 
-test('keep-alive is opt-in and never implicitly forwards the native password', () => {
+test('keep-alive is opt-in and never implicitly forwards the native password', async () => {
 	expect(keepaliveConfig({ OPENCODE_SERVER_PASSWORD: 'secret' })).toEqual({ enabled: false });
+	const root = fixture();
+	const headers = async (env: Record<string, string>) => {
+		initialize({ FH_KEEPALIVE_MODE: 'always', ...env }, root);
+		let sent: RequestInit['headers'];
+		await tick({
+			root,
+			fetch: async (_url: string, init: RequestInit) => {
+				sent = init.headers;
+				return new Response(null);
+			}
+		});
+		return sent;
+	};
+	const native = { OPENCODE_SERVER_PASSWORD_FILE: passwordFile(root) };
+	expect(await headers({ ...native, FH_KEEPALIVE_URL: 'https://other.example/' })).toEqual({});
 	expect(
-		keepaliveConfig({
-			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://other.example/',
-			OPENCODE_SERVER_PASSWORD: 'secret'
-		}).authorization
-	).toBeUndefined();
-	expect(
-		keepaliveConfig({
-			FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: 'https://instance.example/api/info',
-			FH_KEEPALIVE_AUTH: 'opencode',
-			OPENCODE_SERVER_PASSWORD: 'synthetic'
-		}).authorization
-	).toBe(`Basic ${Buffer.from('opencode:synthetic').toString('base64')}`);
+		await headers({
+			...native,
+			FH_KEEPALIVE_URL: 'https://instance.example/api/info',
+			FH_KEEPALIVE_AUTH: 'opencode'
+		})
+	).toEqual({ Authorization: `Basic ${Buffer.from('opencode:native-fixture').toString('base64')}` });
 	for (const url of [
 		'ftp://host/',
 		'https://user:secret@host/',
@@ -900,6 +912,66 @@ test('keep-alive is opt-in and never implicitly forwards the native password', (
 		'/relative'
 	])
 		expect(() => keepaliveConfig({ FH_KEEPALIVE_MODE: 'aggressive', FH_KEEPALIVE_URL: url })).toThrow();
+});
+
+test('keepalive.json keeps credential paths, and each tick reads the current credentials', async () => {
+	const root = fixture();
+	initialize(
+		{
+			FH_KEEPALIVE_MODE: 'always', FH_KEEPALIVE_URL: 'https://instance.example/api/info',
+			FH_KEEPALIVE_AUTH: 'opencode',
+			OPENCODE_SERVER_PASSWORD_FILE: passwordFile(root)
+		},
+		root
+	);
+	const stored = readFileSync(join(root, 'keepalive.json'), 'utf8');
+	expect(stored).toContain(passwordFile(root));
+	expect(stored).not.toContain('native-fixture');
+	expect(stored).not.toContain(Buffer.from('opencode:native-fixture').toString('base64'));
+	const sent: unknown[] = [];
+	const fetch = async (_url: string, init: RequestInit) => {
+		sent.push(init.headers);
+		return new Response(null);
+	};
+	await tick({ root, fetch });
+	writeFileSync(passwordFile(root), 'rotated-fixture\n');
+	await tick({ root, fetch });
+	expect(sent).toEqual([
+		{ Authorization: `Basic ${Buffer.from('opencode:native-fixture').toString('base64')}` },
+		{ Authorization: `Basic ${Buffer.from('opencode:rotated-fixture').toString('base64')}` }
+	]);
+
+	// A password supplied only in the environment stays there.
+	const env = { OPENCODE_SERVER_PASSWORD: 'environment-fixture' };
+	initialize(
+		{ FH_KEEPALIVE_MODE: 'always', FH_KEEPALIVE_URL: 'https://instance.example/api/info', FH_KEEPALIVE_AUTH: 'opencode', ...env },
+		root
+	);
+	expect(readFileSync(join(root, 'keepalive.json'), 'utf8')).not.toContain('environment-fixture');
+	sent.length = 0;
+	await tick({ root, fetch, env });
+	expect(sent).toEqual([
+		{ Authorization: `Basic ${Buffer.from('opencode:environment-fixture').toString('base64')}` }
+	]);
+
+	const file = join(root, 'authorization');
+	writeFileSync(file, 'Bearer first-synthetic\n', { mode: 0o600 });
+	initialize(
+		{ FH_KEEPALIVE_MODE: 'always', FH_KEEPALIVE_URL: 'https://example.invalid/', FH_KEEPALIVE_AUTHORIZATION_FILE: file },
+		root
+	);
+	expect(readFileSync(join(root, 'keepalive.json'), 'utf8')).not.toContain('first-synthetic');
+	sent.length = 0;
+	await tick({ root, fetch });
+	writeFileSync(file, 'Bearer second-synthetic\n');
+	await tick({ root, fetch });
+	expect(sent).toEqual([
+		{ Authorization: 'Bearer first-synthetic' },
+		{ Authorization: 'Bearer second-synthetic' }
+	]);
+	// An unreadable credential fails that heartbeat, not the next one.
+	rmSync(file);
+	expect(await tick({ root, fetch })).toMatchObject({ sent: false, degraded: true });
 });
 
 test('arbitrary endpoints accept a private authorization file; diagnostics never retain it', async () => {
@@ -1358,7 +1430,7 @@ test.each(['off', 'confirmed', 'aggressive', 'always'])(
 			{
 				FH_KEEPALIVE_MODE: mode,
 				FH_KEEPALIVE_URL: 'https://instance.example/api/info',
-				OPENCODE_SERVER_PASSWORD: 'native-fixture',
+				OPENCODE_SERVER_PASSWORD_FILE: passwordFile(root),
 				FH_CODEX_REMOTE: '0',
 				FH_CLAUDE_REMOTE: '0'
 			},
@@ -1414,7 +1486,7 @@ test.each(['confirmed', 'aggressive'])(
 			{
 				FH_KEEPALIVE_MODE: mode,
 				FH_KEEPALIVE_URL: 'https://instance.example/api/info',
-				OPENCODE_SERVER_PASSWORD: 'native-fixture',
+				OPENCODE_SERVER_PASSWORD_FILE: passwordFile(root),
 				FH_CODEX_REMOTE: '0',
 				FH_CLAUDE_REMOTE: '0'
 			},
@@ -1517,7 +1589,7 @@ test.each(['confirmed', 'aggressive'])(
 				{
 					FH_KEEPALIVE_MODE: mode,
 					FH_KEEPALIVE_URL: `http://127.0.0.1:${server.port}/heartbeat`,
-					OPENCODE_SERVER_PASSWORD: 'native-fixture',
+					OPENCODE_SERVER_PASSWORD_FILE: passwordFile(root),
 					OPENCODE_PORT: String(server.port),
 					FH_CODEX_REMOTE: '0',
 					FH_CLAUDE_REMOTE: '0'

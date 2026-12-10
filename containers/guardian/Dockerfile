@@ -64,14 +64,15 @@ COPY packages/guardian/src/assistant-client.ts \
      ./src/
 COPY containers/guardian/entrypoint.sh /usr/local/bin/fhold-guardian
 
+# Compose runs Guardian as the operator's UID, not fhold. That UID writes only
+# Bun's transpiler cache under HOME and the audit log; .config/opencode is a
+# read-only mount point. So only those two directories are world-writable.
 RUN test -n "$GUARDIAN_VERSION" \
     && usermod -l fhold -d /home/fhold bun \
     && groupmod -n fhold bun \
     && chmod 0755 /usr/local/bin/fhold-guardian \
-    && mkdir -p /home/fhold/.config/opencode \
-                /home/fhold/.local/share/opencode \
-                /opt/fhold/logs \
-    && chmod -R a+rwX /home/fhold /opt/fhold/logs
+    && mkdir -p /home/fhold/.config/opencode /opt/fhold/logs \
+    && chmod a+rwx /home/fhold /opt/fhold/logs
 
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

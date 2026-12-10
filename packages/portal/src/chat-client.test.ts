@@ -17,6 +17,16 @@ function response(status: string, fields: Record<string, unknown> = {}): ToolRes
 	};
 }
 
+// Guardian puts its snapshot in the progress notification's _meta, which the
+// SDK's progress parameter type does not declare.
+function progress(value: number, snapshot: ToolResult) {
+	const notification = {
+		progress: value,
+		_meta: { 'io.fwdslsh.fhold/agent': snapshot.structuredContent }
+	};
+	return notification;
+}
+
 function fixture() {
 	spyOn(Client.prototype, 'connect').mockResolvedValue(undefined);
 	const close = spyOn(Client.prototype, 'close').mockResolvedValue(undefined);
@@ -48,7 +58,7 @@ describe('Guardian portal job tracking', () => {
 			() => access.write(async () => { posts++; return { id: 'must-not-post' }; }),
 			() => access.write(async () => { current = { ...credential, key: 'rotated' }; }));
 		callTool.mockImplementation(async (_request, options) => {
-			options?.onprogress?.({ progress: 1, _meta: { 'io.fwdslsh.fhold/agent': response('running', { text: `${'a'.repeat(1900)}Private tail` }).structuredContent } });
+			options?.onprogress?.(progress(1, response('running', { text: `${'a'.repeat(1900)}Private tail` })));
 			await new Promise((resolve) => setTimeout(resolve, 0));
 			throw new SdkError(SdkErrorCode.ConnectionClosed, 'Interrupted after progress');
 		});
@@ -65,7 +75,7 @@ describe('Guardian portal job tracking', () => {
 		it(`stops inspection after access revocation in a ${notify ? 'progress notification' : 'response snapshot'}`, async () => {
 			const { chat, callTool } = fixture();
 			callTool.mockImplementation(async (_request, options) => {
-				if (notify) options?.onprogress?.({ progress: 1, _meta: { 'io.fwdslsh.fhold/agent': response('running').structuredContent } });
+				if (notify) options?.onprogress?.(progress(1, response('running')));
 				return response('running');
 			});
 			const onUpdate = mock(async () => { throw new PortalAccessError('Access revoked'); });
@@ -78,7 +88,7 @@ describe('Guardian portal job tracking', () => {
 	it('returns actionable input, records an explicit response and resumes the existing job', async () => {
 		const { chat, callTool } = fixture();
 		const prompt = {
-			kind: 'question',
+			kind: 'question' as const,
 			handle: 'interaction.handle',
 			questions: [
 				{
@@ -257,6 +267,33 @@ describe('Guardian portal job tracking', () => {
 		expect(callTool).toHaveBeenCalledTimes(2);
 	});
 
+	it('keeps the shared client for other in-flight calls when one call fails', async () => {
+		const { chat, callTool, close } = fixture();
+		const connect = spyOn(Client.prototype, 'connect').mockResolvedValue(undefined);
+		let finishOther: (() => void) | undefined;
+		callTool
+			.mockImplementationOnce(async () => {
+				await new Promise<void>((resolve) => {
+					finishOther = resolve;
+				});
+				return response('completed', { text: 'Other user result' });
+			})
+			.mockRejectedValueOnce(new SdkError(SdkErrorCode.RequestTimeout, 'Request timed out'))
+			.mockResolvedValueOnce(response('completed', { text: 'Next result' }));
+
+		const other = chat.chat('Other work', credential);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await expect(chat.respond(credential, { interaction: 'x', decision: 'reject' })).rejects.toThrow(
+			'Work may still be running'
+		);
+		expect(close).not.toHaveBeenCalled();
+		finishOther?.();
+		expect((await other).text).toBe('Other user result');
+		expect((await chat.chat('Next', credential)).text).toBe('Next result');
+		expect(connect).toHaveBeenCalledTimes(1);
+		expect(close).not.toHaveBeenCalled();
+	});
+
 	it('reconnects to the same job after transport failure without repeating the agent run', async () => {
 		const { chat, callTool, close } = fixture();
 		callTool
@@ -278,12 +315,7 @@ describe('Guardian portal job tracking', () => {
 		const { chat, callTool } = fixture();
 		callTool
 			.mockImplementationOnce(async (_request, options) => {
-				options?.onprogress?.({
-					progress: 0.25,
-					_meta: {
-						'io.fwdslsh.fhold/agent': response('running').structuredContent
-					}
-				});
+				options?.onprogress?.(progress(0.25, response('running')));
 				throw new SdkError(SdkErrorCode.RequestTimeout, 'Request timed out');
 			})
 			.mockResolvedValueOnce(response('completed', { text: 'Already completed' }));
@@ -299,13 +331,7 @@ describe('Guardian portal job tracking', () => {
 		const onUpdate = mock(async (_update: unknown) => {});
 		callTool
 			.mockImplementationOnce(async (_request, options) => {
-				options?.onprogress?.({
-					progress: 0.5,
-					_meta: {
-						'io.fwdslsh.fhold/agent': response('running', { text: 'Partial result' })
-							.structuredContent
-					}
-				});
+				options?.onprogress?.(progress(0.5, response('running', { text: 'Partial result' })));
 				throw new SdkError(SdkErrorCode.ConnectionClosed, 'Connection closed');
 			})
 			.mockRejectedValue(new SdkError(SdkErrorCode.RequestTimeout, 'Request timed out'));

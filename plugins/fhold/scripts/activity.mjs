@@ -311,36 +311,50 @@ export function keepaliveConfig(env, installed = includedRemotes()) {
 		(mode === 'opencode' && env.FH_KEEPALIVE_AUTHORIZATION_FILE)
 	)
 		throw Error('Choose FH_KEEPALIVE_AUTH=none|opencode or an authorization file');
-	const needsNativeAuth = heartbeatMode !== 'always' || mode === 'opencode';
-	const password =
-		needsNativeAuth &&
-		(env.OPENCODE_SERVER_PASSWORD ||
-			(env.OPENCODE_SERVER_PASSWORD_FILE &&
-				readFileSync(env.OPENCODE_SERVER_PASSWORD_FILE, 'utf8').replace(/[\r\n]/g, '')));
-	const opencodeAuthorization = password
-		? `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`
-		: undefined;
 	const opencodePort = heartbeatMode === 'always' ? 4096 : Number(env.OPENCODE_PORT || 4096);
 	if (!Number.isInteger(opencodePort) || opencodePort < 1 || opencodePort > 65535)
 		throw Error('Invalid native OpenCode port');
-	let authorization;
-	if (env.FH_KEEPALIVE_AUTHORIZATION_FILE) {
-		authorization = readFileSync(env.FH_KEEPALIVE_AUTHORIZATION_FILE, 'utf8').trim();
-		if (!authorization || /[\r\n]/.test(authorization) || authorization.length > 8192)
-			throw Error('Invalid keep-alive authorization file');
-	} else if (mode === 'opencode') {
-		if (!password) throw Error('OpenCode keep-alive authentication requires its native password');
-		authorization = opencodeAuthorization;
-	}
-	return {
+	// Store where the credentials live, never their values; each tick reads
+	// them again, so a rotated file is used without a new boot.
+	const config = {
 		enabled: true,
 		mode: heartbeatMode,
 		url: url.href,
-		authorization,
-		opencodeAuthorization,
+		auth: mode,
+		...(env.FH_KEEPALIVE_AUTHORIZATION_FILE
+			? { authorizationFile: env.FH_KEEPALIVE_AUTHORIZATION_FILE }
+			: {}),
+		...(env.OPENCODE_SERVER_PASSWORD_FILE
+			? { passwordFile: env.OPENCODE_SERVER_PASSWORD_FILE }
+			: {}),
 		opencodePort,
 		remotes: installed.filter((tool) => env[`FH_${tool.toUpperCase()}_REMOTE`] !== '0')
 	};
+	// Fail at boot, not on every tick, when a credential cannot be read.
+	nativeAuthorization(config, env);
+	heartbeatAuthorization(config, env);
+	return config;
+}
+
+function nativeAuthorization(config, env) {
+	if (config.mode === 'always' && config.auth !== 'opencode') return undefined;
+	const password =
+		env.OPENCODE_SERVER_PASSWORD ||
+		(config.passwordFile && readFileSync(config.passwordFile, 'utf8').replace(/[\r\n]/g, ''));
+	return password ? `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` : undefined;
+}
+
+function heartbeatAuthorization(config, env) {
+	if (config.authorizationFile) {
+		const authorization = readFileSync(config.authorizationFile, 'utf8').trim();
+		if (!authorization || /[\r\n]/.test(authorization) || authorization.length > 8192)
+			throw Error('Invalid keep-alive authorization file');
+		return authorization;
+	}
+	if (config.auth !== 'opencode') return undefined;
+	const authorization = nativeAuthorization(config, env);
+	if (!authorization) throw Error('OpenCode keep-alive authentication requires its native password');
+	return authorization;
 }
 
 // A normal idle unload preserves coverage, but its plugin can be disabled
@@ -351,7 +365,8 @@ export async function observedActivity(
 	root,
 	config,
 	fetch = globalThis.fetch,
-	probeWeb = webActivity
+	probeWeb = webActivity,
+	env = process.env
 ) {
 	const initial = activityObservation(root, config.remotes);
 	const lost = initial.reason === 'opencode-coverage-lost';
@@ -362,14 +377,15 @@ export async function observedActivity(
 	const web = lost ? undefined : await probeWeb();
 	if (web === 'unknown') return unavailable;
 	try {
-		if (!config.opencodeAuthorization) return unavailable;
+		const authorization = nativeAuthorization(config, env);
+		if (!authorization) return unavailable;
 		const signal = AbortSignal.timeout(5000);
 		const read = async (path) => {
 			const response = await fetch(`http://127.0.0.1:${config.opencodePort}/api${path}`, {
 				method: 'GET',
 				redirect: 'error',
 				signal,
-				headers: { Authorization: config.opencodeAuthorization }
+				headers: { Authorization: authorization }
 			});
 			if (!response.ok) {
 				await response.body?.cancel();
@@ -531,14 +547,15 @@ export function initialize(env = process.env, root = runtime()) {
 export async function tick({
 	root = runtime(),
 	fetch = globalThis.fetch,
-	nativeFetch = fetch
+	nativeFetch = fetch,
+	env = process.env
 } = {}) {
 	const config = JSON.parse(readFileSync(join(root, 'keepalive.json'), 'utf8'));
 	if (!config.enabled) return { enabled: false };
 	const observation =
 		config.mode === 'always'
 			? { activity: 'not-checked', reason: 'always-on' }
-			: await observedActivity(root, config, nativeFetch);
+			: await observedActivity(root, config, nativeFetch, undefined, env);
 	const state = observation.activity;
 	const result = {
 		enabled: true,
@@ -554,11 +571,12 @@ export async function tick({
 		(config.mode === 'aggressive' && state === 'unknown');
 	if (shouldSend) {
 		try {
+			const authorization = heartbeatAuthorization(config, env);
 			const response = await fetch(config.url, {
 				method: 'GET',
 				redirect: 'error',
 				signal: AbortSignal.timeout(5000),
-				headers: config.authorization ? { Authorization: config.authorization } : {}
+				headers: authorization ? { Authorization: authorization } : {}
 			});
 			await response.body?.cancel();
 			result.sent = response.ok;

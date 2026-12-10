@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 
 import {
 	OpenCode,
@@ -99,6 +99,7 @@ export interface AssistantClient {
 	): Promise<AssistantSession>;
 	listMessages(sessionId: string, limit: number, signal: AbortSignal): Promise<AssistantMessage[]>;
 	sessionStatus(sessionId: string, signal: AbortSignal): Promise<SessionStatus>;
+	activeSessions(signal: AbortSignal): Promise<ReadonlySet<string>>;
 	sessionDiff(sessionId: string, signal: AbortSignal): Promise<SnapshotFileDiff[]>;
 	runAsync(
 		sessionId: string,
@@ -124,7 +125,7 @@ export interface AssistantClient {
 		message: string | undefined,
 		signal: AbortSignal
 	): Promise<void>;
-	findText(pattern: string, signal: AbortSignal): Promise<WorkspaceTextMatch[]>;
+	findText(pattern: string, limit: number, signal: AbortSignal): Promise<WorkspaceTextMatch[]>;
 	findFiles(query: string, limit: number, signal: AbortSignal): Promise<string[]>;
 }
 
@@ -419,6 +420,11 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
 			return { type: response[sessionId] ? 'busy' : 'idle' };
 		},
 
+		async activeSessions(signal) {
+			const response = await client.session.active(callOptions(signal));
+			return new Set(Object.keys(response).filter((sessionId) => response[sessionId]));
+		},
+
 		async sessionDiff(sessionId, signal) {
 			requireSessionId(sessionId);
 			const response = await client.session.diff({ sessionID: sessionId }, callOptions(signal));
@@ -504,38 +510,44 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
 			);
 		},
 
-		async findText(pattern, signal) {
+		async findText(pattern, limit, signal) {
 			// V2 has no text-search route. Search Guardian's read-only workspace;
 			// Gateway still validates every result through its file boundary.
-			let stdout: string;
-			try {
-				({ stdout } = await promisify(execFile)(
-					'rg',
-					['--json', '--max-count', '20', '--max-filesize', '1M', '--', pattern, directory],
-					{ signal, timeout: timeoutMs, maxBuffer: MAX_UPSTREAM_RESPONSE_BYTES }
-				));
-			} catch (error) {
-				if (error && typeof error === 'object' && 'code' in error && error.code === 1) return [];
-				throw error;
-			}
-			return stdout
-				.split('\n')
-				.filter(Boolean)
-				.flatMap((line) => {
-					const value = JSON.parse(line) as {
-						type: string;
-						data: { path: { text: string }; line_number: number; lines: { text: string } };
-					};
-					return value.type === 'match'
-						? [
-								{
-									path: value.data.path.text,
-									line: value.data.line_number,
-									text: value.data.lines.text.slice(0, 2_000)
-								}
-							]
-						: [];
+			// Stream rg's output and stop at the caller's limit, so a large match
+			// set never has to be buffered.
+			const rg = spawn(
+				'rg',
+				['--json', '--max-count', '20', '--max-filesize', '1M', '--', pattern, directory],
+				{ signal, timeout: timeoutMs, stdio: ['ignore', 'pipe', 'ignore'] }
+			);
+			const exited = new Promise<number | null>((resolve, reject) => {
+				rg.once('error', reject);
+				rg.once('close', resolve);
+			});
+			exited.catch(() => {});
+			const matches: WorkspaceTextMatch[] = [];
+			for await (const line of createInterface({ input: rg.stdout })) {
+				if (!line) continue;
+				const value = JSON.parse(line) as {
+					type: string;
+					data: { path: { text: string }; line_number: number; lines: { text: string } };
+				};
+				if (value.type !== 'match') continue;
+				matches.push({
+					path: value.data.path.text,
+					line: value.data.line_number,
+					text: value.data.lines.text.slice(0, 2_000)
 				});
+				if (matches.length >= limit) {
+					rg.kill();
+					return matches;
+				}
+			}
+			const code = await exited;
+			// rg exits 1 for no matches and 2 when some files could not be read;
+			// partial results from the readable files are still valid matches.
+			if (code === 0 || code === 1 || (code === 2 && matches.length > 0)) return matches;
+			throw new Error(`rg failed with exit code ${code}`);
 		},
 
 		async findFiles(query, limit, signal) {

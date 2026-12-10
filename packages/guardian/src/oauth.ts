@@ -5,6 +5,7 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey, type JWTPayload } 
 import {
 	bearerToken,
 	findCredentialByUsername,
+	isCredentialUsername,
 	type AuthenticatedCredential
 } from './credentials.js';
 import { asRecord, exactKeys } from './http-util.js';
@@ -166,11 +167,7 @@ export function parseGuardianOAuthIdentityMap(value: unknown): GuardianOAuthIden
 			throw new Error('OAuth identity map contains an invalid record');
 		}
 		const issuer = httpsUrl('OAuth identity issuer', item.issuer);
-		if (
-			!boundedIdentifier(item.subject) ||
-			typeof item.username !== 'string' ||
-			!/^[a-z][a-z0-9._-]{0,63}$/.test(item.username)
-		) {
+		if (!boundedIdentifier(item.subject) || !isCredentialUsername(item.username)) {
 			throw new Error('OAuth identity map contains an invalid identity');
 		}
 		const key = `${issuer}\u0000${item.subject}`;
@@ -178,6 +175,10 @@ export function parseGuardianOAuthIdentityMap(value: unknown): GuardianOAuthIden
 		seen.add(key);
 		identities.push({ issuer, subject: item.subject, username: item.username });
 	}
+	identities.sort(
+		(left, right) =>
+			left.issuer.localeCompare(right.issuer) || left.subject.localeCompare(right.subject)
+	);
 	return { version: 1, identities };
 }
 

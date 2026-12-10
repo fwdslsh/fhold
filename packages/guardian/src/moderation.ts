@@ -47,9 +47,6 @@ function moderationPrompt(message: string, signals: ContentSignal[]): string {
 type ModelSelection = { providerID: string; id: string };
 type Generate = (prompt: string, model?: ModelSelection) => Promise<string>;
 
-// Earlier releases seeded this placeholder into the operator's file and setup
-// replaced it. It was never an operator choice, so it means "not set".
-const SEEDED_PLACEHOLDER = 'opencode/big-pickle';
 // After a Guardian model fails, use the Assistant's model directly for a while
 // instead of paying for the failing call (up to its timeout) on every request.
 const UNAVAILABLE_RETRY_MS = 5 * 60_000;
@@ -76,7 +73,6 @@ export function moderatorModel(
 		return undefined;
 	}
 	const selection = typeof config?.model === 'string' ? config.model : '';
-	if (selection === SEEDED_PLACEHOLDER) return undefined;
 	const separator = selection.indexOf('/');
 	if (separator < 1 || separator === selection.length - 1) return undefined;
 	return { providerID: selection.slice(0, separator), id: selection.slice(separator + 1) };

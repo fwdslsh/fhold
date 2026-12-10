@@ -206,7 +206,7 @@ function discordFixture() {
 		isTextBased: () => true,
 		send: post,
 		sendTyping: typing,
-		permissionsFor: mock(() => ({ has: () => true }))
+		permissionsFor: mock(() => ({ has: (): boolean => true }))
 	};
 	const channel = { id: '654321', isThread: () => false, isTextBased: () => true, send: post, sendTyping: typing };
 	const message = {
@@ -416,6 +416,21 @@ describe('Discord conversation UX', () => {
 		expect(fixture.message.react.mock.calls.map(([emoji]) => emoji)).toEqual(['🐚', '🔎']);
 		expect(cleared).toHaveBeenCalled();
 		expect(callTool).toHaveBeenCalledTimes(1);
+	});
+
+	it('preserves partial answers and reports unknown job status like Slack', async () => {
+		const fixture = discordFixture();
+		spyOn(McpClient.prototype, 'callTool')
+			.mockImplementationOnce(async (_request, options) => {
+				notify(options, { text: 'The search completed.' });
+				throw new SdkError(SdkErrorCode.RequestTimeout, 'Request timed out');
+			})
+			.mockRejectedValue(new SdkError(SdkErrorCode.ConnectionClosed, 'Connection closed'));
+		const portal = await discordPortal();
+		await portal.onMessage(fixture.message);
+		const final = fixture.posts.map((post) => post.content).join('\n');
+		expect(final).toContain('The search completed.');
+		expect(final).toContain('Work may still be running');
 	});
 
 	it('reuses an existing thread and accepts unmentioned followups with the same session', async () => {

@@ -12,16 +12,15 @@ import {
 	type Message
 } from 'discord.js';
 
-import { GuardianChatClient, portalFailureText } from './chat-client.js';
-import type { ChatUpdate, ChatResult } from './chat-client.js';
-import { PortalConnectionError } from './chat-client.js';
-import { DeliveryAccess, PortalDelivery, UnconfirmedDeliveryError } from './delivery.js';
+import { GuardianChatClient } from './chat-client.js';
+import { DeliveryAccess, PortalDelivery } from './delivery.js';
 import type { PortalCredential } from './credential-registry.js';
 import { ConversationStore } from './conversations.js';
 import { PortalCredentialRegistry, credentialConversationKey } from './credential-registry.js';
 import { ConversationQueue } from './queue.js';
 import { PortalInteractions, promptView, type PendingPrompt } from './interactions.js';
 import { toolEmoji } from './live-reply.js';
+import { deliverReply } from './reply-delivery.js';
 import {
 	createLogger,
 	errorMessage,
@@ -230,163 +229,66 @@ export class DiscordPortal {
 	}
 
 	private async runConversation(message: Message, channel: Message['channel'], key: string, credential: PortalCredential, delivery: PortalDelivery): Promise<void> {
-		await this.queue.run(key, async () => {
-			const access = new DeliveryAccess(delivery, () => this.credentials.forUser(message.author.id));
-			const currentCredential = () => access.credential();
-			// Renderer failures may be tolerated by MCP; authorization failures must
-			// still block every write, including cached and terminal answers.
-			const withAccess = <T>(action: () => Promise<T>) => access.write(action);
-			currentCredential();
-			if (delivery.record.state === 'submitted' || delivery.record.state === 'blocked') {
-				await this.blockDelivery(delivery, channel, 'Submission could not be confirmed. Check the original session in OpenCode; it was not repeated.');
-				log.warn('delivery_recovery_blocked', { message: delivery.record.reason });
-				return;
-			}
-			const post = async (content: string, components?: ActionRowBuilder<ButtonBuilder>[]) =>
-				withAccess(() => channel.isThread()
-					? channel.send({ content, components, allowedMentions: { parse: [] } })
-					: message.reply({ content, components, allowedMentions: { parse: [] } }));
-			const replies = new Map<string, Message>();
-			const fetchReply = async (id: string) => replies.get(id) ?? channel.messages.fetch(id);
-			let delivered = false;
-			let live;
-			try {
-				live = delivery.liveReply('answer', 1_900, async (text) => {
-					const reply = await post(text);
+		await this.queue.run(key, () => deliverReply(
+			{ adapter: 'discord', limit: 1_900, chat: this.chat, conversations: this.conversations, interactions: this.interactions, log },
+			{ delivery, key, user: message.author.id, credential, resolveCredential: () => this.credentials.forUser(message.author.id) },
+			(access) => {
+				const withAccess = <T>(action: () => Promise<T>) => access.write(action);
+				const post = async (content: string, components?: ActionRowBuilder<ButtonBuilder>[]) =>
+					withAccess(() => channel.isThread()
+						? channel.send({ content, components, allowedMentions: { parse: [] } })
+						: message.reply({ content, components, allowedMentions: { parse: [] } }));
+				const replies = new Map<string, Message>();
+				const fetchReply = async (id: string) => replies.get(id) ?? channel.messages.fetch(id);
+				const send = async (content: string, components?: ActionRowBuilder<ButtonBuilder>[]) => {
+					const reply = await post(content, components);
 					replies.set(reply.id, reply);
 					return { id: reply.id };
-				}, async (id, text) => {
+				};
+				const edit = async (id: string, content: string, components?: ActionRowBuilder<ButtonBuilder>[]) => {
 					const reply = await fetchReply(id);
-					return withAccess(() => reply.edit({ content: text, allowedMentions: { parse: [] } }));
-				});
-			} catch (error) {
-				await this.blockDelivery(delivery, channel, errorMessage(error));
-				log.warn('delivery_recovery_blocked', { error: errorMessage(error) });
-				return;
-			}
-			const reacted = new Set<string>();
-			let stopTyping: (() => void) | undefined = this.startTyping(channel);
-			const onUpdate = async (update: ChatUpdate) => {
-				currentCredential();
-				delivery.accepted(update.job, update.conversation);
-				this.conversations.set('discord', key, update.conversation);
-				this.interactions.working(key, message.author.id, credential, update.job);
-				if (update.status === 'running') stopTyping ??= this.startTyping(channel);
-				else {
+					return withAccess(() => reply.edit({ content, ...(components ? { components } : {}), allowedMentions: { parse: [] } }));
+				};
+				const reacted = new Set<string>();
+				let stopTyping: (() => void) | undefined;
+				const idle = () => {
 					stopTyping?.();
 					stopTyping = undefined;
-				}
-				for (const tool of update.tools) {
-					const emoji = toolEmoji(tool.name).discord;
-					if (reacted.has(emoji)) continue;
-					reacted.add(emoji);
-					void message
-						.react(emoji)
-						.catch((error) => log.warn('reaction_failed', { error: errorMessage(error) }));
-				}
-				await live.update(update.text);
-			};
-			try {
-				let result: ChatResult;
-				if (delivery.record.state === 'complete') {
-					result = { text: delivery.record.result ?? '', conversation: delivery.record.conversation ?? '' };
-				} else if (delivery.record.job) {
-					result = await this.chat.resume(delivery.record.job, credential, onUpdate);
-				} else {
-					const input = delivery.record.input!;
-					// Establish an editable platform message before accepting native
-					// work, so a lost posting response cannot strand an accepted job.
-					await live.update('Working…', true);
-					delivery.submitting();
-					result = await this.chat.chat(input, credential, this.conversations.get('discord', key), onUpdate);
-				}
-				while (result.pending) {
-					currentCredential();
-					stopTyping?.();
-					stopTyping = undefined;
-					this.conversations.set('discord', key, result.conversation);
-					const previous = this.interactions.forKey(key);
-					const prompt = this.interactions.open(key, message.author.id, credential, result);
-					if (!prompt) break;
-					if (previous && previous.id !== prompt.id)
-						await this.refreshPrompt(previous).catch((error) =>
-							log.warn('prompt_update_failed', { error: errorMessage(error) })
-						);
-					if (!this.promptMessages.has(prompt.id)) {
-						const view = promptView(prompt).text;
-						const last = splitMessage(view, 1_900).at(-1);
-						delivery.refreshPrompt();
-						const promptReply = delivery.liveReply('prompt', 1_900, async (content) => {
-							const sent = await post(content, content === last ? this.promptComponents(prompt) : []);
-							replies.set(sent.id, sent);
-							return { id: sent.id };
-						}, async (id, content) => {
-							const reply = await fetchReply(id);
-							return withAccess(() => reply.edit({ content, components: content === last ? this.promptComponents(prompt) : [], allowedMentions: { parse: [] } }));
-						});
-						await promptReply.update(view, true);
-						const receipts = delivery.record.messages.prompt;
-						const lastIndex = splitMessage(view, 1_900).length - 1;
-						for (const receipt of receipts.slice(lastIndex + 1)) {
-							const reply = await fetchReply(receipt.id!);
-							await withAccess(() => reply.edit({ content: 'Previous controls closed. Use the current controls above.', components: [], allowedMentions: { parse: [] } }));
+				};
+				return {
+					post: (text) => send(text),
+					edit: (id, text) => edit(id, text),
+					postPrompt: (prompt, text, controls) => send(text, controls ? this.promptComponents(prompt) : []),
+					editPrompt: (prompt, id, text, controls) => edit(id, text, controls ? this.promptComponents(prompt) : []),
+					closeControls: (id, text) => edit(id, text, []),
+					showPrompt: async (prompt, id) => {
+						this.promptMessages.set(prompt.id, { message: await fetchReply(id), access, questionIndex: prompt.questionIndex, post });
+					},
+					hasPrompt: (id) => this.promptMessages.has(id),
+					forgetPrompt: (id) => this.promptMessages.delete(id),
+					refreshPrompt: (prompt) => this.refreshPrompt(prompt),
+					progress: async (update) => {
+						if (update.status === 'running') stopTyping ??= this.startTyping(channel);
+						else idle();
+						for (const tool of update.tools) {
+							const emoji = toolEmoji(tool.name).discord;
+							if (reacted.has(emoji)) continue;
+							reacted.add(emoji);
+							void message
+								.react(emoji)
+								.catch((error) => log.warn('reaction_failed', { error: errorMessage(error) }));
 						}
-						const sent = await fetchReply(receipts[lastIndex].id!);
-						delivery.prompt(sent.id, prompt.questionIndex);
-						this.promptMessages.set(prompt.id, {
-							message: sent,
-							access,
-							questionIndex: prompt.questionIndex,
-							post
-						});
-					}
-					if ((await this.interactions.wait(prompt)) === 'cancelled') break;
-					result = await this.chat.resume(prompt.job, currentCredential(), onUpdate);
-				}
-				currentCredential();
-				if (!this.interactions.cancelled(key)) {
-					this.conversations.set('discord', key, result.conversation);
-					delivery.complete(result.text, result.conversation);
-					await live.update(result.text, true);
-					delivered = true;
-				} else {
-					delivery.complete('Work stopped.', result.conversation);
-					await live.update('Work stopped.', true);
-					delivered = true;
-				}
-			} catch (error) {
-				log.warn('conversation_failed', { userId: message.author.id, error: errorMessage(error) });
-				if (access.revoked) return;
-				if (error instanceof UnconfirmedDeliveryError) {
-					await this.blockDelivery(delivery, channel, error.message);
-				}
-				else if (delivery.record.state !== 'complete') {
-					const text = this.interactions.cancelled(key) ? 'Work stopped.' : portalFailureText(error);
-					const tracking = Boolean(error instanceof PortalConnectionError && delivery.record.job);
-					if (!tracking) delivery.complete(text);
-					await live.update(text, true);
-					delivered = !tracking;
-				}
-			} finally {
-				stopTyping?.();
-				const pending = this.interactions.forKey(key);
-				this.interactions.close(key);
-				try { currentCredential(); } catch { /* Never edit private replies after revocation. */ }
-				if (!access.revoked) {
-					if (pending)
-						await this.refreshPrompt(pending).catch((error) =>
-							log.warn('prompt_update_failed', { error: errorMessage(error) })
-						);
-					if (!pending && delivery.record.prompt) {
-						const reply = await fetchReply(delivery.record.prompt.message);
-						await withAccess(() => reply.edit({ content: 'Previous controls closed. Use the current response or controls.', components: [], allowedMentions: { parse: [] } }))
-							.catch((error) => log.warn('prompt_update_failed', { error: errorMessage(error) }));
-					}
-					if (delivered && !access.revoked) delivery.finish();
-				}
-				if (pending && access.revoked) this.promptMessages.delete(pending.id);
+						return update.text;
+					},
+					start: () => {
+						stopTyping = this.startTyping(channel);
+					},
+					waiting: idle,
+					end: idle,
+					block: (reason) => this.blockDelivery(delivery, channel, reason)
+				};
 			}
-		});
+		));
 	}
 
 	private async blockDelivery(delivery: PortalDelivery, channel: Message['channel'], reason: string): Promise<void> {

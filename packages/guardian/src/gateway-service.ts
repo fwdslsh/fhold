@@ -174,14 +174,9 @@ function publicError(error: unknown): GatewayError {
 	return new GatewayError('Assistant is unavailable.', 'assistant_unavailable');
 }
 
-function uriPath(uri: string): string {
-	try {
-		const url = new URL(uri);
-		if (url.protocol === 'file:') return decodeURIComponent(url.pathname).replace(/^\/work\//, '');
-	} catch {
-		// Fall through to the plain path normalization below.
-	}
-	return uri.replace(/^\/work\//, '').replace(/^work\//, '');
+function workspaceRelative(path: string, root: string): string {
+	const prefix = `${root.replace(/\/+$/, '')}/`;
+	return path.startsWith(prefix) ? path.slice(prefix.length) : path;
 }
 
 function createMessageId(now: number): string {
@@ -241,6 +236,7 @@ export class GatewayService {
 	private readonly moderate: (message: string) => Promise<ModerationResult>;
 	private readonly now: () => number;
 	private readonly workspace: WorkspaceAccess;
+	private readonly workspaceRoot: string;
 	private readonly startingSessions = new Set<string>();
 
 	constructor(principal: CredentialClass, options: GatewayServiceOptions = {}) {
@@ -251,9 +247,8 @@ export class GatewayService {
 		this.handleKey = options.handleKey ?? readHandleKey();
 		this.moderate = options.moderate ?? ((message) => moderateMessage(message));
 		this.now = options.now ?? Date.now;
-		this.workspace =
-			options.workspace ??
-			createWorkspaceAccess(options.workspaceRoot ?? Bun.env.FH_ASSISTANT_DIRECTORY ?? '/work');
+		this.workspaceRoot = options.workspaceRoot ?? Bun.env.FH_ASSISTANT_DIRECTORY ?? '/work';
+		this.workspace = options.workspace ?? createWorkspaceAccess(this.workspaceRoot);
 	}
 
 	private requireReady(): void {
@@ -357,12 +352,16 @@ export class GatewayService {
 
 	private async statusFor(session: AssistantSession, signal: AbortSignal): Promise<PublicSession> {
 		const status = await this.assistant.sessionStatus(session.id, signal);
+		return this.publicSession(session, status.type);
+	}
+
+	private publicSession(session: AssistantSession, status: PublicSession['status']): PublicSession {
 		return {
 			handle: this.sessionHandle(session.id),
 			title: session.title,
 			createdAt: session.createdAt,
 			updatedAt: session.updatedAt,
-			status: status.type,
+			status,
 			...(session.parentId ? { parent: this.sessionHandle(session.parentId) } : {})
 		};
 	}
@@ -534,7 +533,14 @@ export class GatewayService {
 		progress?: AgentProgress
 	): Promise<AgentRunResult> {
 		const stopAt = this.now() + bounded(waitMs, DEFAULT_WAIT_MS, MAX_WAIT_MS);
-		let result = await this.inspectJob(job, jobHandle, signal);
+		// The job is already accepted. An Assistant inspection failure does not
+		// mean the job failed, so report it as running and let the caller poll.
+		const inspect = () =>
+			this.inspectJob(job, jobHandle, signal).catch((error): AgentRunResult => {
+				if (error instanceof GatewayError || signal.aborted) throw error;
+				return { status: 'running', session: this.sessionHandle(job.sessionId), job: jobHandle };
+			});
+		let result = await inspect();
 		let previous = '';
 		const report = async () => {
 			// Refreshed opaque handles differ even when the work has not changed.
@@ -556,7 +562,7 @@ export class GatewayService {
 			}).catch((error) => {
 				throw signal.aborted ? signal.reason : error;
 			});
-			result = await this.inspectJob(job, jobHandle, signal);
+			result = await inspect();
 			await report();
 		}
 		return result;
@@ -589,10 +595,6 @@ export class GatewayService {
 		if (this.startingSessions.has(session.id)) {
 			throw new GatewayError('This session already has an active agent run.', 'busy');
 		}
-		const currentStatus = await this.assistant.sessionStatus(session.id, signal);
-		if (currentStatus.type !== 'idle') {
-			throw new GatewayError('This session already has an active agent run.', 'busy');
-		}
 		const startedAt = this.now();
 		const messageId = createMessageId(startedAt);
 		const job = {
@@ -601,8 +603,14 @@ export class GatewayService {
 			messageId
 		};
 		const jobHandle = createJobHandle(job, this.principal, this.handleKey, this.now());
+		// Claim the session before the first await, so a concurrent run on the
+		// same session sees it as busy.
 		this.startingSessions.add(session.id);
 		try {
+			const currentStatus = await this.assistant.sessionStatus(session.id, signal);
+			if (currentStatus.type !== 'idle') {
+				throw new GatewayError('This session already has an active agent run.', 'busy');
+			}
 			await progress?.(0.2, 'Submitting work to the agent');
 			// A credential can change policy while retaining the same principal and
 			// session handle. Refresh context authority before every native turn.
@@ -693,7 +701,11 @@ export class GatewayService {
 				hasGuardianOwnership(session.metadata, session.id, this.principal, this.handleKey)
 			)
 			.slice(0, requested);
-		return Promise.all(owned.map((session) => this.statusFor(session, signal)));
+		// One native activity read covers every listed session.
+		const active = await this.assistant.activeSessions(signal);
+		return owned.map((session) =>
+			this.publicSession(session, active.has(session.id) ? 'busy' : 'idle')
+		);
 	}
 
 	async getSession(
@@ -780,13 +792,15 @@ export class GatewayService {
 			};
 		}
 		if (mode === 'text') {
-			const matches = await this.assistant.findText(safeQuery, signal);
+			const matches = await this.assistant.findText(safeQuery, MAX_SEARCH_SCAN, signal);
 			const safeMatches: Array<{ path: string; line: number; text: string }> = [];
 			const files = new Map<string, string | null>();
 			for (const match of matches.slice(0, MAX_SEARCH_SCAN)) {
-				const path = uriPath(match.path);
+				const path = workspaceRelative(match.path, this.workspaceRoot);
 				const checked = workspacePath(path);
-				if (!checked.ok || !match.text) continue;
+				// rg reports the matched line with its line terminator.
+				const text = match.text.replace(/\r?\n$/, '');
+				if (!checked.ok || !text) continue;
 				if (!files.has(checked.path)) {
 					if (files.size >= MAX_SEARCH_FILES) continue;
 					try {
@@ -798,11 +812,11 @@ export class GatewayService {
 					}
 				}
 				const content = files.get(checked.path);
-				if (content?.includes(match.text)) {
+				if (content?.includes(text)) {
 					safeMatches.push({
 						path: checked.path,
 						line: match.line,
-						text: match.text.slice(0, 2_000)
+						text: text.slice(0, 2_000)
 					});
 				}
 				if (safeMatches.length >= maximum) break;

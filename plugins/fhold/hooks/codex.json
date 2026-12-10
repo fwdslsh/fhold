@@ -33,17 +33,6 @@
 				]
 			}
 		],
-		"PostToolUse": [
-			{
-				"hooks": [
-					{
-						"type": "command",
-						"command": "node \"${PLUGIN_ROOT}/scripts/activity.mjs\" hook codex",
-						"timeout": 3
-					}
-				]
-			}
-		],
 		"SubagentStart": [
 			{
 				"hooks": [

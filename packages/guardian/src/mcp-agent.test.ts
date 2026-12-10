@@ -86,6 +86,15 @@ class FakeAssistant implements AssistantClient {
 		return this.statuses.get(sessionId) ?? { type: 'idle' };
 	}
 
+	activeReads = 0;
+
+	async activeSessions(): Promise<ReadonlySet<string>> {
+		this.activeReads += 1;
+		return new Set(
+			[...this.statuses].filter(([, status]) => status.type !== 'idle').map(([id]) => id)
+		);
+	}
+
 	async sessionDiff(): Promise<SnapshotFileDiff[]> {
 		return [{ file: 'src/index.ts', additions: 2, deletions: 1, status: 'modified' }];
 	}
@@ -151,7 +160,6 @@ class FakeAssistant implements AssistantClient {
 			files: ['src/index.ts'],
 			cost: 0.01,
 			tokens: {
-				total: 8,
 				input: 4,
 				output: 4,
 				reasoning: 0,
@@ -200,9 +208,10 @@ class FakeAssistant implements AssistantClient {
 	}
 
 	async findText(): Promise<Array<{ path: string; line: number; text: string }>> {
+		// Real rg --json output: absolute paths and newline-terminated lines.
 		return [
-			{ path: 'src/index.ts', line: 4, text: 'export const value = 1' },
-			{ path: '.env', line: 1, text: 'SECRET=x' }
+			{ path: '/work/src/index.ts', line: 4, text: 'export const value = 1\n' },
+			{ path: '/work/.env', line: 1, text: 'SECRET=x\n' }
 		];
 	}
 
@@ -277,9 +286,13 @@ describe('full fhold MCP gateway', () => {
 				handleKey: 'k'.repeat(64),
 				moderate: allow
 			});
+			// A 1 s socket idle timeout stands in for Bun's 10 s default. Bun checks
+			// idle sockets on a 4 s tick, so an unprotected stream closes at about
+			// 4 s; the 5 s quiet run outlasts that without waiting 13 s.
 			const server = startGuardian({
 				port: 0,
 				hostname: '127.0.0.1',
+				idleTimeout: 1,
 				dependencies: {
 					authenticate: (request) =>
 						request.headers.get('authorization') === 'Bearer test' ? principal : null,
@@ -318,13 +331,13 @@ describe('full fhold MCP gateway', () => {
 								timer = setTimeout(() => {
 									const sessionId = [...assistant.sessions.keys()][0];
 									assistant.complete(sessionId, 'Quiet work completed');
-								}, 13_000);
+								}, 5_000);
 							}
 						}
 					}
 				);
 				expect(body(result)).toMatchObject({ status: 'completed', text: 'Quiet work completed' });
-				expect(Date.now() - started).toBeGreaterThan(12_000);
+				expect(Date.now() - started).toBeGreaterThan(4_500);
 				expect(submitted).toHaveBeenCalledTimes(1);
 			} finally {
 				clearTimeout(timer);
@@ -525,6 +538,105 @@ describe('full fhold MCP gateway', () => {
 		}
 	});
 
+	it('reads native session activity once per session list', async () => {
+		const assistant = new FakeAssistant();
+		const { client, server } = await connect({
+			assistant,
+			handleKey: 'k'.repeat(64),
+			policy: 'full',
+			moderate: allow
+		});
+		for (const message of ['one', 'two']) {
+			await client.callTool({ name: 'fhold.agent.run', arguments: { message, waitMs: 0 } });
+		}
+		assistant.runMode = 'running';
+		await client.callTool({ name: 'fhold.agent.run', arguments: { message: 'three', waitMs: 0 } });
+		assistant.activeReads = 0;
+		const listed = await client.callTool({ name: 'fhold.session.list', arguments: {} });
+		const statuses = (body(listed).sessions as Array<{ status: string }>).map(
+			(session) => session.status
+		);
+		expect(statuses).toEqual(['idle', 'idle', 'busy']);
+		expect(assistant.activeReads).toBe(1);
+		await client.close();
+		await server.close();
+	});
+
+	it('keeps an accepted job running when the Assistant cannot be inspected', async () => {
+		const assistant = new FakeAssistant();
+		assistant.runMode = 'running';
+		const { client, server } = await connect({
+			assistant,
+			handleKey: 'k'.repeat(64),
+			policy: 'full',
+			moderate: allow
+		});
+		const pendingQuestions = assistant.pendingQuestions.bind(assistant);
+		assistant.pendingQuestions = async () => {
+			throw new Error('Assistant restarting');
+		};
+		const run = await client.callTool({
+			name: 'fhold.agent.run',
+			arguments: { message: 'long task', waitMs: 0 }
+		});
+		expect(run.isError).not.toBe(true);
+		const accepted = body(run);
+		expect(accepted).toMatchObject({ status: 'running' });
+		expect(typeof accepted.job).toBe('string');
+		const polled = await client.callTool({
+			name: 'fhold.job.get',
+			arguments: { job: accepted.job, waitMs: 0 }
+		});
+		expect(body(polled)).toMatchObject({ status: 'running', job: accepted.job });
+
+		assistant.pendingQuestions = pendingQuestions;
+		assistant.complete([...assistant.sessions.keys()][0], 'done');
+		const finished = await client.callTool({
+			name: 'fhold.job.get',
+			arguments: { job: accepted.job, waitMs: 0 }
+		});
+		expect(body(finished)).toMatchObject({ status: 'completed', text: 'done' });
+		await client.close();
+		await server.close();
+	});
+
+	it('admits only one of two concurrent runs on the same session', async () => {
+		const assistant = new FakeAssistant();
+		const { client, server } = await connect({
+			assistant,
+			handleKey: 'k'.repeat(64),
+			policy: 'full',
+			moderate: allow
+		});
+		const first = body(
+			await client.callTool({ name: 'fhold.agent.run', arguments: { message: 'hello', waitMs: 0 } })
+		);
+		assistant.runMode = 'running';
+		// A slow native status check widens the window between the busy check
+		// and the claim; both runs reach it before either one finishes it.
+		const status = assistant.sessionStatus.bind(assistant);
+		assistant.sessionStatus = async (sessionId) => {
+			const current = await status(sessionId);
+			await Bun.sleep(50);
+			return current;
+		};
+		const submitted = spyOn(assistant, 'runAsync');
+		const run = () =>
+			client.callTool({
+				name: 'fhold.agent.run',
+				arguments: { message: 'concurrent', session: first.session, waitMs: 0 }
+			});
+		const results = await Promise.all([run(), run()]);
+		expect(submitted).toHaveBeenCalledTimes(1);
+		expect(results.filter((result) => result.isError)).toHaveLength(1);
+		expect(results.map((result) => result.isError ? 'busy' : body(result).status).sort()).toEqual([
+			'busy',
+			'running'
+		]);
+		await client.close();
+		await server.close();
+	});
+
 	it('runs and resumes an owned agent session with opaque handles', async () => {
 		const assistant = new FakeAssistant();
 		const { client, server } = await connect({
@@ -600,7 +712,9 @@ describe('full fhold MCP gateway', () => {
 		const workspace = await client.readResource({
 			uri: 'fhold://workspace/src/index.ts'
 		});
-		expect(workspace.contents[0]?.text).toContain('contents:src/index.ts');
+		expect(workspace.contents[0]).toMatchObject({
+			text: expect.stringContaining('contents:src/index.ts')
+		});
 		const search = await client.callTool({
 			name: 'fhold.workspace.search',
 			arguments: { mode: 'text', query: 'value' }
@@ -735,7 +849,7 @@ describe('full fhold MCP gateway', () => {
 				verdict: 'block',
 				reason: 'injection',
 				source: 'llm',
-				signals: ['injection'],
+				signals: ['injection_phrase'],
 				score: 9
 			})
 		});
@@ -750,6 +864,30 @@ describe('full fhold MCP gateway', () => {
 			arguments: { path: '.env' }
 		});
 		expect(secret.isError).toBe(true);
+		await client.close();
+		await server.close();
+	});
+
+	it('maps text matches from the configured workspace directory', async () => {
+		const assistant = new FakeAssistant();
+		assistant.findText = async () => [
+			{ path: '/srv/workspace/src/index.ts', line: 4, text: 'export const value = 1\n' }
+		];
+		const { client, server } = await connect({
+			assistant,
+			handleKey: 'k'.repeat(64),
+			policy: 'read',
+			moderate: allow,
+			workspaceRoot: '/srv/workspace'
+		});
+		const search = await client.callTool({
+			name: 'fhold.workspace.search',
+			arguments: { mode: 'text', query: 'value' }
+		});
+		expect(body(search)).toEqual({
+			mode: 'text',
+			matches: [{ path: 'src/index.ts', line: 4, text: 'export const value = 1' }]
+		});
 		await client.close();
 		await server.close();
 	});

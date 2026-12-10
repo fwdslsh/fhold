@@ -67,6 +67,14 @@ function interrupted(error: unknown): boolean {
 	);
 }
 
+// The transport itself is gone; every call on the client has already failed.
+function transportClosed(error: unknown): boolean {
+	return (
+		error instanceof SdkError &&
+		[SdkErrorCode.ConnectionClosed, SdkErrorCode.NotConnected].includes(error.code)
+	);
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
 	return value !== null && typeof value === 'object' && !Array.isArray(value)
 		? (value as Record<string, unknown>)
@@ -289,9 +297,14 @@ export class GuardianChatClient {
 				return result;
 			} catch (error) {
 				await delivery;
-				const slot = this.connections.get(credential.username);
-				if (client && slot?.client === client) this.connections.delete(credential.username);
-				await client?.close().catch(() => {});
+				// Everyone on this credential shares the client and Guardian is
+				// stateless, so one failed call leaves it usable. Drop it only when
+				// its transport is gone; closing it otherwise rejects others' calls.
+				if (client && transportClosed(error)) {
+					const slot = this.connections.get(credential.username);
+					if (slot?.client === client) this.connections.delete(credential.username);
+					await client.close().catch(() => {});
+				}
 				if (accessFailure) throw accessFailure;
 				if (!interrupted(error)) throw error;
 				if (!canRecover || !job || attempt >= 2) throw new PortalConnectionError();
