@@ -46,6 +46,20 @@
 	display: grid;
 	gap: var(--space-md);
 }
+/* Numbered steps: what to do, then the button that does it. */
+.connection-steps {
+	display: grid;
+	gap: var(--space-md);
+	margin: 0;
+	padding-inline-start: var(--space-lg);
+}
+.connection-steps > li > div {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--space-sm) var(--space-md);
+}
 .setting-row {
 	display: flex;
 	align-items: center;

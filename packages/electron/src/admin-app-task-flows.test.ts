@@ -135,7 +135,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		await open('advanced-access');
 		await page.locator('[data-detail-target="connection-keys"]').click();
 		expect(await page.locator('#view-connections #connection-keys').isVisible()).toBe(true);
-		await page.locator('#page-breadcrumb li:nth-last-child(2) a').filter({ hasText: /^Saved connections$/ }).click();
+		await page.locator('#page-breadcrumb li:nth-last-child(2) a').filter({ hasText: /^Saved app connections$/ }).click();
 		await page.locator('#saved-access').waitFor({ state: 'visible' });
 		expect(await page.locator('#saved-access').isVisible()).toBe(true);
 		await page.locator('[data-new-saved-access]').click();

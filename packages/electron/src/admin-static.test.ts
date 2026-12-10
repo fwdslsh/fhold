@@ -2084,7 +2084,7 @@ describe('Admin static security boundary', () => {
 		control('remote-sandbox').listeners.get('change')?.({});
 		expect(control('remote-sandbox-help').textContent).toContain('every file, credential');
 		expect(control('remote-sandbox-help').textContent).toContain(
-			'Task permissions follow the instance policy'
+			'Task permissions follow the assistant’s policy'
 		);
 		expect(control('remote-trust').checked).toBe(false);
 		control('remote-sandbox').value = 'workspace-write';
@@ -2100,7 +2100,10 @@ describe('Admin static security boundary', () => {
 				)
 			);
 		expect(html).toContain('<h2 tabindex="-1" class="task-title">Claude Desktop</h2>');
-		expect(html).toMatch(/id="claude-fields"[^>]*data-navigation="Claude"/);
+		// Claude Desktop and Claude Code are rows of the Apps index, not of a Claude hub.
+		expect(html).not.toContain('data-navigation="Claude"');
+		for (const id of ['claude-desktop-page', 'claude-remote-page'])
+			expect(html).toMatch(new RegExp(`<section id="${id}" data-navigation-group="Clients"`));
 		expect(html).toContain('data-title="Claude Code"');
 		for (const tool of ['claude', 'codex']) {
 			const button = new Control();
@@ -2137,7 +2140,7 @@ describe('Admin static security boundary', () => {
 		button.listeners.get('click')?.({});
 		expect(control('remote-dialog').open).toBe(true);
 		expect(control('remote-heading').textContent).toBe(
-			'Set up Claude remote connection (experimental)'
+			'Set up Claude remote access (experimental)'
 		);
 		expect(control('remote-trust').checked).toBe(false);
 		expect(control('remote-sandbox-field').hidden).toBe(true);
@@ -4487,9 +4490,9 @@ describe('Admin renderer behavior', () => {
 
 	it('routes app shortcuts to Connections; browser tests verify the dedicated editor', () => {
 		state.currentSnapshot = normalizedSnapshot();
-		showConnectionApp('claude');
+		showConnectionApp('codex');
 		expect(state.currentView).toBe('connections');
-		expect(html).toContain('<section id="claude-connection"');
+		expect(html).not.toContain('id="claude-connection"');
 		expect(control('opencode-connection').open).toBe(false);
 		showConnectionApp('not-an-app');
 		expect(state.currentView).toBe('connections');
@@ -4614,8 +4617,8 @@ describe('Admin renderer behavior', () => {
 			}
 		};
 		renderRemoteStatus(snapshot);
-		expect(control('codex-remote-status').textContent).toContain('Unavailable for this instance');
-		expect(control('claude-remote-status').textContent).toBe('Unavailable for this instance');
+		expect(control('codex-remote-status').textContent).toContain('Unavailable for this assistant');
+		expect(control('claude-remote-status').textContent).toBe('Unavailable for this assistant');
 	});
 
 	it('exposes remote startup disable without treating pending intent as worker status', () => {

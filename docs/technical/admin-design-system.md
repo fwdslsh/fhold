@@ -222,7 +222,7 @@ Logs and installation details remain under System, not on a separate cloud page.
   operations, availability checks and confirmations. Docker's cohort label is
   not an exact update target.
 - **AI model:** the selected model and provider with one Change model action, followed
-  by Connections with Add and Edit. The editor replaces both sections; destructive
+  by Provider connections with Add and Edit. The editor replaces both sections; destructive
   connection actions belong inside Edit. One centralized loading/access/error state
   replaces the entire form when settings cannot be read. Unknown inventory is never
   presented as an empty configuration. Preserve drafts across transient failures;

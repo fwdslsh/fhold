@@ -101,6 +101,24 @@
 	gap: var(--space-lg);
 	padding-block: var(--space-lg);
 }
+/* The title and the assistant's state share the first line; the state reads at heading size. */
+.overview-heading {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--space-sm) var(--space-md);
+}
+.overview-heading h1 {
+	margin: 0;
+	font-size: var(--text-title);
+	line-height: 1.12;
+	letter-spacing: -0.025em;
+	font-weight: var(--weight-emphasis);
+}
+.overview-heading .status-badge {
+	font-size: var(--text-section);
+	font-weight: var(--weight-emphasis);
+}
 .overview-workspace {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -446,11 +464,6 @@ code {
 	> [data-navigation-index] {
 	display: none;
 }
-.connection-method > h3 > span:first-child {
-	font-size: var(--text-body);
-	font-weight: var(--weight-medium);
-	color: var(--ink);
-}
 
 .connection-values {
 	display: grid;
@@ -501,16 +514,6 @@ code {
 	margin: 0 0 12px;
 }
 
-.mapping-row {
-	display: grid;
-	grid-template-columns: minmax(140px, 1fr) minmax(180px, 0.8fr);
-	align-items: center;
-	gap: 16px;
-	padding: 12px 0;
-	border-bottom: 1px solid var(--border-soft);
-	background: transparent;
-}
-
 .permission-options {
 	display: grid;
 	gap: 8px;
@@ -559,29 +562,11 @@ code {
 	gap: 0;
 	margin: 0;
 }
-.mapping-row > span {
-	min-width: 0;
-	overflow-wrap: anywhere;
-}
-.mapping-actions {
-	display: flex;
-	justify-content: flex-end;
-	flex-wrap: wrap;
-	gap: 8px;
-	margin: 0;
-}
 @media (max-width: 520px) {
 	.service {
 		align-items: flex-start;
 		flex-direction: column;
 		gap: 8px;
-	}
-
-		.mapping-actions {
-		justify-content: flex-start;
-	}
-	.mapping-row {
-		grid-template-columns: minmax(0, 1fr);
 	}
 		}
 
@@ -1002,6 +987,10 @@ body[data-busy="true"] #main-content {
 }
 .provider-connection-choice > button {
 	flex: 0 0 auto;
+}
+#provider-edit-model {
+	padding-bottom: 0;
+	border-bottom: 0;
 }
 .provider-field-caption {
 	font-size: var(--text-label);
@@ -1894,9 +1883,6 @@ body[data-admin-settings="true"]
 	display: flex;
 	flex-wrap: wrap;
 	gap: 12px;
-	margin-top: var(--space-lg);
-	padding-top: var(--space-md);
-	border-top: 1px solid var(--border-soft);
 }
 #mcp-connection .app-connection-body > [data-navigation-index] > button {
 	padding: 10px 14px;
@@ -2010,10 +1996,18 @@ body[data-active-view="provider"]
 	> :is(h2, .detail-back, .section-heading) {
 	display: none;
 }
-#knowledge-fields {
-	flex: none;
-	max-width: 100%;
-	margin-left: auto;
+/* The embedded UI fills the view; its notes keep the page gutter of the header. */
+#knowledge-fields,
+#knowledge-status {
+	margin-inline: var(--page-gutter);
+}
+#knowledge-status:not([hidden]) {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-md);
+}
+#knowledge-message {
+	margin: 0;
 }
 body[data-active-view="knowledge"] .app-shell {
 	height: 100dvh;
@@ -2040,8 +2034,10 @@ body[data-active-view="knowledge"] #main-content {
 	min-width: 0;
 	min-height: 0;
 	gap: 0;
+	grid-template-rows: auto auto minmax(0, 1fr);
 }
 #knowledge-viewport {
+	grid-row: 3;
 	min-width: 0;
 	min-height: 0;
 	overflow: hidden;

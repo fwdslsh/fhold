@@ -20,7 +20,7 @@ establish real host, authentication, recovery or model readiness.
 | Folder picker | `remote-directory-dialog` | Path, parent, list, selection and cancel; no unrelated creation tutorial. |
 | Startup recovery | `recovery-form` | Failure, network correction and retry; never imply model readiness. |
 | Overview | OpenCode web, Claude/Codex, private tasks, runtime maintenance | Common launch actions first; lifecycle controls together; image updates show their target separately; unknown stays unknown. |
-| Model overview | Default model, Connections | Known empty versus unavailable; current-model test cost; one actionable error. |
+| Model overview | Default model, Provider connections | Known empty versus unavailable; current-model test cost; one actionable error. |
 | Service selection | `provider-form` service stage | All presets and searchable catalog; selecting a service never changes the default model. |
 | API key | `provider-form` details stage | One credential field; saved sign-in continuation; private values cleared on submission. |
 | OAuth | `provider-form` details stage | Native prompts, browser/code completion, cancel, failure; Enter follows selected sign-in method. |

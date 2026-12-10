@@ -353,6 +353,7 @@ async function openKnowledgeTask() {
 	status.hidden = false;
 	status.setAttribute('role', 'status');
 	setText('knowledge-message', 'Opening knowledge…');
+	byId('knowledge-message').className = 'loading-status';
 	byId('knowledge-retry').hidden = true;
 	byId('knowledge-viewport').hidden = true;
 	try {
@@ -362,6 +363,7 @@ async function openKnowledgeTask() {
 	} catch (error) {
 		status.setAttribute('role', 'alert');
 		setText('knowledge-message', message(error));
+		byId('knowledge-message').className = 'error-note';
 		byId('knowledge-retry').hidden = false;
 	} finally {
 		state.knowledgeOpening = false;
@@ -370,7 +372,7 @@ async function openKnowledgeTask() {
 }
 
 export function showConnectionApp(name) {
-	if (!['opencode', 'claude', 'codex', 'discord', 'slack', 'mcp'].includes(name)) return;
+	if (!['opencode', 'codex', 'discord', 'slack', 'mcp'].includes(name)) return;
 	showView('connections');
 	openDetail(`${name}-connection`);
 }

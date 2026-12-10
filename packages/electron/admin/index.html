@@ -442,14 +442,11 @@
             <h1 id="view-title" tabindex="-1">Connect your AI</h1>
             <p id="view-description" class="page-description">Choose a provider and verify that your agent can respond.</p>
           </div>
-          <div id="knowledge-fields" data-instance-feature="data.knowledgeUi" hidden>
-            <p id="knowledge-fields-unavailable" class="capability-note" hidden></p>
-          </div>
         </header>
         <div id="setup-alerts"></div>
         <main id="main-content" tabindex="-1">
           <section id="view-overview" class="view-panel ready-only" data-view-panel="overview" hidden aria-labelledby="overview-name">
-            <h1 id="overview-name" class="visually-hidden" tabindex="-1">Overview</h1>
+            <div class="overview-heading"><h1 id="overview-name" tabindex="-1">Overview</h1><span id="assistant-summary" class="status-badge neutral">Checking…</span></div>
             <p id="instance-client-guidance" class="help-text" hidden></p>
 
             <section id="overview-attention" class="overview-attention" aria-labelledby="overview-attention-heading" hidden>
@@ -457,11 +454,10 @@
               <ul id="overview-attention-items"></ul>
               <button class="secondary" type="button" data-view-target="system" data-section-target="runtime-services">View services</button>
             </section>
-            <span id="assistant-summary" class="status-badge neutral">Checking…</span>
             <section class="overview-workspace" aria-label="Assistant management">
               <section class="overview-shortcuts" aria-label="Connections and private tasks">
                 <a id="overview-opencode-link" class="overview-shortcut" href="about:blank" target="_blank" rel="noreferrer" hidden><span><strong>OpenCode</strong><small>Web interface</small></span><svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
-                <button class="overview-shortcut" id="overview-claude" data-view-target="connections" data-section-target="claude-remote-page" type="button"><span><strong>Claude Code</strong><small>Remote connection</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
+                <button class="overview-shortcut" id="overview-claude" data-view-target="connections" data-section-target="claude-remote-page" type="button"><span><strong>Claude Code</strong><small>Remote access</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
                 <button class="overview-shortcut" id="overview-codex" data-view-target="connections" data-section-target="codex-connection" type="button"><span><strong>Codex</strong><small>Pair a device</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
                 <button class="overview-shortcut" id="overview-tasks" data-view-target="system" data-section-target="custody-panel" type="button"><span><strong>Private tasks &amp; secrets</strong><small>Review tasks and manage credentials</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
               </section>
@@ -500,7 +496,7 @@
 	              </form>
 	            </section>
 
-            <section id="provider-connection" aria-label="Model and connections">
+            <section id="provider-connection" aria-label="Model and provider connections">
               <div id="provider-agent-access" class="panel provider-access-state" role="status" hidden>
                 <h2 id="provider-access-title">Loading model settings…</h2>
                 <p id="provider-access-message" class="help-text" hidden></p>
@@ -527,12 +523,12 @@
               <section id="provider-editor" class="panel provider-editor" aria-labelledby="provider-editor-title" hidden>
                 <button id="provider-service-back" class="back-link" type="button" hidden><span aria-hidden="true">←</span><span>Back to services</span></button>
                 <div class="editor-heading">
-                  <div><h2 id="provider-editor-title" tabindex="-1" class="task-title" aria-level="1">Add connection</h2><p id="provider-editor-message" class="help-text" role="status" aria-live="polite" hidden></p></div>
+                  <div><h2 id="provider-editor-title" tabindex="-1" class="task-title" aria-level="1">Add provider connection</h2><p id="provider-editor-message" class="help-text" role="status" aria-live="polite" hidden></p></div>
                 </div>
                 <form id="provider-form" class="form-stack">
-                  <label id="provider-model-connection-field" class="field" for="provider-model-connection" hidden><span>Connection</span><select id="provider-model-connection"></select></label>
+                  <label id="provider-model-connection-field" class="field" for="provider-model-connection" hidden><span>Provider connection</span><select id="provider-model-connection"></select></label>
                   <div id="provider-connection-choice" class="provider-connection-choice" hidden>
-                    <div><span class="provider-field-caption">Connection</span><strong id="provider-connection-name"></strong></div>
+                    <div><span class="provider-field-caption">Provider connection</span><strong id="provider-connection-name"></strong></div>
                     <button id="provider-editor-back" class="secondary" type="button" hidden>Change</button>
                   </div>
                   <section id="provider-service-step" class="form-stack" aria-labelledby="provider-service-heading">
@@ -578,6 +574,7 @@
                       <label class="field" for="provider-endpoint-key"><span>API key <span class="field-optional">(optional)</span></span><input id="provider-endpoint-key" type="password" autocomplete="off" aria-describedby="provider-endpoint-key-help" /></label>
                       <p id="provider-endpoint-key-help" class="help-text">Stored in your assistant. Existing keys are never shown.</p>
                       <details id="provider-endpoint-advanced" class="disclosure"><summary>Connection ID</summary><label id="provider-endpoint-id-field" class="field" for="provider-endpoint-id"><span>OpenCode connection ID</span><input id="provider-endpoint-id" autocomplete="off" spellcheck="false" aria-describedby="provider-endpoint-id-help" /></label><p id="provider-endpoint-id-help" class="help-text">Cannot be changed after creation.</p></details>
+                      <div id="provider-edit-model" class="provider-connection-choice" hidden><div><span class="provider-field-caption">Model</span><span>Pick or change the model this provider connection uses.</span></div><button id="provider-edit-choose-model" class="secondary" type="button">Choose model</button></div>
                     </div>
                   </section>
 
@@ -613,9 +610,9 @@
               </section>
 
             <section id="provider-saved-accounts" class="panel provider-saved-setups" aria-labelledby="provider-saved-heading">
-                <div class="section-heading provider-connections-heading"><h2 id="provider-saved-heading">Connections</h2><div class="button-row compact"><button id="add-provider-service" class="secondary" type="button">Add connection</button><button id="load-providers" type="button" class="icon-button" aria-label="Refresh connections" title="Refresh connections"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button></div></div>
-                <p id="provider-saved-empty" class="help-text">No connections yet.</p>
-                <ul id="provider-saved-list" class="provider-account-list" aria-label="AI connections"></ul>
+                <div class="section-heading provider-connections-heading"><h2 id="provider-saved-heading">Provider connections</h2><div class="button-row compact"><button id="add-provider-service" class="secondary" type="button">Add provider connection</button><button id="load-providers" type="button" class="icon-button" aria-label="Refresh provider connections" title="Refresh provider connections"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button></div></div>
+                <p id="provider-saved-empty" class="help-text">No provider connections yet.</p>
+                <ul id="provider-saved-list" class="provider-account-list" aria-label="Provider connections"></ul>
               </section>
               </fieldset>
             </section>
@@ -653,6 +650,9 @@
           </section>
 
           <section id="view-knowledge" class="view-panel ready-only" data-view-panel="knowledge" hidden aria-labelledby="view-title">
+            <div id="knowledge-fields" data-instance-feature="data.knowledgeUi" hidden>
+              <p id="knowledge-fields-unavailable" class="capability-note" hidden></p>
+            </div>
             <div id="knowledge-status" role="status" hidden><p id="knowledge-message"></p><button id="knowledge-retry" class="secondary" type="button" hidden>Reconnect</button></div>
             <section id="knowledge-viewport" aria-label="Embedded AKM UI"></section>
           </section>
@@ -663,18 +663,24 @@
               <div class="app-connection-body" data-navigation="OpenCode">
                 <div class="form-stack" data-app-summary>
                 <p class="help-text">Direct OpenCode access uses the assistant’s native permissions, not Guardian’s app permissions.</p>
+                <div class="form-stack" data-action-feedback>
                 <div class="button-row">
                   <a id="direct-url" class="primary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Loading…</a><button type="button" data-copy-field="direct-url" class="icon-button" aria-label="Copy server address" title="Copy server address"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button>
                 </div>
 				  <p id="opencode-connection-help" class="help-text" role="status"></p>
+                </div>
                 <p id="opencode-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="opencode-fields" class="capability-fields" data-instance-feature="agent.connect" aria-describedby="opencode-fields-unavailable" aria-label="OpenCode sign-in">
+                <div class="form-stack" data-action-feedback>
                 <dl class="connection-values">
                   <div><dt>Username</dt><dd><code id="direct-username">Not reported</code><button type="button" data-copy-field="direct-username" class="icon-button" aria-label="Copy username" title="Copy username"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></dd></div>
                 </dl>
-                <label class="field" for="direct-password"><span>Password</span><input id="direct-password" type="password" readonly autocomplete="off" placeholder="Load when needed" /></label>
-                <div class="button-row"><button id="load-direct-password" class="secondary" type="button" aria-label="Load password">Load</button><button id="copy-direct-password" type="button" class="icon-button" aria-label="Copy password" title="Copy password"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button><label class="check-row"><input id="show-direct-password" type="checkbox" /> Show</label></div>
-                <div id="native-agent-connect" class="form-stack" hidden>
+                </div>
+                <div class="form-stack" data-action-feedback>
+                <label class="field" for="direct-password"><span>Password</span><span class="input-action"><input id="direct-password" type="password" readonly autocomplete="off" placeholder="Load when needed" /><button id="copy-direct-password" type="button" class="icon-button" aria-label="Copy password" title="Copy password"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></span></label>
+                <div class="button-row"><button id="load-direct-password" class="secondary" type="button" aria-label="Load password">Load</button></div>
+                </div>
+                <div id="native-agent-connect" class="form-stack" data-action-feedback hidden>
                   <label id="native-agent-password-field" class="field" for="native-agent-password"><span>OpenCode password</span><input id="native-agent-password" type="password" autocomplete="new-password" placeholder="Use existing credential" /><small>Kept in this Admin session only. Leave blank to use the existing credential.</small></label>
                   <div class="button-row compact"><button id="connect-native-agent" class="secondary" type="button">Connect to OpenCode</button></div>
                 </div>
@@ -682,25 +688,25 @@
                 </div>
                 <section id="opencode-network-page" class="editor-page" data-detail-page data-title="Network access" data-description="" data-task-capability="docker.saveConfig" hidden>
                   <h2 tabindex="-1" class="task-title">Network access</h2>
+                  <p id="opencode-network-fields-unavailable" class="capability-note" hidden></p>
+                  <fieldset id="opencode-network-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="opencode-network-fields-unavailable">
                   <form id="opencode-network-form" class="form-stack" data-managed-form>
                     <div class="field-grid two-column">
                       <label class="field" for="assistant-bind"><span>Bind address</span><input id="assistant-bind" autocomplete="off" required /></label>
                       <label class="field" for="assistant-port"><span>Port</span><input id="assistant-port" type="number" min="1" max="65535" required /></label>
                     </div>
-                    <p class="help-text">127.0.0.1 limits access to the instance host. Configure a firewall and TLS before exposing it to a network.</p>
-                    <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
+                    <p class="help-text">127.0.0.1 limits access to the assistant’s host. Configure a firewall and TLS before exposing it to a network.</p>
+                    <div class="form-actions"><button class="secondary" type="button" data-cancel-config="opencode-network-form">Cancel</button><button class="primary" type="submit" data-draft-action>Save changes</button></div>
                   </form>
+                  </fieldset>
                 </section>
               </div>
             </section>
-            <section id="claude-connection" data-navigation-group="Clients" class="editor-page connection-app" data-connection-app="claude" data-detail-page data-title="Claude" data-description="Status not reported" hidden>
-              <h2 tabindex="-1" class="task-title">Claude</h2>
-              <div class="app-connection-body">
-                <div id="claude-fields" class="form-stack" data-navigation="Claude">
-                <section id="claude-desktop-page" class="editor-section connection-method" data-detail-page data-task-capability="apps.credentials.create apps.credentials.revealKey" data-title="Claude Desktop" data-description="Connect the desktop app with scoped Guardian permissions." hidden>
+            <section id="claude-desktop-page" data-navigation-group="Clients" class="editor-page connection-app" data-connection-app="claude-desktop" data-detail-page data-task-capability="apps.credentials.create apps.credentials.revealKey" data-title="Claude Desktop" data-description="Connect the desktop app with scoped Guardian permissions." hidden>
                   <h2 tabindex="-1" class="task-title">Claude Desktop</h2>
+              <div class="app-connection-body">
                   <div id="claude-service-setup" class="inline-status neutral"><p id="claude-guardian-help">MCP access is disabled.</p><button class="secondary" type="button" data-enable-gateway>Enable app access</button></div>
-                  <label class="field" for="claude-credential"><span>Connection</span><select id="claude-credential"><option value="">New separate connection</option></select></label>
+                  <label class="field" for="claude-credential"><span>App connection</span><select id="claude-credential"><option value="">New separate app connection</option></select></label>
                   <div id="claude-connection-feedback" data-action-feedback></div>
                   <div id="claude-saved-permissions" class="connection-choice" hidden><span id="claude-saved-policy"></span><button class="secondary" type="button" data-edit-client-permissions="claude">Change permissions</button></div>
                   <p id="claude-desktop-fields-unavailable" class="capability-note" hidden></p>
@@ -712,30 +718,33 @@
                       <label class="permission-option"><input id="claude-policy-full" name="claude-policy" type="radio" value="full" /><span><strong>Full access</strong><small>Use tools, change files and carry out tasks within your agent’s existing permissions.</small></span></label>
                     </fieldset>
                     <p id="claude-policy-help" class="help-text" role="status"></p>
-                    <div class="form-actions"><button class="secondary" type="button" data-cancel-client-permissions="claude" hidden>Cancel</button><button id="save-claude-permissions" class="primary" type="submit">Create connection</button></div>
+                    <div class="form-actions"><button class="secondary" type="button" data-cancel-client-permissions="claude" hidden>Cancel</button><button id="save-claude-permissions" class="primary" type="submit">Create app connection</button></div>
                   </form>
                   </fieldset>
-                  <section id="claude-connect-details" class="editor-section" hidden>
+                  <section id="claude-connect-details" class="editor-section" data-action-feedback hidden>
                       <h3>Connect Claude Desktop</h3>
                       <p id="claude-extension-help" class="help-text">Install the desktop extension, then enter this address and access key.</p><a id="claude-extension-download" class="endpoint-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Download desktop extension</a><button type="button" data-copy-field="claude-extension-help" class="icon-button" aria-label="Copy setup instructions" title="Copy setup instructions"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button>
                       <dl class="connection-values"><div><dt>Local address</dt><dd><code id="claude-url">Loading…</code><button type="button" data-copy-field="claude-url" class="icon-button" aria-label="Copy Claude server address" title="Copy Claude server address"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></dd></div></dl>
                       <button class="secondary" type="button" data-copy-client-key="claude">Copy access key</button>
                       <p class="help-text">Use this key in the desktop extension. Keep it private.</p>
                   </section>
-                </section>
-                <section id="claude-remote-page" class="editor-section connection-method" data-detail-page data-task-capability="agent.remote" data-title="Claude Code" data-description="Remote connection · Experimental" hidden>
+              </div>
+            </section>
+            <section id="claude-remote-page" data-navigation-group="Clients" class="editor-page connection-app" data-connection-app="claude-code" data-detail-page data-task-capability="agent.remote" data-title="Claude Code" data-description="Remote access · Experimental" hidden>
                   <h2 tabindex="-1" class="task-title"><span>Claude Code</span><span class="card-label">Experimental</span></h2>
+              <div class="app-connection-body">
                   <p id="claude-remote-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="claude-remote-fields" class="capability-fields" data-instance-feature="agent.remote" aria-describedby="claude-remote-fields-unavailable" aria-label="Claude remote connection">
                   <section class="connection-launch" aria-label="Connect Claude Code">
                     <p class="help-text">Continue a remote Claude Code session.</p>
-                    <div class="button-row"><button class="primary" type="button" data-remote-connect="claude" disabled>Connect Claude Code</button><button class="secondary" type="button" data-remote-enable="claude">Sign in &amp; set up</button></div>
+                    <ol class="connection-steps">
+                      <li><div><span>Sign in and set up remote access. You do this once.</span><button class="primary" type="button" data-remote-enable="claude">Sign in &amp; set up</button></div></li>
+                      <li><div><span>Connect each time you continue a session.</span><button class="secondary" type="button" data-remote-connect="claude" disabled>Connect Claude Code</button></div></li>
+                    </ol>
                   </section>
                   <section class="setting-row"><div><h3>Start on boot</h3><p id="claude-remote-status" class="help-text">Not checked</p></div><button class="secondary" type="button" data-remote-disable="claude" hidden>Disable</button></section>
                   <p class="help-text">Requires an eligible Claude subscription. Setup uses Claude’s native sign-in and permissions. Disabling startup keeps paired devices and sign-in.</p>
                   </fieldset>
-                </section>
-                </div>
               </div>
             </section>
 
@@ -746,7 +755,10 @@
                 <fieldset id="codex-fields" class="capability-fields" data-instance-feature="agent.remote" aria-describedby="codex-fields-unavailable" aria-label="Codex connection settings">
                 <section class="connection-launch" aria-label="Connect Codex">
                     <p class="help-text">Pair this assistant with your Codex client.</p>
-                    <div class="button-row"><button class="primary" type="button" data-remote-connect="codex" disabled>Get pairing code</button><button class="secondary" type="button" data-remote-enable="codex">Sign in &amp; set up</button></div>
+                    <ol class="connection-steps">
+                      <li><div><span>Sign in and set up remote access. You do this once.</span><button class="primary" type="button" data-remote-enable="codex">Sign in &amp; set up</button></div></li>
+                      <li><div><span>Get a pairing code for each device you connect.</span><button class="secondary" type="button" data-remote-connect="codex" disabled>Get pairing code</button></div></li>
+                    </ol>
                   </section>
                   <section class="setting-row"><div><h3>Start on boot</h3><p id="codex-remote-status" class="help-text">Not checked</p></div><button class="secondary" type="button" data-remote-disable="codex" hidden>Disable</button></section>
                 <section class="editor-section">
@@ -767,7 +779,7 @@
                   <div id="discord-token-editor" class="portal-token-editor">
                 <p id="discord-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="discord-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="discord-fields-unavailable" aria-label="Discord token settings">
-                  <details class="disclosure"><summary>Discord setup requirements</summary><ol><li>Create an application and bot in the Discord Developer Portal.</li><li>Enable <strong>Message Content Intent</strong>.</li><li>Invite the bot with View Channels, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads, and Add Reactions.</li></ol><button class="text-button" type="button" data-external-url="https://discord.com/developers/applications">Open Discord Developer Portal</button></details>
+                  <details class="disclosure" data-action-feedback><summary>Discord setup requirements</summary><ol><li>Create an application and bot in the Discord Developer Portal.</li><li>Enable <strong>Message Content Intent</strong>.</li><li>Invite the bot with View Channels, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads, and Add Reactions.</li></ol><button class="text-button" type="button" data-external-url="https://discord.com/developers/applications">Open Discord Developer Portal</button></details>
                   <form id="discord-token-form" class="form-stack" data-managed-form>
                     <label class="field" for="discord-bot-token"><span id="discord-bot-token-label">Discord bot token</span><input id="discord-bot-token" type="password" autocomplete="off" /></label>
                     <p id="discord-token-help" class="help-text">Stored privately. Leave a configured token blank to keep it.</p>
@@ -775,13 +787,14 @@
                   </form>
                 </fieldset>
                 </div>
-                <div id="discord-configuration">
+                <div id="discord-configuration" class="form-stack">
                 <form id="discord-connections-form" class="form-stack" data-managed-form>
                 <section id="discord-access-page" class="editor-section">
                   <p id="discord-access-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="discord-access-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="discord-access-fields-unavailable">
                   <div class="form-stack">
-                  <div class="button-row"><label class="switch"><input id="discord" type="checkbox" /><span>Enabled</span></label><span id="discord-saved-token" hidden><button class="secondary" type="button" data-edit-portal-token="discord">Change token</button></span></div>
+                  <label class="switch"><input id="discord" type="checkbox" aria-describedby="discord-enabled-help" /><span>Enabled</span></label>
+                  <p id="discord-enabled-help" class="help-text">Saved with “Save changes” below. The bot starts or stops when the assistant’s services next restart.</p>
                     <fieldset class="form-stack"><legend>Who can use the bot</legend>
                       <p class="help-text">Choose at least one list. People must match every list you fill in; IDs within a list are alternatives.</p>
                       <div class="field-grid two-column">
@@ -804,10 +817,11 @@
                     <label class="permission-option"><input id="discord-policy-full" name="discord-policy" type="radio" value="full" /><span><strong>Full access</strong><small>Use tools, change files and carry out tasks within your agent’s existing permissions.</small></span></label>
                   </fieldset>
                   <p id="discord-policy-help" class="help-text" role="status"></p>
-                  <div class="form-actions"><button class="primary" type="submit" form="discord-connections-form">Save changes</button></div>
+                  <div class="form-actions"><button class="secondary" type="button" data-cancel-config="discord-connections-form">Cancel</button><button class="primary" type="submit" form="discord-connections-form" data-draft-action>Save changes</button></div>
                   </fieldset>
                 </section>
                 </form>
+                <section id="discord-saved-token" class="setting-row" hidden><div><h3>Bot token</h3><p class="help-text">Saved privately and never shown again.</p></div><button class="secondary" type="button" data-edit-portal-token="discord">Change token</button></section>
                 </div>
                 </div>
                 <section id="discord-user-access" class="editor-page" data-detail-page data-task-capability="apps.portal.mapUser" data-title="Per-person permissions" data-description="Review exceptions to the bot’s default permissions." hidden>
@@ -829,7 +843,7 @@
                   <div id="slack-token-editor" class="portal-token-editor">
                 <p id="slack-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="slack-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="slack-fields-unavailable" aria-label="Slack token settings">
-                  <details class="disclosure"><summary>Slack setup requirements</summary><ol><li>Create a Slack app, enable Socket Mode, and create an app-level token with <code>connections:write</code>.</li><li>Grant the bot <code>app_mentions:read</code>, <code>chat:write</code>, and the history scopes your channels need. Add <code>reactions:write</code> for tool reactions.</li><li>Subscribe to <code>app_mention</code> and the message events those channels need.</li><li>Enable Interactivity &amp; Shortcuts for question, approval and Stop buttons. Socket Mode needs no public Request URL.</li><li>Install or reinstall the app to obtain its bot token.</li></ol><button class="text-button" type="button" data-external-url="https://api.slack.com/apps">Open Slack app setup</button></details>
+                  <details class="disclosure" data-action-feedback><summary>Slack setup requirements</summary><ol><li>Create a Slack app, enable Socket Mode, and create an app-level token with <code>connections:write</code>.</li><li>Grant the bot <code>app_mentions:read</code>, <code>chat:write</code>, and the history scopes your channels need. Add <code>reactions:write</code> for tool reactions.</li><li>Subscribe to <code>app_mention</code> and the message events those channels need.</li><li>Enable Interactivity &amp; Shortcuts for question, approval and Stop buttons. Socket Mode needs no public Request URL.</li><li>Install or reinstall the app to obtain its bot token.</li></ol><button class="text-button" type="button" data-external-url="https://api.slack.com/apps">Open Slack app setup</button></details>
                   <form id="slack-token-form" class="form-stack" data-managed-form>
                     <label class="field" for="slack-bot-token"><span id="slack-bot-token-label">Slack bot token</span><input id="slack-bot-token" type="password" autocomplete="off" /></label>
                     <label class="field" for="slack-app-token"><span id="slack-app-token-label">Slack app token</span><input id="slack-app-token" type="password" autocomplete="off" /></label>
@@ -838,13 +852,14 @@
                   </form>
                 </fieldset>
                 </div>
-                <div id="slack-configuration">
+                <div id="slack-configuration" class="form-stack">
                 <form id="slack-connections-form" class="form-stack" data-managed-form>
                 <section id="slack-access-page" class="editor-section">
                   <p id="slack-access-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="slack-access-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="slack-access-fields-unavailable">
                   <div class="form-stack">
-                  <div class="button-row"><label class="switch"><input id="slack" type="checkbox" /><span>Enabled</span></label><span id="slack-saved-token" hidden><button class="secondary" type="button" data-edit-portal-token="slack">Change tokens</button></span></div>
+                  <label class="switch"><input id="slack" type="checkbox" aria-describedby="slack-enabled-help" /><span>Enabled</span></label>
+                  <p id="slack-enabled-help" class="help-text">Saved with “Save changes” below. The bot starts or stops when the assistant’s services next restart.</p>
                     <fieldset class="form-stack"><legend>Who can use the bot</legend>
                       <p class="help-text">Choose channels, users, or both. When both are set, users must be in those channels.</p>
                       <div class="field-grid two-column">
@@ -866,10 +881,11 @@
                     <label class="permission-option"><input id="slack-policy-full" name="slack-policy" type="radio" value="full" /><span><strong>Full access</strong><small>Use tools, change files and carry out tasks within your agent’s existing permissions.</small></span></label>
                   </fieldset>
                   <p id="slack-policy-help" class="help-text" role="status"></p>
-                  <div class="form-actions"><button class="primary" type="submit" form="slack-connections-form">Save changes</button></div>
+                  <div class="form-actions"><button class="secondary" type="button" data-cancel-config="slack-connections-form">Cancel</button><button class="primary" type="submit" form="slack-connections-form" data-draft-action>Save changes</button></div>
                   </fieldset>
                 </section>
                 </form>
+                <section id="slack-saved-token" class="setting-row" hidden><div><h3>Bot tokens</h3><p class="help-text">Saved privately and never shown again.</p></div><button class="secondary" type="button" data-edit-portal-token="slack">Change tokens</button></section>
                 </div>
                 </div>
                 <section id="slack-user-access" class="editor-page" data-detail-page data-task-capability="apps.portal.mapUser" data-title="Per-person permissions" data-description="Review exceptions to the bot’s default permissions." hidden>
@@ -884,13 +900,15 @@
               </div>
             </section>
 
-            <section id="mcp-connection" data-navigation-group="Connections" class="editor-page connection-app" data-connection-app="mcp" data-detail-page data-title="MCP" data-description="Status not reported" hidden>
+            <section id="mcp-connection" data-navigation-group="App connections" class="editor-page connection-app" data-connection-app="mcp" data-detail-page data-title="MCP" data-description="Status not reported" hidden>
               <h2 tabindex="-1" class="task-title"><span>MCP</span><span id="mcp-connection-status" class="status-badge neutral">Not checked</span></h2>
               <div class="app-connection-body" data-navigation="MCP">
                 <div class="form-stack" data-app-summary>
                   <div id="mcp-service-setup" class="service-setup"><p id="mcp-service-guide">Enable app access to accept MCP connections.</p><button class="secondary" type="button" data-enable-gateway="mcp">Enable app access</button></div>
-                  <p id="mcp-access-summary" role="status">Create a connection to get an address and private access key.</p>
-                <section id="mcp-connect-details" class="form-stack" hidden aria-labelledby="mcp-connect-heading">
+                  <p id="mcp-access-summary" role="status">Create an app connection to get an address and private access key.</p>
+                </div>
+                <div class="form-stack" data-task-summary>
+                <section id="mcp-connect-details" class="form-stack" data-action-feedback hidden aria-labelledby="mcp-connect-heading">
                   <h3 id="mcp-connect-heading">Add the server to your app</h3>
                   <p class="help-text">Select Streamable HTTP in your app.</p>
                   <dl class="connection-values">
@@ -912,8 +930,8 @@
                   <p class="help-text">Use this key as the app’s bearer token. Keep it private.</p>
                 </section>
                 <section id="mcp-permissions-page" class="editor-section">
-                  <h3>App connection</h3>
-                  <label class="field" for="mcp-credential"><span>Connection</span><select id="mcp-credential"><option value="">New separate connection</option></select></label>
+                  <h3>Permissions</h3>
+                  <label class="field" for="mcp-credential"><span>App connection</span><select id="mcp-credential"><option value="">New separate app connection</option></select></label>
                   <div id="mcp-connection-feedback" data-action-feedback></div>
                   <div id="mcp-saved-permissions" class="connection-choice" hidden><span id="mcp-saved-policy"></span><button class="secondary" type="button" data-edit-client-permissions="mcp">Change permissions</button></div>
                 <p id="mcp-fields-unavailable" class="capability-note" hidden></p>
@@ -945,7 +963,7 @@
                   </fieldset>
                   <p id="mcp-policy-help" class="help-text" role="status">
                   </p>
-                  <div class="form-actions"><button class="secondary" type="button" data-cancel-client-permissions="mcp" hidden>Cancel</button><button id="save-mcp-permissions" class="primary" type="submit">Create connection</button></div>
+                  <div class="form-actions"><button class="secondary" type="button" data-cancel-client-permissions="mcp" hidden>Cancel</button><button id="save-mcp-permissions" class="primary" type="submit">Create app connection</button></div>
                 </form>
                 </fieldset>
                 </section>
@@ -957,7 +975,7 @@
                 <form id="mcp-connections-form" class="form-stack" data-managed-form>
                   <label class="check-row"><input id="gateway" type="checkbox" /><span>Enable MCP access</span></label>
                   <p class="help-text">Discord and Slack require this shared service. Disable those bots before turning it off.</p>
-                  <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
+                  <div class="form-actions"><button class="secondary" type="button" data-cancel-config="mcp-connections-form">Cancel</button><button class="primary" type="submit" data-draft-action>Save changes</button></div>
                 </form>
                 <p id="mcp-guardian-help" class="help-text">MCP access is disabled.</p>
                   </fieldset>
@@ -971,38 +989,40 @@
                       <label class="field" for="gateway-bind"><span>Bind address</span><input id="gateway-bind" autocomplete="off" required /></label>
                       <label class="field" for="gateway-port"><span>Port</span><input id="gateway-port" type="number" min="1" max="65535" required /></label>
                     </div>
-                    <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
+                    <div class="form-actions"><button class="secondary" type="button" data-cancel-config="mcp-network-form">Cancel</button><button class="primary" type="submit" data-draft-action>Save changes</button></div>
                   </form>
                   <p id="guardian-api-status" class="help-text"></p>
+                  <div class="form-stack" data-action-feedback>
                   <dl class="connection-values"><div><dt>Health check</dt><dd><code id="guardian-health-url-detail">Loading…</code><button type="button" data-copy-field="guardian-health-url-detail" class="icon-button" aria-label="Copy health-check address" title="Copy health-check address"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></dd></div></dl>
-                  <p class="help-text">127.0.0.1 limits access to the instance host. Configure a firewall and TLS before exposing it to a network. Create a connection to get its /mcp address and key; the health check is a separate JSON endpoint.</p>
+                  </div>
+                  <p class="help-text">127.0.0.1 limits access to the assistant’s host. Configure a firewall and TLS before exposing it to a network. Create an app connection to get its /mcp address and key; the health check is a separate JSON endpoint.</p>
                   </fieldset>
                 </section>
               </div>
             </section>
-            <section id="advanced-access" data-navigation-group="Connections" class="editor-page" data-detail-page data-title="Saved connections" data-description="Manage shared permissions and access keys." hidden>
-              <h2 tabindex="-1" class="task-title">Saved connections</h2>
-              <div class="form-stack" data-navigation="Saved connections">
+            <section id="advanced-access" data-navigation-group="App connections" class="editor-page" data-detail-page data-title="Saved app connections" data-description="Manage shared permissions and access keys." hidden>
+              <h2 tabindex="-1" class="task-title">Saved app connections</h2>
+              <div class="form-stack" data-navigation="Saved app connections">
               <div data-task-summary>
               <p id="access-fields-unavailable" class="capability-note" hidden></p>
               <fieldset id="access-fields" class="capability-fields" aria-describedby="access-fields-unavailable" aria-label="Saved app connections">
-              <p class="help-text">Permission changes affect every app sharing a connection, including unlisted apps. OpenCode and remote Claude/Codex use their own permissions.</p>
-              <div id="saved-access" class="saved-access-list"></div>
-              <div class="button-row compact"><button class="primary" type="button" data-new-saved-access>New connection</button></div>
+              <p class="help-text">Permission changes affect every app sharing an app connection, including unlisted apps. OpenCode and remote Claude/Codex use their own permissions.</p>
+              <div class="form-stack" data-action-feedback><div id="saved-access" class="saved-access-list"></div></div>
+              <div class="button-row compact"><button class="primary" type="button" data-new-saved-access>New app connection</button></div>
               </fieldset>
               </div>
-            <section id="connection-keys" class="panel" data-detail-page data-title="Connection keys" data-description="Replace an exposed key and reconnect the apps that use it." hidden>
-              <h2 tabindex="-1" class="task-title">Connection keys</h2>
+            <section id="connection-keys" class="panel" data-detail-page data-title="App connection keys" data-description="Replace an exposed key and reconnect the apps that use it." hidden>
+              <h2 tabindex="-1" class="task-title">App connection keys</h2>
               <p id="keys-fields-unavailable" class="capability-note" hidden></p>
-              <fieldset id="keys-fields" class="capability-fields" data-instance-feature="apps.credentials.rotate" aria-describedby="keys-fields-unavailable" aria-label="Connection key maintenance">
+              <fieldset id="keys-fields" class="capability-fields" data-instance-feature="apps.credentials.rotate" aria-describedby="keys-fields-unavailable" aria-label="App connection key maintenance">
               <p class="help-text">Replacing a key invalidates the old key. Update every app using it; permissions and conversations stay unchanged.</p>
               <form id="key-rotation-form" class="form-stack">
-                <label class="field" for="key-rotation-credential"><span>Connection</span><select id="key-rotation-credential" required></select></label>
+                <label class="field" for="key-rotation-credential"><span>App connection</span><select id="key-rotation-credential" required></select></label>
                 <p id="key-rotation-impact" class="help-text" hidden></p>
                 <div class="form-actions"><button class="primary" type="submit">Replace key</button></div>
               </form>
               <div id="rotated-key-details" class="form-stack" hidden>
-                <p class="help-text">Key rotated. Update each external app using this connection. fhold supplies bot keys automatically; apply the saved change when ready.</p>
+                <p class="help-text">Key replaced. Update each external app using this app connection. fhold supplies bot keys automatically; apply the saved change when ready.</p>
                 <button id="copy-rotated-key" type="button" class="icon-button" aria-label="Copy new key" title="Copy new key"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button>
               </div>
               </fieldset>
@@ -1346,7 +1366,7 @@
           <input id="person-id" autocomplete="off" />
         </label>
         <label id="saved-access-name-field" class="field" for="saved-access-name" hidden>
-          <span>Connection name</span>
+          <span>App connection name</span>
           <input id="saved-access-name" autocomplete="off" spellcheck="false" maxlength="64" pattern="[a-z][a-z0-9._\-]{0,63}" />
           <span class="help-text">Start with a lowercase letter; use lowercase letters, numbers, dots, underscores or hyphens.</span>
         </label>
@@ -1376,7 +1396,7 @@
         </fieldset>
         <p id="permissions-impact" class="help-text" hidden>
         </p>
-        <p id="permissions-error" class="help-text danger-text" role="alert" hidden>
+        <p id="permissions-error" class="error-note" role="alert" hidden>
         </p>
         </div>
         <footer class="dialog-footer">
@@ -1401,7 +1421,7 @@
           <p class="help-text">Saved across restarts for new sessions. Changed commands require another review. This does not approve tools or automatic memory writes.</p>
           <button id="remote-recall-disable" class="text-button" type="button" hidden>Turn off automatic knowledge recall</button>
         </section>
-        <details id="remote-advanced" class="disclosure"><summary>Advanced settings</summary><label id="remote-sandbox-field" class="field" for="remote-sandbox"><span>Execution isolation</span><select id="remote-sandbox" aria-describedby="remote-sandbox-help"><option value="workspace-write">Workspace sandbox (default)</option><option value="read-only">Read-only sandbox</option><option value="danger-full-access">Container isolation (full container access)</option></select></label><p id="remote-sandbox-help" class="help-text">Uses Codex’s native sandbox and the instance task permission policy. This requires host sandbox support.</p></details>
+        <details id="remote-advanced" class="disclosure"><summary>Advanced settings</summary><label id="remote-sandbox-field" class="field" for="remote-sandbox"><span>Execution isolation</span><select id="remote-sandbox" aria-describedby="remote-sandbox-help"><option value="workspace-write">Workspace sandbox (default)</option><option value="read-only">Read-only sandbox</option><option value="danger-full-access">Container isolation (full container access)</option></select></label><p id="remote-sandbox-help" class="help-text">Uses Codex’s native sandbox and the assistant’s task permission policy. This requires host sandbox support.</p></details>
         <p id="remote-stage" role="status" aria-live="polite">Ready to begin.</p>
         <div id="remote-prompts" class="form-stack" hidden>
         <details id="remote-output-details" class="disclosure"><summary>Private sign-in and connection details</summary><textarea id="remote-output" class="technical-output log-output" readonly spellcheck="false" aria-label="Private native sign-in and consent output"></textarea><p class="help-text">Keep these codes and links private. If the browser does not open, use the link here.</p></details>

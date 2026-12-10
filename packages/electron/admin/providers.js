@@ -83,12 +83,12 @@ export function renderProviderAvailability() {
 	hide('provider-editor', !editing);
 	text(
 		'add-provider-service',
-		state.providerEditor?.suspended ? 'Resume connection setup' : 'Add connection'
+		state.providerEditor?.suspended ? 'Resume provider connection setup' : 'Add provider connection'
 	);
 	const connect = !connected && instanceCapability('agent.connect').supported;
 	const unavailableReason =
 		!capability.reason || capability.reason === 'This operation is not available for this instance.'
-			? 'This connection cannot manage AI settings.'
+			? 'This host cannot manage AI settings.'
 			: capability.reason;
 	hide('provider-connect-agent', !connect);
 	hide('provider-retry-load', !accessible || Boolean(state.providerLoadPromise));
@@ -122,12 +122,14 @@ export function renderProviderAvailability() {
 								'OpenCode did not return its model settings. Try again.'
 							: '')
 	);
-	byId('provider-agent-access')?.setAttribute(
-		'role',
-		!state.providerLoadPromise && (state.providerLoadError || state.providerInventoryUnavailable)
-			? 'alert'
-			: 'status'
-	);
+	const failed =
+		!state.providerLoadPromise && (state.providerLoadError || state.providerInventoryUnavailable);
+	byId('provider-agent-access')?.setAttribute('role', failed ? 'alert' : 'status');
+	// Loading shows the shared spinner; a failed load reads as an error, not as help.
+	if (byId('provider-access-title'))
+		byId('provider-access-title').className = accessible && !failed ? 'loading-status' : '';
+	if (byId('provider-access-message'))
+		byId('provider-access-message').className = accessible && failed ? 'error-note' : 'help-text';
 }
 
 function selectedModel() {
@@ -382,8 +384,8 @@ function renderCurrentModel() {
 	else if (provider?.disabled)
 		setStatus(
 			'provider-default-status',
-			'Connection disabled',
-			'Choose another model or re-enable this connection.',
+			'Provider connection disabled',
+			'Choose another model or re-enable this provider connection.',
 			'error'
 		);
 	else if (!current) hide('provider-default-status', true);
@@ -397,7 +399,7 @@ function renderCurrentModel() {
 			state.lastReadiness.ok ? 'Responded successfully' : 'Response failed',
 			state.lastReadiness.ok
 				? state.lastReadiness.warning || ''
-				: state.lastReadiness.error || 'Check the connection and try again.',
+				: state.lastReadiness.error || 'Check the provider connection and try again.',
 			state.lastReadiness.ok ? (state.lastReadiness.warning ? 'warning' : 'success') : 'error'
 		);
 	else hide('provider-default-status', true);
@@ -464,7 +466,7 @@ function renderEditorActions() {
 	for (const [kind, label] of [
 		...(provider.authenticated ? [['auth', 'Remove sign-in']] : []),
 		...(provider.endpoint?.editable && !provider.disabled
-			? [['endpoint', 'Disable connection']]
+			? [['endpoint', 'Disable provider connection']]
 			: [])
 	]) {
 		const button = document.createElement('button');
@@ -493,12 +495,14 @@ function updateModelControls() {
 	byId('save-provider-details').disabled = disabled || editor?.saved;
 	text(
 		'save-provider-details',
-		providerById(editor?.provider)?.disabled ? 'Save & re-enable connection' : 'Save connection'
+		providerById(editor?.provider)?.disabled ? 'Save & re-enable provider connection' : 'Save changes'
 	);
 	if (byId('save-provider-endpoint')) byId('save-provider-endpoint').disabled = disabled || !model;
 	text(
 		'save-provider-endpoint',
-		providerById(editor?.provider)?.disabled ? 'Save & re-enable connection' : 'Save connection'
+		providerById(editor?.provider)?.disabled
+			? 'Save & re-enable provider connection'
+			: 'Save provider connection'
 	);
 	text(
 		'cancel-provider-editor',
@@ -576,11 +580,15 @@ export function renderProviderMethod() {
 		provider?.authenticated ? 'Sign in again' : 'Sign in with your account'
 	);
 	text('finish-provider-oauth', 'Finish sign-in');
+	// An edited endpoint keeps its footer to Cancel and Save; its model step is a row above it.
+	const editingEndpoint = Boolean(endpoint) && editor.kind === 'edit';
+	hide('provider-edit-model', !editingEndpoint);
 	hide(
 		'provider-details-next',
-		!endpoint && !(provider?.authenticated || provider?.connected || provider?.configured)
+		editingEndpoint ||
+			(!endpoint && !(provider?.authenticated || provider?.connected || provider?.configured))
 	);
-	text('provider-details-next', endpoint ? 'Choose model' : 'Use saved connection');
+	text('provider-details-next', endpoint ? 'Choose model' : 'Use saved provider connection');
 	byId('provider-details-next').className =
 		endpoint && editor.kind !== 'edit' ? 'primary' : 'secondary';
 	hide(
@@ -698,7 +706,7 @@ export async function loadProviders(withNotice = true, force = false) {
 		.then((settings) => {
 			if (!ownsCatalog()) return;
 			renderProviders(settings);
-			if (withNotice) notice('Connections refreshed.', 'success');
+			if (withNotice) notice('Provider connections refreshed.', 'success');
 			return settings;
 		})
 		.catch((error) => {
@@ -733,8 +741,8 @@ function showEditorStage(stage, focus = true) {
 		'provider-editor-title',
 		stage === 'service'
 			? editor.kind === 'change'
-				? 'Choose connection'
-				: 'Add connection'
+				? 'Choose provider connection'
+				: 'Add provider connection'
 			: stage === 'model'
 				? 'Choose model'
 				: editor.kind === 'edit'
@@ -769,8 +777,8 @@ function showEditorStage(stage, focus = true) {
 	byId('provider-editor-back')?.setAttribute(
 		'aria-label',
 		stage === 'model' && state.providerEditor.kind !== 'change'
-			? 'Edit connection details'
-			: 'Change connection'
+			? 'Edit provider connection details'
+			: 'Change provider connection'
 	);
 	text(
 		'provider-editor-back',
@@ -895,7 +903,7 @@ export function openProviderEditor(kind = 'add', id = '', options = {}) {
 		state.providerEditor &&
 		state.dirtyForms.has('provider-form') &&
 		!window.confirm(
-			'Discard the unsaved connection edits and open another connection? Previously saved credentials and settings are kept.'
+			'Discard the unsaved provider connection edits and open another provider connection? Previously saved credentials and settings are kept.'
 		)
 	)
 		return;
@@ -938,7 +946,7 @@ export function openProviderEditor(kind = 'add', id = '', options = {}) {
 	text(
 		'provider-editor-message',
 		provider?.disabled
-			? 'Disabled. Saving will re-enable this connection; its saved sign-in is kept.'
+			? 'Disabled. Saving will re-enable this provider connection; its saved sign-in is kept.'
 			: ''
 	);
 	byId('provider-model-manual').checked = false;
@@ -1158,7 +1166,7 @@ async function loadModels() {
 	text(
 		'provider-editor-message',
 		editor.discoveredModels.length
-			? 'Models loaded. Choose a model, then save the connection.'
+			? 'Models loaded. Choose a model, then save the provider connection.'
 			: 'Your server reported no models. You can enter an exact model ID instead.'
 	);
 	renderModels();
@@ -1180,11 +1188,13 @@ async function saveEndpoint({ detailsOnly = false } = {}) {
 	};
 	const request = captureRequest();
 	await providerOperation(
-		'Saving connection',
+		'Saving provider connection',
 		async () => {
 			const settings = await state.api.operation('agent.saveEndpoint', payload);
 			if (!currentRequest(request, true))
-				throw new Error('Connection saved, but the editor changed before it could refresh.');
+				throw new Error(
+					'Provider connection saved, but the editor changed before it could refresh.'
+				);
 			editor.committed = true;
 			text('cancel-provider-editor', 'Done');
 			byId('provider-endpoint-key').value = '';
@@ -1197,15 +1207,15 @@ async function saveEndpoint({ detailsOnly = false } = {}) {
 				providerById(provider).disabled
 			)
 				throw new Error(
-					'Connection was saved, but its enabled state could not be confirmed. Refresh connections before continuing.'
+					'Provider connection was saved, but its enabled state could not be confirmed. Refresh provider connections before continuing.'
 				);
 			editor.saved = true;
 			state.dirtyForms.delete('provider-form');
 			text(
 				'provider-editor-message',
 				detailsOnly
-					? 'Connection saved. Your default model is unchanged.'
-					: 'Connection saved. Choose Use model to set the default, or optionally test a response.'
+					? 'Provider connection saved. Your default model is unchanged.'
+					: 'Provider connection saved. Choose Use model to set the default, or optionally test a response.'
 			);
 			updateModelControls();
 			return settings;
@@ -1371,7 +1381,7 @@ export function bindProvidersEvents() {
 		else if (selectedProviderMethod()?.type === 'oauth') byId('start-provider-oauth').click();
 		else if (selectedProviderMethod()?.type === 'api') void saveKey();
 	});
-	on('provider-details-next', 'click', () => {
+	const openModelStep = () => {
 		if (state.operationInFlight || state.activeOAuth || !state.providerEditor) return;
 		if (state.providerEditor.endpoint) {
 			const provider = field('provider-endpoint-id').trim();
@@ -1390,7 +1400,9 @@ export function bindProvidersEvents() {
 			state.providerEditor.provider = provider;
 		}
 		showEditorStage('model');
-	});
+	};
+	on('provider-details-next', 'click', openModelStep);
+	on('provider-edit-choose-model', 'click', openModelStep);
 	for (const id of [
 		'provider-key',
 		'provider-endpoint-id',
