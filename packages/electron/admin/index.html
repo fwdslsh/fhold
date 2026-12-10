@@ -31,15 +31,15 @@
       <header class="page-header section-heading"><h1 id="admin-settings-title" tabindex="-1">Admin settings</h1><button id="admin-settings-back" class="secondary" type="button">Done</button></header>
       <div class="admin-settings-sections">
     <section id="hosting-manager" class="settings-section" aria-labelledby="hosting-manager-title">
-      <header class="hosting-manager-header"><h2 id="hosting-manager-title">Host connections</h2><button id="hosting-new" class="secondary" type="button">Add connection</button></header>
+      <header class="hosting-manager-header"><h2 id="hosting-manager-title">Hosts</h2><button id="hosting-new" class="secondary" type="button">Add host</button></header>
       <div id="hosting-manager-list"></div>
       <p id="hosting-manager-status" class="help-text" role="status" aria-live="polite" hidden></p>
-      <button id="hosting-retry-list" class="secondary" type="button" hidden>Retry connections</button>
+      <button id="hosting-retry-list" class="secondary" type="button" hidden>Retry hosts</button>
       <div id="hosting-check-details" class="form-stack" aria-live="polite"></div>
       <form id="hosting-add-form" class="form-stack hosting-editor" hidden>
-        <div class="editor-heading"><h2 id="hosting-editor-title" tabindex="-1" class="task-title" aria-level="1">Add connection</h2></div>
-        <label class="field" for="hosting-label"><span>Connection name</span><input id="hosting-label" required placeholder="Home server" autocomplete="off" /></label>
-        <label class="field" for="hosting-provider"><span>Connection type</span><select id="hosting-provider"><option value="ssh-docker">Docker over SSH</option><option value="azure-container-apps">Azure Container Apps (experimental)</option></select></label>
+        <div class="editor-heading"><h2 id="hosting-editor-title" tabindex="-1" class="task-title" aria-level="1">Add host</h2></div>
+        <label class="field" for="hosting-label"><span>Name</span><input id="hosting-label" required placeholder="Home server" autocomplete="off" /></label>
+        <label class="field" for="hosting-provider"><span>Host type</span><select id="hosting-provider"><option value="ssh-docker">Docker over SSH</option><option value="azure-container-apps">Azure Container Apps (experimental)</option></select></label>
         <div id="hosting-ssh-fields" class="form-stack">
           <label class="field" for="hosting-host"><span>SSH host or config alias</span><input id="hosting-host" placeholder="user@server" autocomplete="off" /></label>
           <p class="help-text">Uses your SSH configuration and keys. First connect with <code>ssh &lt;host&gt;</code> to trust the host.</p>
@@ -50,16 +50,16 @@
           <label class="field" for="hosting-group"><span>Resource group</span><select id="hosting-group"><option value="">Choose a resource group</option></select></label>
           <p class="help-text">Uses this computer’s Azure CLI sign-in.</p>
         </div>
-        <details id="hosting-advanced" class="disclosure"><summary>Discovery and connection options</summary><div class="form-stack disclosure-body">
-          <label class="field" for="hosting-id"><span>CLI connection name</span><input id="hosting-id" required pattern="[a-z0-9][a-z0-9-]{0,62}" autocomplete="off" /></label>
+        <details id="hosting-advanced" class="disclosure"><summary>Advanced options</summary><div class="form-stack disclosure-body">
+          <label class="field" for="hosting-id"><span>Name used by the CLI</span><input id="hosting-id" required pattern="[a-z0-9][a-z0-9-]{0,62}" autocomplete="off" /></label>
           <div id="hosting-ssh-advanced" class="form-stack">
             <label class="field" for="hosting-port"><span>SSH port (optional)</span><input id="hosting-port" type="number" min="1" max="65535" placeholder="From SSH config" /></label>
-            <label class="field" for="hosting-roots"><span>Instance roots (optional, one per line)</span><textarea id="hosting-roots" placeholder="/opt/stacks" rows="2" spellcheck="false"></textarea></label>
-            <p class="help-text">Managed Docker instances are found automatically. Add roots to find stopped homes without containers, including folders that contain a <code>home/</code> directory.</p>
+            <label class="field" for="hosting-roots"><span>Folders to search for assistants (optional, one per line)</span><textarea id="hosting-roots" placeholder="/opt/stacks" rows="2" spellcheck="false"></textarea></label>
+            <p class="help-text">Running assistants are found automatically. Add folders to find stopped assistants, including folders that contain a <code>home/</code> directory.</p>
           </div>
         </div></details>
-        <div class="form-actions"><button id="hosting-edit-cancel" class="secondary" type="button">Cancel</button><button id="hosting-save" class="primary" type="submit">Save connection</button></div>
-        <div class="destructive-actions"><button id="hosting-remove" class="secondary danger" type="button" hidden>Remove connection</button></div>
+        <div class="form-actions"><button id="hosting-edit-cancel" class="secondary" type="button">Cancel</button><button id="hosting-save" class="primary" type="submit" data-draft-action disabled>Save changes</button></div>
+        <div class="destructive-actions"><button id="hosting-remove" class="secondary danger" type="button" hidden>Remove host</button></div>
       </form>
     </section>
         <section id="admin-desktop-section" class="settings-section" aria-labelledby="admin-desktop-title" hidden>
@@ -94,9 +94,9 @@
 	    <a id="skip-link" class="skip-link" href="#main-content">Skip to content</a>
 		<dialog id="remote-directory-dialog" class="dialog" aria-labelledby="remote-directory-title">
 		  <header class="dialog-header"><h2 id="remote-directory-title">Choose a folder</h2>
-		  <div class="hosting-picker-row"><button id="remote-directory-up" type="button" class="secondary" aria-label="Parent folder">↑</button><input id="remote-directory-path" aria-label="Folder path" spellcheck="false"/><button id="remote-directory-go" type="button" class="secondary">Go</button></div></header>
+		  <div class="hosting-picker-row"><button id="remote-directory-up" type="button" class="secondary" aria-label="Up to parent folder"><span aria-hidden="true">↑</span> Up</button><input id="remote-directory-path" aria-label="Folder path" spellcheck="false"/><button id="remote-directory-go" type="button" class="secondary">Go</button></div></header>
 		  <div class="dialog-body">
-		  <p id="remote-directory-status" class="help-text" role="status" aria-live="polite"></p>
+		  <p id="remote-directory-status" class="help-text" role="status" aria-live="polite" hidden></p>
 		  <div id="remote-directory-list" class="directory-list"></div>
 		  </div>
 		  <footer class="dialog-footer"><button id="remote-directory-cancel" class="secondary" type="button">Cancel</button><button id="remote-directory-select" class="primary" type="button">Use this folder</button></footer>
@@ -104,14 +104,14 @@
 
 	    <div id="loading-state" class="centered-state" aria-live="polite">
       <div class="loading-mark" aria-hidden="true"></div>
-      <p>Opening fhold…</p>
+      <h1>Opening fhold…</h1>
 	    </div>
 
     <main id="instance-welcome" class="instance-library" tabindex="-1" hidden>
-      <section class="welcome-card instance-card" aria-label="Choose an instance">
+      <section class="welcome-card instance-card" aria-label="Choose an assistant">
         <header class="instance-intro">
           <p class="instance-wordmark">f<span aria-hidden="true">/</span>hold</p>
-          <div class="library-header-actions"><button id="library-back" class="text-button" type="button" hidden>Return to assistant</button><button class="admin-settings-button" type="button" data-admin-settings aria-label="Admin settings" title="Admin settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span data-admin-update-badge class="admin-update-badge" hidden><span class="sr-only">Update ready</span></span></button></div>
+          <div class="library-header-actions"><button id="library-back" class="secondary" type="button" hidden>Return to assistant</button><button class="admin-settings-button" type="button" data-admin-settings aria-label="Admin settings" title="Admin settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span data-admin-update-badge class="admin-update-badge" hidden><span class="sr-only">Update ready</span></span></button></div>
         </header>
         <div class="library-layout">
           <div class="library-content">
@@ -124,10 +124,10 @@
             </header>
             <p id="instance-preference-warning" class="inline-status error" role="status" hidden></p>
             <div id="instance-options" class="instance-options">
-          <section id="existing-instance-section" class="instance-existing" aria-label="Existing instances">
+          <section id="existing-instance-section" class="instance-existing" aria-label="Existing assistants">
             <section id="recent-instances-section" class="instance-recents" aria-labelledby="recent-instances-title" hidden>
               <div class="instance-search-row"><label class="field" for="instance-search"><span class="sr-only">Search assistants</span><input id="instance-search" type="search" placeholder="Search assistants…" autocomplete="off" /></label></div>
-              <p id="instance-count" class="sr-only" role="status" aria-live="polite"></p>
+              <div class="instance-library-status"><p id="instance-count" class="help-text" role="status" aria-live="polite"></p><p id="instance-checking" class="loading-status" role="status" aria-live="polite" hidden></p></div>
               <div id="instance-discovery-errors" role="status" aria-live="polite"></div>
               <h2 id="recent-instances-title" class="sr-only">All assistants</h2>
               <div id="recent-instances"></div>
@@ -135,8 +135,9 @@
           </section>
               <div id="instance-empty" class="library-empty">
                 <h2 id="instance-empty-title">No assistants found</h2>
-                <p id="instance-empty-help">Add a connection, open an existing folder, or set up a new assistant.</p>
-                <button class="secondary" type="button" data-add-host>Add host</button>
+                <p id="instance-empty-help">Add a host, open an existing folder, or set up a new assistant.</p>
+                <button id="instance-empty-add-host" class="secondary" type="button" data-add-host>Add host</button>
+                <button id="instance-clear-search" class="secondary" type="button" hidden>Clear search</button>
               </div>
             </div>
           </div>
@@ -146,14 +147,14 @@
 
 	    <main id="error-state" class="centered-state error-state" tabindex="-1" hidden>
 	      <section class="error-card" aria-labelledby="error-title">
-	        <h1 id="error-title">Can’t open this instance</h1>
+	        <h1 id="error-title">Can’t open this assistant</h1>
 	        <p id="error-message">fhold could not read the selected installation.</p>
 	        <p id="error-home" class="instance-path" hidden></p>
             <div class="button-row">
-	        <button id="error-choose-instance" class="primary" type="button" data-instance-switch>Choose another instance</button>
+	        <button id="error-choose-instance" class="primary" type="button" data-instance-switch>Choose another assistant</button>
             <button id="retry-snapshot" class="secondary" type="button">Try again</button>
             <button id="retry-startup" class="primary" type="button" hidden>Try again</button>
-			<button class="text-button" type="button" data-admin-settings>Settings</button>
+			<button class="secondary" type="button" data-admin-settings>Settings</button>
             </div>
 	      </section>
 	    </main>
@@ -186,12 +187,13 @@
         <form id="install-form" class="form-stack">
           <div id="install-configure" class="form-stack">
           <label id="install-host-field" class="field" for="install-host"><span>Install on</span><select id="install-host"><option value="local">This computer</option></select></label>
-          <button id="install-add-host" class="text-button" type="button" data-add-host>Add host</button>
-          <button id="install-cloud-retry" class="secondary" type="button" data-check-prerequisites hidden>Check hosting connection again</button>
+          <button id="install-add-host" class="secondary" type="button" data-add-host>Add host</button>
+          <button id="install-cloud-retry" class="secondary" type="button" data-check-prerequisites hidden>Check host again</button>
           <label id="install-name-field" class="field" for="install-instance-name">
             <span>Assistant name</span>
-            <input id="install-instance-name" type="text" value="personal-agent" required pattern="[a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?" maxlength="63" title="Use 1–63 lowercase letters, numbers or hyphens, starting and ending with a letter or number." autocomplete="off" spellcheck="false" aria-describedby="install-instance-name-help" />
+            <input id="install-instance-name" type="text" value="personal-agent" required pattern="[a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?" maxlength="63" title="Use 1–63 lowercase letters, numbers or hyphens, starting and ending with a letter or number." autocomplete="off" spellcheck="false" aria-describedby="install-instance-name-error install-instance-name-help" />
           </label>
+          <p id="install-instance-name-error" class="error-note" role="alert" hidden></p>
           <p id="install-instance-name-help" class="help-text">Lowercase letters, numbers and hyphens.</p>
           <div id="install-cloud-placement" class="form-stack" hidden>
             <p class="help-text" role="note"><strong>Experimental Azure support.</strong> Use a test assistant first. Keep an independent backup of important work.</p>
@@ -199,8 +201,7 @@
             <p class="help-text">Always running provides local-like availability and may cost more. On demand can sleep and starts with scheduling off. Outbound Claude, Codex and bot connections cannot wake a sleeping assistant.</p>
             <div id="install-saved-continuations" class="form-stack" hidden>
               <label class="field" for="install-resume-reference"><span>Unfinished installations</span><select id="install-resume-reference" disabled></select></label>
-              <button id="install-resume-saved" class="secondary" type="button">Inspect and continue</button>
-              <button id="install-retry-saved-step" class="secondary" type="button" hidden>Retry failed step</button>
+              <div class="button-row"><button id="install-resume-saved" class="secondary" type="button">Inspect and continue</button><button id="install-retry-saved-step" class="secondary" type="button" hidden>Retry failed step</button></div>
             </div>
           </div>
           <label id="install-edition-field" class="field" for="install-edition"><span>Assistant edition</span><select id="install-edition"><option value="aio">All-in-one — OpenCode, Claude Code and Codex</option><option value="slim">Slim — OpenCode</option></select></label>
@@ -210,10 +211,11 @@
             <div id="install-folder-field" class="field">
               <label id="install-home-label" for="install-home">Assistant folder</label>
               <div class="instance-folder-input">
-                <input id="install-home" type="text" placeholder="/path/to/new-instance" required autocomplete="off" spellcheck="false" aria-describedby="install-home-help" />
+                <input id="install-home" type="text" placeholder="/path/to/new-assistant" required autocomplete="off" spellcheck="false" aria-describedby="install-home-error install-home-help" />
                 <button id="install-browse" type="button" class="icon-button" aria-label="Choose installation folder" title="Choose installation folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button>
               </div>
-              <p id="install-home-help" class="help-text">Choose a new or empty folder. All instance files will live here.</p>
+              <p id="install-home-error" class="error-note" role="alert" hidden></p>
+              <p id="install-home-help" class="help-text">Choose a new or empty folder. All assistant files will live here.</p>
             </div>
             <label class="check-row"><input id="install-automatic-ports" type="checkbox" checked /><span>Choose available ports automatically</span></label>
             <div class="field-grid two-column disclosure-body">
@@ -226,6 +228,7 @@
                 <input id="install-gateway-port" type="number" value="3830" min="1" max="65535" required disabled />
               </label>
             </div>
+            <p id="install-ports-error" class="error-note" role="alert" hidden></p>
             <p class="help-text">
               Defaults are 3810 for OpenCode and 3830 for optional Guardian MCP access. Setup chooses free ports if needed.
             </p>
@@ -233,10 +236,10 @@
           </details>
           <div id="install-cloud-advanced" class="form-stack" hidden>
             <nav id="install-cloud-options" class="install-options-grid" aria-label="Installation options">
-              <button class="task-link" type="button" data-install-option="resources"><span><strong>Resources</strong><span class="help-text">Region and Container Apps environment</span></span><span aria-hidden="true">→</span></button>
-              <button class="task-link" type="button" data-install-option="backups"><span><strong>Backups</strong><span class="help-text">Recovery storage and destination</span></span><span aria-hidden="true">→</span></button>
-              <button class="task-link" type="button" data-install-option="mounts"><span><strong>Shared folders</strong><span class="help-text">Optional existing environment storage</span></span><span aria-hidden="true">→</span></button>
-              <button class="task-link" type="button" data-install-option="runtime"><span><strong>Runtime</strong><span class="help-text">Image, compute and timezone</span></span><span aria-hidden="true">→</span></button>
+              <button class="task-link" type="button" data-install-option="resources"><span><strong>Resources</strong><span class="help-text" id="install-option-summary-resources">Region and Container Apps environment</span></span><span aria-hidden="true">→</span></button>
+              <button class="task-link" type="button" data-install-option="backups"><span><strong>Backups</strong><span class="help-text" id="install-option-summary-backups">Recovery storage and destination</span></span><span aria-hidden="true">→</span></button>
+              <button class="task-link" type="button" data-install-option="mounts"><span><strong>Shared folders</strong><span class="help-text" id="install-option-summary-mounts">Optional existing environment storage</span></span><span aria-hidden="true">→</span></button>
+              <button class="task-link" type="button" data-install-option="runtime"><span><strong>Runtime</strong><span class="help-text" id="install-option-summary-runtime">Image, compute and timezone</span></span><span aria-hidden="true">→</span></button>
             </nav>
             <button id="install-options-back" class="back-link detail-back" type="button" hidden><span aria-hidden="true">←</span><span>Back to setup</span></button>
             <section data-install-panel="resources" class="form-stack" hidden aria-labelledby="install-resources-title">
@@ -254,7 +257,7 @@
             </section>
             <section data-install-panel="mounts" class="form-stack" hidden aria-labelledby="install-mounts-title">
               <h2 id="install-mounts-title" tabindex="-1" class="task-title">Shared folders</h2>
-              <p class="help-text">Use storage already configured on the selected Container Apps environment. These folders are excluded from checkpoints; protect them separately. Never mount over live account state or databases.</p>
+              <p class="help-text">Use storage already configured on the selected Container Apps environment. These folders are excluded from backups; protect them separately. Never mount over live account state or databases.</p>
               <div id="install-mounts" class="form-stack"></div>
               <button id="install-add-mount" class="secondary" type="button">Add shared folder</button>
             </section>
@@ -267,6 +270,7 @@
               </div>
               <label class="field" for="install-image"><span>Published assistant image</span><input id="install-image" required disabled spellcheck="false" /></label>
             </section>
+            <div class="form-actions"><button id="install-options-done" class="primary" type="button" hidden>Done</button></div>
           </div>
           </div>
           <section id="install-review" class="form-stack" hidden aria-labelledby="install-review-title">
@@ -277,15 +281,14 @@
             <ul id="install-review-resources"></ul>
             <p id="install-review-warnings" class="help-text"></p>
             <label class="check-row"><input id="install-cloud-confirm" type="checkbox" /><span>I have reviewed these resources and understand Azure usage may incur charges.</span></label>
-            <p class="help-text">Closing Admin after submission stops observation, not Azure work. Return to this connection to inspect progress. Cancelling before submission creates nothing.</p>
+            <p class="help-text">Closing Admin after submission stops observation, not Azure work. Return to this host to inspect progress. Cancelling before submission creates nothing.</p>
           </section>
           <section id="install-continuation" class="form-stack" hidden aria-labelledby="install-continuation-title">
             <h2 id="install-continuation-title" tabindex="-1" class="task-title">Installation status</h2>
             <p id="install-continuation-target"></p>
             <p id="install-continuation-detail" role="status"></p>
             <p class="help-text"><code id="install-continuation-reference"></code></p>
-            <button id="install-continue" class="secondary" type="button">Inspect and continue</button>
-            <button id="install-retry-step" class="secondary" type="button" hidden>Retry failed step</button>
+            <div class="button-row"><button id="install-continue" class="secondary" type="button">Inspect and continue</button><button id="install-retry-step" class="secondary" type="button" hidden>Retry failed step</button></div>
           </section>
           <div id="install-actions" class="wizard-actions">
             <button id="install-edit" class="secondary" type="button" hidden>Edit choices</button>
@@ -297,7 +300,6 @@
 
     <main id="instance-import-section" class="welcome-shell" tabindex="-1" hidden>
       <section class="welcome-card wizard-card" aria-labelledby="instance-import-title">
-        <button id="instance-restore-back" class="back-link detail-back" type="button" hidden><span aria-hidden="true">←</span><span>Back to import</span></button>
         <button id="import-choice-back" class="back-link" type="button" hidden><span aria-hidden="true">←</span><span>Back to import choices</span></button>
         <div class="wizard-navigation">
           <h1 id="instance-import-title" class="wizard-title">Import assistant</h1>
@@ -321,36 +323,36 @@
             </div>
           </div>
         </div>
-          <nav id="import-task-choice" class="navigation-cards" aria-label="Import task">
-            <button id="import-recover-choice" class="navigation-card" type="button"><strong>Recover an assistant</strong><span>Restore an entire-instance export or Assistant backup package into an empty destination.</span></button>
+          <nav id="import-task-choice" class="navigation-cards import-choice-cards" aria-label="Import task">
+            <button id="import-recover-choice" class="navigation-card" type="button"><strong>Recover an assistant</strong><span>Restore an entire-assistant export or an assistant backup package into an empty destination.</span></button>
             <button id="begin-portable-import" class="navigation-card" type="button"><strong>Transfer selected content</strong><span>Create a fresh assistant, then import portable files before finishing setup. Conversations and remote sign-ins are not included.</span></button>
           </nav>
         <div id="instance-import-choices" class="form-stack">
           <form id="instance-restore-form" class="form-stack" hidden>
             <label class="field" for="instance-import-host"><span>Restore on</span><select id="instance-import-host"><option value="local">This computer</option></select></label>
-            <button class="text-button" type="button" data-add-host>Add host</button>
-            <label class="field" for="instance-restore-format"><span>Backup format</span><select id="instance-restore-format"><option value="instance">Entire-instance export</option><option value="checkpoint">Assistant backup package</option></select></label>
+            <button class="secondary" type="button" data-add-host>Add host</button>
+            <label class="field" for="instance-restore-format"><span>Backup format</span><select id="instance-restore-format"><option value="instance">Entire-assistant export</option><option value="checkpoint">Assistant backup package</option></select></label>
             <p id="instance-import-format-help" class="help-text">Includes conversations, sign-ins and settings.</p>
             <div class="field">
               <label id="instance-restore-source-label" for="instance-restore-source">Export folder</label>
               <div class="instance-folder-input">
-                <input id="instance-restore-source" autocomplete="off" spellcheck="false" placeholder="/path/to/instance-export" aria-describedby="instance-restore-source-help" required />
+                <input id="instance-restore-source" autocomplete="off" spellcheck="false" placeholder="/path/to/assistant-export" aria-describedby="instance-restore-source-help" required />
                 <button id="choose-instance-restore-source" type="button" class="icon-button" aria-label="Choose backup source folder" title="Choose backup source folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button>
               </div>
-              <p id="instance-restore-source-help" class="help-text">Choose a folder created by Entire instance export. The original instance must be stopped.</p>
+              <p id="instance-restore-source-help" class="help-text">Choose a folder created by an entire-assistant export. The original assistant must be stopped.</p>
             </div>
             <div class="field">
               <label for="instance-restore-home">Restore to</label>
               <div class="instance-folder-input">
-                <input id="instance-restore-home" autocomplete="off" spellcheck="false" placeholder="/path/to/new-instance" aria-describedby="instance-restore-home-help" required />
+                <input id="instance-restore-home" autocomplete="off" spellcheck="false" placeholder="/path/to/new-assistant" aria-describedby="instance-restore-home-help" required />
                 <button id="choose-instance-restore-home" type="button" class="icon-button" aria-label="Choose restore destination" title="Choose restore destination"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button>
               </div>
               <p id="instance-restore-home-help" class="help-text">Choose a new or empty folder. Nothing is copied until you confirm.</p>
             </div>
             <div id="instance-restore-backups-field" class="field" hidden>
-              <label for="instance-restore-backups">New backup directory on the instance host</label>
+              <label for="instance-restore-backups">New backup folder on the assistant’s host</label>
               <div class="input-action"><input id="instance-restore-backups" autocomplete="off" spellcheck="false" /><button id="choose-instance-restore-backups" class="icon-button" type="button" aria-label="Choose backup folder" title="Choose backup folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></div>
-              <p class="help-text">Choose an unused directory, separate from the package and restored home.</p>
+              <p class="help-text">Choose an unused folder, separate from the package and the restored assistant folder.</p>
             </div>
             <div class="wizard-actions">
               <button id="preview-instance-restore" class="primary" type="submit" disabled>Review import</button>
@@ -367,11 +369,12 @@
           </dl>
           <p id="instance-restore-summary" class="help-text"></p>
           <div id="instance-checkpoint-summary" class="review-summary" hidden></div>
-          <p id="instance-restore-safety" class="help-text">The saved name, ports, sign-ins and active schedules are retained. Containers stay stopped. Never run the original and restored copies together. External drives and checkpoint storage need separate protection.</p>
+          <p id="instance-restore-safety" class="help-text">The saved name, ports, sign-ins and active schedules are retained. The assistant stays stopped. Never run the original and restored copies together. External drives and backup storage need separate protection.</p>
           <ul id="instance-restore-warnings" class="help-text" hidden></ul>
-          <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="instance-restore-result" class="technical-output" readonly spellcheck="false" aria-label="Full-instance import technical details"></textarea></details>
+          <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="instance-restore-result" class="technical-output" readonly spellcheck="false" aria-label="Assistant import technical details"></textarea></details>
           <div class="wizard-actions">
-            <button id="apply-instance-restore" class="primary" type="button" disabled>Import instance</button>
+            <button id="instance-restore-back" class="secondary" type="button">Edit choices</button>
+            <button id="apply-instance-restore" class="primary" type="button" disabled>Import assistant</button>
           </div>
         </section>
       </section>
@@ -424,9 +427,6 @@
       <div id="workspace" class="workspace">
         <nav id="page-breadcrumb" class="breadcrumb" aria-label="Breadcrumb" hidden><ol></ol></nav>
         <nav id="page-location" class="page-location" aria-label="Return to parent page" hidden></nav>
-        <div class="setup-only wizard-navigation wizard-exit" hidden>
-          <button class="text-button" type="button" data-instance-switch title="Leave setup; your installed agent keeps running.">Finish later</button>
-        </div>
         <div class="setup-only wizard-progress" hidden>
           <p id="setup-step" class="visually-hidden">Step 2 of 3</p>
           <ol class="wizard-steps" aria-label="Setup progress">
@@ -492,7 +492,7 @@
 	                  <label class="field" for="recovery-gateway-port"><span>Guardian MCP port</span><input id="recovery-gateway-port" type="number" min="1" max="65535" required /></label>
                 </div>
                 </details>
-                <button class="primary" type="submit">Retry startup</button>
+                <div class="form-actions"><button class="primary" type="submit">Retry startup</button><button class="secondary" type="button" data-instance-switch title="Leave setup; your installed agent keeps running.">Finish later</button></div>
 	              </form>
 	            </section>
 
@@ -516,6 +516,7 @@
                 <div class="button-row compact provider-model-actions">
                   <button id="change-provider-model" class="primary" type="button" disabled>Change model</button>
                   <button id="test-current-model" class="secondary" type="button" aria-describedby="provider-test-cost" title="Sends a real request; usage charges may apply." hidden disabled>Test response</button>
+                  <button id="setup-finish-later" class="setup-only secondary" type="button" data-instance-switch title="Leave setup; your installed agent keeps running." hidden>Finish later</button>
                 </div>
                 <div class="wizard-actions"><button id="finish-provider-setup" class="primary" type="button" hidden>Continue to your agent</button></div>
               </section>
@@ -638,12 +639,12 @@
                   <div class="form-actions"><button id="preview-restore" class="primary" type="button">Review import</button></div>
                 </div>
                 <div id="restore-review" class="form-stack" hidden>
-                  <button id="portable-restore-review-back" class="text-button" type="button">Edit import choices</button>
-                  <div id="restore-summary" class="inline-status neutral" role="status" aria-live="polite" hidden></div>
+                                    <div id="restore-summary" class="inline-status neutral" role="status" aria-live="polite" hidden></div>
+                  <div id="restore-warnings" class="review-summary" hidden></div>
                   <div id="restore-preservation" class="section-intro" aria-live="polite"></div>
                   <label id="restore-acknowledge-row" class="check-row" hidden><input id="restore-acknowledge" type="checkbox" /> I have reviewed the unrestored data and preserved it separately or chosen to defer its recovery.</label>
-                  <div class="form-actions"><button id="apply-restore" class="primary" type="button" disabled>Import reviewed content</button></div>
                   <details class="disclosure technical-disclosure"><summary>Import details</summary><textarea id="data-result" class="technical-output" readonly spellcheck="false" aria-label="Import technical details"></textarea></details>
+                  <div class="form-actions"><button id="portable-restore-review-back" class="secondary" type="button">Edit choices</button><button id="apply-restore" class="primary" type="button" disabled>Import reviewed content</button></div>
                 </div>
               </form>
             </section>

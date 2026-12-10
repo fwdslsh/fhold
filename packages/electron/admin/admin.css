@@ -13,6 +13,10 @@
 	color: var(--ink-soft);
 }
 
+#loading-state h1 {
+	font: inherit;
+}
+
 .error-state {
 	padding: var(--space-lg);
 	align-content: start;
@@ -1310,6 +1314,25 @@ body[data-busy="true"] #main-content {
 	color: var(--ink-soft);
 	line-height: 1.7;
 }
+.library-empty > button {
+	margin-top: var(--space-md);
+}
+/* The count and the hosts still being read, visible above the list. */
+.instance-library-status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-xs) var(--space-md);
+}
+.instance-library-status > p {
+	margin: 0;
+}
+#instance-discovery-errors:not(:empty) {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-sm);
+	margin-top: var(--space-md);
+}
 .instance-create-actions {
 	display: grid;
 	grid-template-columns: auto auto minmax(max-content, 1fr);
@@ -1394,9 +1417,6 @@ body[data-busy="true"] #main-content {
 	color: var(--ink-soft);
 	max-inline-size: 58ch;
 }
-.wizard-navigation.wizard-exit {
-	justify-content: flex-end;
-}
 .wizard-steps {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1456,6 +1476,28 @@ body[data-busy="true"] #main-content {
 	overflow-wrap: anywhere;
 }
 
+/* The import decision sets the whole flow: two choice cards, not list rows. */
+.import-choice-cards {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+	gap: var(--space-md);
+}
+.import-choice-cards > .navigation-card {
+	align-content: start;
+	min-height: 168px;
+	padding: var(--space-lg);
+	border: 1px solid var(--border-soft);
+	border-radius: var(--panel-radius);
+	background: var(--surface);
+}
+.import-choice-cards > .navigation-card strong {
+	font-size: var(--text-section);
+}
+.import-choice-cards > .navigation-card > span {
+	font-size: var(--text-body);
+}
+.import-choice-cards > .navigation-card:hover:not(:disabled) {
+	border-color: var(--border);
+}
 #instance-import-review h2:not(.task-title) {
 	margin: 0 0 16px;
 	font-size: var(--text-section);
@@ -1512,6 +1554,10 @@ body[data-phase="setup_incomplete"] #main-content {
 }
 body[data-phase="setup_incomplete"] .page-header {
 	padding: 0 0 24px;
+}
+/* Setup step 2: the next step and the exit sit together under the model. */
+body[data-phase="setup_incomplete"] .provider-current-model {
+	grid-template-columns: minmax(0, 1fr);
 }
 @media (max-width: 520px) {
 	.wizard-steps li {
@@ -1770,25 +1816,26 @@ body[data-admin-settings="true"]
 .hosting-picker-row .field {
 	margin: 0;
 }
-.hosting-picker-row > .text-button {
-	font-size: var(--text-label);
-	padding-inline: 0;
-	color: var(--ink-soft);
-}
 .setup-location {
 	margin: -12px 0 24px;
 }
 .directory-list {
 	display: grid;
-	gap: 4px;
 }
+/* A folder is a row to browse into, not a command: icon, name, left-aligned. */
 .directory-choice {
-	text-align: left;
-	padding: 10px 12px;
-	background: var(--surface-raised);
-	border: 1px solid var(--border-soft);
-	border-radius: var(--control-radius);
+	justify-content: flex-start;
+	text-align: start;
+	padding: var(--space-sm) var(--space-control);
+	background: transparent;
+	border: 0;
+	border-bottom: 1px solid var(--border-soft);
+	border-radius: 0;
 	color: var(--ink);
+	overflow-wrap: anywhere;
+}
+.directory-choice:hover:not(:disabled) {
+	background: var(--surface-raised);
 }
 @media (max-width: 520px) {
 	.hosting-picker-row {

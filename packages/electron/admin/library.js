@@ -11,7 +11,7 @@ let errors = new Map();
 let lastWelcome;
 
 function hostLabel(connection) {
-	if (!connection) return 'Saved location';
+	if (!connection) return 'Saved host';
 	if (connection.kind === 'local-docker') return connection.label || 'This computer';
 	return `${connection.label} · ${connection.host || connection.resourceGroup}`;
 }
@@ -65,7 +65,7 @@ export function renderInstanceLibrary() {
 				!target.available
 					? 'Unavailable'
 					: errors.has(id)
-						? 'Saved instance · host unavailable'
+						? 'Saved assistant · host unavailable'
 						: ''
 			]
 		]) {
@@ -95,22 +95,34 @@ export function renderInstanceLibrary() {
 		? 'The list may be incomplete. Retry the affected host; other hosts remain available.'
 		: words.length
 			? 'Try another name, host or location.'
-			: 'Add a connection, open an existing folder, or set up a new assistant.';
-	byId('instance-count').textContent =
-		`${matches} ${matches === 1 ? 'assistant' : 'assistants'}${pending.size ? ` · Checking ${pending.size} ${pending.size === 1 ? 'host' : 'hosts'}…` : ''}`;
+			: 'Add a host, open an existing folder, or set up a new assistant.';
+	// A search with no result is cleared, not answered with another host.
+	const noMatch = !errors.size && words.length > 0;
+	byId('instance-empty-add-host').hidden = noMatch;
+	byId('instance-clear-search').hidden = !noMatch;
+	byId('instance-count').textContent = `${matches} ${matches === 1 ? 'assistant' : 'assistants'}`;
+	// The list is incomplete while hosts are still being read; say so on screen.
+	const checking = [...pending].filter((id) => id !== 'connections').length;
+	byId('instance-checking').hidden = !pending.size;
+	byId('instance-checking').textContent = checking
+		? `Checking ${checking} ${checking === 1 ? 'host' : 'hosts'}…`
+		: 'Checking hosts…';
 	const failures = byId('instance-discovery-errors');
 	failures.replaceChildren();
 	for (const [id, error] of errors) {
 		const line = document.createElement('p');
-		line.className = 'help-text danger-text';
-		line.textContent = `${hostLabel(connections.find((connection) => connection.id === id))}: ${error}`;
+		line.className = 'error-note';
+		line.textContent =
+			id === 'connections'
+				? error
+				: `${hostLabel(connections.find((connection) => connection.id === id))}: ${error}`;
 		failures.append(line);
 		const retry = document.createElement('button');
 		retry.type = 'button';
 		retry.className = 'secondary';
 		retry.textContent =
 			id === 'connections'
-				? 'Retry reading connections'
+				? 'Retry reading hosts'
 				: `Retry ${hostLabel(connections.find((connection) => connection.id === id))}`;
 		retry.addEventListener('click', () => {
 			if (id === 'connections') void loadInstanceLibrary(lastWelcome);

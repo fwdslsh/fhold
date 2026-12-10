@@ -2630,7 +2630,7 @@ describe('Admin instance picker and automatic status', () => {
 		expect(await changeSetupHost('install-host', false, false)).toBe(false);
 		expect(options).toBe(0);
 		expect(state.installConnection.id).toBe('local');
-		expect(control('notice-message').textContent).toContain('instance folders');
+		expect(control('notice-message').textContent).toContain('keeps assistants in folders');
 	});
 	it('waits for an automatic status read before switching and disables the picker while busy', async () => {
 		state.currentSnapshot = emptySnapshot();

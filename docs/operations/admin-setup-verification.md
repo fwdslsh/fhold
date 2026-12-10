@@ -8,7 +8,7 @@ or Overview, or treat an axe pass as visual approval.
 
 **Settings** on Welcome, the sidebar and the error view opens
 the app's own settings page, without changing the selected instance or its
-drafts. Host connections now live on this page, not in a modal or the instance
+drafts. Hosts now live on this page, not in a modal or the instance
 picker. Add/Edit/Check/Remove retain their native
 backends. Save stays on the page; Open explicitly returns to instance discovery.
 Returning from Settings leaves the prior page and all running agents alone.
@@ -80,7 +80,7 @@ previous pass. Recents supplement discovery for folders outside configured roots
 No launch or discovery may start, restart or reconcile a deployment.
 
 There is no host browser. **New assistant** and **Import assistant** select their
-destination host within the form. Host connections remain in **Admin settings**,
+destination host within the form. Hosts remain in **Admin settings**,
 opened using the header gear, with Edit/Check/Remove.
 Returning from settings refreshes the library without automatically opening an
 instance. **New assistant** / **Import assistant** remain distinct actions.
@@ -130,7 +130,7 @@ an unavailable field cannot invoke IPC by pointer or keyboard, while logs and
 supported lifecycle controls still work through the selected connection. Refresh
 must preserve the selected page/log filters and never access local provider
 credentials or wake an idle agent. An opening error omits an unknown location
-instead of showing “Selected fhold home”; Choose another instance remains usable.
+instead of showing “Selected fhold home”; Choose another assistant remains usable.
 
 ## Current wizard and Apps
 

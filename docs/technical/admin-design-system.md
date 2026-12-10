@@ -203,7 +203,11 @@ Logs and installation details remain under System, not on a separate cloud page.
   action. Failed discovery explains incomplete results and offers a scoped retry.
   The selected assistant picker belongs in the workspace header. There is no
   host browser. New/import select a destination host inside their own forms;
-  saved host connections are managed in Admin settings.
+  saved hosts are managed in Admin settings. The count of listed assistants is
+  visible above the list, and while hosts are still being read a
+  `loading-status` beside it says how many (“Checking 2 hosts…”). A failed read
+  is an `error-note` naming its host, or no host when the host list itself could
+  not be read. A search with no result offers Clear search, not Add host.
   Show paths on library cards only to disambiguate duplicate names on the same host. Keep full locations searchable and available in instance details.
   New, Import and Open folder share one row with columns sized to their labels, including on narrow
   screens; accessible names retain their full purpose. Paths are
@@ -280,7 +284,7 @@ Logs and installation details remain under System, not on a separate cloud page.
   Backup health is inspected on entry. Each offline operation keeps its Stop, action and Start
   together and requires explicit native confirmation. Inspect checkpoint sources
   before asking for destinations; offer opening the restored assistant without starting it.
-- **Admin Settings:** open sections for host connections, application-menu
+- **Admin Settings:** open sections for hosts, application-menu
   installation and desktop updates, with bounded editors and preference rows.
   Channel and automatic-update preferences save on change, with one adjacent
   result. Failed saves restore confirmed values. Do not require a Save button
@@ -290,7 +294,9 @@ Logs and installation details remain under System, not on a separate cloud page.
   write fallback preferences as though they were read from the user.
   Editing a host replaces its list and unrelated settings; Cancel returns focus
   to the originating action. Do not insert another bordered editor inside a list.
-  Remove belongs in the connection editor, away from routine list actions.
+  Remove belongs in the host editor, away from routine list actions.
+  A place where an assistant runs is a “host” in every label (Hosts, Add host,
+  Edit host, Remove host), never a “connection”.
   The page explains its Admin-wide scope; assistant settings stay in the workspace.
 - **Setup/import:** stable top anchor, compact task identity, one step at a
   time, a visible exit and shared field/action components. Every wizard step
@@ -298,10 +304,19 @@ Logs and installation details remain under System, not on a separate cloud page.
   named Install, Connect, Ready, for every host type. A `review-summary` groups
   what is about to happen: headings 24px above and 8px below, lists and
   preformatted text without extra margins. Do not restore the
-  removed Welcome/Create headings.
+  removed Welcome/Create headings. A field's validation message is an
+  `error-note` under that field that stays until the value is valid, not only
+  the browser's bubble. An option panel inside a step ends with Done, and its
+  row on the step then shows the values it holds. A review step has Edit
+  choices beside its primary action, not a second Back link above the title.
+  After installation, the step's next action leads under its heading with
+  Finish later beside it; optional side paths such as Import selected content
+  are ordinary secondary actions below the main task. The import task starts
+  with two choice cards, one per kind of import. The remote folder dialog lists
+  folders as left-aligned rows with a folder icon and labels its Up button.
 - **Loading/error:** calm status or actionable error, not a decorative hero.
-  Opening errors say “Can’t open this instance,” show the actual location only
-  when known, and offer Choose another instance, Try again and Settings. Never
+  Opening errors say “Can’t open this assistant,” show the actual location only
+  when known, and offer Choose another assistant, Try again and Settings. Never
   render a placeholder as though it were the selected directory.
 
 At small widths, reduce margins and change composition before shrinking text.

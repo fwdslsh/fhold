@@ -37,7 +37,7 @@ export async function loadHostingConnections() {
 	renderConnectionList();
 }
 export function showHostingLoadError(error) {
-	hostingStatus(`Connections could not be refreshed. ${message(error)}`, true);
+	hostingStatus(`Hosts could not be refreshed. ${message(error)}`, true);
 	byId('hosting-retry-list').hidden = false;
 }
 export function beginHostConnection() {
@@ -48,7 +48,7 @@ function hostingStatus(value, error = false) {
 	const status = byId('hosting-manager-status');
 	status.textContent = value;
 	status.hidden = !value;
-	status.className = `help-text${error ? ' danger-text' : ''}`;
+	status.className = error ? 'error-note' : 'help-text';
 	status.setAttribute('role', error ? 'alert' : 'status');
 }
 async function connectionOperation(progress, action) {
@@ -115,11 +115,11 @@ export async function changeSetupHost(selectId, importing, hasDraft) {
 		const connections = await state.api.hostingConnections();
 		const connection = connections.find((item) => item.id === selected);
 		if (!connection)
-			throw Error('This host is no longer saved. Manage connections in Admin settings.');
+			throw Error('This host is no longer saved. Manage hosts in Admin settings.');
 		const features = await state.api.hostingFeatures(selected);
 		if (!importing && state.importContentAfterInstall && !features.directory)
 			throw Error(
-				'Portable content requires a host that supports instance folders. Choose this computer or a Docker host.'
+				'Selected content needs a host that keeps assistants in folders. Choose this computer or an SSH host.'
 			);
 		if (!(importing ? features.directory : features.installation))
 			throw Error(
@@ -182,7 +182,7 @@ async function loadAzureChoices(field) {
 		field,
 		values: { subscriptionId: byId('hosting-subscription').value }
 	});
-	if (!choices) throw new Error('Azure did not return connection choices. Refresh to try again.');
+	if (!choices) throw new Error('Azure did not return subscriptions or resource groups. Refresh to try again.');
 	const preserved =
 		saved && !choices.some((item) => item.value === saved)
 			? [{ value: saved, label: `${saved} · saved` }]
@@ -230,7 +230,8 @@ function editConnection(connection) {
 	byId('hosting-add-form').hidden = false;
 	byId('hosting-new').hidden = true;
 	byId('hosting-remove').hidden = !connection;
-	setText('hosting-editor-title', connection ? 'Edit connection' : 'Add connection');
+	byId('hosting-save').disabled = true;
+	setText('hosting-editor-title', connection ? 'Edit host' : 'Add host');
 	for (const [field, value] of Object.entries({
 		id: connection?.id,
 		label: connection?.label,
@@ -300,7 +301,7 @@ function renderConnectionList() {
 	if (!list.children.length) {
 		const hint = document.createElement('p');
 		hint.className = 'help-text';
-		hint.textContent = 'No remote connections yet. This computer is always available.';
+		hint.textContent = 'No remote hosts yet. This computer is always available.';
 		list.append(hint);
 	}
 }
@@ -312,13 +313,13 @@ async function checkConnection(connection, { saved = false } = {}) {
 			result = await state.api.hostingCheckConnection(connection.id);
 		} catch (error) {
 			hostingStatus(
-				`${saved ? 'Connection saved. ' : ''}Could not check ${connection.label}. ${message(error)}`,
+				`${saved ? 'Host saved. ' : ''}Could not check ${connection.label}. ${message(error)}`,
 				true
 			);
 			return;
 		}
 		hostingStatus(
-			`${saved ? 'Connection saved. ' : ''}${result.ok ? `${connection.label} is ready.` : `${connection.label} needs attention.`}`,
+			`${saved ? 'Host saved. ' : ''}${result.ok ? `${connection.label} is ready.` : `${connection.label} needs attention.`}`,
 			!result.ok
 		);
 		const details = byId('hosting-check-details');
@@ -326,11 +327,11 @@ async function checkConnection(connection, { saved = false } = {}) {
 		checks.className = 'connection-diagnostics';
 		checks.open = !result.ok;
 		const summary = document.createElement('summary');
-		summary.textContent = 'Connection details';
+		summary.textContent = 'Check details';
 		checks.append(summary);
 		for (const check of result.checks) {
 			const line = document.createElement('p');
-			line.className = `help-text${check.ok ? '' : ' danger-text'}`;
+			line.className = check.ok ? 'help-text' : 'error-note';
 			line.textContent = `${check.name}: ${check.detail}`;
 			checks.append(line);
 		}
@@ -338,7 +339,7 @@ async function checkConnection(connection, { saved = false } = {}) {
 	});
 }
 async function removeConnection(connection) {
-	const removed = await connectionOperation('Removing saved connection', () =>
+	const removed = await connectionOperation('Removing saved host', () =>
 		state.api.hostingRemoveConnection(connection.id)
 	);
 	if (!removed) {
@@ -360,10 +361,10 @@ async function removeConnection(connection) {
 	if (state.currentSnapshot) renderInstancePicker(state.currentSnapshot);
 	try {
 		await loadHostingConnections();
-		hostingStatus('Connection removed. Instances remain running.');
+		hostingStatus('Host removed. Its assistants keep running.');
 	} catch (error) {
 		hostingStatus(
-			`Connection removed. Instances remain running. The list could not be refreshed. ${message(error)}`,
+			`Host removed. Its assistants keep running. The list could not be refreshed. ${message(error)}`,
 			true
 		);
 		byId('hosting-retry-list').hidden = false;
@@ -373,10 +374,10 @@ export function bindHostingEvents() {
 	byId('hosting-retry-list').addEventListener(
 		'click',
 		() =>
-			void connectionOperation('Refreshing connections', async () => {
+			void connectionOperation('Refreshing hosts', async () => {
 				try {
 					await loadHostingConnections();
-					hostingStatus('Connections refreshed.');
+					hostingStatus('Hosts refreshed.');
 				} catch (error) {
 					showHostingLoadError(error);
 				}
@@ -427,10 +428,20 @@ export function bindHostingEvents() {
 		providerFields();
 		if (byId('hosting-provider').value === 'azure-container-apps') void discoverAzure();
 	});
+	// Shared editor footer: Save changes is available once the form has an edit.
+	// Capture, so a field's own handler starts its operation from the enabled state.
+	for (const eventName of ['input', 'change'])
+		byId('hosting-add-form').addEventListener(
+			eventName,
+			() => {
+				byId('hosting-save').disabled = false;
+			},
+			true
+		);
 	byId('hosting-add-form').addEventListener('submit', async (event) => {
 		event.preventDefault();
 		const previous = savedConnections.find((item) => item.id === editingId);
-		const saved = await connectionOperation('Saving connection', async () => {
+		const saved = await connectionOperation('Saving host', async () => {
 			const value = {
 				id: byId('hosting-id').value.trim(),
 				label: byId('hosting-label').value.trim(),
@@ -480,13 +491,13 @@ export function bindHostingEvents() {
 				}
 			} catch (error) {
 				hostingStatus(
-					`Connection saved. The connection list could not be refreshed. ${message(error)}`,
+					`Host saved. The host list could not be refreshed. ${message(error)}`,
 					true
 				);
 				byId('hosting-retry-list').hidden = false;
 				return;
 			}
-			hostingStatus('Connection saved.');
+			hostingStatus('Host saved.');
 			return saved;
 		});
 		if (saved) await checkConnection(saved, { saved: true });

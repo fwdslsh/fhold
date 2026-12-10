@@ -949,8 +949,25 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 	await click('#test-current-model');
 	expect(await evaluate("document.querySelector('#finish-provider-setup').hidden")).toBe(false);
 	await capture('model-setup-explicit-continue.png');
+	// Setup step 2: the next step leads under the model with Finish later beside
+	// it; the optional import is an ordinary secondary action below.
+	const setupLayout = JSON.parse(
+		(await evaluate(
+			`(()=>{const box=id=>{const e=document.getElementById(id),r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,width:r.width,visible:e.checkVisibility(),secondary:e.classList.contains('secondary')}};return JSON.stringify({model:box('provider-default-model'),next:box('change-provider-model'),later:box('setup-finish-later'),importing:box('begin-portable-restore'),column:box('provider-current-model').width,exit:document.querySelectorAll('.wizard-exit').length})})()`
+		)) as string
+	);
+	expect(setupLayout.exit).toBe(0);
+	expect(setupLayout.next.visible && setupLayout.later.visible).toBe(true);
+	expect(Math.abs(setupLayout.next.left - setupLayout.model.left)).toBeLessThan(2);
+	expect(setupLayout.next.top).toBeGreaterThan(setupLayout.model.top);
+	expect(setupLayout.later.top).toBe(setupLayout.next.top);
+	expect(setupLayout.later.left).toBeGreaterThan(setupLayout.next.right);
+	expect(setupLayout.later.secondary).toBe(true);
+	expect(setupLayout.importing.visible && setupLayout.importing.secondary).toBe(true);
+	expect(setupLayout.importing.top).toBeGreaterThan(setupLayout.next.top);
+	expect(setupLayout.importing.width).toBeLessThan(setupLayout.column / 2);
 	await evaluate("document.querySelector('#change-provider-model').focus()");
-	for (const id of ['test-current-model', 'finish-provider-setup']) {
+	for (const id of ['test-current-model', 'setup-finish-later', 'finish-provider-setup']) {
 		await keypress('Tab');
 		expect(await evaluate('document.activeElement.id')).toBe(id);
 	}

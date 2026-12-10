@@ -118,7 +118,7 @@ function instanceName(target) {
 	const parts = targetLocation(target)?.split(/[\\/]/).filter(Boolean) || [];
 	const fallback =
 		target.kind === 'hosted' && parts.at(-1) === 'home' ? parts.at(-2) : parts.at(-1);
-	const name = target.name || fallback || 'Saved instance';
+	const name = target.name || fallback || 'Saved assistant';
 	return target.kind === 'hosted' ? `${name} · ${target.ref.connectionId}` : name;
 }
 
@@ -137,7 +137,7 @@ export function confirmInstanceSwitch() {
 	return (
 		!(state.dirtyForms.size || state.activeOAuth) ||
 		window.confirm(
-			'Switch instances? Unsaved changes and unfinished sign-in steps will be discarded. Running stacks will not be stopped.'
+			'Switch assistants? Unsaved changes and unfinished sign-in steps will be discarded. Running assistants will not be stopped.'
 		)
 	);
 }
@@ -161,6 +161,47 @@ function suggestInstanceHome() {
 	}
 }
 
+// A validation message stays under its field; the native bubble covers the
+// help text and disappears.
+const inlineErrors = {
+	'install-instance-name': ['install-instance-name-error', ''],
+	'install-home': ['install-home-error', ''],
+	'install-assistant-port': ['install-ports-error', 'Assistant port: '],
+	'install-gateway-port': ['install-ports-error', 'Guardian MCP port: ']
+};
+function bindInlineValidation() {
+	const fields = byId('install-configure');
+	fields.addEventListener(
+		'invalid',
+		(event) => {
+			const input = event.target;
+			const [errorId, prefix] = inlineErrors[input.id] || [];
+			if (!errorId) return;
+			event.preventDefault();
+			setText(
+				errorId,
+				prefix +
+					(input.validity.patternMismatch && input.title ? input.title : input.validationMessage)
+			);
+			byId(errorId).hidden = false;
+			if (byId('install-advanced').contains(input)) byId('install-advanced').open = true;
+			if (
+				byId('install-form').querySelector('input:invalid, select:invalid, textarea:invalid') ===
+				input
+			)
+				input.focus();
+		},
+		true
+	);
+	fields.addEventListener('input', (event) => {
+		const [errorId] = inlineErrors[event.target.id] || [];
+		if (errorId && event.target.validity.valid) byId(errorId).hidden = true;
+	});
+	byId('install-form').addEventListener('reset', () => {
+		for (const [errorId] of Object.values(inlineErrors)) byId(errorId).hidden = true;
+	});
+}
+
 export function renderInstallationReadiness(readiness) {
 	state.installationReadiness = readiness;
 	byId('install-cloud-retry').hidden =
@@ -178,12 +219,15 @@ export function renderInstallationReadiness(readiness) {
 		const cloud = state.installOptions?.kind === 'azure-container-apps';
 		requirements.querySelector('[data-requirement-title]').hidden = !failed;
 		requirements.querySelector('[data-requirement-title]').textContent = cloud
-			? 'Hosting connection needs attention'
+			? 'Host needs attention'
 			: 'Docker needs attention';
 		requirements.querySelector('[data-requirement-guidance]').hidden = !failed || cloud;
 		requirements.querySelector('[data-requirement-message]').textContent = ready
 			? ''
 			: readiness?.message || 'Checking installation requirements…';
+		requirements.querySelector('[data-requirement-message]').className = readiness
+			? ''
+			: 'loading-status';
 		requirements.querySelector('[data-check-prerequisites]').hidden = !readiness || ready;
 	}
 	byId('install').disabled = state.operationInFlight || !ready || !!state.installContinuation;
@@ -387,6 +431,11 @@ export function bindInstanceEvents() {
 		if (!byId('instance-welcome').hidden) void showInstanceLibrary();
 	});
 	byId('instance-search').addEventListener('input', renderInstanceLibrary);
+	byId('instance-clear-search').addEventListener('click', () => {
+		byId('instance-search').value = '';
+		renderInstanceLibrary();
+		byId('instance-search').focus();
+	});
 	byId('library-back').addEventListener('click', () => {
 		const entry = globalThis.history?.state;
 		const origin = navigationOrigin();
@@ -407,6 +456,7 @@ export function bindInstanceEvents() {
 		field.addEventListener('invalid', () => {
 			byId('install-advanced').open = true;
 		});
+	bindInlineValidation();
 	byId('choose-instance').addEventListener('click', async () => {
 		if (state.operationInFlight) return;
 		let directory;
@@ -433,6 +483,8 @@ export function bindInstanceEvents() {
 			notice(message(error), 'error', { persist: true });
 		} finally {
 			setBusy(false);
+			// The button was disabled while the dialog was open, so focus could not return by itself.
+			byId('install-browse').focus();
 		}
 	});
 	for (const button of all('[data-instance-switch]'))
@@ -444,7 +496,7 @@ export async function initializeAdmin() {
 	byId('retry-startup').hidden = true;
 	byId('retry-snapshot').hidden = false;
 	byId('error-choose-instance').hidden = false;
-	setText('error-title', 'Can’t open this instance');
+	setText('error-title', 'Can’t open this assistant');
 	try {
 		const welcome = await state.api.welcome();
 		state.recentInstances = welcome.recentInstances;
