@@ -440,7 +440,7 @@ if (remotes.includes('codex')) {
 		options
 	);
 	assert.equal(fholdReview.status, 'ready');
-	assert.equal(fholdReview.hooks.length, 9);
+	assert.equal(fholdReview.hooks.length, 8);
 	assert.ok(
 		inventory.data[0].hooks.some((h) => !h.isManaged && !h.pluginId),
 		'Operator hooks must coexist with native plugin hooks'
