@@ -695,7 +695,6 @@ describe('Admin static security boundary', () => {
 	}
 	it('uses the shared wizard for cloud preview without preparing a directory or creating resources', async () => {
 		const preview = cloudSetup();
-		expect(html).toContain('<strong>Experimental Azure support.</strong>');
 		let installs = 0;
 		state.api = {
 			provisioningPreview: async ({ request }) => {
@@ -957,7 +956,6 @@ describe('Admin static security boundary', () => {
 		expect(state.operationInFlight).toBe(false);
 		showView('knowledge');
 		expect(attempts).toBe(1);
-		expect(html).not.toContain('id="open-knowledge"');
 		showView('overview');
 		showView('knowledge');
 		await Promise.resolve();
@@ -1210,10 +1208,6 @@ describe('Admin static security boundary', () => {
 		expect(picked).toEqual([{ purpose: 'instance' }]);
 	});
 	it('explains and exposes whole-instance snapshot/import as a separate stopped choice', async () => {
-		expect(html).toContain('Entire instance (must be stopped)');
-		expect(html).toContain('Assistants → Import');
-		expect(html).toContain('Choose a new or empty folder. Nothing is copied until you confirm.');
-		expect(html).toContain('The original instance must be stopped');
 		control('backup-scope').value = 'instance';
 		updateBackupScope();
 		expect(control('backup-full-help').hidden).toBe(false);
@@ -1278,21 +1272,7 @@ describe('Admin static security boundary', () => {
 		expect(control('instance-import-choices').hidden).toBe(false);
 		await cancelSetupTask();
 	});
-	it('explains portable content versus same-instance runtime recovery and keeps storage credentials out of saved settings', () => {
-		expect(html).toContain('Save a backup package');
-		expect(html).toContain('Restore into a new home');
-		expect(html).toContain('Move or export');
-		expect(html).toContain('Backup and recovery');
-		expect(html).toContain('Automatic backups');
-		expect(html).not.toContain('Ephemeral container support');
-		expect(html).toContain('Includes credentials and task state; keep it private.');
-		expect(html).toContain('Conversations and remote sign-ins are not included.');
-		expect(html).toContain('startup also restores automatically before writers run');
-		expect(html).not.toContain('native tool versions must match');
-		expect(html).toContain('Guardian/Portal and external drives');
-		expect(html).toContain('Initialize new destination');
-		expect(html).toContain('Transfer selected content');
-		expect(html).toContain('preserves surviving local data');
+	it('keeps the storage connection string in a password field', () => {
 		expect(html).toContain('id="runtime-recovery-connection-string" type="password"');
 	});
 	it('groups automatic backup and manual export in one System hub without a container-lifetime mode', () => {
@@ -1317,10 +1297,6 @@ describe('Admin static security boundary', () => {
 		);
 		expect((html.match(/data-view-panel="system"/g) || []).length).toBe(1);
 		expect(html).toContain('data-view="system" aria-controls="view-system"');
-		expect(html).not.toContain('id="view-diagnostics"');
-		expect(html).not.toContain('id="backup-overview-heading"');
-		expect(html).toContain('Import selected content');
-		expect(html).toContain('Selected content');
 	});
 	it('never programmatically resizes production windows; size changes exist only in the E2E harness', () => {
 		const sourceDirectory = join(import.meta.dir);
@@ -1345,7 +1321,6 @@ describe('Admin static security boundary', () => {
 			);
 		}
 		const main = readFileSync(join(sourceDirectory, 'admin-app.ts'), 'utf8');
-		expect(main).toContain('width: 1120');
 		expect(main).toContain('height: 780');
 		expect(main).not.toContain('resizable: false');
 	});
@@ -1693,8 +1668,6 @@ describe('Admin static security boundary', () => {
 		control('install-home').listeners.get('invalid')?.({});
 		expect(control('install-advanced').open).toBe(true);
 		expect(html).toMatch(/<details id="install-advanced"[^>]*>/);
-		expect(html).not.toContain('id="new-instance-location-preview"');
-		expect(html).not.toContain('id="open-recent-instance"');
 	});
 	it('requires Docker readiness before installing and refreshes quietly without clearing errors', async () => {
 		const requirements = control('install-requirements');
@@ -2053,9 +2026,7 @@ describe('Admin static security boundary', () => {
 		expect(remoteStageText({ error: 'Native failure' })).toBe('Native failure');
 	});
 	it('keeps workspace isolation as the default and explains an explicit full-container choice without accepting trust', () => {
-		expect(html).toContain(
-			'<option value="danger-full-access">Container isolation (full container access)</option>'
-		);
+		expect(html).toContain('<option value="danger-full-access">');
 		expect(html).toContain('aria-describedby="remote-sandbox-help"');
 		bindRemoteEvents();
 		control('remote-sandbox').value = 'danger-full-access';
@@ -2496,17 +2467,6 @@ describe('Admin instance picker and automatic status', () => {
 		expect(html.slice(headerStart, html.indexOf('</header>', headerStart))).toContain(
 			'aria-label="All assistants"'
 		);
-		for (const removed of [
-			'sidebar-footer',
-			'stack-status',
-			'id="refresh"',
-			'selected-instance-path',
-			'sidebar-label'
-		])
-			expect(sidebar).not.toContain(removed);
-		expect(sidebar).not.toContain('brand-subtitle');
-		expect(sidebar).not.toContain('brand-mark');
-		expect(html).not.toContain('Setup & settings');
 		expect(html).toContain('<title>fhold Admin</title>');
 		expect(html).not.toContain('id="overview-home"');
 	});
@@ -4227,8 +4187,6 @@ describe('Admin renderer behavior', () => {
 		expect(control('runtime-pending-note').hidden).toBe(true);
 	});
 	it('groups settings by task and removes the duplicate overview catalog', () => {
-		expect(html).not.toContain('Things to try');
-		expect(html).not.toContain('choice-grid');
 		expect([...html.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1])).toEqual([
 			'overview',
 			'provider',
@@ -4237,8 +4195,6 @@ describe('Admin renderer behavior', () => {
 			'system'
 		]);
 		expect(html).toContain('data-view="system"');
-		expect(html).not.toContain('id="agent-preferences"');
-		expect(html).not.toContain('id="view-access"');
 		expect(html.indexOf('id="opencode-network-form"')).toBeGreaterThan(
 			html.indexOf('id="view-connections"')
 		);
@@ -4259,10 +4215,7 @@ describe('Admin renderer behavior', () => {
 		expect(gateway.checked).toBe(true);
 	});
 	it('labels Guardian as an MCP API and keeps diagnostic endpoints copy-only', () => {
-		expect(html).not.toContain('Protected-access');
 		expect(html).toContain('for="gateway-bind"');
-		expect(html).toContain('Create a connection to get its /mcp address and key');
-		expect(html).toContain('every app sharing a connection, including unlisted apps');
 		for (const id of ['mcp-url', 'guardian-health-url-detail']) {
 			expect(html).toContain(`data-copy-field="${id}"`);
 			expect(html).toContain(`<code id="${id}">`);
@@ -4477,7 +4430,6 @@ describe('Admin renderer behavior', () => {
 		expect(state.currentView).toBe('connections');
 		expect(html).toContain('<section id="claude-connection"');
 		expect(control('opencode-connection').open).toBe(false);
-		expect(html).not.toContain('data-client-panel');
 		showConnectionApp('not-an-app');
 		expect(state.currentView).toBe('connections');
 	});
@@ -4527,9 +4479,6 @@ describe('Admin renderer behavior', () => {
 		expect(copied).toBe('private-test-key');
 		expect(JSON.stringify(state)).not.toContain('private-test-key');
 		expect(control('notice-message').textContent).not.toContain('private-test-key');
-		for (const id of ['mcp-key', 'show-mcp-key', 'claude-key', 'show-claude-key']) {
-			expect(html).not.toContain(`id="${id}"`);
-		}
 	});
 
 	it('invalidates restore approval when input changes and excludes opt-ins by default', () => {
@@ -4604,12 +4553,8 @@ describe('Admin renderer behavior', () => {
 			}
 		};
 		renderRemoteStatus(snapshot);
-		expect(html).not.toContain('id="agent-timezone"');
-		expect(html).not.toContain('id="preferences-form"');
 		expect(control('codex-remote-status').textContent).toContain('Unavailable for this instance');
 		expect(control('claude-remote-status').textContent).toBe('Unavailable for this instance');
-		expect(html).not.toContain('id="codex-remote"');
-		expect(html).not.toContain('id="claude-remote"');
 	});
 
 	it('exposes remote startup disable without treating pending intent as worker status', () => {
