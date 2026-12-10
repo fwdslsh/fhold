@@ -3,6 +3,11 @@ import * as fs from 'node:fs';
 
 // This process never initializes a missing source or marks a live WAL database
 // immutable. VACUUM INTO is a SQLite-native standalone transaction snapshot.
+// Unlike lib history.ts, it needs no cold-copy SHM guard: it reads the live
+// native database in place, as the same user as its writer. A read-only open
+// may create the -shm coordination file beside a WAL database without sidecars;
+// that is what any native reader does, and capture never stores -wal/-shm
+// sidecars as members. history.ts reads offline files that must stay unchanged.
 const [operation, source, destination, maxBytesText] = process.argv.slice(2);
 const maxBytes = Number(maxBytesText);
 if (
