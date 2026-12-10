@@ -222,7 +222,7 @@ and automatic status checks never restart containers or resize the window.
 AI model connects and verifies AI accounts. **Apps** is
 organized by app: **OpenCode** first, then **Claude**, **Codex**, **Discord**, **Slack** and
 **MCP**. Open an app to see its instructions, status, actions and settings.
-Claude offers **Desktop chat** for this computer and an experimental **Claude
+Claude offers **Claude Desktop** for this computer and an experimental **Claude
 remote connection** for access from other devices. Codex contains sign-in,
 pairing and knowledge recall. Discord
 and Slack each contain their own bot tokens, allowed-user rules, default access
@@ -277,7 +277,7 @@ connection** before copying the address and **Copy access key** into the externa
 app's fields. A key is needed only for that connection step. New external access
 retains the existing Read files default and receives a name automatically. Once
 created, **Save permissions** edits that connection for the rest of this Admin
-window. For an existing connection after reopening Admin, use **Advanced access →
+window. For an existing connection after reopening Admin, use **Saved connections →
 Manage** to change its permissions rather than creating another connection.
 There is no per-app saved-access picker; fhold cannot detect which external app
 uses a copied key. Never interpret a saved name as verified client readiness.
@@ -301,7 +301,7 @@ setting up separate access starts separate
 credential-scoped conversations. Old conversations stay with the old identity;
 external apps must be reconfigured when their connection key changes.
 
-**Advanced access**, collapsed at the bottom of Apps, offers compact
+**Saved connections**, in the Connections group of Apps, offers compact
 permission editing through **Manage** buttons, not a policy matrix or key-card
 destination. Permission dialogs do not include copy, replacement or removal.
 Only saved bot assignments are known, not external usage. Missing selected
@@ -621,7 +621,7 @@ Portal allowlists default-deny and per-user assignments use those same identitie
 ```bash
 fhold credential list
 fhold credential add reader read
-fhold credential key reader
+fhold credential show reader --show-key
 fhold credential map discord <user-id> reader
 fhold credential mappings discord
 ```
