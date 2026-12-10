@@ -53,6 +53,13 @@ redacted cause. Admin allows one window per profile, runs an install chosen
 during the startup refresh once the refresh finishes, and builds its Linux
 updater for AppImage only.
 
+AKM: update to beta AKM CLI/Web 0.10.261204-beta.1 and AKM plugins
+0.10.261207-beta. `akm curate` now returns each result's description, path and
+score without `--detail agent`, and the plugins stop passing `--detail` to
+`akm show`. AKM no longer depends on `node-html-parser`, so the root `css-what`
+override added in 0.4.1205-beta is removed; nothing in the workspace installs
+`css-what` any more.
+
 Security exceptions: the owner renewed every image advisory exception for 30
 days past its previous expiry (to February 2 and 6, 2027); see
 [current advisory exceptions](docs/operations/release.md#current-advisory-exceptions).
