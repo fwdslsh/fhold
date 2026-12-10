@@ -32,17 +32,14 @@ export async function activateComposeCommand(
 		const read = readStackConfig(state.homeDir);
 		if (!read.ok) throw new Error(read.error);
 		const selectedArgs = [...composeArgs];
+		const pullPolicies = selectedArgs.flatMap((arg, index) =>
+			arg === '--pull' ? [selectedArgs[index + 1]] : arg.startsWith('--pull=') ? [arg.slice('--pull='.length)] : []
+		);
 		if (read.config.deployment.imageNamespace === 'fhold' && selectedArgs[0] === 'up') {
 			// Local tags are not a Docker Hub namespace. Do not silently fetch an
 			// unrelated image when a reviewed local build is absent.
-			let hasPull = false;
-			for (const [index, arg] of selectedArgs.entries()) {
-				if (arg !== '--pull' && !arg.startsWith('--pull=')) continue;
-				hasPull = true;
-				const policy = arg === '--pull' ? selectedArgs[index + 1] : arg.slice('--pull='.length);
-				if (policy !== 'never') throw new Error('This installation uses locally built images; activation requires --pull never. Build the reviewed images locally.');
-			}
-			if (!hasPull) selectedArgs.push('--pull', 'never');
+			if (pullPolicies.some((policy) => policy !== 'never')) throw new Error('This installation uses locally built images; activation requires --pull never. Build the reviewed images locally.');
+			if (!pullPolicies.length) selectedArgs.push('--pull', 'never');
 		}
 		ensureRuntime(state);
 		const revision = runtimeRevision(state.homeDir);
@@ -60,8 +57,7 @@ export async function activateComposeCommand(
 		if (selectedArgs[0] === 'up') {
 			if (selectedArgs.includes('--build'))
 				await runComposeStreaming([...buildComposeCliArgs(state), 'build', 'assistant'], { envFiles: composeOptions.envFiles });
-			const noPull = selectedArgs.includes('--pull=never') || selectedArgs.some((arg, i) => arg === '--pull' && selectedArgs[i + 1] === 'never');
-			await assertRecoveryImage(resolved.config, !noPull && read.config.deployment.imageNamespace !== 'fhold'
+			await assertRecoveryImage(resolved.config, !pullPolicies.includes('never') && read.config.deployment.imageNamespace !== 'fhold'
 				? () => runComposeStreaming([...buildComposeCliArgs(state), 'pull', 'assistant'], { envFiles: composeOptions.envFiles })
 				: undefined);
 		}
