@@ -216,6 +216,17 @@ not invent extra release blockers. After the bounded published-artifact checklis
 passes, finish and report immediately. Optional investigation does not delay
 release closeout or become a new acceptance gate.
 
+Verify locally before every push. Each push to a PR or `release/*` branch starts
+a full CI run and cancels the one in progress, so never push to find out whether
+CI passes. Run every command of the `stack quality` job in
+`.github/workflows/gates.yml` locally, with the `packageManager` Bun and a real
+Node binary, and read each exit status; push only when all pass. That includes
+`bun run audit`: new advisories appear without any change here. When CI fails,
+read the whole log, fix every failure, and rerun the full local gate (an early
+failure hides later steps). Push one verified batch, not one push per fix. To
+push to a draft PR, wait until the push's run has started before marking it
+ready, or that run skips the image builds.
+
 Docs and website-only changes use the documentation workflow rather than the
 full container matrix. Lockfile-only changes also skip product CI. Keep this
 separation when editing CI; runtime Markdown skills/prompts still require affected
@@ -224,8 +235,8 @@ packaging until ready. Finish intended changes before that transition. For an
 authorized release, stamp once, push the final SHA to `release/*` first, then use
 that same SHA for the PR so it can await/reuse canonical candidate evidence.
 
-Source quality, image and final binary jobs run concurrently; publication still
-requires all selected jobs to pass. Only trusted canonical `release/*` pushes and
+Image jobs start only after source quality passes; final binary jobs run
+alongside them. Publication still requires all selected jobs to pass. Only trusted canonical `release/*` pushes and
 dispatches from `main` or `release/*` write shared registry build caches or stage
 candidate images. PR/fork jobs may read the cache but must not receive registry
 write credentials. Native tests must match the locally exported OCI graph/rootfs.
