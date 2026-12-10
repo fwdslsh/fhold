@@ -69,8 +69,9 @@ formats still select full qualification.
 As required by repository policy, docs/site and lockfile-only changes skip product
 CI. This does not waive publication's runtime diff or final release qualification.
 Component source/Dockerfile changes run full source tests and that component's native
-jobs. Assistant qualifies AIO and Slim on both architectures (four jobs); Guardian
-and Portal each qualify two. Claude-only and Codex-only targets are manual-only. Lockfile changes follow each consumer's resolved graph; shared inputs and
+jobs. Pull requests build on amd64 only, and build AIO without Slim. Release
+candidates qualify Assistant AIO and Slim on both architectures (four jobs);
+Guardian and Portal each qualify two. Claude-only and Codex-only targets are manual-only. Lockfile changes follow each consumer's resolved graph; shared inputs and
 uncertain changes retain the affected images or all eight jobs. CI orchestration
 changes exercise native gates even when published runtime bytes are unchanged.
 Shared native-pipeline changes retain all eight image jobs on a stamped release
@@ -204,207 +205,52 @@ evidence must verify the extracted ARM64 ELF architecture and be labeled
 build-only, not a startup smoke. Future public asset validation still requires
 the complete declared Linux inventory before publication.
 
-## Reviewed runtime advisories
+## Current advisory exceptions
 
-The first [public GitHub CI run](https://github.com/fwdslsh/fhold/actions/runs/37181359928)
-passed the quality gate and both native architectures for Guardian and Portal,
-but the Assistant's fixable-HIGH image scan failed on seven advisories in npm's
-bundled dependencies.
+These are the product owner's approved exceptions. `bun run audit` passes each
+source advisory to `bun audit --ignore`; the image scans read
+`.github/trivy-ignore.yaml`. Raw `bun audit` and the report-only image scan still
+show every finding. This is not a clean-audit claim.
 
-The Assistant now installs pinned upstream npm 12.2.0 through the standard
-global upgrade during the Node build stage. Its published bundle updates
-`ip-address` and `tar` and removes four of those findings. Three remain:
+Image exceptions expire on their `expired_at` date, after which the image gates
+fail. Source-audit ignores have no expiry mechanism: remove each one by hand
+when its supported upstream chain is patched, and re-review all of them before
+each release. Renewing or adding an exception needs the owner's approval.
 
-| Bundled dependency | Version | Remaining advisory | Required fix |
+| ID | Scope (package) | Expiry | Linked doc |
 | --- | --- | --- | --- |
-| `brace-expansion` | 5.0.9 | CVE-2026-102276, CVE-2026-102278 | 5.0.11 or later |
-| `undici` | 6.28.0 | CVE-2026-19534 | 6.28.1 or later in the 6.x line |
-
-The rebuilt Linux x64 image was scanned with Trivy 0.75.0 and confirms exactly
-these three fixable high findings, with no critical findings. Guardian and Portal
-have neither critical nor fixable high findings. The standard runtime and recovery
-smokes passed separately; they do not waive vulnerability gates. See the
-[dependency-refresh verification](alpha-qualification.md#dependency-refresh-verification).
-
-The [published npm 12.2.0 bundle](https://registry.npmjs.org/npm/-/npm-12.2.0.tgz)
-retains these versions as checked on October 4, 2026. npm 12.2.0 supports
-the pinned Node 24 runtime. Use [npm's supported upgrade process](https://docs.npmjs.com/try-the-latest-stable-version-of-npm/);
-do not modify its internal bundle or remove npm/npx functionality.
-
-On October 4, 2026 the product owner explicitly approved publishing this alpha
-with these three npm-bundled denial-of-service findings. The exception file
-`.github/trivy-ignore.yaml` matches only the exact advisory IDs, installed npm
-bundle paths and affected package versions, and expires November 4, 2026.
-The unfiltered high/critical report stays visible. All critical findings and all
-other fixable high findings still fail the gate. This is a disclosed exception,
-not a clean-scan claim. Remove the entries when a supported npm release fixes
-them; re-review before expiry. Existing running instances are not updated by a
-source or release publication.
-
-The [published npm 12.2.1 bundle](https://registry.npmjs.org/npm/-/npm-12.2.1.tgz)
-contains `brace-expansion` 5.0.12 and `undici` 6.29.0, which fix all three
-approved findings. The Assistant now pins npm 12.2.1, and those npm exceptions
-have been removed. Releases before the change still contain the npm 12.2.0 bundle.
-
-### Brotli security update (October 28, 2026)
-
-The October 23 owner-approved exception for
-[CVE-2026-111497](https://security-tracker.debian.org/tracker/CVE-2026-111497)
-covered Guardian and Portal's Debian `libbrotli1` **1.1.0-2+b7** while no patched
-Debian package was available. Debian now provides **1.1.0-2+deb13u1** for both
-amd64 and arm64 through [DSA-6582-1](https://security-tracker.debian.org/tracker/DSA-6582-1).
-
-Both images install `libbrotli1` through their existing APT build step and refuse
-a package older than that security update. The exact Brotli scan exception is
-removed. Unfiltered scans and native architecture startup/security checks remain
-required. No bundled library is patched or replaced, and publication does not
-update already installed instances.
-
-## Scheduler build provenance
-
-The October 9, 2026 image scan found CVE-2026-78667 and CVE-2026-97031
-in the Go 1.26.6 runtime of the latest upstream Supercronic v0.2.49 binary.
-The Assistant now builds that same pinned source using the standard versioned
-`go install` command in an official Go 1.26.9 build stage. The compiler and build
-dependencies stay out of the final image. No scheduler source, dependencies or
-runtime configuration are patched, and no scan exception is added.
-See [Supercronic's releases](https://github.com/aptible/supercronic/releases/tag/v0.2.49)
-and the [Go release history](https://go.dev/doc/devel/release#go1.26.0).
-
-## MCPB build-tool security update (October 28, 2026)
-
-The root lockfile now resolves `node-forge` **1.4.2**, within MCPB 2.1.2's existing
-`^1.3.2` dependency range. The
-[maintainer advisory](https://github.com/digitalbazaar/forge/security/advisories/GHSA-2g46-22mc-6gwp)
-identifies CVE-2026-85393 (also tracked as GHSA-86w9-cpqp-85rv) as fixed in 1.4.1.
-Version 1.4.2 retains that RSA verification fix and corrects a PEM Buffer-input
-regression from 1.4.1. The obsolete node-forge audit ignore is removed.
-
-The standard unsigned MCPB pack and validation remain required qualification.
-`node-forge` is absent from the three runtime images and delivered stdio bridge.
-No dependency override, custom crypto fork or packer is introduced. The separate
-MCPB Zod exception below remains; filtered audit success is not a claim
-of a clean raw audit.
-
-## Reviewed proxy-logger advisory
-
-On October 6, 2026 the product owner approved the specific moderate advisory
-[GHSA-hp3w-g68c-fv3c](https://github.com/advisories/GHSA-hp3w-g68c-fv3c)
-in `sprintf-js` 1.1.3. It was reached through `global-agent` → `roarr` in
-download/build tools and AKM's former ONNX proxy dependency. Reviewed call sites used
-fixed format strings with request/error data supplied separately; the finding
-concerns attacker-controlled precision format strings. That reduces the observed
-exposure, but is not a clean-audit claim or a guarantee for arbitrary extra apps.
-
-The advisory was withdrawn on October22, 2026, so its obsolete audit ignore is
-removed. AKM's former ONNX branch is gone, but Electron's independent
-`@electron/get` → `global-agent` → `roarr` → `sprintf-js` chain remains in the
-resolved workspace. The other individually reviewed
-exceptions below remain. Runtime image scans and all other release gates remain
-enabled.
-
-## Upstream MSAL fix and remaining Zod exception
-
-On October 23, 2026 (October 24 UTC), the product owner approved these two exact
-exceptions pending supported upstream fixes. Track removal in
-[issue #63](https://github.com/fwdslsh/fhold/issues/63):
-
-- [GHSA-xcx6-jx8p-x3h5](https://github.com/advisories/GHSA-xcx6-jx8p-x3h5): MSAL Node
-  authentication-code parameter disclosure, fixed in 7.1.0. On October 30,
-  Azure Identity 4.14.1 supplied the supported `^7.1.0` dependency range; this
-  release resolves MSAL Node 7.1.2. The source and image exceptions are removed.
-  Blob recovery qualification remains required for this dependency update.
-- [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5): Zod memory
-  exhaustion from oversized invalid collections, fixed in 4.6.6. Direct fhold Zod
-  and AKM CLI 0.10.261016-beta now resolve patched Zod 4.6.7. The AKM image
-  exception has been removed. MCPB 2.1.2 independently still requires Zod 3
-  (latest 3.25.76), so its source-audit exception remains. MCPB packs
-  repository-owned manifests; do not describe this remaining exposure as patched.
-
-`bun run audit` excludes the remaining Zod advisory, the two explicitly
-approved glob/minimatch findings below and the December 3 exceptions linked
-below; raw `bun audit` still reports them.
-No global major-version override, vendor patch, severity-wide exclusion or
-disabled audit is introduced. Source checks run before the mandatory audit, so
-an advisory cannot hide unrelated test failures. The separately approved Assistant
-image scope is documented below.
-Last re-reviewed **November 28, 2026**; supported parent-chain fixes remain
-outstanding. Re-review with the next AKM update and before any release.
-Remove each exception as soon as its supported dependency
-chain is patched (including the separate MCPB and Azure chains), and qualify AKM
-or Blob behavior when updating those dependencies. This is not a clean-audit claim.
-
-## Temporary glob and minimatch source-audit exceptions
-
-On October 31, 2026, the product owner approved these exact advisory exceptions
-for PR #95. Raw audit against untouched main and the AKM update reports the same
-findings through OpenCode's SDK/util dependencies and Electron's packaging chain:
-
-- [GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4):
-  moderate glob cancellation bypass. An aborted walk can continue filesystem
-  traversal after its caller times out, consuming I/O and CPU. Patched in 14.0.2.
-- [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249):
-  moderate minimatch glob-pattern amplification, potentially exhausting CPU and
-  memory with hostile patterns. Patched in 11.0.1.
-
-These are acceptance of unresolved findings, not fixes or unreachable-code
-claims. Their root audit exceptions use exact IDs, alongside the existing MCPB
-Zod ID and the separately approved December 3 list below. The mandatory audit
-still catches unapproved advisories; raw reports remain unfiltered. No unsupported
-major override or installed vendor edit is added. Adopt supported parent-chain
-fixes and remove each ignore when its affected chains are patched. Re-review
-before the next release. The November 28, 2026 dependency review confirms that
-the supported parent-chain fixes remain outstanding.
-
-## December 3 dependency-audit exceptions
-
-For PR #140, the product owner approved 22 additional exact advisory IDs in
-cross-spawn, glob, minimatch and tar after compatible security updates and a
-supported migration of fhold-owned archive handling to tar 8.1.1. Upstream
-constraints still retain vulnerable transitive packages. The complete approved
-list, affected owners, exposure and removal criteria are in
-[the PR 140 dependency audit](./pr140-dependency-audit.md).
-PR 142 separately adds the owner-approved GHSA-m6qr-m48x-3xhh /
-CVE-2026-137198 cross-spawn exception, documented in the same audit. It is
-limited to the exact finding and affected 7.0.6 image package, with the same
-January 3, 2027 image expiry.
-Keep raw reporting and mandatory audit checks enabled. Re-review before the next
-release and remove exceptions as supported parent chains become patched.
-
-## Assistant image exceptions removed with npm 12.2.2
-
-The November 8 dependency update selects supported **npm 12.2.2**, whose official
-tarball bundles **Undici 6.29.1**. That version patches all three findings listed
-below. Their expired exceptions were removed, leaving an empty image list at
-that release. The separate December 3 approvals above are the current exceptions;
-they do not renew these historical Undici exceptions. Raw reporting and mandatory
-critical/fixable-high gates remain enabled, with native npm/npx and image checks
-required. There is no vendor edit or dependency override.
-
-### Historical image exception scope (October 26–November 6)
-
-On October 26, 2026 (October 27 UTC), the product owner explicitly approved
-three identified PR #67 Assistant findings until **November 6, 2026**. The AKM
-Zod entry was removed with CLI 0.10.261016-beta; the MSAL entry was removed with
-Azure Identity 4.14.1 on October 30. On October 28, the owner
-reaffirmed the upstream-package exceptions for PR #75/#76, including the two
-additional findings in the same npm-owned Undici bundle. Those entries expired
-on **November 6, 2026** and are now removed:
-
-| Trivy ID / exact GitHub alias | Package/version | Exact image package path |
-| --- | --- | --- |
-| CVE-2026-109869 / GHSA-xjj6-f33q-929c | `undici@6.29.0` | `usr/local/lib/node_modules/npm/node_modules/undici/package.json` |
-| CVE-2026-109383 / GHSA-2m5v-pch6-74hx | `undici@6.29.0` | `usr/local/lib/node_modules/npm/node_modules/undici/package.json` |
-| CVE-2026-87018 / GHSA-qrxm-fqhp-jwvm | `undici@6.29.0` | `usr/local/lib/node_modules/npm/node_modules/undici/package.json` |
-
-The historical entries matched both path and exact package/version PURL; no
-directory globs or severity-wide exclusions were used. npm12.2.1 bundled the
-affected Undici6.29.0. The supported npm patch now fixes its excessive
-content-encoding denial of service, dropped Agent TLS options and mismatched
-certificate TLS-renegotiation denial of service. Keep
-[issue #63](https://github.com/fwdslsh/fhold/issues/63) open for the independent
-MCPB Zod and glob/minimatch source findings. An empty image exception list does
-not imply a clean source audit or qualify previously published images.
+| GHSA-ghv9-86vm-4v8m / CVE-2026-137199 | Source audit and images (`cross-spawn`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-m6qr-m48x-3xhh / CVE-2026-137198 | Source audit and images (`cross-spawn`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-w3gc-668g-rf8f / CVE-2026-137197 | Source audit and images (`cross-spawn`) | Source: none; image: 2027-01-07 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
+| GHSA-3g3m-2fjr-6pw4 | Source audit (`glob`) | Source: none | [issue #63](https://github.com/fwdslsh/fhold/issues/63) |
+| GHSA-qxr8-q827-836c | Source audit (`glob`) | Source: none | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-c6wh-w8c3-cv3g | Source audit (`glob`) | Source: none | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
+| GHSA-g3hv-75wg-m249 | Source audit (`minimatch`) | Source: none | [issue #63](https://github.com/fwdslsh/fhold/issues/63) |
+| GHSA-c859-jr93-m5j4 | Source audit (`minimatch`) | Source: none | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-25mm-r35j-6hgm / CVE-2026-140252 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-wpwg-r92p-fjjh / CVE-2026-140234 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-rgjp-p5j7-w36x / CVE-2026-140235 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-qv2w-fc3h-pm27 / CVE-2026-140236 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-p96f-8xj2-g85p | Source audit (`tar`) | Source: none | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-mpg7-vg3p-wc3m / CVE-2026-140238 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-mhqm-9wj8-w7r4 / CVE-2026-140244 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-jmj2-9c5q-vw73 / CVE-2026-140245 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-hqgx-p3r3-2cfg / CVE-2026-140246 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-gvrf-jx37-rjv5 / CVE-2026-140247 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-6wwr-g865-f46r / CVE-2026-140248 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-4pf9-5fpx-xmr6 / CVE-2026-140249 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-3wwj-8j6r-q339 / CVE-2026-140250 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-98v3-7xjr-fg83 / CVE-2026-140251 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-ffhw-4r4q-5cwv / CVE-2026-140239 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-7c32-79xj-j3jp / CVE-2026-140240 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-72fp-85cc-g945 / CVE-2026-140241 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-xm6h-2993-3ch9 / CVE-2026-140230 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-9hmx-4f52-v64x / CVE-2026-140231 | Source audit and images (`tar`) | Source: none; image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-9239-v992-p74f / CVE-2026-140229 | Source audit and images (`tar`) | Source: none; image: 2027-01-07 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
+| GHSA-5qxq-cgm8-6j7r / CVE-2026-140119 | Source audit and images (`tar`) | Source: none; image: 2027-01-07 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
+| GHSA-343g-5v7x-x325 / CVE-2026-140118 | Source audit and images (`tar`) | Source: none; image: 2027-01-07 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
+| GHSA-ph3c-p786-j4rp / CVE-2026-140242 | Assistant image npm bundle (`tar`) | image: 2027-01-03 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-mrhx-c7xc-m3w5 | Source audit (`zod`) | Source: none | [issue #63](https://github.com/fwdslsh/fhold/issues/63) |
 
 ## Public release gates
 
@@ -421,8 +267,8 @@ Base retargets and divergent bases retain PR merge-result validation. Product CI
 runs on PRs and `release/*` pushes, not on `main` pushes after merge. Direct pushes
 to `main` also do not run product CI; use a PR for pre-merge checks. Publication
 still requires exact-SHA candidate qualification, including for a new merge SHA.
-Source quality, image and final binary jobs run concurrently; publication requires
-all selected jobs to pass. Successful image jobs alone do not prove source quality.
+Image jobs start only after source quality passes; final binary jobs run alongside
+them. Publication requires all selected jobs to pass. Successful image jobs alone do not prove source quality.
 Tooling reuse needs explicit tooling-test evidence,
 or a complete full candidate with successful Admin renderer evidence.
 Partial image matrices, skipped docs/lock-only CI and PR runs cannot qualify a

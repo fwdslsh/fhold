@@ -9,9 +9,9 @@ Claude/Codex builds and harness-specific keep-alive coverage.
 - [Portable backup review](technical/portable-backup-review.md): intended use, limitations and improvement findings.
 - [Ephemeral Assistant runtime plan](technical/ephemeral-assistant-plan.md): host-independent scheduler/recovery controls, SQLite-native backups and external host responsibilities.
 - [Ephemeral implementation review](technical/ephemeral-assistant-implementation-review.md): current code ownership, reusable tests and remaining qualification gates.
-- [Hosted instance management](hosting.md): shared CLI/Admin connections, SSH Docker management and experimental ACA observation/Start/Stop requests.
+- [Hosted instance management](hosting.md): shared CLI/Admin connections, SSH Docker management and experimental ACA installation and lifecycle.
 - [Hosting-provider architecture](technical/hosting-provider-architecture.md): composed host, agent, app and data services and the provider extension pattern.
-- [Hosting and agent management design](technical/hosting-agent-management-design.md): design decisions, operation contracts and migration scope, implemented on the feature branch pending release.
+- [Hosting and agent management design](technical/hosting-agent-management-design.md): historical design decisions and operation contracts for the shipped hosting/agent separation.
 - [Management verification](operations/hosting-agent-management-verification.md): checked behavior and explicit ACA transport qualification limits.
 - [MCP and external clients](remote-mcp.md), [Claude Desktop bridge](claude-desktop.md).
 - [Discord](portals/discord-setup.md) and [Slack](portals/slack-setup.md).
@@ -21,14 +21,11 @@ Claude/Codex builds and harness-specific keep-alive coverage.
 - [Architecture](technical/architecture.md) and [core principles](technical/core-principles.md).
 - [Configuration, environment and mounts](technical/environment-and-mounts.md).
 - [Native OpenCode configuration](technical/opencode-configuration.md).
-- OpenCode 2 implementation handoffs (future work, not current support):
-  [fhold migration](technical/opencode-v2-migration-handoff.md) and
-  [AKM/akm-plugins prerequisites](technical/akm-opencode-v2-migration-handoff.md).
 - [Managed harness configuration](managed-harness-configuration.md): editable native settings, enforced policies and custom hooks.
 - [MCP API reference](technical/api-spec.md).
 - [Dependencies and development](technical/package-management.md), [tests](technical/testing-workflow.md).
 - [Update dependencies and make a release](operations/updating-dependencies-and-releasing.md): contributor steps, owning pins, native image checks and publication.
-- [October 13 dependency verification](operations/dependency-refresh-2026-10-13.md): selected versions, native Linux x64 evidence and advisory limits.
+- [December 9 dependency review](operations/dependency-refresh-2026-12-09.md): the latest selected versions and holds.
 - [Admin verification](operations/admin-setup-verification.md) and [release gates](operations/release.md).
 - [Linux qualification and release limits](operations/alpha-qualification.md).
 - [Documentation website](operations/docs-website.md): native npm template builds and Pages deployment.

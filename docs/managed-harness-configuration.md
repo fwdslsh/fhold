@@ -107,10 +107,7 @@ The pinned Codex plugin has prompt learning but no SessionEnd extractor;
 fhold does not invent unsupported parity.
 
 fhold does not set learning at startup. A learning-off choice saved with
-`akm setup --learning off` stays in AKM's configuration across restarts. Homes
-with fhold's retired `assistant.automaticMemory=false` that started on
-0.4.1106-beta or later already have that native choice saved; others should run
-`akm setup --learning off` once.
+`akm setup --learning off` stays in AKM's configuration across restarts.
 
 ## Startup, recovery and verification
 

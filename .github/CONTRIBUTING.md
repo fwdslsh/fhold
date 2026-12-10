@@ -61,16 +61,11 @@ three plugins, CI tools and docs dependencies. Finish intended updates before
 qualification; do not restart it to chase a newer noncritical release. Changed
 pins or lockfile content still require affected checks on the final commit.
 
-Develop and test candidates using commit SHAs/image digests. Stamp a release
-using `X.Y.MMNN` with monthly counter 01–99, e.g. `0.4.1001`, `0.4.1002`, `0.4.1101` (January: `0.4.101`). Keep optional
-alpha/beta/rc suffixes without a serial and use a new minor line at year rollover.
-See the [version policy](../docs/operations/release.md#release-version-format).
-Stamp the version near publication. Unpublished builds and dry runs can change without
-consuming another monthly counter; regenerate their evidence and validate the
-final stamped build. Public release tags, versioned registry images and release
-downloads remain immutable, even after partial publication. CI artifacts are
-candidate evidence. Stable releases use GitHub's latest release and the `latest`
-image channel; preserve native updater consent and explicit channel choices.
+Release scope, version format and candidate immutability are defined in the
+[release runbook](../docs/operations/release.md#candidate-and-published-version-contract).
+
+The `stack quality` job in [gates.yml](workflows/gates.yml) is the authoritative
+list of source checks; run each of its commands before pushing:
 
 ```bash
 bun run check
@@ -79,11 +74,7 @@ bun run lint
 bun run --cwd packages/cli build
 bun run --cwd packages/claude-desktop pack
 bun run --cwd packages/electron bundle
-bash -n scripts/dev-setup.sh \
-  scripts/smoke-image.sh \
-  containers/assistant/entrypoint.sh \
-  containers/assistant/healthcheck.sh \
-  containers/guardian/entrypoint.sh
+bash -n $(git ls-files '*.sh')
 ```
 
 Also validate Compose with all profiles and build the affected image when Docker

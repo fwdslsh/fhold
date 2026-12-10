@@ -63,8 +63,8 @@ and container remain unchanged; no location reload or instance-disposal API is c
 user-config directory is writable; managed plugins and operator policy remain
 read-only. An ordinary atomic editor save does not create a pending restart.
 
-See the [migration handoff](../technical/opencode-v2-migration-handoff.md#qualified-live-settings-and-plugin-behavior)
-for the exact scope, repeatable command and remaining release gates. These tests
+See the [OpenCode v2 qualification](opencode-v2-qualification.md#reproducible-checks)
+for the exact scope and repeatable command. These tests
 do not certify every plugin package, provider entitlement or the entire V2 port.
 
 ### Earlier V1 releases

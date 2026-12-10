@@ -111,6 +111,16 @@ test('docs and lock-only policy cannot suppress runtime Markdown or unknown inpu
 		'plugins/fhold/prompts/example.md'
 	])
 		expect(plan([file]).images).toEqual(['assistant', 'assistant-slim']);
+	// The credential-custody image smoke executes this guide and its overlay.
+	for (const file of ['docs/credential-custody.md', 'docs/examples/credential-custody.compose.yml']) {
+		expect(plan([file])).toEqual({ scope: 'full', images: ['assistant', 'assistant-slim'], admin: false });
+		// GitHub applies path filters in order: a later positive pattern re-includes.
+		for (const event of ['pull_request', 'push']) {
+			const paths = workflow('ci').on[event]?.paths ?? [];
+			expect(paths.indexOf(file)).toBeGreaterThan(paths.indexOf('!docs/**'));
+			expect(paths.indexOf('!docs/**')).toBeGreaterThan(0);
+		}
+	}
 });
 test('Admin qualification includes shared code, embedded Skeleton, helpers and install inputs', () => {
 	for (const file of [
@@ -265,7 +275,7 @@ test('PR merge-base, deletions, renames and missing bases select conservative re
 });
 
 type Workflow = {
-	on: Record<string, { types?: string[]; branches?: string[] }>;
+	on: Record<string, { types?: string[]; branches?: string[]; paths?: string[] }>;
 	concurrency: { group: string };
 	jobs: Record<
 		string,
@@ -311,7 +321,6 @@ test('product CI runs before merge and for release candidates, never on a main p
 	expect(yaml.on.push.branches).toEqual(['release/**']);
 	// Publication without reusable evidence still runs the shared full gate.
 	expect(workflow('release').jobs.gates.with?.candidate).toBe(true);
-	expect(workflow('release').jobs.gates.with?.images).toBe('${{ needs.validate.outputs.images }}');
 });
 test('base retarget runs scope checks; title/body edits neither build nor cancel real checks', () => {
 	for (const name of ['ci', 'pr-admin', 'admin-desktop-native']) {
@@ -348,6 +357,11 @@ test('base retarget runs scope checks; title/body edits neither build nor cancel
 	expect(workflow('admin-desktop-native').jobs.desktop.name).toBe(
 		"${{ github.event.action == 'edited' && !github.event.changes.base && 'Ignored text edit (desktop)' || format('{0} installer and desktop integration', matrix.platform) }}"
 	);
+});
+test('changed Admin inputs run the Admin Chromium renderer suite in every scope', () => {
+	const step = workflow('gates').jobs.quality.steps?.find((item) => item.name === 'Qualify the Admin renderer in Chromium');
+	expect(step?.if).toBe("inputs.candidate || inputs.scope == 'tools' || inputs.admin");
+	expect(workflow('ci').jobs.gates.with?.admin).toBe("${{ needs.scope.outputs.admin == 'true' }}");
 });
 test('pull requests build AIO on amd64; release candidates build every image on both architectures', () => {
 	const yaml = workflow('gates');

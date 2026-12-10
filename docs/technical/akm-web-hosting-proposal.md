@@ -1,6 +1,6 @@
 # Optional persistent AKM Web hosting
 
-Status: implemented against stable AKM 0.10.261133; not released by fhold.
+Status: implemented against stable AKM 0.10.261133; released in 0.4.1115-beta.
 Prepared November 24, 2026, against fetched `origin/main`
 `7ee55f15e72e8894d548a5a768d2af0a1de0b63a`.
 

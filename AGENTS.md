@@ -192,20 +192,8 @@ require the affected checks on the final SHA. Follow
 `docs/operations/updating-dependencies-and-releasing.md`. Keep runtime pins exact
 and image-baked rather than floating versions or startup upgrades.
 
-Identify development candidates by commit SHA and image digest. The public
-version format is `X.Y.MMNN`, with optional `-alpha`, `-beta` or `-rc` and no
-serial. The counter starts at 01 each UTC month; January is canonical SemVer
-`0.4.101`. Start a new minor line at year rollover to preserve ordering.
-Choose and stamp the release version near publication, after functional validation. Unpublished
-local builds, dry runs and candidate receipts do not consume monthly counters;
-they may be rebuilt under the same provisional version with fresh evidence.
-Once a release Git tag, versioned registry image or release-download asset is
-public, its version and bytes are immutable, including partial publication.
-CI/development artifacts identified by SHA/digest are candidate evidence, not
-release publication. Qualify the final stamped
-SHA and artifacts; reusing a version never makes earlier checks cover changed
-content. Stable releases use GitHub's latest release and the `latest` image channel.
-Preserve native updater consent and an operator's explicit channel choice.
+Release scope, the version format and candidate/publication immutability are
+defined once in `docs/operations/release.md`; follow it rather than restating it.
 
 Before final candidate qualification, identify the required checks and the eligible
 evidence that satisfies each. Separate development regression, final candidate
@@ -250,14 +238,6 @@ manifests/attestations without rebuilding or downloading/re-uploading image arch
 A release dry run may write candidate tags and caches, but must not create release
 tags/downloads or move public channels. Candidate tags do not consume release counters.
 
-Release only changed images: use `SCOPE=assistant` for an AKM-only update when
-Guardian, Portal and the extension are unchanged, comma-separated image names for
-other combinations, `tools` for CLI/Admin only, and `full` when all components or
-the extension change. Retain unchanged components' published package versions;
-publication must prove their inputs and resolved dependencies match their release
-tags. Never retag old bytes with a new release number to simulate a component release.
-Publication scope never narrows shared-pipeline validation: changes to the native
-CI pipeline require all eight image jobs even for an Assistant-only or tools stamp.
 Keep native architecture, security, browser, scheduler/provider and recovery/upgrade
 checks in the release gates. Release Assistant verification uses three bounded
 lanes with independent cache/runtime/activity/lifecycle fixtures. Extended idle/unload and

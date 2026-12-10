@@ -25,8 +25,10 @@ const NATIVE_CI_INPUTS = new Set([
 	'scripts/smoke-image.sh'
 ]);
 const ALL_IMAGES = ['assistant', 'guardian', 'portal'];
+// The credential-custody image smoke executes this guide's shell blocks with this overlay.
+const ASSISTANT_DOCS = ['docs/credential-custody.md', 'docs/examples/credential-custody.compose.yml'];
 const documentation = (path) =>
-	/^(?:docs\/|website\/)/.test(path) ||
+	(/^(?:docs\/|website\/)/.test(path) && !ASSISTANT_DOCS.includes(path)) ||
 	/^containers\/(?:assistant|guardian|portal)\/README\.md$/.test(path) ||
 	[
 		'README.md',
@@ -156,7 +158,7 @@ export function changeScope(files, readBefore, readAfter) {
 			} catch {}
 			return 'full';
 		}
-		if (path === 'packages/lib/src/control-plane/seed-manifest.ts') return 'full';
+		if (path === 'packages/lib/src/control-plane/seed-manifest.ts' || ASSISTANT_DOCS.includes(path)) return 'full';
 		// Qualification code changes require exercising CI, but do not change
 		// published runtime bytes. validationPlan owns that separate decision.
 		if (NATIVE_CI_INPUTS.has(path)) continue;
@@ -222,7 +224,7 @@ export function validationPlan(files, readBefore, readAfter) {
 				].includes(path)
 			)
 				return true;
-			if (/^(?:containers\/|plugins\/|packages\/(?:guardian|portal|claude-desktop)\/)/.test(path))
+			if (/^(?:containers\/|plugins\/|packages\/(?:guardian|portal|claude-desktop)\/)/.test(path) || ASSISTANT_DOCS.includes(path))
 				return false;
 			// Unknown build/configuration inputs must not silently lose desktop checks.
 			return true;
@@ -315,7 +317,7 @@ export function runtimeImpact(files, readBefore, readAfter) {
 			add(all); continue;
 		}
 		if (/^(?:containers\/assistant\/|plugins\/|packages\/skeleton\/)/.test(path) ||
-			['scripts/bake-assistant-assets.mjs', 'packages/lib/src/control-plane/seed-manifest.ts'].includes(path)) { affected.add('assistant'); continue; }
+			['scripts/bake-assistant-assets.mjs', 'packages/lib/src/control-plane/seed-manifest.ts', ...ASSISTANT_DOCS].includes(path)) { affected.add('assistant'); continue; }
 		if (/^(?:containers\/guardian\/|packages\/guardian\/)/.test(path)) { affected.add('guardian'); continue; }
 		if (/^(?:containers\/portal\/|packages\/portal\/)/.test(path)) { affected.add('portal'); continue; }
 		if (path.startsWith('packages/claude-desktop/')) { affected.add('bridge'); continue; }

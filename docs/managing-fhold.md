@@ -222,7 +222,7 @@ and automatic status checks never restart containers or resize the window.
 AI model connects and verifies AI accounts. **Apps** is
 organized by app: **OpenCode** first, then **Claude**, **Codex**, **Discord**, **Slack** and
 **MCP**. Open an app to see its instructions, status, actions and settings.
-Claude offers **Desktop chat** for this computer and an experimental **Claude
+Claude offers **Claude Desktop** for this computer and an experimental **Claude
 remote connection** for access from other devices. Codex contains sign-in,
 pairing and knowledge recall. Discord
 and Slack each contain their own bot tokens, allowed-user rules, default access
@@ -277,7 +277,7 @@ connection** before copying the address and **Copy access key** into the externa
 app's fields. A key is needed only for that connection step. New external access
 retains the existing Read files default and receives a name automatically. Once
 created, **Save permissions** edits that connection for the rest of this Admin
-window. For an existing connection after reopening Admin, use **Advanced access →
+window. For an existing connection after reopening Admin, use **Saved connections →
 Manage** to change its permissions rather than creating another connection.
 There is no per-app saved-access picker; fhold cannot detect which external app
 uses a copied key. Never interpret a saved name as verified client readiness.
@@ -301,7 +301,7 @@ setting up separate access starts separate
 credential-scoped conversations. Old conversations stay with the old identity;
 external apps must be reconfigured when their connection key changes.
 
-**Advanced access**, collapsed at the bottom of Apps, offers compact
+**Saved connections**, in the Connections group of Apps, offers compact
 permission editing through **Manage** buttons, not a policy matrix or key-card
 destination. Permission dialogs do not include copy, replacement or removal.
 Only saved bot assignments are known, not external usage. Missing selected
@@ -429,7 +429,6 @@ Guardian moderates suspicious requests with the Assistant's model. An optional
 `model` in `config/guardian/opencode.json` selects another; Guardian reads it on
 each moderation call, so changes need no restart, and falls back to the
 Assistant's model when that model is unavailable, retrying it after five minutes.
-The `opencode/big-pickle` placeholder seeded by earlier releases counts as not set.
 
 Restart tracking covers stack intent, release/seeded startup files, native
 harness policy and enabled portal tokens. It excludes agent data and provider
@@ -500,9 +499,7 @@ reasons remain `NOT CHECKED`. These AKM checks are advisory and never restart or
 Task-binding status comes from the same read-only report's native `scheduler`
 field; run `akm doctor` in Assistant when you want binding details, and
 `akm doctor scheduler sync --rebind` to repair them. Doctor does not start a stopped
-Assistant, run an agent/task, apply migrations or write proposals. Legacy
-`knowledge/secrets/auth.json` is legacy OpenCode input, not proof of current sign-in;
-connected endpoints can also work without credentials.
+Assistant, run an agent/task, apply migrations or write proposals.
 
 AKM configuration and executable availability do not prove successful agent
 execution. Review [native migration and harness selection](managed-harness-configuration.md#existing-beta-installations)
@@ -621,7 +618,7 @@ Portal allowlists default-deny and per-user assignments use those same identitie
 ```bash
 fhold credential list
 fhold credential add reader read
-fhold credential key reader
+fhold credential show reader --show-key
 fhold credential map discord <user-id> reader
 fhold credential mappings discord
 ```

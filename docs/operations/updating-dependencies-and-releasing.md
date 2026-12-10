@@ -155,9 +155,7 @@ bun run --cwd packages/claude-desktop pack
 bun run docs:test
 bun run docs:check
 bun run docs:build
-bash -n scripts/dev-setup.sh scripts/smoke-image.sh \
-  containers/assistant/entrypoint.sh containers/assistant/healthcheck.sh \
-  containers/guardian/entrypoint.sh
+bash -n $(git ls-files '*.sh')
 ```
 
 The raw audit intentionally reports the narrowly reviewed advisories described
@@ -216,16 +214,8 @@ successful unit tests do not waive image or release gates.
 
 ## Prepare a release of the affected components
 
-Select the images whose source or resolved dependencies changed. An AKM-only
-upgrade normally uses `SCOPE=assistant`; use comma-separated image names for other
-combinations, `tools` for CLI/Admin only, or `full` for all components (required
-when changing the Claude Desktop extension). The tooling version always advances;
-unchanged image/extension versions remain at their last published releases.
-Publication compares retained components with their individual release tags and
-refuses omitted changes, including shared transitive dependency changes.
-Shared native-pipeline changes still require all eight image jobs, regardless of
-the stamped publication scope; unchanged images are validated without publishing
-new versions for them.
+Select the images whose source or resolved dependencies changed, as described in
+[select the components to publish](release.md#select-the-components-to-publish).
 
 Pull requests build only amd64, and only AIO when both Assistant editions are in
 scope: AIO is Slim plus the native harnesses. Slim and every ARM64 image are
@@ -245,19 +235,8 @@ so a new release branch can reuse layers from previous releases. PR and fork bui
 do not write registry caches or stage candidates; their GitHub Actions cache remains
 a fallback. Caches accelerate builds and never replace final checks.
 
-Use `X.Y.MMNN[-alpha|-beta|-rc]`, for
-example `0.4.1001-beta`, `0.4.1002`, `0.4.1101`. Counter `NN` starts at 01 each
-UTC month and runs through 99. January's canonical SemVer form is `0.4.101`,
-not `0.4.0101`; at year rollover start a new minor line, e.g. `0.5.101`, to
-avoid a downgrade. See the [version policy](release.md#release-version-format).
-Use commit SHAs and image digests while developing and functionally validating
-candidates. Choose and stamp the public version near publication. Start the
-monthly counter at 01 and advance it for each public
-release, including channel promotion. No prerelease serial is used. Check public tags, releases and images
-for used counters; local candidate receipts and nonpublishing dry runs do not
-reserve one. See the
-[version policy](release.md#release-version-format) for retries and
-overflow:
+Choose an unused version under the [version policy](release.md#release-version-format),
+checking public tags, releases and images for used counters:
 
 ```sh
 git fetch origin --tags
@@ -274,15 +253,8 @@ Review every manifest and Compose default listed in
 [.github/release-manifest.json](../../.github/release-manifest.json), the
 lockfile, changelog and download instructions. Stamp once before the final
 candidate build: it rebuilds embedded/staged assets and runs the affected gates.
-An unpublished candidate can change
-under the same provisional version; discard stale local output or regenerate its
-checksums and manifest, and qualify the changed build. A candidate receipt is
-evidence for its recorded SHA/digests, not a permanent version reservation.
-Once a release Git tag, versioned registry image or release download becomes
-public, even in a partial publication, its version and bytes are immutable and
-changed content requires a new counter. CI/development artifacts remain candidate
-evidence identified by SHA/digest; they do not reserve counters. Native data-schema compatibility is owned by the vendor tools,
-not the product release number.
+Provisional versions and immutability follow the
+[candidate and published version contract](release.md#candidate-and-published-version-contract).
 
 Submit the reviewed change through a PR and retain its validation evidence.
 Before qualification, check the repository's allowed merge methods and resolve

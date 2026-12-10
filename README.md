@@ -16,7 +16,7 @@ Fresh installs use the matching public [Docker Hub images](https://hub.docker.co
 automatically. No npm installation or Docker Hub account is required.
 Public Windows and macOS downloads remain deferred; native preview packaging
 does not qualify hosting. See the [release notes](CHANGELOG.md)
-and [reviewed dependency exceptions](docs/operations/release.md#reviewed-runtime-advisories)
+and [reviewed dependency exceptions](docs/operations/release.md#current-advisory-exceptions)
 for current platform limits and accepted advisories.
 
 Use [Installation](docs/installation.md) for downloads and first setup,

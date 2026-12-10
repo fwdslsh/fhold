@@ -46,7 +46,7 @@
     "check": "bun run --cwd packages/lib typecheck && bun run --cwd packages/guardian typecheck && bun run --cwd packages/portal typecheck && bun run --cwd packages/cli typecheck && bun run --cwd packages/electron typecheck && bun run --cwd packages/claude-desktop typecheck",
     "lint": "biome lint package.json .github/release-manifest.json packages plugins scripts/*.mjs scripts/*.ts containers/assistant/*.mjs containers/assistant/recovery/*.mjs",
     "lint:fix": "bun run lint --write",
-    "format": "biome format --write package.json .github/release-manifest.json packages scripts/*.mjs scripts/*.ts containers/assistant/*.mjs containers/assistant/recovery/*.mjs"
+    "format": "biome format --write package.json .github/release-manifest.json packages plugins scripts/*.mjs scripts/*.ts containers/assistant/*.mjs containers/assistant/recovery/*.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10"

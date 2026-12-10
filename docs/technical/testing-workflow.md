@@ -19,9 +19,11 @@ bun run --cwd packages/cli build
 bun run --cwd packages/electron bundle
 bun test scripts/packaged-assets.test.ts
 bun run --cwd packages/claude-desktop pack
-bash -n scripts/dev-setup.sh containers/assistant/entrypoint.sh
+bash -n $(git ls-files '*.sh')
 ```
 
+The `stack quality` job in [`gates.yml`](../../.github/workflows/gates.yml) is the
+authoritative list of source checks; run each of its commands before pushing.
 The shared `.github/workflows/gates.yml` retains check/test/lint, artifact builds,
 all-profile Compose validation, native architecture image builds, vulnerability
 gates and startup/security smoke. GitHub is the canonical CI host; record actual
@@ -34,9 +36,15 @@ their before/after commits). Missing or unreadable diffs select all checks.
 | --- | --- | --- | --- |
 | Docs/site or lockfile only | Separate docs workflow where applicable | None (repository policy) | None |
 | Admin, CLI or shared management library | Tooling checks | None, except runtime seed-manifest changes | Linux preview and Windows/macOS desktop checks |
-| Component source/Dockerfile only, optionally docs | Full source checks | Affected image on amd64 and arm64 | When shared/embedded inputs change |
-| Runtime/shared dependency or Skeleton | Full source checks | Each affected consumer on both native architectures | When Admin inputs change |
-| Root build/install manifest, security/harness/orchestration or unknown inputs | Full source checks | AIO, Slim, Guardian and Portal on both native architectures | When Admin or shared/unknown build inputs change |
+| Component source/Dockerfile only, optionally docs | Full source checks | Affected image | When shared/embedded inputs change |
+| Runtime/shared dependency or Skeleton | Full source checks | Each affected consumer | When Admin inputs change |
+| Root build/install manifest, security/harness/orchestration or unknown inputs | Full source checks | AIO, Guardian and Portal | When Admin or shared/unknown build inputs change |
+
+Pull requests build images on amd64 only and build AIO without Slim, because AIO
+is Slim plus the native harnesses. Release candidates build every selected
+edition, Slim included, on both amd64 and arm64. Changes to
+`docs/credential-custody.md` or its overlay example select the Assistant image,
+because its image smoke executes them.
 
 Mixed lock changes use the dependency graph, including workspace, peer, optional
 and integrity edges; runtime changes select affected consumers. CI validation scope is
@@ -50,8 +58,8 @@ Scoped releases require the two native jobs for each selected image and prove
 unselected source/dependency inputs match their published release tags. Draft PRs
 run source checks while deferring image builds and desktop packaging until ready.
 
-Source quality runs concurrently with image and final binary jobs; publication
-requires every selected job to pass. Trusted candidates reuse a shared registry
+Image jobs start only after source quality passes; final binary jobs run
+alongside them. Publication requires every selected job to pass. Trusted candidates reuse a shared registry
 build cache and stage tested images by digest. Neither a cache hit nor a staged
 image substitutes for complete candidate qualification.
 

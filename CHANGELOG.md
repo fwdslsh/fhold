@@ -786,7 +786,7 @@ Disclose the approved temporary exception for **CVE-2026-111497** in Debian
 memory corruption; Debian has no patched package at this review. The exception
 expires **November 6, 2026**, retains the raw scan report, and does not waive
 other critical or fixable-high findings. See the
-[scope and follow-up](docs/operations/release.md#temporary-brotli-exception-october-23-2026).
+[scope and follow-up](docs/operations/dependency-refresh-0.3.md#full-03261006-beta-review).
 
 ## 0.3.261005-beta — remove the Compose policy veto
 
@@ -1502,7 +1502,7 @@ knowledge backups; preserve and reprovision it separately.
 
 Upgrade the CLI/Admin and Assistant image together. Activation checks image
 compatibility, preventing an older image pin from silently losing its hooks.
-Existing image pins remain explicit choices. See [alpha.3 upgrade instructions](docs/managing-fhold.md#upgrade-from-alpha3).
+Existing image pins remain explicit choices. See [alpha.3 upgrade instructions](docs/managing-fhold.md#update-an-existing-installation).
 
 New named instances live under `~/fhold/instances/<name>`, leaving room beside
 `instances/` for backups, docs and other local files. One global CLI `--name`/`-n`
