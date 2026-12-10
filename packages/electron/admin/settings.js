@@ -71,6 +71,7 @@ async function loadDesktop() {
 		byId('admin-desktop-install').hidden = true;
 		byId('admin-desktop-retry').hidden = false;
 		setText('admin-desktop-status', `Menu status could not be read. ${message(error)}`);
+		byId('admin-desktop-status').className = 'error-note';
 		byId('admin-desktop-status').setAttribute('role', 'alert');
 	}
 }
@@ -78,6 +79,7 @@ async function loadDesktop() {
 function renderDesktop(status) {
 	byId('admin-desktop-section').hidden = !status.supported;
 	byId('admin-desktop-install').hidden = !status.supported;
+	byId('admin-desktop-status').className = 'help-text';
 	byId('admin-desktop-status').setAttribute('role', 'status');
 	setText('admin-desktop-path', status.appImage);
 	setText(
@@ -104,7 +106,7 @@ export function settingsMessage(value, error = false) {
 	const element = byId('admin-settings-message');
 	element.textContent = value || '';
 	element.hidden = !value;
-	element.className = `help-text${error ? ' danger-text' : ''}`;
+	element.className = error ? 'error-note' : 'help-text';
 	element.setAttribute('role', error ? 'alert' : 'status');
 	if (value) byId('admin-update-status').hidden = true;
 }
@@ -163,7 +165,7 @@ export function renderAdminSettings(snapshot) {
 			ready: `Admin ${update.availableVersion} is ready. It will install when Admin closes.`,
 			installing: 'Restarting Admin to install its update…'
 		}[update.phase];
-	status.className = `help-text${update.error ? ' danger-text' : ''}`;
+	status.className = update.error ? 'error-note' : 'help-text';
 	status.hidden = !status.textContent || !byId('admin-settings-message').hidden;
 	status.setAttribute('role', update.error ? 'alert' : 'status');
 	const progress = byId('admin-update-progress');
@@ -255,10 +257,12 @@ export function bindAdminSettingsEvents() {
 		if (desktopAction) return;
 		desktopAction = true;
 		byId('admin-desktop-install').disabled = true;
+		byId('admin-desktop-status').className = 'help-text';
 		setText('admin-desktop-status', 'Installing the menu entry and application copy…');
 		try {
 			renderDesktop(await state.api.installDesktop());
 		} catch (error) {
+			byId('admin-desktop-status').className = 'error-note';
 			byId('admin-desktop-status').setAttribute('role', 'alert');
 			setText('admin-desktop-status', message(error));
 		} finally {

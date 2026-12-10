@@ -108,10 +108,10 @@ an otherwise valid checkpoint. Native tools handle their own database upgrades.
 
 **Recover an assistant** groups offline recovery and restoring a checkpoint into
 a new home. **Export or transfer** offers a recovery copy or an explicit choice
-between selected content and an entire instance. To import selected content,
+between selected content and an entire assistant. To import selected content,
 choose **Import → Transfer selected content** in the assistant library and create
-a fresh assistant. Review the import before finishing setup. Portable and whole
-instance export folders are read from this computer; checkpoint package folders
+a fresh assistant. Review the import before finishing setup. Portable and entire-assistant
+export folders are read from this computer; checkpoint package folders
 are read on the selected host. Existing confirmation and stopped-writer checks
 still apply to whole-instance and checkpoint operations.
 
@@ -504,7 +504,7 @@ network-mounted filesystem was exercised in the current qualification.
 ### Roll back an Assistant image with AKM state
 
 Before upgrading across AKM 0.10.261131, retain a verified, stopped
-[entire-instance export](managing-fhold.md#backup-and-recovery) or a verified
+[entire-assistant export](managing-fhold.md#backup-and-recovery) or a verified
 pre-upgrade recovery copy. AKM 0.10.261131 keys proposals and improvement state
 by bundle ID. It saves `state.db.pre-031-bundle-id-columns.bak` beside
 `state.db` before changing the schema, then backs up proposal metadata before
@@ -767,7 +767,7 @@ workspace and a small operator-configuration allowlist, with explicit sensitive
 data opt-ins. It does not back up the native runtime home. Use same-instance
 recovery for ephemeral hosting, not a portable archive as full runtime recovery.
 
-CLI/Admin also offer **entire-instance** export/import with containers stopped.
+CLI/Admin also offer **entire-assistant** export/import with containers stopped.
 It includes all home-owned native state and recovery configuration/receipts, but
 does not roll back an external checkpoint namespace, lease or independently
 persistent mount. Import stays stopped and preserves the saved identity; review

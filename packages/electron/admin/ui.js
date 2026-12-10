@@ -49,6 +49,8 @@ export function setBadge(element, text, tone = 'neutral') {
 }
 
 const statusTimers = new WeakMap();
+// Finished success notices and the control that caused each one.
+const transientStatuses = new Map();
 /** Successful notices hide after this many milliseconds unless persistent. */
 export const NOTICE_DURATION = 3500;
 
@@ -73,7 +75,11 @@ function actionStatus(source, value, tone) {
 	if (!status) {
 		status = document.createElement('p');
 		status.setAttribute('data-action-status', '');
-		if (owner) owner.append(status);
+		// A dialog keeps its result beside the fixed footer, never below it.
+		const footer =
+			owner && [...owner.children].find((item) => item.classList?.contains('dialog-footer'));
+		if (footer) footer.before(status);
+		else if (owner) owner.append(status);
 		else button.insertAdjacentElement('afterend', status);
 	}
 	status.className = `action-status ${tone}`;
@@ -88,6 +94,16 @@ function actionStatus(source, value, tone) {
 	if (value && tone === 'error' && status.getClientRects().length)
 		status.scrollIntoView({ block: 'nearest' });
 	return status;
+}
+
+/** A finished notice stays with its trigger; navigation never carries it to another page. */
+export function clearTransientNotices() {
+	for (const [status, trigger] of transientStatuses) {
+		if (trigger?.checkVisibility?.()) continue;
+		clearTimeout(statusTimers.get(status));
+		status.hidden = true;
+		transientStatuses.delete(status);
+	}
 }
 
 export function notice(value, tone = 'success', options = {}) {
@@ -113,7 +129,7 @@ export function notice(value, tone = 'success', options = {}) {
 	if (wizardStatus && !localVisible) {
 		wizardStatus.textContent = value;
 		wizardStatus.hidden = false;
-		wizardStatus.className = `help-text${tone === 'error' ? ' danger-text' : ''}`;
+		wizardStatus.className = tone === 'error' ? 'error-note' : 'help-text';
 		wizardStatus.setAttribute('role', tone === 'error' ? 'alert' : 'status');
 	}
 	element.className = `notice ${tone}`;
@@ -129,14 +145,18 @@ export function notice(value, tone = 'success', options = {}) {
 		element.setAttribute('aria-live', 'polite');
 		setText('notice-icon', tone === 'success' ? '✓' : '●');
 	}
+	if (localStatus) transientStatuses.delete(localStatus);
 	if (tone === 'success' && options.persist !== true) {
-		if (localStatus)
+		if (localStatus) {
+			transientStatuses.set(localStatus, options.statusTarget);
 			statusTimers.set(
 				localStatus,
 				setTimeout(() => {
 					localStatus.hidden = true;
+					transientStatuses.delete(localStatus);
 				}, NOTICE_DURATION)
 			);
+		}
 		state.noticeTimer = setTimeout(() => {
 			element.hidden = true;
 		}, NOTICE_DURATION);
@@ -173,6 +193,7 @@ export function setBusy(value) {
 	} else {
 		for (const { button, disabled } of state.disabledButtons) button.disabled = disabled;
 		state.disabledButtons = [];
+		for (const formId of managedFormIds) setFormDirty(formId, state.dirtyForms.has(formId));
 		if (!byId('install-section').hidden || !byId('instance-import-section').hidden)
 			renderInstallationReadiness(state.installationReadiness);
 		if (state.currentSnapshot) renderRuntimeControls(state.currentSnapshot);
@@ -208,6 +229,50 @@ export async function operation(
 	} finally {
 		setBusy(false);
 	}
+}
+
+/**
+ * Keeps each validation message under its field as an `error-note`. The native
+ * bubble covers the help text and disappears.
+ */
+export function inlineValidation(fields, form = fields) {
+	fields.addEventListener(
+		'invalid',
+		(event) => {
+			const input = event.target;
+			if (!input.id) return;
+			event.preventDefault();
+			let note = byId(`${input.id}-error`);
+			if (!note) {
+				note = document.createElement('p');
+				note.id = `${input.id}-error`;
+				note.className = 'error-note';
+				note.setAttribute('role', 'alert');
+				note.dataset.inlineValidation = '';
+				(input.closest('.field') || input).after(note);
+				input.setAttribute(
+					'aria-describedby',
+					[note.id, input.getAttribute('aria-describedby')].filter(Boolean).join(' ')
+				);
+			}
+			note.textContent =
+				input.validity.patternMismatch && input.title ? input.title : input.validationMessage;
+			note.hidden = false;
+			if (form.querySelector('input:invalid, select:invalid, textarea:invalid') !== input) return;
+			for (const panel of all('details:not([open])')) if (panel.contains(input)) panel.open = true;
+			input.focus();
+		},
+		true
+	);
+	for (const eventName of ['input', 'change'])
+		fields.addEventListener(eventName, () => {
+			// One edit can correct another field, such as a name derived from a label.
+			for (const note of fields.querySelectorAll('[data-inline-validation]'))
+				if (byId(note.id.slice(0, -'-error'.length))?.validity.valid) note.hidden = true;
+		});
+	form.addEventListener('reset', () => {
+		for (const note of fields.querySelectorAll('[data-inline-validation]')) note.hidden = true;
+	});
 }
 
 export function setOptions(select, values, selected) {
@@ -254,9 +319,18 @@ export function restoreDirtyForms(drafts) {
 	}
 }
 
+// The one editor footer: Cancel and "Save changes" stay visible; a commit button
+// marked `data-draft-action` is available only while its form has unsaved edits.
+export function setFormDirty(id, dirty) {
+	if (dirty) state.dirtyForms.add(id);
+	else state.dirtyForms.delete(id);
+	const form = byId(id);
+	form.dataset.dirty = String(dirty);
+	for (const button of form.querySelectorAll('[data-draft-action]')) button.disabled = !dirty;
+}
+
 export function setFormClean(id) {
-	state.dirtyForms.delete(id);
-	byId(id).dataset.dirty = 'false';
+	setFormDirty(id, false);
 }
 
 export function setSkipTarget(id) {
@@ -278,6 +352,7 @@ export function showView(name, options = {}) {
 	document.body.dataset.activeView = name;
 	byId('knowledge-fields').hidden = name !== 'knowledge';
 	for (const panel of all('[data-view-panel]')) panel.hidden = panel.dataset.viewPanel !== name;
+	clearTransientNotices();
 	for (const button of all('[data-view]')) {
 		const active = button.dataset.view === name;
 		button.setAttribute('aria-current', active ? 'page' : 'false');
@@ -322,6 +397,7 @@ async function openKnowledgeTask() {
 	status.hidden = false;
 	status.setAttribute('role', 'status');
 	setText('knowledge-message', 'Opening knowledge…');
+	byId('knowledge-message').className = 'loading-status';
 	byId('knowledge-retry').hidden = true;
 	byId('knowledge-viewport').hidden = true;
 	try {
@@ -331,6 +407,7 @@ async function openKnowledgeTask() {
 	} catch (error) {
 		status.setAttribute('role', 'alert');
 		setText('knowledge-message', message(error));
+		byId('knowledge-message').className = 'error-note';
 		byId('knowledge-retry').hidden = false;
 	} finally {
 		state.knowledgeOpening = false;
@@ -339,7 +416,7 @@ async function openKnowledgeTask() {
 }
 
 export function showConnectionApp(name) {
-	if (!['opencode', 'claude', 'codex', 'discord', 'slack', 'mcp'].includes(name)) return;
+	if (!['opencode', 'codex', 'discord', 'slack', 'mcp'].includes(name)) return;
 	showView('connections');
 	openDetail(`${name}-connection`);
 }
@@ -354,6 +431,8 @@ async function loadRecentLogs() {
 	if (loadedLogTarget !== target) {
 		loadedLogScope = '';
 		byId('logs').value = '';
+		byId('logs').hidden = false;
+		byId('logs-error').hidden = true;
 		loadedLogTarget = target;
 	}
 	const options = selectedLogOptions() || {};
@@ -362,10 +441,12 @@ async function loadRecentLogs() {
 		.join(' · ');
 	const button = byId('load-logs');
 	button.disabled = true;
+	byId('retry-logs').disabled = true;
 	const label = byId('logs-scope');
 	label.textContent = loadedLogScope
 		? `Refreshing… Previous output: ${loadedLogScope}`
 		: 'Loading logs…';
+	label.className = 'loading-status';
 	try {
 		const logs = await state.api.operation('host.logs', { tail: 250, ...options });
 		if (request !== logRead || target !== JSON.stringify(state.currentSnapshot?.identity.ref))
@@ -373,14 +454,23 @@ async function loadRecentLogs() {
 		byId('logs').value = logs || 'No recent log entries.';
 		loadedLogScope = `${scope} · ${new Date().toLocaleTimeString()}`;
 		label.textContent = loadedLogScope;
-		notice('', 'success', { statusTarget: button });
+		byId('logs').hidden = false;
+		if (document.activeElement === byId('retry-logs')) button.focus();
+		byId('logs-error').hidden = true;
 	} catch (error) {
 		if (request !== logRead || target !== JSON.stringify(state.currentSnapshot?.identity.ref))
 			return;
-		label.textContent = loadedLogScope ? `Previous output: ${loadedLogScope}` : 'Logs unavailable.';
-		notice(message(error), 'error', { statusTarget: button, persist: true });
+		// One error with its retry. Earlier output stays; an empty box does not.
+		label.textContent = loadedLogScope ? `Previous output: ${loadedLogScope}` : '';
+		byId('logs').hidden = !loadedLogScope;
+		byId('logs-error-message').textContent = `Logs could not be loaded. ${message(error)}`;
+		byId('logs-error').hidden = false;
 	} finally {
-		if (request === logRead) button.disabled = false;
+		if (request === logRead) {
+			button.disabled = false;
+			byId('retry-logs').disabled = false;
+			label.className = 'help-text';
+		}
 	}
 }
 
@@ -388,6 +478,8 @@ export function bindUiEvents() {
 	bindDetailNavigation((name, options = {}) =>
 		showView(name, { focus: true, history: false, reset: true, ...options })
 	);
+	for (const scope of all('[data-navigation]'))
+		scope.addEventListener('detail-change', clearTransientNotices);
 	byId('knowledge-retry').addEventListener('click', () => void openKnowledgeTask());
 	byId('dismiss-notice').addEventListener('click', () => notice(''));
 
@@ -403,13 +495,10 @@ export function bindUiEvents() {
 	});
 
 	for (const formId of managedFormIds) {
-		byId(formId).dataset.dirty = String(state.dirtyForms.has(formId));
+		setFormDirty(formId, state.dirtyForms.has(formId));
 		for (const eventName of ['input', 'change']) {
 			byId(formId).addEventListener(eventName, () => {
-				if (!state.renderingSnapshot) {
-					state.dirtyForms.add(formId);
-					byId(formId).dataset.dirty = 'true';
-				}
+				if (!state.renderingSnapshot) setFormDirty(formId, true);
 			});
 		}
 	}
@@ -445,6 +534,7 @@ export function bindUiEvents() {
 	}
 
 	byId('load-logs').addEventListener('click', () => void loadRecentLogs());
+	byId('retry-logs').addEventListener('click', () => void loadRecentLogs());
 	byId('recent-logs').addEventListener('detail-open', () => void loadRecentLogs());
 	for (const id of ['log-source', 'log-revision', 'log-container'])
 		byId(id).addEventListener('change', () => void loadRecentLogs());

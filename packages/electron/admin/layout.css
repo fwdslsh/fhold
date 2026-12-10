@@ -341,10 +341,6 @@ h2.task-title,
 	border: 0;
 	background: transparent;
 }
-.backup-overview .inline-status.error {
-	padding: var(--space-md);
-	background: var(--danger-soft);
-}
 .task-section {
 	max-inline-size: var(--editor-width);
 	padding-block-start: var(--space-lg);
@@ -354,8 +350,6 @@ h2.task-title,
 	font-size: var(--text-section);
 }
 
-/* Primary destinations stay reachable on phones instead of disappearing into
-   a disclosure. Reuse the same nav and current-page state on every viewport. */
 .assistant-switcher {
 	width: min(480px, 100%);
 	display: flex;
@@ -374,34 +368,70 @@ h2.task-title,
 }
 .page-location:not([hidden]) {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0 var(--space-sm);
 	margin: var(--space-md) var(--page-gutter);
-	color: var(--ink-soft);
-	font-size: var(--text-body);
 }
-.page-location button {
-	min-height: var(--control-height);
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
+/* The one Back control: "← Back to X" as a link above the page title. */
+button.back-link {
+	justify-self: start;
+	align-self: flex-start;
+	justify-content: flex-start;
 	padding: var(--space-sm) 0;
 	border: 0;
 	border-radius: 0;
 	background: transparent;
 	color: var(--ink-soft);
-	font-size: inherit;
+	font-weight: var(--weight-normal);
 	text-align: left;
 }
-.page-location button:hover:not(:disabled) {
+button.back-link:hover:not(:disabled) {
 	color: var(--ink);
 	background: transparent;
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
 }
-.workspace:has(#page-location:not([hidden])) [data-detail-page] > .detail-back {
+.workspace:has(:is(#page-location, #page-breadcrumb):not([hidden]))
+	[data-detail-page]
+	> .detail-back {
 	display: none;
+}
+/* Pages two or more levels below a main view name their ancestors. */
+.breadcrumb:not([hidden]) {
+	margin: var(--space-md) var(--page-gutter) 0;
+}
+.breadcrumb:not([hidden]) + .page-location:not([hidden]) {
+	margin-top: 0;
+}
+.breadcrumb ol {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	margin: 0 calc(-1 * var(--space-sm));
+	padding: 0;
+	list-style: none;
+	color: var(--ink-soft);
+	font-size: var(--text-caption);
+}
+.breadcrumb li {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	min-height: var(--control-height);
+	overflow-wrap: anywhere;
+}
+.breadcrumb li + li::before {
+	content: "/" / "";
+	color: var(--ink-faint);
+}
+.breadcrumb :is(a, [aria-current="page"]) {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: var(--control-height);
+	min-height: var(--control-height);
+	padding-inline: var(--space-sm);
+}
+.breadcrumb [aria-current="page"] {
+	color: var(--ink);
 }
 .nav-icon {
 	display: inline-flex;
@@ -414,12 +444,14 @@ body[data-active-view="provider"]
 	#instance-page-header {
 	display: none;
 }
+/* Narrow windows keep the sidebar as an icon rail: same destinations, same
+   order and current-page state. Labels stay as accessible names and tooltips. */
 @media (max-width: 900px) {
 	.app-shell {
 		height: 100dvh;
 		min-height: 0;
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: auto auto minmax(0, 1fr) auto;
+		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-rows: auto auto minmax(0, 1fr);
 	}
 	.app-header {
 		grid-row: 1;
@@ -436,9 +468,15 @@ body[data-active-view="provider"]
 		display: contents;
 	}
 	#mobile-navigation {
-		grid-row: 4;
+		grid-column: 1;
+		grid-row: 2 / -1;
+		padding: var(--space-sm);
+		border-right: 1px solid var(--border-soft);
+		background: var(--surface-muted);
+		overflow-y: auto;
 	}
 	.sidebar-alerts:not([hidden]) {
+		grid-column: -2;
 		grid-row: 2;
 		margin-inline: 16px;
 		max-height: 25dvh;
@@ -447,55 +485,18 @@ body[data-active-view="provider"]
 	.sidebar-alerts:not(:has(.notice:not([hidden]))) {
 		display: none;
 	}
-	#primary-nav:not([hidden]) {
-		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-		gap: 0;
-		padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
-		background: var(--surface-muted);
-		border-top: 1px solid var(--border-soft);
-	}
 	#primary-nav .nav-item {
-		flex-direction: column;
 		justify-content: center;
-		gap: 4px;
-		min-width: 0;
-		min-height: 60px;
+		width: var(--control-height);
 		padding: 0;
-		text-align: center;
-		font-size: var(--text-nav);
-		line-height: 1.25;
-		border-radius: var(--control-radius);
-	}
-	#primary-nav .nav-item,
-	#primary-nav .nav-item[aria-current="page"] {
-		border: 0;
-		background: transparent;
-		font-weight: var(--weight-medium);
 	}
 	#primary-nav .nav-item > span:not(.nav-icon) {
-		min-width: 0;
-		max-width: 100%;
-		white-space: normal;
-		overflow-wrap: anywhere;
-	}
-	#primary-nav .nav-icon {
-		width: 48px;
-		height: 30px;
-		border-radius: 18px;
-	}
-	#primary-nav .nav-item[aria-current="page"] .nav-icon {
-		background: var(--accent-soft);
-		color: var(--accent);
-	}
-	#primary-nav .nav-item[aria-current="page"] {
-		color: var(--accent);
-	}
-	#primary-nav .nav-item:hover:not(:disabled) .nav-icon {
-		background: var(--surface-raised);
-	}
-	#primary-nav .nav-item:focus-visible {
-		outline-offset: -2px;
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	#primary-nav .icon {
 		width: 20px;
@@ -503,6 +504,7 @@ body[data-active-view="provider"]
 		flex: 0 0 20px;
 	}
 	.workspace {
+		grid-column: -2;
 		grid-row: 3;
 		min-height: 0;
 		overflow-y: auto;
@@ -513,7 +515,10 @@ body[data-active-view="provider"]
 		padding-bottom: 0;
 	}
 	.page-location:not([hidden]) {
-		margin: 12px 16px;
+		margin: 12px var(--page-gutter);
+	}
+	.breadcrumb:not([hidden]) {
+		margin: 12px var(--page-gutter) 0;
 	}
 	[data-detail-page],
 	#provider-editor {

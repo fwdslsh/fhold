@@ -31,15 +31,15 @@
       <header class="page-header section-heading"><h1 id="admin-settings-title" tabindex="-1">Admin settings</h1><button id="admin-settings-back" class="secondary" type="button">Done</button></header>
       <div class="admin-settings-sections">
     <section id="hosting-manager" class="settings-section" aria-labelledby="hosting-manager-title">
-      <header class="hosting-manager-header"><h2 id="hosting-manager-title">Host connections</h2><button id="hosting-new" class="secondary" type="button">Add connection</button></header>
+      <header class="hosting-manager-header"><h2 id="hosting-manager-title">Hosts</h2><button id="hosting-new" class="secondary" type="button">Add host</button></header>
       <div id="hosting-manager-list"></div>
       <p id="hosting-manager-status" class="help-text" role="status" aria-live="polite" hidden></p>
-      <button id="hosting-retry-list" class="secondary" type="button" hidden>Retry connections</button>
+      <button id="hosting-retry-list" class="secondary" type="button" hidden>Retry hosts</button>
       <div id="hosting-check-details" class="form-stack" aria-live="polite"></div>
       <form id="hosting-add-form" class="form-stack hosting-editor" hidden>
-        <div class="editor-heading"><h2 id="hosting-editor-title" tabindex="-1" class="task-title">Add connection</h2></div>
-        <label class="field" for="hosting-label"><span>Connection name</span><input id="hosting-label" required placeholder="Home server" autocomplete="off" /></label>
-        <label class="field" for="hosting-provider"><span>Connection type</span><select id="hosting-provider"><option value="ssh-docker">Docker over SSH</option><option value="azure-container-apps">Azure Container Apps (experimental)</option></select></label>
+        <div class="editor-heading"><h2 id="hosting-editor-title" tabindex="-1" class="task-title" aria-level="1">Add host</h2></div>
+        <label class="field" for="hosting-label"><span>Name</span><input id="hosting-label" required placeholder="Home server" autocomplete="off" /></label>
+        <label class="field" for="hosting-provider"><span>Host type</span><select id="hosting-provider"><option value="ssh-docker">Docker over SSH</option><option value="azure-container-apps">Azure Container Apps (experimental)</option></select></label>
         <div id="hosting-ssh-fields" class="form-stack">
           <label class="field" for="hosting-host"><span>SSH host or config alias</span><input id="hosting-host" placeholder="user@server" autocomplete="off" /></label>
           <p class="help-text">Uses your SSH configuration and keys. First connect with <code>ssh &lt;host&gt;</code> to trust the host.</p>
@@ -50,16 +50,16 @@
           <label class="field" for="hosting-group"><span>Resource group</span><select id="hosting-group"><option value="">Choose a resource group</option></select></label>
           <p class="help-text">Uses this computer’s Azure CLI sign-in.</p>
         </div>
-        <details id="hosting-advanced" class="disclosure"><summary>Discovery and connection options</summary><div class="form-stack disclosure-body">
-          <label class="field" for="hosting-id"><span>CLI connection name</span><input id="hosting-id" required pattern="[a-z0-9][a-z0-9-]{0,62}" autocomplete="off" /></label>
+        <details id="hosting-advanced" class="disclosure"><summary>Advanced options</summary><div class="form-stack disclosure-body">
+          <label class="field" for="hosting-id"><span>Name used by the CLI</span><input id="hosting-id" required pattern="[a-z0-9][a-z0-9-]{0,62}" autocomplete="off" /></label>
           <div id="hosting-ssh-advanced" class="form-stack">
             <label class="field" for="hosting-port"><span>SSH port (optional)</span><input id="hosting-port" type="number" min="1" max="65535" placeholder="From SSH config" /></label>
-            <label class="field" for="hosting-roots"><span>Instance roots (optional, one per line)</span><textarea id="hosting-roots" placeholder="/opt/stacks" rows="2" spellcheck="false"></textarea></label>
-            <p class="help-text">Managed Docker instances are found automatically. Add roots to find stopped homes without containers, including folders that contain a <code>home/</code> directory.</p>
+            <label class="field" for="hosting-roots"><span>Folders to search for assistants (optional, one per line)</span><textarea id="hosting-roots" placeholder="/opt/stacks" rows="2" spellcheck="false"></textarea></label>
+            <p class="help-text">Running assistants are found automatically. Add folders to find stopped assistants, including folders that contain a <code>home/</code> directory.</p>
           </div>
         </div></details>
-        <div class="form-actions"><button id="hosting-edit-cancel" class="secondary" type="button">Cancel</button><button id="hosting-save" class="primary" type="submit">Save connection</button></div>
-        <div class="destructive-actions"><button id="hosting-remove" class="secondary danger" type="button" hidden>Remove connection</button></div>
+        <div class="form-actions"><button id="hosting-edit-cancel" class="secondary" type="button">Cancel</button><button id="hosting-save" class="primary" type="submit" data-draft-action disabled>Save changes</button></div>
+        <div class="destructive-actions"><button id="hosting-remove" class="secondary danger" type="button" hidden>Remove host</button></div>
       </form>
     </section>
         <section id="admin-desktop-section" class="settings-section" aria-labelledby="admin-desktop-title" hidden>
@@ -92,24 +92,26 @@
       </div>
     </main>
 	    <a id="skip-link" class="skip-link" href="#main-content">Skip to content</a>
-		<dialog id="remote-directory-dialog" class="hosting-manager" aria-labelledby="remote-directory-title">
-		  <h2 id="remote-directory-title">Choose a folder</h2>
-		  <div class="hosting-picker-row"><button id="remote-directory-up" type="button" class="secondary" aria-label="Parent folder">↑</button><input id="remote-directory-path" aria-label="Folder path" spellcheck="false"/><button id="remote-directory-go" type="button" class="secondary">Go</button></div>
-		  <p id="remote-directory-status" class="help-text" role="status" aria-live="polite"></p>
+		<dialog id="remote-directory-dialog" class="dialog" aria-labelledby="remote-directory-title">
+		  <header class="dialog-header"><h2 id="remote-directory-title">Choose a folder</h2>
+		  <div class="hosting-picker-row"><button id="remote-directory-up" type="button" class="secondary" aria-label="Up to parent folder"><span aria-hidden="true">↑</span> Up</button><input id="remote-directory-path" aria-label="Folder path" spellcheck="false"/><button id="remote-directory-go" type="button" class="secondary">Go</button></div></header>
+		  <div class="dialog-body">
+		  <p id="remote-directory-status" class="help-text" role="status" aria-live="polite" hidden></p>
 		  <div id="remote-directory-list" class="directory-list"></div>
-		  <div class="button-row"><button id="remote-directory-cancel" class="secondary" type="button">Cancel</button><button id="remote-directory-select" class="primary" type="button">Use this folder</button></div>
+		  </div>
+		  <footer class="dialog-footer"><button id="remote-directory-cancel" class="secondary" type="button">Cancel</button><button id="remote-directory-select" class="primary" type="button">Use this folder</button></footer>
 		</dialog>
 
 	    <div id="loading-state" class="centered-state" aria-live="polite">
       <div class="loading-mark" aria-hidden="true"></div>
-      <p>Opening fhold…</p>
+      <h1>Opening fhold…</h1>
 	    </div>
 
     <main id="instance-welcome" class="instance-library" tabindex="-1" hidden>
-      <section class="welcome-card instance-card" aria-label="Choose an instance">
+      <section class="welcome-card instance-card" aria-label="Choose an assistant">
         <header class="instance-intro">
           <p class="instance-wordmark">f<span aria-hidden="true">/</span>hold</p>
-          <div class="library-header-actions"><button id="library-back" class="text-button" type="button" hidden>Return to assistant</button><button class="admin-settings-button" type="button" data-admin-settings aria-label="Admin settings" title="Admin settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span data-admin-update-badge class="admin-update-badge" hidden><span class="sr-only">Update ready</span></span></button></div>
+          <div class="library-header-actions"><button id="library-back" class="secondary" type="button" hidden>Return to assistant</button><button class="admin-settings-button" type="button" data-admin-settings aria-label="Admin settings" title="Admin settings"><svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg><span data-admin-update-badge class="admin-update-badge" hidden><span class="sr-only">Update ready</span></span></button></div>
         </header>
         <div class="library-layout">
           <div class="library-content">
@@ -122,10 +124,10 @@
             </header>
             <p id="instance-preference-warning" class="inline-status error" role="status" hidden></p>
             <div id="instance-options" class="instance-options">
-          <section id="existing-instance-section" class="instance-existing" aria-label="Existing instances">
+          <section id="existing-instance-section" class="instance-existing" aria-label="Existing assistants">
             <section id="recent-instances-section" class="instance-recents" aria-labelledby="recent-instances-title" hidden>
               <div class="instance-search-row"><label class="field" for="instance-search"><span class="sr-only">Search assistants</span><input id="instance-search" type="search" placeholder="Search assistants…" autocomplete="off" /></label></div>
-              <p id="instance-count" class="sr-only" role="status" aria-live="polite"></p>
+              <div class="instance-library-status"><p id="instance-count" class="help-text" role="status" aria-live="polite"></p><p id="instance-checking" class="loading-status" role="status" aria-live="polite" hidden></p></div>
               <div id="instance-discovery-errors" role="status" aria-live="polite"></div>
               <h2 id="recent-instances-title" class="sr-only">All assistants</h2>
               <div id="recent-instances"></div>
@@ -133,8 +135,9 @@
           </section>
               <div id="instance-empty" class="library-empty">
                 <h2 id="instance-empty-title">No assistants found</h2>
-                <p id="instance-empty-help">Add a connection, open an existing folder, or set up a new assistant.</p>
-                <button class="secondary" type="button" data-add-host>Add host</button>
+                <p id="instance-empty-help">Add a host, open an existing folder, or set up a new assistant.</p>
+                <button id="instance-empty-add-host" class="secondary" type="button" data-add-host>Add host</button>
+                <button id="instance-clear-search" class="secondary" type="button" hidden>Clear search</button>
               </div>
             </div>
           </div>
@@ -144,14 +147,14 @@
 
 	    <main id="error-state" class="centered-state error-state" tabindex="-1" hidden>
 	      <section class="error-card" aria-labelledby="error-title">
-	        <h1 id="error-title">Can’t open this instance</h1>
+	        <h1 id="error-title">Can’t open this assistant</h1>
 	        <p id="error-message">fhold could not read the selected installation.</p>
 	        <p id="error-home" class="instance-path" hidden></p>
             <div class="button-row">
-	        <button id="error-choose-instance" class="primary" type="button" data-instance-switch>Choose another instance</button>
+	        <button id="error-choose-instance" class="primary" type="button" data-instance-switch>Choose another assistant</button>
             <button id="retry-snapshot" class="secondary" type="button">Try again</button>
             <button id="retry-startup" class="primary" type="button" hidden>Try again</button>
-			<button class="text-button" type="button" data-admin-settings>Settings</button>
+			<button class="secondary" type="button" data-admin-settings>Settings</button>
             </div>
 	      </section>
 	    </main>
@@ -184,12 +187,13 @@
         <form id="install-form" class="form-stack">
           <div id="install-configure" class="form-stack">
           <label id="install-host-field" class="field" for="install-host"><span>Install on</span><select id="install-host"><option value="local">This computer</option></select></label>
-          <button id="install-add-host" class="text-button" type="button" data-add-host>Add host</button>
-          <button id="install-cloud-retry" class="secondary" type="button" data-check-prerequisites hidden>Check hosting connection again</button>
+          <button id="install-add-host" class="secondary" type="button" data-add-host>Add host</button>
+          <button id="install-cloud-retry" class="secondary" type="button" data-check-prerequisites hidden>Check host again</button>
           <label id="install-name-field" class="field" for="install-instance-name">
             <span>Assistant name</span>
-            <input id="install-instance-name" type="text" value="personal-agent" required pattern="[a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?" maxlength="63" title="Use 1–63 lowercase letters, numbers or hyphens, starting and ending with a letter or number." autocomplete="off" spellcheck="false" aria-describedby="install-instance-name-help" />
+            <input id="install-instance-name" type="text" value="personal-agent" required pattern="[a-z0-9]([a-z0-9\-]{0,61}[a-z0-9])?" maxlength="63" title="Use 1–63 lowercase letters, numbers or hyphens, starting and ending with a letter or number." autocomplete="off" spellcheck="false" aria-describedby="install-instance-name-error install-instance-name-help" />
           </label>
+          <p id="install-instance-name-error" class="error-note" role="alert" hidden></p>
           <p id="install-instance-name-help" class="help-text">Lowercase letters, numbers and hyphens.</p>
           <div id="install-cloud-placement" class="form-stack" hidden>
             <p class="help-text" role="note"><strong>Experimental Azure support.</strong> Use a test assistant first. Keep an independent backup of important work.</p>
@@ -197,8 +201,7 @@
             <p class="help-text">Always running provides local-like availability and may cost more. On demand can sleep and starts with scheduling off. Outbound Claude, Codex and bot connections cannot wake a sleeping assistant.</p>
             <div id="install-saved-continuations" class="form-stack" hidden>
               <label class="field" for="install-resume-reference"><span>Unfinished installations</span><select id="install-resume-reference" disabled></select></label>
-              <button id="install-resume-saved" class="secondary" type="button">Inspect and continue</button>
-              <button id="install-retry-saved-step" class="secondary" type="button" hidden>Retry failed step</button>
+              <div class="button-row"><button id="install-resume-saved" class="secondary" type="button">Inspect and continue</button><button id="install-retry-saved-step" class="secondary" type="button" hidden>Retry failed step</button></div>
             </div>
           </div>
           <label id="install-edition-field" class="field" for="install-edition"><span>Assistant edition</span><select id="install-edition"><option value="aio">All-in-one — OpenCode, Claude Code and Codex</option><option value="slim">Slim — OpenCode</option></select></label>
@@ -208,10 +211,11 @@
             <div id="install-folder-field" class="field">
               <label id="install-home-label" for="install-home">Assistant folder</label>
               <div class="instance-folder-input">
-                <input id="install-home" type="text" placeholder="/path/to/new-instance" required autocomplete="off" spellcheck="false" aria-describedby="install-home-help" />
+                <input id="install-home" type="text" placeholder="/path/to/new-assistant" required autocomplete="off" spellcheck="false" aria-describedby="install-home-error install-home-help" />
                 <button id="install-browse" type="button" class="icon-button" aria-label="Choose installation folder" title="Choose installation folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button>
               </div>
-              <p id="install-home-help" class="help-text">Choose a new or empty folder. All instance files will live here.</p>
+              <p id="install-home-error" class="error-note" role="alert" hidden></p>
+              <p id="install-home-help" class="help-text">Choose a new or empty folder. All assistant files will live here.</p>
             </div>
             <label class="check-row"><input id="install-automatic-ports" type="checkbox" checked /><span>Choose available ports automatically</span></label>
             <div class="field-grid two-column disclosure-body">
@@ -224,6 +228,7 @@
                 <input id="install-gateway-port" type="number" value="3830" min="1" max="65535" required disabled />
               </label>
             </div>
+            <p id="install-ports-error" class="error-note" role="alert" hidden></p>
             <p class="help-text">
               Defaults are 3810 for OpenCode and 3830 for optional Guardian MCP access. Setup chooses free ports if needed.
             </p>
@@ -231,12 +236,12 @@
           </details>
           <div id="install-cloud-advanced" class="form-stack" hidden>
             <nav id="install-cloud-options" class="install-options-grid" aria-label="Installation options">
-              <button class="task-link" type="button" data-install-option="resources"><span><strong>Resources</strong><span class="help-text">Region and Container Apps environment</span></span><span aria-hidden="true">→</span></button>
-              <button class="task-link" type="button" data-install-option="backups"><span><strong>Backups</strong><span class="help-text">Recovery storage and destination</span></span><span aria-hidden="true">→</span></button>
-              <button class="task-link" type="button" data-install-option="mounts"><span><strong>Shared folders</strong><span class="help-text">Optional existing environment storage</span></span><span aria-hidden="true">→</span></button>
-              <button class="task-link" type="button" data-install-option="runtime"><span><strong>Runtime</strong><span class="help-text">Image, compute and timezone</span></span><span aria-hidden="true">→</span></button>
+              <button class="task-link" type="button" data-install-option="resources"><span><strong>Resources</strong><span class="help-text" id="install-option-summary-resources">Region and Container Apps environment</span></span><span aria-hidden="true">→</span></button>
+              <button class="task-link" type="button" data-install-option="backups"><span><strong>Backups</strong><span class="help-text" id="install-option-summary-backups">Recovery storage and destination</span></span><span aria-hidden="true">→</span></button>
+              <button class="task-link" type="button" data-install-option="mounts"><span><strong>Shared folders</strong><span class="help-text" id="install-option-summary-mounts">Optional existing environment storage</span></span><span aria-hidden="true">→</span></button>
+              <button class="task-link" type="button" data-install-option="runtime"><span><strong>Runtime</strong><span class="help-text" id="install-option-summary-runtime">Image, compute and timezone</span></span><span aria-hidden="true">→</span></button>
             </nav>
-            <button id="install-options-back" class="text-button detail-back" type="button" hidden>← Back to setup</button>
+            <button id="install-options-back" class="back-link detail-back" type="button" hidden><span aria-hidden="true">←</span><span>Back to setup</span></button>
             <section data-install-panel="resources" class="form-stack" hidden aria-labelledby="install-resources-title">
               <h2 id="install-resources-title" tabindex="-1" class="task-title">Resources</h2>
               <label class="field" for="install-region"><span>Azure region</span><input id="install-region" required disabled autocomplete="off" /></label>
@@ -252,7 +257,7 @@
             </section>
             <section data-install-panel="mounts" class="form-stack" hidden aria-labelledby="install-mounts-title">
               <h2 id="install-mounts-title" tabindex="-1" class="task-title">Shared folders</h2>
-              <p class="help-text">Use storage already configured on the selected Container Apps environment. These folders are excluded from checkpoints; protect them separately. Never mount over live account state or databases.</p>
+              <p class="help-text">Use storage already configured on the selected Container Apps environment. These folders are excluded from backups; protect them separately. Never mount over live account state or databases.</p>
               <div id="install-mounts" class="form-stack"></div>
               <button id="install-add-mount" class="secondary" type="button">Add shared folder</button>
             </section>
@@ -265,6 +270,7 @@
               </div>
               <label class="field" for="install-image"><span>Published assistant image</span><input id="install-image" required disabled spellcheck="false" /></label>
             </section>
+            <div class="form-actions"><button id="install-options-done" class="primary" type="button" hidden>Done</button></div>
           </div>
           </div>
           <section id="install-review" class="form-stack" hidden aria-labelledby="install-review-title">
@@ -275,15 +281,14 @@
             <ul id="install-review-resources"></ul>
             <p id="install-review-warnings" class="help-text"></p>
             <label class="check-row"><input id="install-cloud-confirm" type="checkbox" /><span>I have reviewed these resources and understand Azure usage may incur charges.</span></label>
-            <p class="help-text">Closing Admin after submission stops observation, not Azure work. Return to this connection to inspect progress. Cancelling before submission creates nothing.</p>
+            <p class="help-text">Closing Admin after submission stops observation, not Azure work. Return to this host to inspect progress. Cancelling before submission creates nothing.</p>
           </section>
           <section id="install-continuation" class="form-stack" hidden aria-labelledby="install-continuation-title">
             <h2 id="install-continuation-title" tabindex="-1" class="task-title">Installation status</h2>
             <p id="install-continuation-target"></p>
             <p id="install-continuation-detail" role="status"></p>
             <p class="help-text"><code id="install-continuation-reference"></code></p>
-            <button id="install-continue" class="secondary" type="button">Inspect and continue</button>
-            <button id="install-retry-step" class="secondary" type="button" hidden>Retry failed step</button>
+            <div class="button-row"><button id="install-continue" class="secondary" type="button">Inspect and continue</button><button id="install-retry-step" class="secondary" type="button" hidden>Retry failed step</button></div>
           </section>
           <div id="install-actions" class="wizard-actions">
             <button id="install-edit" class="secondary" type="button" hidden>Edit choices</button>
@@ -295,7 +300,7 @@
 
     <main id="instance-import-section" class="welcome-shell" tabindex="-1" hidden>
       <section class="welcome-card wizard-card" aria-labelledby="instance-import-title">
-        <button id="instance-restore-back" class="text-button detail-back" type="button" hidden>← Back to import</button>
+        <button id="import-choice-back" class="back-link" type="button" hidden><span aria-hidden="true">←</span><span>Back to import choices</span></button>
         <div class="wizard-navigation">
           <h1 id="instance-import-title" class="wizard-title">Import assistant</h1>
           <button id="instance-import-cancel" class="secondary" type="button">Cancel</button>
@@ -318,37 +323,36 @@
             </div>
           </div>
         </div>
-          <nav id="import-task-choice" class="navigation-cards" aria-label="Import task">
-            <button id="import-recover-choice" class="navigation-card" type="button"><strong>Recover an assistant</strong><span>Restore an entire-instance export or Assistant backup package into an empty destination.</span></button>
+          <nav id="import-task-choice" class="navigation-cards import-choice-cards" aria-label="Import task">
+            <button id="import-recover-choice" class="navigation-card" type="button"><strong>Recover an assistant</strong><span>Restore an entire-assistant export or an assistant backup package into an empty destination.</span></button>
             <button id="begin-portable-import" class="navigation-card" type="button"><strong>Transfer selected content</strong><span>Create a fresh assistant, then import portable files before finishing setup. Conversations and remote sign-ins are not included.</span></button>
           </nav>
         <div id="instance-import-choices" class="form-stack">
-          <button id="import-choice-back" class="text-button" type="button" hidden>Back to import choices</button>
           <form id="instance-restore-form" class="form-stack" hidden>
             <label class="field" for="instance-import-host"><span>Restore on</span><select id="instance-import-host"><option value="local">This computer</option></select></label>
-            <button class="text-button" type="button" data-add-host>Add host</button>
-            <label class="field" for="instance-restore-format"><span>Backup format</span><select id="instance-restore-format"><option value="instance">Entire-instance export</option><option value="checkpoint">Assistant backup package</option></select></label>
+            <button class="secondary" type="button" data-add-host>Add host</button>
+            <label class="field" for="instance-restore-format"><span>Backup format</span><select id="instance-restore-format"><option value="instance">Entire-assistant export</option><option value="checkpoint">Assistant backup package</option></select></label>
             <p id="instance-import-format-help" class="help-text">Includes conversations, sign-ins and settings.</p>
             <div class="field">
               <label id="instance-restore-source-label" for="instance-restore-source">Export folder</label>
               <div class="instance-folder-input">
-                <input id="instance-restore-source" autocomplete="off" spellcheck="false" placeholder="/path/to/instance-export" aria-describedby="instance-restore-source-help" required />
+                <input id="instance-restore-source" autocomplete="off" spellcheck="false" placeholder="/path/to/assistant-export" aria-describedby="instance-restore-source-help" required />
                 <button id="choose-instance-restore-source" type="button" class="icon-button" aria-label="Choose backup source folder" title="Choose backup source folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button>
               </div>
-              <p id="instance-restore-source-help" class="help-text">Choose a folder created by Entire instance export. The original instance must be stopped.</p>
+              <p id="instance-restore-source-help" class="help-text">Choose a folder created by an entire-assistant export. The original assistant must be stopped.</p>
             </div>
             <div class="field">
               <label for="instance-restore-home">Restore to</label>
               <div class="instance-folder-input">
-                <input id="instance-restore-home" autocomplete="off" spellcheck="false" placeholder="/path/to/new-instance" aria-describedby="instance-restore-home-help" required />
+                <input id="instance-restore-home" autocomplete="off" spellcheck="false" placeholder="/path/to/new-assistant" aria-describedby="instance-restore-home-help" required />
                 <button id="choose-instance-restore-home" type="button" class="icon-button" aria-label="Choose restore destination" title="Choose restore destination"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button>
               </div>
               <p id="instance-restore-home-help" class="help-text">Choose a new or empty folder. Nothing is copied until you confirm.</p>
             </div>
             <div id="instance-restore-backups-field" class="field" hidden>
-              <label for="instance-restore-backups">New backup directory on the instance host</label>
+              <label for="instance-restore-backups">New backup folder on the assistant’s host</label>
               <div class="input-action"><input id="instance-restore-backups" autocomplete="off" spellcheck="false" /><button id="choose-instance-restore-backups" class="icon-button" type="button" aria-label="Choose backup folder" title="Choose backup folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></div>
-              <p class="help-text">Choose an unused directory, separate from the package and restored home.</p>
+              <p class="help-text">Choose an unused folder, separate from the package and the restored assistant folder.</p>
             </div>
             <div class="wizard-actions">
               <button id="preview-instance-restore" class="primary" type="submit" disabled>Review import</button>
@@ -364,12 +368,13 @@
             <div><dt>Restore to</dt><dd id="instance-restore-review-home"></dd></div>
           </dl>
           <p id="instance-restore-summary" class="help-text"></p>
-          <div id="instance-checkpoint-summary" class="form-stack" hidden></div>
-          <p id="instance-restore-safety" class="help-text">The saved name, ports, sign-ins and active schedules are retained. Containers stay stopped. Never run the original and restored copies together. External drives and checkpoint storage need separate protection.</p>
+          <div id="instance-checkpoint-summary" class="review-summary" hidden></div>
+          <p id="instance-restore-safety" class="help-text">The saved name, ports, sign-ins and active schedules are retained. The assistant stays stopped. Never run the original and restored copies together. External drives and backup storage need separate protection.</p>
           <ul id="instance-restore-warnings" class="help-text" hidden></ul>
-          <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="instance-restore-result" class="technical-output" readonly spellcheck="false" aria-label="Full-instance import technical details"></textarea></details>
+          <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="instance-restore-result" class="technical-output" readonly spellcheck="false" aria-label="Assistant import technical details"></textarea></details>
           <div class="wizard-actions">
-            <button id="apply-instance-restore" class="primary" type="button" disabled>Import instance</button>
+            <button id="instance-restore-back" class="secondary" type="button">Edit choices</button>
+            <button id="apply-instance-restore" class="primary" type="button" disabled>Import assistant</button>
           </div>
         </section>
       </section>
@@ -386,23 +391,23 @@
       <aside class="sidebar">
         <div id="mobile-navigation" class="ready-only" hidden>
         <nav id="primary-nav" class="ready-only" aria-label="fhold settings" hidden>
-          <button class="nav-item" type="button" data-view="overview" aria-controls="view-overview">
+          <button class="nav-item" type="button" data-view="overview" aria-controls="view-overview" title="Overview">
             <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-overview"/></svg></span>
             <span>Overview</span>
           </button>
-          <button class="nav-item" type="button" data-view="provider" aria-controls="view-provider" aria-label="AI model">
+          <button class="nav-item" type="button" data-view="provider" aria-controls="view-provider" aria-label="AI model" title="AI model">
             <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-agent"/></svg></span>
             <span>Model</span>
           </button>
-          <button class="nav-item" type="button" data-view="knowledge" aria-controls="view-knowledge">
+          <button class="nav-item" type="button" data-view="knowledge" aria-controls="view-knowledge" title="Knowledge">
             <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-knowledge"/></svg></span>
             <span>Knowledge</span>
           </button>
-          <button class="nav-item" type="button" data-view="connections" aria-controls="view-connections">
+          <button class="nav-item" type="button" data-view="connections" aria-controls="view-connections" title="Apps">
             <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-apps"/></svg></span>
             <span>Apps</span>
           </button>
-          <button class="nav-item" type="button" data-view="system" aria-controls="view-system">
+          <button class="nav-item" type="button" data-view="system" aria-controls="view-system" title="System">
             <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-system"/></svg></span>
             <span>System</span>
           </button>
@@ -420,10 +425,8 @@
       </aside>
 
       <div id="workspace" class="workspace">
+        <nav id="page-breadcrumb" class="breadcrumb" aria-label="Breadcrumb" hidden><ol></ol></nav>
         <nav id="page-location" class="page-location" aria-label="Return to parent page" hidden></nav>
-        <div class="setup-only wizard-navigation wizard-exit" hidden>
-          <button class="text-button" type="button" data-instance-switch title="Leave setup; your installed agent keeps running.">Finish later</button>
-        </div>
         <div class="setup-only wizard-progress" hidden>
           <p id="setup-step" class="visually-hidden">Step 2 of 3</p>
           <ol class="wizard-steps" aria-label="Setup progress">
@@ -439,14 +442,11 @@
             <h1 id="view-title" tabindex="-1">Connect your AI</h1>
             <p id="view-description" class="page-description">Choose a provider and verify that your agent can respond.</p>
           </div>
-          <div id="knowledge-fields" data-instance-feature="data.knowledgeUi" hidden>
-            <p id="knowledge-fields-unavailable" class="capability-note" hidden></p>
-          </div>
         </header>
         <div id="setup-alerts"></div>
         <main id="main-content" tabindex="-1">
           <section id="view-overview" class="view-panel ready-only" data-view-panel="overview" hidden aria-labelledby="overview-name">
-            <h1 id="overview-name" class="visually-hidden" tabindex="-1">Overview</h1>
+            <div class="overview-heading"><h1 id="overview-name" tabindex="-1">Overview</h1><span id="assistant-summary" class="status-badge neutral">Checking…</span></div>
             <p id="instance-client-guidance" class="help-text" hidden></p>
 
             <section id="overview-attention" class="overview-attention" aria-labelledby="overview-attention-heading" hidden>
@@ -454,11 +454,10 @@
               <ul id="overview-attention-items"></ul>
               <button class="secondary" type="button" data-view-target="system" data-section-target="runtime-services">View services</button>
             </section>
-            <span id="assistant-summary" class="status-badge neutral">Checking…</span>
             <section class="overview-workspace" aria-label="Assistant management">
-              <section class="overview-shortcuts" aria-label="Connections and private tasks">
+              <section class="overview-shortcuts" aria-label="Apps and private tasks">
                 <a id="overview-opencode-link" class="overview-shortcut" href="about:blank" target="_blank" rel="noreferrer" hidden><span><strong>OpenCode</strong><small>Web interface</small></span><svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
-                <button class="overview-shortcut" id="overview-claude" data-view-target="connections" data-section-target="claude-remote-page" type="button"><span><strong>Claude Code</strong><small>Remote connection</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
+                <button class="overview-shortcut" id="overview-claude" data-view-target="connections" data-section-target="claude-remote-page" type="button"><span><strong>Claude Code</strong><small>Remote access</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
                 <button class="overview-shortcut" id="overview-codex" data-view-target="connections" data-section-target="codex-connection" type="button"><span><strong>Codex</strong><small>Pair a device</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
                 <button class="overview-shortcut" id="overview-tasks" data-view-target="system" data-section-target="custody-panel" type="button"><span><strong>Private tasks &amp; secrets</strong><small>Review tasks and manage credentials</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
               </section>
@@ -493,11 +492,11 @@
 	                  <label class="field" for="recovery-gateway-port"><span>Guardian MCP port</span><input id="recovery-gateway-port" type="number" min="1" max="65535" required /></label>
                 </div>
                 </details>
-                <button class="primary" type="submit">Retry startup</button>
+                <div class="form-actions"><button class="primary" type="submit">Retry startup</button><button class="secondary" type="button" data-instance-switch title="Leave setup; your installed agent keeps running.">Finish later</button></div>
 	              </form>
 	            </section>
 
-            <section id="provider-connection" aria-label="Model and connections">
+            <section id="provider-connection" aria-label="Model and provider connections">
               <div id="provider-agent-access" class="panel provider-access-state" role="status" hidden>
                 <h2 id="provider-access-title">Loading model settings…</h2>
                 <p id="provider-access-message" class="help-text" hidden></p>
@@ -517,19 +516,20 @@
                 <div class="button-row compact provider-model-actions">
                   <button id="change-provider-model" class="primary" type="button" disabled>Change model</button>
                   <button id="test-current-model" class="secondary" type="button" aria-describedby="provider-test-cost" title="Sends a real request; usage charges may apply." hidden disabled>Test response</button>
+                  <button id="setup-finish-later" class="setup-only secondary" type="button" data-instance-switch title="Leave setup; your installed agent keeps running." hidden>Finish later</button>
                 </div>
                 <div class="wizard-actions"><button id="finish-provider-setup" class="primary" type="button" hidden>Continue to your agent</button></div>
               </section>
 
               <section id="provider-editor" class="panel provider-editor" aria-labelledby="provider-editor-title" hidden>
+                <button id="provider-service-back" class="back-link" type="button" hidden><span aria-hidden="true">←</span><span>Back to services</span></button>
                 <div class="editor-heading">
-                  <div><h2 id="provider-editor-title" tabindex="-1" class="task-title">Add connection</h2><p id="provider-editor-message" class="help-text" role="status" aria-live="polite" hidden></p></div>
+                  <div><h2 id="provider-editor-title" tabindex="-1" class="task-title" aria-level="1">Add provider connection</h2><p id="provider-editor-message" class="help-text" role="status" aria-live="polite" hidden></p></div>
                 </div>
                 <form id="provider-form" class="form-stack">
-                  <button id="provider-service-back" class="text-button" type="button" hidden>Back to services</button>
-                  <label id="provider-model-connection-field" class="field" for="provider-model-connection" hidden><span>Connection</span><select id="provider-model-connection"></select></label>
+                  <label id="provider-model-connection-field" class="field" for="provider-model-connection" hidden><span>Provider connection</span><select id="provider-model-connection"></select></label>
                   <div id="provider-connection-choice" class="provider-connection-choice" hidden>
-                    <div><span class="provider-field-caption">Connection</span><strong id="provider-connection-name"></strong></div>
+                    <div><span class="provider-field-caption">Provider connection</span><strong id="provider-connection-name"></strong></div>
                     <button id="provider-editor-back" class="secondary" type="button" hidden>Change</button>
                   </div>
                   <section id="provider-service-step" class="form-stack" aria-labelledby="provider-service-heading">
@@ -549,12 +549,12 @@
                       <label class="field" for="provider-search"><span>Search providers</span><input id="provider-search" type="search" autocomplete="off" placeholder="Search by name" aria-describedby="provider-search-help" /></label>
                       <p id="provider-search-help" class="help-text" role="status" aria-live="polite">Loading provider choices…</p>
                       <label class="field" for="provider"><span>Provider</span><select id="provider" aria-describedby="provider-help provider-search-help"><option value="">Choose a provider</option></select></label>
-                      <button id="show-all-providers" class="text-button" type="button">Show all providers</button>
+                      <button id="show-all-providers" class="secondary" type="button">Show all providers</button>
                     </div>
                   </section>
 
                   <section id="provider-account-actions" class="provider-details form-stack" aria-labelledby="provider-account-heading" hidden>
-                    <h3 id="provider-account-heading" class="visually-hidden">Connection details</h3><p id="provider-account-help" class="help-text" hidden></p>
+                    <h3 id="provider-account-heading" class="visually-hidden">Provider connection details</h3><p id="provider-account-help" class="help-text" hidden></p>
                     <label id="provider-method-field" class="field" for="provider-method" hidden><span>Sign-in method</span><select id="provider-method"></select></label>
                     <div id="api-key-fields" class="form-stack" hidden>
                       <label class="field" for="provider-key"><span id="provider-key-heading">API key</span><input id="provider-key" type="password" autocomplete="off" aria-describedby="provider-key-help" /></label>
@@ -575,6 +575,7 @@
                       <label class="field" for="provider-endpoint-key"><span>API key <span class="field-optional">(optional)</span></span><input id="provider-endpoint-key" type="password" autocomplete="off" aria-describedby="provider-endpoint-key-help" /></label>
                       <p id="provider-endpoint-key-help" class="help-text">Stored in your assistant. Existing keys are never shown.</p>
                       <details id="provider-endpoint-advanced" class="disclosure"><summary>Connection ID</summary><label id="provider-endpoint-id-field" class="field" for="provider-endpoint-id"><span>OpenCode connection ID</span><input id="provider-endpoint-id" autocomplete="off" spellcheck="false" aria-describedby="provider-endpoint-id-help" /></label><p id="provider-endpoint-id-help" class="help-text">Cannot be changed after creation.</p></details>
+                      <div id="provider-edit-model" class="provider-connection-choice" hidden><div><span class="provider-field-caption">Model</span><span>Pick or change the model this provider connection uses.</span></div><button id="provider-edit-choose-model" class="secondary" type="button">Choose model</button></div>
                     </div>
                   </section>
 
@@ -597,12 +598,12 @@
                     <button id="cancel-provider-editor" class="secondary" type="button">Cancel</button>
                     <button id="cancel-provider-oauth" class="secondary" type="button" hidden>Cancel sign-in</button>
                     <div id="provider-details-footer" hidden><div id="provider-details-actions" class="button-row provider-details-actions">
-                      <button id="save-provider-details" class="primary" type="button" hidden>Save connection</button>
-                      <button id="provider-details-next" class="secondary" type="button" hidden>Use saved connection</button>
+                      <button id="save-provider-details" class="primary" type="button" hidden>Save provider connection</button>
+                      <button id="provider-details-next" class="secondary" type="button" hidden>Use saved provider connection</button>
                       <button id="provider-key-submit" class="primary" type="submit" hidden>Save key &amp; choose model</button>
                       <button id="start-provider-oauth" class="primary" type="button" hidden>Sign in</button>
                     </div></div>
-                    <div id="provider-model-commit" class="button-row" hidden><button id="save-provider-endpoint" class="primary" type="button" hidden>Save connection</button><div class="provider-use-actions"><button id="use-provider-model" class="primary" type="button" aria-describedby="provider-use-help" hidden>Use model</button></div></div>
+                    <div id="provider-model-commit" class="button-row" hidden><button id="save-provider-endpoint" class="primary" type="button" hidden>Save provider connection</button><div class="provider-use-actions"><button id="use-provider-model" class="primary" type="button" aria-describedby="provider-use-help" hidden>Use model</button></div></div>
                   </div>
                   <p id="provider-use-help" class="help-text" hidden></p>
                 </form>
@@ -610,9 +611,9 @@
               </section>
 
             <section id="provider-saved-accounts" class="panel provider-saved-setups" aria-labelledby="provider-saved-heading">
-                <div class="section-heading provider-connections-heading"><h2 id="provider-saved-heading">Connections</h2><div class="button-row compact"><button id="add-provider-service" class="secondary" type="button">Add connection</button><button id="load-providers" type="button" class="icon-button" aria-label="Refresh connections" title="Refresh connections"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button></div></div>
-                <p id="provider-saved-empty" class="help-text">No connections yet.</p>
-                <ul id="provider-saved-list" class="provider-account-list" aria-label="AI connections"></ul>
+                <div class="section-heading provider-connections-heading"><h2 id="provider-saved-heading">Provider connections</h2><div class="button-row compact"><button id="add-provider-service" class="secondary" type="button">Add provider connection</button><button id="load-providers" type="button" class="icon-button" aria-label="Refresh provider connections" title="Refresh provider connections"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button></div></div>
+                <p id="provider-saved-empty" class="help-text">No provider connections yet.</p>
+                <ul id="provider-saved-list" class="provider-account-list" aria-label="Provider connections"></ul>
               </section>
               </fieldset>
             </section>
@@ -622,8 +623,8 @@
               <p class="help-text">Transfer reviewed files from another assistant before finishing this setup.</p>
             </section>
             <section id="portable-restore-page" class="editor-page" tabindex="-1" aria-labelledby="portable-restore-title" hidden>
-              <button id="portable-restore-back" class="text-button detail-back" type="button">← Back to setup</button>
-              <h2 id="portable-restore-title" tabindex="-1" class="task-title">Import selected content</h2>
+              <button id="portable-restore-back" class="back-link detail-back" type="button"><span aria-hidden="true">←</span><span>Back to setup</span></button>
+              <h2 id="portable-restore-title" tabindex="-1" class="task-title" aria-level="1">Import selected content</h2>
               <form id="restore-form" class="form-stack">
                 <div id="restore-choices" class="form-stack">
                   <p class="help-text">Imports knowledge, workspace and selected settings. Native conversations and remote sign-ins are not restored; imported tasks stay inactive.</p>
@@ -638,18 +639,21 @@
                   <div class="form-actions"><button id="preview-restore" class="primary" type="button">Review import</button></div>
                 </div>
                 <div id="restore-review" class="form-stack" hidden>
-                  <button id="portable-restore-review-back" class="text-button" type="button">Edit import choices</button>
-                  <div id="restore-summary" class="inline-status neutral" role="status" aria-live="polite" hidden></div>
+                                    <div id="restore-summary" class="inline-status neutral" role="status" aria-live="polite" hidden></div>
+                  <div id="restore-warnings" class="review-summary" hidden></div>
                   <div id="restore-preservation" class="section-intro" aria-live="polite"></div>
                   <label id="restore-acknowledge-row" class="check-row" hidden><input id="restore-acknowledge" type="checkbox" /> I have reviewed the unrestored data and preserved it separately or chosen to defer its recovery.</label>
-                  <div class="form-actions"><button id="apply-restore" class="primary" type="button" disabled>Import reviewed content</button></div>
                   <details class="disclosure technical-disclosure"><summary>Import details</summary><textarea id="data-result" class="technical-output" readonly spellcheck="false" aria-label="Import technical details"></textarea></details>
+                  <div class="form-actions"><button id="portable-restore-review-back" class="secondary" type="button">Edit choices</button><button id="apply-restore" class="primary" type="button" disabled>Import reviewed content</button></div>
                 </div>
               </form>
             </section>
           </section>
 
           <section id="view-knowledge" class="view-panel ready-only" data-view-panel="knowledge" hidden aria-labelledby="view-title">
+            <div id="knowledge-fields" data-instance-feature="data.knowledgeUi" hidden>
+              <p id="knowledge-fields-unavailable" class="capability-note" hidden></p>
+            </div>
             <div id="knowledge-status" role="status" hidden><p id="knowledge-message"></p><button id="knowledge-retry" class="secondary" type="button" hidden>Reconnect</button></div>
             <section id="knowledge-viewport" aria-label="Embedded AKM UI"></section>
           </section>
@@ -660,18 +664,24 @@
               <div class="app-connection-body" data-navigation="OpenCode">
                 <div class="form-stack" data-app-summary>
                 <p class="help-text">Direct OpenCode access uses the assistant’s native permissions, not Guardian’s app permissions.</p>
+                <div class="form-stack" data-action-feedback>
                 <div class="button-row">
                   <a id="direct-url" class="primary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Loading…</a><button type="button" data-copy-field="direct-url" class="icon-button" aria-label="Copy server address" title="Copy server address"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button>
                 </div>
 				  <p id="opencode-connection-help" class="help-text" role="status"></p>
+                </div>
                 <p id="opencode-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="opencode-fields" class="capability-fields" data-instance-feature="agent.connect" aria-describedby="opencode-fields-unavailable" aria-label="OpenCode sign-in">
+                <div class="form-stack" data-action-feedback>
                 <dl class="connection-values">
                   <div><dt>Username</dt><dd><code id="direct-username">Not reported</code><button type="button" data-copy-field="direct-username" class="icon-button" aria-label="Copy username" title="Copy username"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></dd></div>
                 </dl>
-                <label class="field" for="direct-password"><span>Password</span><input id="direct-password" type="password" readonly autocomplete="off" placeholder="Load when needed" /></label>
-                <div class="button-row"><button id="load-direct-password" class="secondary" type="button" aria-label="Load password">Load</button><button id="copy-direct-password" type="button" class="icon-button" aria-label="Copy password" title="Copy password"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button><label class="check-row"><input id="show-direct-password" type="checkbox" /> Show</label></div>
-                <div id="native-agent-connect" class="form-stack" hidden>
+                </div>
+                <div class="form-stack" data-action-feedback>
+                <label class="field" for="direct-password"><span>Password</span><span class="input-action"><input id="direct-password" type="password" readonly autocomplete="off" placeholder="Load when needed" /><button id="copy-direct-password" type="button" class="icon-button" aria-label="Copy password" title="Copy password"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></span></label>
+                <div class="button-row"><button id="load-direct-password" class="secondary" type="button" aria-label="Load password">Load</button></div>
+                </div>
+                <div id="native-agent-connect" class="form-stack" data-action-feedback hidden>
                   <label id="native-agent-password-field" class="field" for="native-agent-password"><span>OpenCode password</span><input id="native-agent-password" type="password" autocomplete="new-password" placeholder="Use existing credential" /><small>Kept in this Admin session only. Leave blank to use the existing credential.</small></label>
                   <div class="button-row compact"><button id="connect-native-agent" class="secondary" type="button">Connect to OpenCode</button></div>
                 </div>
@@ -679,25 +689,25 @@
                 </div>
                 <section id="opencode-network-page" class="editor-page" data-detail-page data-title="Network access" data-description="" data-task-capability="docker.saveConfig" hidden>
                   <h2 tabindex="-1" class="task-title">Network access</h2>
+                  <p id="opencode-network-fields-unavailable" class="capability-note" hidden></p>
+                  <fieldset id="opencode-network-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="opencode-network-fields-unavailable">
                   <form id="opencode-network-form" class="form-stack" data-managed-form>
                     <div class="field-grid two-column">
                       <label class="field" for="assistant-bind"><span>Bind address</span><input id="assistant-bind" autocomplete="off" required /></label>
                       <label class="field" for="assistant-port"><span>Port</span><input id="assistant-port" type="number" min="1" max="65535" required /></label>
                     </div>
-                    <p class="help-text">127.0.0.1 limits access to the instance host. Configure a firewall and TLS before exposing it to a network.</p>
-                    <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
+                    <p class="help-text">127.0.0.1 limits access to the assistant’s host. Configure a firewall and TLS before exposing it to a network.</p>
+                    <div class="form-actions"><button class="secondary" type="button" data-cancel-config="opencode-network-form">Cancel</button><button class="primary" type="submit" data-draft-action>Save changes</button></div>
                   </form>
+                  </fieldset>
                 </section>
               </div>
             </section>
-            <section id="claude-connection" data-navigation-group="Clients" class="editor-page connection-app" data-connection-app="claude" data-detail-page data-title="Claude" data-description="Status not reported" hidden>
-              <h2 tabindex="-1" class="task-title">Claude</h2>
-              <div class="app-connection-body">
-                <div id="claude-fields" class="form-stack" data-navigation="Claude">
-                <section id="claude-desktop-page" class="editor-section connection-method" data-detail-page data-task-capability="apps.credentials.create apps.credentials.revealKey" data-title="Claude Desktop" data-description="Connect the desktop app with scoped Guardian permissions." hidden>
+            <section id="claude-desktop-page" data-navigation-group="Clients" class="editor-page connection-app" data-connection-app="claude-desktop" data-detail-page data-task-capability="apps.credentials.create apps.credentials.revealKey" data-title="Claude Desktop" data-description="Connect the desktop app with scoped Guardian permissions." hidden>
                   <h2 tabindex="-1" class="task-title">Claude Desktop</h2>
+              <div class="app-connection-body">
                   <div id="claude-service-setup" class="inline-status neutral"><p id="claude-guardian-help">MCP access is disabled.</p><button class="secondary" type="button" data-enable-gateway>Enable app access</button></div>
-                  <label class="field" for="claude-credential"><span>Connection</span><select id="claude-credential"><option value="">New separate connection</option></select></label>
+                  <label class="field" for="claude-credential"><span>App connection</span><select id="claude-credential"><option value="">New separate app connection</option></select></label>
                   <div id="claude-connection-feedback" data-action-feedback></div>
                   <div id="claude-saved-permissions" class="connection-choice" hidden><span id="claude-saved-policy"></span><button class="secondary" type="button" data-edit-client-permissions="claude">Change permissions</button></div>
                   <p id="claude-desktop-fields-unavailable" class="capability-note" hidden></p>
@@ -709,30 +719,33 @@
                       <label class="permission-option"><input id="claude-policy-full" name="claude-policy" type="radio" value="full" /><span><strong>Full access</strong><small>Use tools, change files and carry out tasks within your agent’s existing permissions.</small></span></label>
                     </fieldset>
                     <p id="claude-policy-help" class="help-text" role="status"></p>
-                    <div class="form-actions"><button class="secondary" type="button" data-cancel-client-permissions="claude" hidden>Cancel</button><button id="save-claude-permissions" class="primary" type="submit">Create connection</button></div>
+                    <div class="form-actions"><button class="secondary" type="button" data-cancel-client-permissions="claude" hidden>Cancel</button><button id="save-claude-permissions" class="primary" type="submit">Create app connection</button></div>
                   </form>
                   </fieldset>
-                  <section id="claude-connect-details" class="editor-section" hidden>
+                  <section id="claude-connect-details" class="editor-section" data-action-feedback hidden>
                       <h3>Connect Claude Desktop</h3>
                       <p id="claude-extension-help" class="help-text">Install the desktop extension, then enter this address and access key.</p><a id="claude-extension-download" class="endpoint-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Download desktop extension</a><button type="button" data-copy-field="claude-extension-help" class="icon-button" aria-label="Copy setup instructions" title="Copy setup instructions"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button>
                       <dl class="connection-values"><div><dt>Local address</dt><dd><code id="claude-url">Loading…</code><button type="button" data-copy-field="claude-url" class="icon-button" aria-label="Copy Claude server address" title="Copy Claude server address"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></dd></div></dl>
                       <button class="secondary" type="button" data-copy-client-key="claude">Copy access key</button>
                       <p class="help-text">Use this key in the desktop extension. Keep it private.</p>
                   </section>
-                </section>
-                <section id="claude-remote-page" class="editor-section connection-method" data-detail-page data-task-capability="agent.remote" data-title="Claude Code" data-description="Remote connection · Experimental" hidden>
+              </div>
+            </section>
+            <section id="claude-remote-page" data-navigation-group="Clients" class="editor-page connection-app" data-connection-app="claude-code" data-detail-page data-task-capability="agent.remote" data-title="Claude Code" data-description="Remote access · Experimental" hidden>
                   <h2 tabindex="-1" class="task-title"><span>Claude Code</span><span class="card-label">Experimental</span></h2>
+              <div class="app-connection-body">
                   <p id="claude-remote-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="claude-remote-fields" class="capability-fields" data-instance-feature="agent.remote" aria-describedby="claude-remote-fields-unavailable" aria-label="Claude remote connection">
                   <section class="connection-launch" aria-label="Connect Claude Code">
                     <p class="help-text">Continue a remote Claude Code session.</p>
-                    <div class="button-row"><button class="primary" type="button" data-remote-connect="claude" disabled>Connect Claude Code</button><button class="secondary" type="button" data-remote-enable="claude">Sign in &amp; set up</button></div>
+                    <ol class="connection-steps">
+                      <li><div><span>Sign in and set up remote access. You do this once.</span><button class="primary" type="button" data-remote-enable="claude">Sign in &amp; set up</button></div></li>
+                      <li><div><span>Connect each time you continue a session.</span><button class="secondary" type="button" data-remote-connect="claude" disabled>Connect Claude Code</button></div></li>
+                    </ol>
                   </section>
                   <section class="setting-row"><div><h3>Start on boot</h3><p id="claude-remote-status" class="help-text">Not checked</p></div><button class="secondary" type="button" data-remote-disable="claude" hidden>Disable</button></section>
                   <p class="help-text">Requires an eligible Claude subscription. Setup uses Claude’s native sign-in and permissions. Disabling startup keeps paired devices and sign-in.</p>
                   </fieldset>
-                </section>
-                </div>
               </div>
             </section>
 
@@ -743,7 +756,10 @@
                 <fieldset id="codex-fields" class="capability-fields" data-instance-feature="agent.remote" aria-describedby="codex-fields-unavailable" aria-label="Codex connection settings">
                 <section class="connection-launch" aria-label="Connect Codex">
                     <p class="help-text">Pair this assistant with your Codex client.</p>
-                    <div class="button-row"><button class="primary" type="button" data-remote-connect="codex" disabled>Get pairing code</button><button class="secondary" type="button" data-remote-enable="codex">Sign in &amp; set up</button></div>
+                    <ol class="connection-steps">
+                      <li><div><span>Sign in and set up remote access. You do this once.</span><button class="primary" type="button" data-remote-enable="codex">Sign in &amp; set up</button></div></li>
+                      <li><div><span>Get a pairing code for each device you connect.</span><button class="secondary" type="button" data-remote-connect="codex" disabled>Get pairing code</button></div></li>
+                    </ol>
                   </section>
                   <section class="setting-row"><div><h3>Start on boot</h3><p id="codex-remote-status" class="help-text">Not checked</p></div><button class="secondary" type="button" data-remote-disable="codex" hidden>Disable</button></section>
                 <section class="editor-section">
@@ -764,7 +780,7 @@
                   <div id="discord-token-editor" class="portal-token-editor">
                 <p id="discord-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="discord-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="discord-fields-unavailable" aria-label="Discord token settings">
-                  <details class="disclosure"><summary>Discord setup requirements</summary><ol><li>Create an application and bot in the Discord Developer Portal.</li><li>Enable <strong>Message Content Intent</strong>.</li><li>Invite the bot with View Channels, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads, and Add Reactions.</li></ol><button class="text-button" type="button" data-external-url="https://discord.com/developers/applications">Open Discord Developer Portal</button></details>
+                  <details class="disclosure" data-action-feedback><summary>Discord setup requirements</summary><ol><li>Create an application and bot in the Discord Developer Portal.</li><li>Enable <strong>Message Content Intent</strong>.</li><li>Invite the bot with View Channels, Read Message History, Send Messages, Create Public Threads, Send Messages in Threads, and Add Reactions.</li></ol><button class="secondary" type="button" data-external-url="https://discord.com/developers/applications">Open Discord Developer Portal</button></details>
                   <form id="discord-token-form" class="form-stack" data-managed-form>
                     <label class="field" for="discord-bot-token"><span id="discord-bot-token-label">Discord bot token</span><input id="discord-bot-token" type="password" autocomplete="off" /></label>
                     <p id="discord-token-help" class="help-text">Stored privately. Leave a configured token blank to keep it.</p>
@@ -772,13 +788,14 @@
                   </form>
                 </fieldset>
                 </div>
-                <div id="discord-configuration">
+                <div id="discord-configuration" class="form-stack">
                 <form id="discord-connections-form" class="form-stack" data-managed-form>
                 <section id="discord-access-page" class="editor-section">
                   <p id="discord-access-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="discord-access-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="discord-access-fields-unavailable">
                   <div class="form-stack">
-                  <div class="button-row"><label class="switch"><input id="discord" type="checkbox" /><span>Enabled</span></label><span id="discord-saved-token" hidden><button class="secondary" type="button" data-edit-portal-token="discord">Change token</button></span></div>
+                  <label class="switch"><input id="discord" type="checkbox" aria-describedby="discord-enabled-help" /><span>Enabled</span></label>
+                  <p id="discord-enabled-help" class="help-text">Saved with “Save changes” below. The bot starts or stops when the assistant’s services next restart.</p>
                     <fieldset class="form-stack"><legend>Who can use the bot</legend>
                       <p class="help-text">Choose at least one list. People must match every list you fill in; IDs within a list are alternatives.</p>
                       <div class="field-grid two-column">
@@ -801,10 +818,11 @@
                     <label class="permission-option"><input id="discord-policy-full" name="discord-policy" type="radio" value="full" /><span><strong>Full access</strong><small>Use tools, change files and carry out tasks within your agent’s existing permissions.</small></span></label>
                   </fieldset>
                   <p id="discord-policy-help" class="help-text" role="status"></p>
-                  <div class="form-actions"><button class="primary" type="submit" form="discord-connections-form">Save changes</button></div>
+                  <div class="form-actions"><button class="secondary" type="button" data-cancel-config="discord-connections-form">Cancel</button><button class="primary" type="submit" form="discord-connections-form" data-draft-action>Save changes</button></div>
                   </fieldset>
                 </section>
                 </form>
+                <section id="discord-saved-token" class="setting-row" hidden><div><h3>Bot token</h3><p class="help-text">Saved privately and never shown again.</p></div><button class="secondary" type="button" data-edit-portal-token="discord">Change token</button></section>
                 </div>
                 </div>
                 <section id="discord-user-access" class="editor-page" data-detail-page data-task-capability="apps.portal.mapUser" data-title="Per-person permissions" data-description="Review exceptions to the bot’s default permissions." hidden>
@@ -826,7 +844,7 @@
                   <div id="slack-token-editor" class="portal-token-editor">
                 <p id="slack-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="slack-fields" class="capability-fields" data-instance-feature="apps.portal.saveToken" aria-describedby="slack-fields-unavailable" aria-label="Slack token settings">
-                  <details class="disclosure"><summary>Slack setup requirements</summary><ol><li>Create a Slack app, enable Socket Mode, and create an app-level token with <code>connections:write</code>.</li><li>Grant the bot <code>app_mentions:read</code>, <code>chat:write</code>, and the history scopes your channels need. Add <code>reactions:write</code> for tool reactions.</li><li>Subscribe to <code>app_mention</code> and the message events those channels need.</li><li>Enable Interactivity &amp; Shortcuts for question, approval and Stop buttons. Socket Mode needs no public Request URL.</li><li>Install or reinstall the app to obtain its bot token.</li></ol><button class="text-button" type="button" data-external-url="https://api.slack.com/apps">Open Slack app setup</button></details>
+                  <details class="disclosure" data-action-feedback><summary>Slack setup requirements</summary><ol><li>Create a Slack app, enable Socket Mode, and create an app-level token with <code>connections:write</code>.</li><li>Grant the bot <code>app_mentions:read</code>, <code>chat:write</code>, and the history scopes your channels need. Add <code>reactions:write</code> for tool reactions.</li><li>Subscribe to <code>app_mention</code> and the message events those channels need.</li><li>Enable Interactivity &amp; Shortcuts for question, approval and Stop buttons. Socket Mode needs no public Request URL.</li><li>Install or reinstall the app to obtain its bot token.</li></ol><button class="secondary" type="button" data-external-url="https://api.slack.com/apps">Open Slack app setup</button></details>
                   <form id="slack-token-form" class="form-stack" data-managed-form>
                     <label class="field" for="slack-bot-token"><span id="slack-bot-token-label">Slack bot token</span><input id="slack-bot-token" type="password" autocomplete="off" /></label>
                     <label class="field" for="slack-app-token"><span id="slack-app-token-label">Slack app token</span><input id="slack-app-token" type="password" autocomplete="off" /></label>
@@ -835,13 +853,14 @@
                   </form>
                 </fieldset>
                 </div>
-                <div id="slack-configuration">
+                <div id="slack-configuration" class="form-stack">
                 <form id="slack-connections-form" class="form-stack" data-managed-form>
                 <section id="slack-access-page" class="editor-section">
                   <p id="slack-access-fields-unavailable" class="capability-note" hidden></p>
                   <fieldset id="slack-access-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="slack-access-fields-unavailable">
                   <div class="form-stack">
-                  <div class="button-row"><label class="switch"><input id="slack" type="checkbox" /><span>Enabled</span></label><span id="slack-saved-token" hidden><button class="secondary" type="button" data-edit-portal-token="slack">Change tokens</button></span></div>
+                  <label class="switch"><input id="slack" type="checkbox" aria-describedby="slack-enabled-help" /><span>Enabled</span></label>
+                  <p id="slack-enabled-help" class="help-text">Saved with “Save changes” below. The bot starts or stops when the assistant’s services next restart.</p>
                     <fieldset class="form-stack"><legend>Who can use the bot</legend>
                       <p class="help-text">Choose channels, users, or both. When both are set, users must be in those channels.</p>
                       <div class="field-grid two-column">
@@ -863,10 +882,11 @@
                     <label class="permission-option"><input id="slack-policy-full" name="slack-policy" type="radio" value="full" /><span><strong>Full access</strong><small>Use tools, change files and carry out tasks within your agent’s existing permissions.</small></span></label>
                   </fieldset>
                   <p id="slack-policy-help" class="help-text" role="status"></p>
-                  <div class="form-actions"><button class="primary" type="submit" form="slack-connections-form">Save changes</button></div>
+                  <div class="form-actions"><button class="secondary" type="button" data-cancel-config="slack-connections-form">Cancel</button><button class="primary" type="submit" form="slack-connections-form" data-draft-action>Save changes</button></div>
                   </fieldset>
                 </section>
                 </form>
+                <section id="slack-saved-token" class="setting-row" hidden><div><h3>Bot tokens</h3><p class="help-text">Saved privately and never shown again.</p></div><button class="secondary" type="button" data-edit-portal-token="slack">Change tokens</button></section>
                 </div>
                 </div>
                 <section id="slack-user-access" class="editor-page" data-detail-page data-task-capability="apps.portal.mapUser" data-title="Per-person permissions" data-description="Review exceptions to the bot’s default permissions." hidden>
@@ -881,13 +901,15 @@
               </div>
             </section>
 
-            <section id="mcp-connection" data-navigation-group="Connections" class="editor-page connection-app" data-connection-app="mcp" data-detail-page data-title="MCP" data-description="Status not reported" hidden>
+            <section id="mcp-connection" data-navigation-group="App connections" class="editor-page connection-app" data-connection-app="mcp" data-detail-page data-title="MCP" data-description="Status not reported" hidden>
               <h2 tabindex="-1" class="task-title"><span>MCP</span><span id="mcp-connection-status" class="status-badge neutral">Not checked</span></h2>
               <div class="app-connection-body" data-navigation="MCP">
                 <div class="form-stack" data-app-summary>
                   <div id="mcp-service-setup" class="service-setup"><p id="mcp-service-guide">Enable app access to accept MCP connections.</p><button class="secondary" type="button" data-enable-gateway="mcp">Enable app access</button></div>
-                  <p id="mcp-access-summary" role="status">Create a connection to get an address and private access key.</p>
-                <section id="mcp-connect-details" class="form-stack" hidden aria-labelledby="mcp-connect-heading">
+                  <p id="mcp-access-summary" role="status">Create an app connection to get an address and private access key.</p>
+                </div>
+                <div class="form-stack" data-task-summary>
+                <section id="mcp-connect-details" class="form-stack" data-action-feedback hidden aria-labelledby="mcp-connect-heading">
                   <h3 id="mcp-connect-heading">Add the server to your app</h3>
                   <p class="help-text">Select Streamable HTTP in your app.</p>
                   <dl class="connection-values">
@@ -909,12 +931,12 @@
                   <p class="help-text">Use this key as the app’s bearer token. Keep it private.</p>
                 </section>
                 <section id="mcp-permissions-page" class="editor-section">
-                  <h3>App connection</h3>
-                  <label class="field" for="mcp-credential"><span>Connection</span><select id="mcp-credential"><option value="">New separate connection</option></select></label>
+                  <h3>Permissions</h3>
+                  <label class="field" for="mcp-credential"><span>App connection</span><select id="mcp-credential"><option value="">New separate app connection</option></select></label>
                   <div id="mcp-connection-feedback" data-action-feedback></div>
                   <div id="mcp-saved-permissions" class="connection-choice" hidden><span id="mcp-saved-policy"></span><button class="secondary" type="button" data-edit-client-permissions="mcp">Change permissions</button></div>
                 <p id="mcp-fields-unavailable" class="capability-note" hidden></p>
-                <fieldset id="mcp-fields" class="capability-fields" data-instance-feature="apps.credentials.create" aria-describedby="mcp-fields-unavailable" aria-label="MCP connection settings">
+                <fieldset id="mcp-fields" class="capability-fields" data-instance-feature="apps.credentials.create" aria-describedby="mcp-fields-unavailable" aria-label="MCP app connection settings">
                 <form id="mcp-permissions-form" class="form-stack" data-managed-form>
                   <fieldset id="mcp-permissions" class="permission-options">
                     <legend>What can this app do?</legend>
@@ -942,7 +964,7 @@
                   </fieldset>
                   <p id="mcp-policy-help" class="help-text" role="status">
                   </p>
-                  <div class="form-actions"><button class="secondary" type="button" data-cancel-client-permissions="mcp" hidden>Cancel</button><button id="save-mcp-permissions" class="primary" type="submit">Create connection</button></div>
+                  <div class="form-actions"><button class="secondary" type="button" data-cancel-client-permissions="mcp" hidden>Cancel</button><button id="save-mcp-permissions" class="primary" type="submit">Create app connection</button></div>
                 </form>
                 </fieldset>
                 </section>
@@ -954,7 +976,7 @@
                 <form id="mcp-connections-form" class="form-stack" data-managed-form>
                   <label class="check-row"><input id="gateway" type="checkbox" /><span>Enable MCP access</span></label>
                   <p class="help-text">Discord and Slack require this shared service. Disable those bots before turning it off.</p>
-                  <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
+                  <div class="form-actions"><button class="secondary" type="button" data-cancel-config="mcp-connections-form">Cancel</button><button class="primary" type="submit" data-draft-action>Save changes</button></div>
                 </form>
                 <p id="mcp-guardian-help" class="help-text">MCP access is disabled.</p>
                   </fieldset>
@@ -968,38 +990,40 @@
                       <label class="field" for="gateway-bind"><span>Bind address</span><input id="gateway-bind" autocomplete="off" required /></label>
                       <label class="field" for="gateway-port"><span>Port</span><input id="gateway-port" type="number" min="1" max="65535" required /></label>
                     </div>
-                    <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
+                    <div class="form-actions"><button class="secondary" type="button" data-cancel-config="mcp-network-form">Cancel</button><button class="primary" type="submit" data-draft-action>Save changes</button></div>
                   </form>
                   <p id="guardian-api-status" class="help-text"></p>
+                  <div class="form-stack" data-action-feedback>
                   <dl class="connection-values"><div><dt>Health check</dt><dd><code id="guardian-health-url-detail">Loading…</code><button type="button" data-copy-field="guardian-health-url-detail" class="icon-button" aria-label="Copy health-check address" title="Copy health-check address"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></dd></div></dl>
-                  <p class="help-text">127.0.0.1 limits access to the instance host. Configure a firewall and TLS before exposing it to a network. Create a connection to get its /mcp address and key; the health check is a separate JSON endpoint.</p>
+                  </div>
+                  <p class="help-text">127.0.0.1 limits access to the assistant’s host. Configure a firewall and TLS before exposing it to a network. Create an app connection to get its /mcp address and key; the health check is a separate JSON endpoint.</p>
                   </fieldset>
                 </section>
               </div>
             </section>
-            <section id="advanced-access" data-navigation-group="Connections" class="editor-page" data-detail-page data-title="Saved connections" data-description="Manage shared permissions and access keys." hidden>
-              <h2 tabindex="-1" class="task-title">Saved connections</h2>
-              <div class="form-stack" data-navigation="Saved connections">
+            <section id="advanced-access" data-navigation-group="App connections" class="editor-page" data-detail-page data-title="Saved app connections" data-description="Manage shared permissions and access keys." hidden>
+              <h2 tabindex="-1" class="task-title">Saved app connections</h2>
+              <div class="form-stack" data-navigation="Saved app connections">
               <div data-task-summary>
               <p id="access-fields-unavailable" class="capability-note" hidden></p>
               <fieldset id="access-fields" class="capability-fields" aria-describedby="access-fields-unavailable" aria-label="Saved app connections">
-              <p class="help-text">Permission changes affect every app sharing a connection, including unlisted apps. OpenCode and remote Claude/Codex use their own permissions.</p>
-              <div id="saved-access" class="saved-access-list"></div>
-              <div class="button-row compact"><button class="primary" type="button" data-new-saved-access>New connection</button></div>
+              <p class="help-text">Permission changes affect every app sharing an app connection, including unlisted apps. OpenCode and remote Claude/Codex use their own permissions.</p>
+              <div class="form-stack" data-action-feedback><div id="saved-access" class="saved-access-list"></div></div>
+              <div class="button-row compact"><button class="primary" type="button" data-new-saved-access>New app connection</button></div>
               </fieldset>
               </div>
-            <section id="connection-keys" class="panel" data-detail-page data-title="Connection keys" data-description="Replace an exposed key and reconnect the apps that use it." hidden>
-              <h2 tabindex="-1" class="task-title">Connection keys</h2>
+            <section id="connection-keys" class="panel" data-detail-page data-title="App connection keys" data-description="Replace an exposed key and reconnect the apps that use it." hidden>
+              <h2 tabindex="-1" class="task-title">App connection keys</h2>
               <p id="keys-fields-unavailable" class="capability-note" hidden></p>
-              <fieldset id="keys-fields" class="capability-fields" data-instance-feature="apps.credentials.rotate" aria-describedby="keys-fields-unavailable" aria-label="Connection key maintenance">
+              <fieldset id="keys-fields" class="capability-fields" data-instance-feature="apps.credentials.rotate" aria-describedby="keys-fields-unavailable" aria-label="App connection key maintenance">
               <p class="help-text">Replacing a key invalidates the old key. Update every app using it; permissions and conversations stay unchanged.</p>
               <form id="key-rotation-form" class="form-stack">
-                <label class="field" for="key-rotation-credential"><span>Connection</span><select id="key-rotation-credential" required></select></label>
+                <label class="field" for="key-rotation-credential"><span>App connection</span><select id="key-rotation-credential" required></select></label>
                 <p id="key-rotation-impact" class="help-text" hidden></p>
                 <div class="form-actions"><button class="primary" type="submit">Replace key</button></div>
               </form>
               <div id="rotated-key-details" class="form-stack" hidden>
-                <p class="help-text">Key rotated. Update each external app using this connection. fhold supplies bot keys automatically; apply the saved change when ready.</p>
+                <p class="help-text">Key replaced. Update each external app using this app connection. fhold supplies bot keys automatically; apply the saved change when ready.</p>
                 <button id="copy-rotated-key" type="button" class="icon-button" aria-label="Copy new key" title="Copy new key"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button>
               </div>
               </fieldset>
@@ -1064,50 +1088,50 @@
                       </div>
                     </div>
                   </div>
-                  <section id="recovery-coverage" class="editor-page form-stack" data-detail-page data-title="Coverage and exclusions" data-description="Include extra files and databases; manage independently protected mounts." hidden>
+                  <section id="recovery-coverage" class="editor-page form-stack" data-detail-page data-title="Coverage and exclusions" data-description="Add extra files and databases, or leave folders out." hidden>
                     <h2 tabindex="-1" class="task-title">Coverage and exclusions</h2>
                     <p class="help-text">Native databases and Assistant state are included. Host settings, Guardian/Portal and external drives need separate protection.</p>
                     <div class="field-grid two-column">
                     <label class="field" for="runtime-recovery-paths"><span>Additional files or directories</span><textarea id="runtime-recovery-paths" rows="3" spellcheck="false" placeholder="/home/fhold/.my-client"></textarea></label>
-                    <label class="field" for="runtime-recovery-sqlite"><span>Additional SQLite database files</span><textarea id="runtime-recovery-sqlite" rows="3" spellcheck="false" placeholder="/home/fhold/.my-client/state.sqlite"></textarea></label>
+                    <label class="field" for="runtime-recovery-sqlite"><span>Additional database files (SQLite)</span><textarea id="runtime-recovery-sqlite" rows="3" spellcheck="false" placeholder="/home/fhold/.my-client/state.sqlite"></textarea></label>
                     </div>
-                    <p class="help-text">One absolute container path per line; no wildcards or ~ expansion. Register SQLite files separately for consistent snapshots. Listing a path does not mount it.</p>
+                    <p class="help-text">Enter one full path per line, starting with “/”, as the assistant sees it. Wildcards and “~” are not supported. List database files in their own box so they are copied safely while in use. Listing a path does not make it available to the assistant.</p>
                     <section class="form-section form-stack" aria-labelledby="recovery-mounts-heading">
-                      <h3 id="recovery-mounts-heading">Exclusions and mounts</h3>
-                      <label class="field" for="runtime-recovery-exclusions"><span>Exclude directory roots</span><textarea id="runtime-recovery-exclusions" rows="2" spellcheck="false" placeholder="/work/scratch"></textarea></label>
-                      <label class="field" for="runtime-recovery-external"><span>Required independently persistent mounts</span><textarea id="runtime-recovery-external" rows="2" spellcheck="false" placeholder="/work/shared-drive"></textarea></label>
-                      <label class="check-row"><input id="runtime-recovery-auto-network" type="checkbox" /> Exclude recognized SMB/NFS mounts automatically</label>
-                      <label class="field" for="runtime-recovery-recover-mounts"><span>Mounts to include despite automatic exclusion</span><textarea id="runtime-recovery-recover-mounts" rows="2" spellcheck="false"></textarea></label>
-                      <p class="help-text">Missing required mounts stop recovery. Native and registered SQLite databases cannot be excluded or stored on SMB/NFS. Local volumes remain covered.</p>
-                      <p class="help-text">Excluded paths stay untouched during restore. Previous checkpoints are retained.</p>
+                      <h3 id="recovery-mounts-heading">Folders left out or stored elsewhere</h3>
+                      <label class="field" for="runtime-recovery-exclusions"><span>Folders to leave out</span><textarea id="runtime-recovery-exclusions" rows="2" spellcheck="false" placeholder="/work/scratch"></textarea></label>
+                      <label class="field" for="runtime-recovery-external"><span>Folders kept on other storage that must be present</span><textarea id="runtime-recovery-external" rows="2" spellcheck="false" placeholder="/work/shared-drive"></textarea></label>
+                      <label class="check-row"><input id="runtime-recovery-auto-network" type="checkbox" /> Leave out network folders (SMB/NFS) automatically</label>
+                      <label class="field" for="runtime-recovery-recover-mounts"><span>Network folders to back up anyway</span><textarea id="runtime-recovery-recover-mounts" rows="2" spellcheck="false"></textarea></label>
+                      <p class="help-text">Recovery stops if a folder that must be present is missing. Databases cannot be left out or kept on a network folder. Local storage stays covered.</p>
+                      <p class="help-text">Folders left out are not touched during a restore. Earlier backups are kept.</p>
                     </section>
-                    <details class="disclosure technical-disclosure"><summary>Policy location</summary><code id="runtime-recovery-policy-path">config/recovery/include.json</code></details>
-                    <div class="form-actions"><button type="submit" class="primary">Save backup settings</button></div>
+                    <details class="disclosure technical-disclosure"><summary>Where this list is saved</summary><code id="runtime-recovery-policy-path">config/recovery/include.json</code></details>
+                    <div class="form-actions"><button class="secondary" type="button" data-recovery-cancel>Cancel</button><button type="submit" class="primary" data-draft-action>Save changes</button></div>
                   </section>
-                  <section id="recovery-expert" class="editor-page form-stack" data-detail-page data-title="Recovery options" data-description="Stable recovery identity, operation limits and experimental cache handling." hidden>
+                  <section id="recovery-expert" class="editor-page form-stack" data-detail-page data-title="Recovery options" data-description="Backup identity, time limits and the experimental search-index copy." hidden>
                     <h2 tabindex="-1" class="task-title">Recovery options</h2>
-                    <label class="field" for="runtime-recovery-instance-id"><span>Stable recovery instance ID</span><input id="runtime-recovery-instance-id" autocomplete="off" /><small>Keep this ID when replacing storage. Never share it between running replicas.</small></label>
+                    <label class="field" for="runtime-recovery-instance-id"><span>Backup identity</span><input id="runtime-recovery-instance-id" autocomplete="off" /><small>The name that ties this assistant to its backups. Keep it when you replace storage. Never run two assistants with the same one.</small></label>
                         <label class="field" for="runtime-recovery-max-unsaved"><span>Warn after no backup for</span><span class="duration-input"><input id="runtime-recovery-max-unsaved" type="number" min="5" max="604800" step="any" required /><select id="runtime-recovery-max-unsaved-unit" aria-label="Warn after no backup for unit"><option value="1">Seconds</option><option value="60">Minutes</option><option value="3600">Hours</option><option value="86400">Days</option></select></span></label>
-                    <label class="field" for="runtime-recovery-timeout"><span>Operation timeout</span><span class="duration-input"><input id="runtime-recovery-timeout" type="number" min="1" max="3600" step="any" required /><select id="runtime-recovery-timeout-unit" aria-label="Operation timeout unit"><option value="1">Seconds</option><option value="60">Minutes</option><option value="3600">Hours</option><option value="86400">Days</option></select></span></label>
-                    <p class="help-text">Limits recovery work; it cannot guarantee zero data loss. Backups run independently of scheduled tasks.</p>
-                    <section class="form-section form-stack" aria-labelledby="recovery-cache-heading"><h3 id="recovery-cache-heading">AKM index cache · Experimental</h3>
-                      <label class="check-row"><input id="runtime-recovery-akm-capture" type="checkbox" /> Capture the AKM index cache</label>
-                      <label class="check-row"><input id="runtime-recovery-akm-restore" type="checkbox" /> Restore an eligible AKM index cache</label>
-                      <p class="help-text">Off by default; may change or be removed. Caches contain searchable content and add startup validation. Rejected caches rebuild on first use. Disabling keeps existing indexes and checkpoints.</p>
+                    <label class="field" for="runtime-recovery-timeout"><span>Stop a backup or restore after</span><span class="duration-input"><input id="runtime-recovery-timeout" type="number" min="1" max="3600" step="any" required /><select id="runtime-recovery-timeout-unit" aria-label="Stop a backup or restore after unit"><option value="1">Seconds</option><option value="60">Minutes</option><option value="3600">Hours</option><option value="86400">Days</option></select></span></label>
+                    <p class="help-text">These limits bound how long a backup or restore may run; they cannot guarantee that nothing is lost. Backups run separately from scheduled tasks.</p>
+                    <section class="form-section form-stack" aria-labelledby="recovery-cache-heading"><h3 id="recovery-cache-heading">Knowledge search index · Experimental</h3>
+                      <label class="check-row"><input id="runtime-recovery-akm-capture" type="checkbox" /> Include the knowledge search index in backups</label>
+                      <label class="check-row"><input id="runtime-recovery-akm-restore" type="checkbox" /> Restore the knowledge search index when it is usable</label>
+                      <p class="help-text">Off by default; may change or be removed. The index contains searchable content and adds a check at startup. An index that fails the check is rebuilt on first use. Turning this off keeps existing indexes and backups.</p>
                     </section>
-                    <div class="form-actions"><button type="submit" class="primary">Save backup settings</button></div>
+                    <div class="form-actions"><button class="secondary" type="button" data-recovery-cancel>Cancel</button><button type="submit" class="primary" data-draft-action>Save changes</button></div>
                   </section>
-                  <div class="form-actions recovery-save-actions" data-task-summary><button id="cancel-recovery-edits" class="secondary" type="button">Cancel edits</button><button id="save-recovery-settings" class="primary" type="submit">Save backup settings</button></div>
+                  <div class="form-actions recovery-save-actions" data-task-summary><button id="cancel-recovery-edits" class="secondary" type="button" data-recovery-cancel>Cancel</button><button id="save-recovery-settings" class="primary" type="submit" data-draft-action>Save changes</button></div>
                 </form>
                 </fieldset>
                 <form id="runtime-recovery-credential-form" class="form-stack" data-task-summary hidden>
-                  <label class="field" for="runtime-recovery-connection-string"><span>Replace Blob connection string</span><input id="runtime-recovery-connection-string" type="password" autocomplete="off" maxlength="16384" /><small>Saved as a private file. Portable content omits it; an entire-instance export includes it.</small></label>
+                  <label class="field" for="runtime-recovery-connection-string"><span>Replace Blob connection string</span><input id="runtime-recovery-connection-string" type="password" autocomplete="off" maxlength="16384" /><small>Saved as a private file. An export of selected content leaves it out; an export of the entire assistant includes it.</small></label>
                   <div class="form-actions"><button id="save-recovery-credential" class="primary" type="submit">Save storage credential</button></div>
                 </form>
                 <div class="form-stack" data-task-summary>
                   <div class="button-row compact"><button id="prepare-backup-destination" class="secondary" type="button" aria-describedby="prepare-backup-help" hidden>Prepare backup destination</button></div>
                   <p id="prepare-backup-help" class="help-text" hidden>Destination not verified. Prepare it only if it is new and unused; start the assistant to resume existing backups.</p>
-                  <details class="disclosure technical-disclosure"><summary>Private checkpoint details</summary><textarea id="runtime-recovery-details" class="technical-output log-output" readonly spellcheck="false" aria-label="Private checkpoint status and selected container paths">No checkpoint operation has run.</textarea></details>
+                  <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="runtime-recovery-details" class="technical-output log-output" readonly spellcheck="false" aria-label="Private checkpoint status and selected container paths">No checkpoint operation has run.</textarea></details>
                 </div>
                 </fieldset>
               </section>
@@ -1117,10 +1141,10 @@
                 <fieldset id="checkpoint-fields" class="capability-fields" data-instance-feature="data.recovery.package" aria-describedby="checkpoint-fields-unavailable" aria-label="Assistant backup package export">
                   <p class="help-text">Exports the latest accepted backup, or captures one if backups are off. Includes credentials and task state; keep it private.</p>
                   <form id="checkpoint-export-form" class="form-stack">
-                    <label class="field" for="checkpoint-export-directory"><span>Export directory on the instance host</span><span class="input-action"><input id="checkpoint-export-directory" autocomplete="off" required /><button id="choose-checkpoint-export" type="button" class="icon-button" aria-label="Choose export folder" title="Choose export folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
+                    <label class="field" for="checkpoint-export-directory"><span>Export folder on this assistant’s host</span><span class="input-action"><input id="checkpoint-export-directory" autocomplete="off" required /><button id="choose-checkpoint-export" type="button" class="icon-button" aria-label="Choose export folder" title="Choose export folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
                     <div class="form-actions"><button id="export-checkpoint" class="primary" type="submit">Save backup package</button></div>
                   </form>
-                  <section id="checkpoint-export-summary" class="editor-section" aria-live="polite" hidden></section>
+                  <section id="checkpoint-export-summary" class="editor-section review-summary" aria-live="polite" hidden></section>
                   <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="checkpoint-export-result" class="technical-output" readonly spellcheck="false" aria-label="Checkpoint export result">No export has run.</textarea></details>
                 </fieldset>
               </section>
@@ -1130,7 +1154,7 @@
                 <div id="initialize-lifecycle" class="button-row compact" data-action-feedback><button id="initialize-stop" class="secondary" type="button" hidden>Stop this assistant</button></div>
                 <p id="initialize-availability" class="capability-note" role="status"></p>
                 <div id="recovery-initialize-fields" class="form-stack">
-                  <div class="button-row compact"><button id="initialize-recovery" class="primary" type="button" disabled>Initialize new destination</button></div>
+                  <div class="form-actions"><button id="initialize-recovery" class="primary" type="button" disabled>Initialize new destination</button></div>
                   <p class="help-text">After initialization, start the assistant to create its first backup.</p>
                   <div id="initialize-finish" class="button-row compact" data-action-feedback><button id="initialize-start" class="secondary" type="button" hidden>Start this assistant</button></div>
                   <details class="disclosure technical-disclosure"><summary>Operation details</summary><textarea id="recovery-initialize-details" class="technical-output" readonly spellcheck="false" aria-label="Backup destination initialization result">No operation has run.</textarea></details>
@@ -1141,8 +1165,8 @@
                 <div id="recovery-lifecycle" class="button-row compact" data-action-feedback><button id="recovery-stop" class="secondary" type="button" hidden>Stop this assistant</button></div>
                 <p id="runtime-recovery-offline-availability" class="capability-note" role="status"></p>
                 <div id="recovery-maintenance-fields" class="form-stack">
-                  <p id="runtime-recovery-offline-help" class="help-text">Restores missing state, preserves surviving local data and leaves the assistant stopped. Never run another copy with the same recovery identity.</p>
-                  <div class="button-row compact"><button id="restore-runtime-recovery" class="primary" type="button" disabled>Validate and restore</button></div>
+                  <p id="runtime-recovery-offline-help" class="help-text">Restores missing state, preserves surviving local data and leaves the assistant stopped. Never run another copy with the same backup identity.</p>
+                  <div class="form-actions"><button id="restore-runtime-recovery" class="primary" type="button" disabled>Validate and restore</button></div>
                   <div id="recovery-finish" class="button-row compact" data-action-feedback><button id="recovery-start" class="secondary" type="button" hidden>Start this assistant</button></div>
                   <details class="disclosure technical-disclosure"><summary>Operation details</summary><p>Normal startup also restores automatically before writers run. Admin never takes over another writer’s lock. Keep the original disk and backups until recovery is verified.</p><textarea id="recovery-maintenance-details" class="technical-output" readonly spellcheck="false" aria-label="Offline recovery result">No operation has run.</textarea></details>
                 </div>
@@ -1152,12 +1176,12 @@
                 <p id="checkpoint-import-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="checkpoint-import-fields" class="capability-fields" data-instance-feature="data.recovery.package" aria-describedby="checkpoint-import-fields-unavailable" aria-label="Assistant backup package import">
                   <form id="checkpoint-import-form" class="form-stack">
-                    <label class="field" for="checkpoint-source"><span>Assistant backup package directory on the instance host</span><span class="input-action"><input id="checkpoint-source" autocomplete="off" required /><button id="choose-checkpoint-source" type="button" class="icon-button" aria-label="Choose backup source folder" title="Choose backup source folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
+                    <label class="field" for="checkpoint-source"><span>Backup package folder on this assistant’s host</span><span class="input-action"><input id="checkpoint-source" autocomplete="off" required /><button id="choose-checkpoint-source" type="button" class="icon-button" aria-label="Choose backup source folder" title="Choose backup source folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
                     <div class="button-row compact"><button id="preview-checkpoint" class="primary" type="button">Inspect backup</button></div>
-                    <section id="checkpoint-package-summary" class="editor-section" aria-live="polite" hidden></section>
+                    <section id="checkpoint-package-summary" class="editor-section review-summary" aria-live="polite" hidden></section>
                     <div id="checkpoint-destinations" class="form-stack" hidden>
-                    <label class="field" for="checkpoint-home"><span>New empty instance home</span><span class="input-action"><input id="checkpoint-home" autocomplete="off" required /><button id="choose-checkpoint-home" type="button" class="icon-button" aria-label="Choose restored assistant folder" title="Choose restored assistant folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
-                    <label class="field" for="checkpoint-backups"><span>New unused backup directory</span><span class="input-action"><input id="checkpoint-backups" autocomplete="off" required /><button id="choose-checkpoint-backups" type="button" class="icon-button" aria-label="Choose new backup folder" title="Choose new backup folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
+                    <label class="field" for="checkpoint-home"><span>New, empty folder for the restored assistant</span><span class="input-action"><input id="checkpoint-home" autocomplete="off" required /><button id="choose-checkpoint-home" type="button" class="icon-button" aria-label="Choose restored assistant folder" title="Choose restored assistant folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
+                    <label class="field" for="checkpoint-backups"><span>New, unused backup folder</span><span class="input-action"><input id="checkpoint-backups" autocomplete="off" required /><button id="choose-checkpoint-backups" type="button" class="icon-button" aria-label="Choose new backup folder" title="Choose new backup folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
                     <p class="help-text">Keep the original assistant and other writers stopped. Import retains its identity and credentials and leaves containers stopped. Host settings, Guardian/Portal and external drives are not included.</p>
                     <div class="form-actions"><button id="import-checkpoint" type="submit" class="primary" disabled>Import reviewed backup</button></div>
                     </div>
@@ -1166,14 +1190,14 @@
                   <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="checkpoint-package-result" class="technical-output" readonly spellcheck="false" aria-label="Checkpoint backup preview and result">No checkpoint package operation has run.</textarea></details>
                 </fieldset>
               </section>
-              <section id="import-export" data-navigation-hidden class="editor-page" data-detail-page data-navigation-group="Transfer" data-title="Move or export" data-description="Transfer selected files or a whole stopped instance." hidden>
+              <section id="import-export" data-navigation-hidden class="editor-page" data-detail-page data-navigation-group="Transfer" data-title="Move or export" data-description="Transfer selected files or a whole stopped assistant." hidden>
                 <h2 tabindex="-1" id="backup-heading" class="task-title">Move or export</h2>
                 <p id="transfer-fields-unavailable" class="capability-note" hidden></p>
-                <fieldset id="transfer-fields" class="capability-fields" data-instance-feature="data.backup" aria-describedby="transfer-fields-unavailable" aria-label="Instance export">
+                <fieldset id="transfer-fields" class="capability-fields" data-instance-feature="data.backup" aria-describedby="transfer-fields-unavailable" aria-label="Assistant export">
                 <form id="backup-form" class="form-stack">
-                  <label class="field" for="backup-scope"><span>What do you want to transfer?</span><select id="backup-scope" aria-describedby="backup-scope-help"><option value="portable">Selected content</option><option value="instance">Entire instance (must be stopped)</option></select><small id="backup-scope-help">Knowledge, workspace, selected settings and inactive task definitions. Conversations and remote sign-ins are not included.</small></label>
-                  <p id="backup-full-help" class="help-text" hidden>Stop all containers and other writers before exporting. This unencrypted export contains credentials. Import only into an empty folder; never run both copies together. Export does not stop or restart the instance.</p>
-                  <label class="field" for="backup-destination"><span>Export directory</span><span class="input-action"><input id="backup-destination" autocomplete="off" placeholder="/path/to/fhold-export" /><button id="choose-backup-destination" type="button" class="icon-button" aria-label="Choose export folder" title="Choose export folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
+                  <label class="field" for="backup-scope"><span>What do you want to transfer?</span><select id="backup-scope" aria-describedby="backup-scope-help"><option value="portable">Selected content</option><option value="instance">Entire assistant (must be stopped)</option></select><small id="backup-scope-help">Knowledge, workspace, selected settings and inactive task definitions. Conversations and remote sign-ins are not included.</small></label>
+                  <p id="backup-full-help" class="help-text" hidden>Stop all containers and other writers before exporting. This unencrypted export contains credentials. Import only into an empty folder; never run both copies together. Export does not stop or restart the assistant.</p>
+                  <label class="field" for="backup-destination"><span>Export folder</span><span class="input-action"><input id="backup-destination" autocomplete="off" placeholder="/path/to/fhold-export" /><button id="choose-backup-destination" type="button" class="icon-button" aria-label="Choose export folder" title="Choose export folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
                   <details id="backup-sensitive-options" class="disclosure"><summary>Include sensitive data (optional)</summary>
                     <fieldset class="option-group">
                     <legend class="visually-hidden">Include sensitive data</legend>
@@ -1184,7 +1208,7 @@
                     </details>
                   <div class="form-actions"><button id="export-backup" class="primary" type="submit">Export selected content</button></div>
                 </form>
-                <details class="disclosure"><summary>Coverage and import options</summary><p>Entire instance retains conversations, credentials, permissions, plugins and active task settings. Portable content imports reviewed files into a fresh assistant; its tasks stay inactive.</p><p>Neither format includes external drives, named volumes, external symlink targets or container images.</p><p>Import an entire instance from Assistants → Import. For selected content, choose Assistants → Import → Transfer selected content, then import into a fresh assistant before completing setup.</p></details>
+                <details class="disclosure"><summary>Coverage and import options</summary><p>An entire-assistant export keeps conversations, credentials, permissions, plugins and active task settings. Selected content imports reviewed files into a fresh assistant; its tasks stay inactive.</p><p>Neither format includes external drives, named volumes, external symlink targets or container images.</p><p>Import an entire assistant from Assistants → Import. For selected content, choose Assistants → Import → Transfer selected content, then import into a fresh assistant before completing setup.</p></details>
                 <div id="backup-summary" class="inline-status neutral" hidden></div>
                 <details class="disclosure technical-disclosure"><summary>Export details</summary><textarea id="backup-result" class="technical-output" readonly spellcheck="false" aria-label="Export technical details">No export operation has run.</textarea></details>
                 </fieldset>
@@ -1200,21 +1224,21 @@
                     <label class="field" for="deployment-keepalive-mode"><span>Mode</span><select id="deployment-keepalive-mode" aria-describedby="deployment-keepalive-current deployment-keepalive-help"><option value="">Not reported</option><option value="off">Off — never send (default)</option><option value="confirmed">Confirmed — only confirmed work</option><option value="aggressive">Aggressive — work or uncertain activity</option><option value="always">Always — including while idle</option></select><small id="deployment-keepalive-current" hidden></small></label>
                     <p id="deployment-keepalive-help" class="help-text" role="status"></p>
                     <div id="keepalive-connection-fields" class="form-stack" hidden>
-                    <label class="field" for="deployment-keepalive-url"><span>Heartbeat URL</span><input id="deployment-keepalive-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-assistant.example/api/info" aria-describedby="deployment-keepalive-url-help" /><small id="deployment-keepalive-url-help">Required when enabled: this instance’s HTTP(S) endpoint, without credentials in the URL.</small></label>
+                    <label class="field" for="deployment-keepalive-url"><span>Heartbeat URL</span><input id="deployment-keepalive-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-assistant.example/api/info" aria-describedby="deployment-keepalive-url-help" /><small id="deployment-keepalive-url-help">Required when enabled: this assistant’s HTTP(S) endpoint, without credentials in the URL.</small></label>
                     <label class="field" for="deployment-keepalive-auth"><span>Authentication</span><select id="deployment-keepalive-auth" aria-describedby="deployment-keepalive-auth-current"><option value="">Not reported</option><option value="none">No built-in authentication</option><option value="opencode">OpenCode credentials</option></select><small id="deployment-keepalive-auth-current" hidden></small><small>Send OpenCode credentials only to this assistant’s trusted URL. Do not combine with a mounted authorization file.</small></label>
                     </div>
-                  <div class="form-actions"><button id="discard-keepalive" class="secondary" type="button" hidden>Discard saved changes</button><button class="primary" type="submit">Save keep-alive</button></div>
+                  <div class="form-actions"><button id="discard-keepalive" class="secondary" type="button" hidden>Discard saved changes</button><button class="primary" type="submit">Save changes</button></div>
                 </form>
               </fieldset>
               <details class="disclosure technical-disclosure"><summary>Check runtime activity</summary><p>Run <code>fhold-keepalive status</code> in the Assistant terminal. This read-only command reports activity and the last heartbeat. Requires Assistant 0.4.1202-beta or newer; saved settings alone do not prove runtime activity.</p></details>
             </section>
-              <section id="deployment-edition" data-navigation-group="Run" class="editor-page" data-detail-page data-title="Included tools" data-description="AIO or Slim." hidden>
+              <section id="deployment-edition" data-navigation-group="Run" class="editor-page" data-detail-page data-title="Included tools" data-description="With or without Claude Code and Codex." hidden>
                 <h2 tabindex="-1" class="task-title">Included tools</h2>
                 <p id="assistant-edition-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="assistant-edition-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="assistant-edition-fields-unavailable">
                   <form id="assistant-edition-form" class="form-stack" data-managed-form>
-                    <label class="field" for="assistant-edition"><span>Image edition</span><select id="assistant-edition"><option value="" disabled>Not reported</option><option value="aio">All-in-one — OpenCode, Claude Code and Codex</option><option value="slim">Slim — OpenCode</option><option value="claude">Claude (manual image)</option><option value="codex">Codex (manual image)</option></select><small>Restart to apply. Accounts and settings are preserved. Claude/Codex images require a manual build.</small></label>
-                    <div class="form-actions"><button class="primary" type="submit">Save edition</button></div>
+                    <label class="field" for="assistant-edition"><span>Image edition</span><select id="assistant-edition"><option value="" disabled>Not reported</option><option value="aio">All-in-one — OpenCode, Claude Code and Codex</option><option value="slim">Slim — OpenCode</option><option value="claude">Claude (manual image)</option><option value="codex">Codex (manual image)</option></select><small>Restart to apply. Accounts and settings are preserved. The Claude-only and Codex-only editions must be built by hand first.</small></label>
+                    <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
                   </form>
                 </fieldset>
               </section>
@@ -1226,7 +1250,7 @@
                   <label id="deployment-availability-field" class="field" for="deployment-availability"><span>Availability</span><select id="deployment-availability" aria-describedby="deployment-availability-help"><option value="">Not reported</option><option value="always">Always running</option><option value="on-demand">On demand</option></select><small id="deployment-availability-help"></small></label>
                   <label class="field" for="deployment-container"><span>Container</span><select id="deployment-container"></select></label>
                   <label class="field" for="deployment-image"><span>Image</span><input id="deployment-image" autocomplete="off" spellcheck="false" aria-describedby="deployment-image-help" /><small id="deployment-image-help"></small></label>
-                  <div class="form-actions"><button class="primary" type="submit">Save deployment</button></div>
+                  <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
                 </form>
               </fieldset>
               </section>
@@ -1236,11 +1260,13 @@
                 <fieldset id="scheduling-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="scheduling-fields-unavailable">
                 <form id="scheduling-edit-form" class="form-stack" hidden>
                   <label class="field" for="deployment-schedule"><span>Scheduled tasks</span><select id="deployment-schedule"><option value="">Not reported</option><option value="1">Enabled</option><option value="0">Disabled</option><option id="deployment-schedule-removal" value="remove" hidden>Use image default (pending)</option></select><small id="deployment-schedule-current" hidden></small></label>
-                  <label class="field" for="deployment-timezone"><span>Timezone</span><input id="deployment-timezone" placeholder="Not reported" aria-describedby="deployment-timezone-help" /><small id="deployment-timezone-help" hidden></small></label>
+                  <label class="field" for="deployment-timezone"><span>Timezone</span><input id="deployment-timezone" list="deployment-timezone-options" autocomplete="off" spellcheck="false" placeholder="Not reported" aria-describedby="deployment-timezone-hint deployment-timezone-help" /><datalist id="deployment-timezone-options"></datalist><small id="deployment-timezone-hint">Type a city or region and choose from the list, for example America/Chicago.</small><small id="deployment-timezone-help" hidden></small></label>
                   <label id="deployment-timezone-removal" class="check-row" hidden><input id="deployment-timezone-remove" type="checkbox" />Use image timezone default (pending)</label>
-                  <div class="form-actions"><button class="primary" type="submit">Save scheduling</button></div>
+                  <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
                 </form>
                 </fieldset>
+                <p data-action-status hidden></p>
+                <div id="scheduling-retry-row" hidden><button id="scheduling-retry" class="secondary" type="button">Try again</button></div>
               </section>
               <section id="deployment-workers" data-navigation-group="Run" class="editor-page" data-detail-page data-title="Remote workers" data-description="Claude and Codex startup." hidden>
                 <h2 tabindex="-1" class="task-title">Remote workers</h2>
@@ -1249,24 +1275,26 @@
                 <form id="workers-edit-form" class="form-stack" hidden>
                   <label class="field" for="deployment-claude"><span>Claude</span><select id="deployment-claude"><option value="">Not reported</option><option value="1">Start automatically</option><option value="0">Off</option><option id="deployment-claude-removal" value="remove" hidden>Use image default (pending)</option></select><small id="deployment-claude-current" hidden></small></label>
                   <label class="field" for="deployment-codex"><span>Codex</span><select id="deployment-codex"><option value="">Not reported</option><option value="1">Start automatically</option><option value="0">Off</option><option id="deployment-codex-removal" value="remove" hidden>Use image default (pending)</option></select><small id="deployment-codex-current" hidden></small></label>
-                  <p class="help-text">Workers require native sign-in and consent. Outbound connections cannot wake an on-demand instance.</p>
-                  <div class="form-actions"><button class="primary" type="submit">Save worker startup</button></div>
+                  <p class="help-text">Workers require native sign-in and consent. Outbound connections cannot wake an on-demand assistant.</p>
+                  <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
                 </form>
                 </fieldset>
+                <p data-action-status hidden></p>
+                <div id="workers-retry-row" hidden><button id="workers-retry" class="secondary" type="button">Try again</button></div>
               </section>
             <section id="installation-details" data-navigation-group="Diagnose" class="panel" data-detail-page data-title="Installation details" data-description="Host, files and native access." hidden>
               <h2 tabindex="-1" id="diagnostics-heading" class="task-title">Installation details</h2>
               <dl class="detail-list">
-                <div><dt>Instance name</dt><dd id="instance-name">Loading…</dd></div>
-                <div><dt>Instance location</dt><dd id="home">Loading…</dd></div>
-                <div><dt>Stack configuration</dt><dd id="config-path">Loading…</dd></div>
+                <div><dt>Assistant name</dt><dd id="instance-name">Loading…</dd></div>
+                <div><dt>Assistant location</dt><dd id="home">Loading…</dd></div>
+                <div><dt>Settings file</dt><dd id="config-path">Loading…</dd></div>
                 <div><dt>Trusted OpenCode address</dt><dd><a id="assistant-url-detail" class="endpoint-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Open OpenCode in your browser</a></dd></div>
               </dl>
               <p class="help-text">Direct access bypasses Guardian. Find the OpenCode username and password in Apps.</p>
               <a id="deployment-portal" class="secondary-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Open deployment tools</a>
               <pre id="deployment-revisions" class="help-text" hidden></pre>
             </section>
-            <section id="recent-logs" data-navigation-group="Diagnose" class="panel" data-detail-page data-title="Recent logs" data-description="" hidden>
+            <section id="recent-logs" data-navigation-group="Diagnose" class="panel" data-detail-page data-title="Recent logs" data-description="Recent output from this assistant’s services." hidden>
               <div class="section-heading"><h2 tabindex="-1" class="task-title">Recent logs</h2><button id="load-logs" type="button" class="icon-button" aria-label="Refresh logs" title="Refresh logs"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button></div>
               <p id="log-help" class="help-text"></p>
               <div class="field-grid three-column">
@@ -1276,25 +1304,27 @@
               </div>
 
               <p id="logs-scope" class="help-text" role="status"></p>
+              <div id="logs-error" class="form-stack" hidden><p id="logs-error-message" class="error-note" role="alert"></p><div><button id="retry-logs" class="secondary" type="button">Try again</button></div></div>
               <textarea id="logs" class="technical-output log-output" readonly spellcheck="false" aria-label="Recent fhold logs">Logs have not been loaded.</textarea>
             </section>
             <section id="custody-panel" data-navigation-group="Protect" class="panel" data-detail-page data-title="Private tasks &amp; secrets" data-description="Approve tasks that use isolated credentials." hidden>
               <div class="section-heading task-header"><h2 id="custody-heading" tabindex="-1" class="task-title"><span>Private tasks &amp; secrets</span><span class="card-label">Experimental</span></h2><div id="custody-load-actions"><button id="custody-load" type="button" class="icon-button" aria-label="Refresh tasks" title="Refresh tasks"><svg class="icon" aria-hidden="true"><use href="#icon-refresh"/></svg></button></div></div>
-              <p id="custody-status" class="help-text" role="status">Loading private tasks…</p>
+              <p id="custody-status" class="loading-status" role="status">Loading private tasks…</p>
+              <div id="custody-retry-row" hidden><button id="custody-retry" class="secondary" type="button">Try again</button></div>
               <div id="custody-forms" class="form-stack" data-navigation="Private tasks &amp; secrets" hidden>
                 <section id="custody-task-inventory" class="form-stack" data-custody-page="list" data-task-summary data-action-feedback>
                   <div class="collection-toolbar"><div class="button-row"><button id="custody-add-task" class="primary" type="button">New task</button><button id="custody-add-credential" class="secondary" type="button">Add credential</button></div></div>
                   <h3>Tasks created in Admin</h3>
                   <div id="custody-task-list" class="collection-list"></div>
-              <details id="custody-risk" class="disclosure"><summary>Credential storage and access</summary><p>Requires the credential custody overlay; this experimental feature may change. Credentials are plaintext in a private volume outside fhold backups. Host administrators and approved scripts can read them. Approval permits repeated use.</p></details>
+              <details id="custody-risk" class="disclosure"><summary>Credential storage and access</summary><p>Needs the private-credentials add-on; this experimental feature may change. Credentials are stored unencrypted in a private area that fhold backups do not include. Host administrators and approved scripts can read them. Approval permits repeated use.</p></details>
                 </section>
                 <form id="custody-secret-form" class="editor-page form-stack" autocomplete="off" data-custody-page="secret" data-detail-page data-navigation-hidden data-title="Add or replace a credential" hidden>
                   <h2 id="custody-secret-heading" tabindex="-1" class="task-title">Add or replace a credential</h2>
                   <label class="field" for="custody-secret-name"><span>Credential name</span><input id="custody-secret-name" required pattern="[a-z][a-z0-9-]{0,47}" maxlength="48" placeholder="my-service"></label>
                   <label class="field" for="custody-secret-value"><span>Credential value</span><input id="custody-secret-value" type="password" autocomplete="new-password" required maxlength="16384" spellcheck="false" placeholder="Enter the credential privately"></label>
                   <p class="help-text">Values are cleared on submission and cannot be revealed here. Replacing a credential updates every task that uses its name.</p>
-                  <p class="help-text">Stored as plaintext in the private volume, outside assistant backups. Host administrators and approved scripts can read this credential.</p>
-                  <div class="form-actions"><button class="primary" type="submit">Save credential</button></div>
+                  <p class="warning-callout"><strong>This credential is stored unencrypted.</strong> It is kept in a private area that assistant backups do not include. Host administrators and approved scripts can read it.</p>
+                  <div class="form-actions"><button id="custody-secret-cancel" class="secondary" type="button">Cancel</button><button class="primary" type="submit">Save credential</button></div>
                   <button id="custody-use-credential" class="secondary" type="button" hidden>Create a task using this credential</button>
                 </form>
                 <form id="custody-task-form" class="editor-page form-stack" autocomplete="off" data-custody-page="task" data-detail-page data-navigation-hidden data-title="New task draft" hidden>
@@ -1304,18 +1334,19 @@
                   <label class="field" for="custody-task-credential"><span>Credential name to use</span><input id="custody-task-credential" required pattern="[a-z][a-z0-9-]{0,47}" maxlength="48" placeholder="my-service"></label>
                   <label class="field" for="custody-task-script"><span>Shell script</span><textarea id="custody-task-script" required rows="10" maxlength="32768" spellcheck="false" placeholder="#!/bin/sh&#10;set -eu&#10;# Use CREDENTIAL in a fixed, trusted operation."></textarea></label>
                   <p class="help-text">Start with <code>#!/bin/sh</code>; the secret arrives in <code>CREDENTIAL</code>. Never paste or print its value, pass it in arguments, or load assistant-writable code. Use fixed trusted destinations. For revisions, use a new task name and revoke the old grant.</p>
-                  <div class="form-actions"><button class="primary" type="submit">Save draft</button></div>
+                  <div class="form-actions"><button class="primary" type="submit" data-draft-action>Save draft</button></div>
                 </form>
                 <div id="custody-review-panel" class="editor-page form-stack" data-custody-page="review" data-detail-page data-navigation-hidden data-title="Review task access" hidden>
                   <h2 id="custody-review-heading" tabindex="-1" class="task-title">Review task access</h2>
                   <p id="custody-grant-status"></p>
                   <p id="custody-revision-note" class="help-text" hidden></p>
                   <dl class="detail-list compact"><div><dt>Invocation</dt><dd><code id="custody-review-command"></code></dd></div></dl>
-                  <h3>Script to approve</h3>
-                  <pre id="custody-review" class="custody-review"></pre>
-                  <section class="form-stack"><h3>Task definition and credential reference</h3><pre id="custody-review-definition" class="custody-review"></pre></section>
+                  <section class="review-summary"><h3>Script to approve</h3>
+                  <pre id="custody-review" class="custody-review"></pre></section>
+                  <section class="review-summary"><h3>Task definition and credential reference</h3><pre id="custody-review-definition" class="custody-review"></pre></section>
                   <label class="check-row"><input id="custody-reviewed" type="checkbox"> I reviewed the script, dependencies and destinations and trust them to use this credential.</label>
-                  <div class="form-actions"><button id="custody-revise" class="secondary" type="button">Create revised task</button><button id="custody-approve" class="primary" type="button">Approve repeated use</button></div>
+                  <p id="custody-approve-help" class="help-text">Tick the box above to turn on “Approve repeated use”.</p>
+                  <div class="form-actions"><button id="custody-revise" class="secondary" type="button">Create revised task</button><button id="custody-approve" class="primary" type="button" aria-describedby="custody-approve-help">Approve repeated use</button></div>
                   <div class="destructive-actions"><button id="custody-revoke" class="secondary danger" type="button">Revoke task access</button></div>
                 </div>
               </div>
@@ -1325,19 +1356,20 @@
       </div>
     </div>
 
-    <dialog id="permissions-dialog" aria-labelledby="permissions-heading" aria-describedby="permissions-guidance">
-      <form id="permissions-form" class="form-stack" data-managed-form>
-        <header class="permissions-editor-heading">
+    <dialog id="permissions-dialog" class="dialog" aria-labelledby="permissions-heading" aria-describedby="permissions-guidance">
+      <form id="permissions-form" data-managed-form>
+        <header class="dialog-header">
           <h2 id="permissions-heading" class="task-title">Permissions</h2>
           <p id="permissions-guidance" class="help-text">
           </p>
         </header>
+        <div class="dialog-body form-stack">
         <label id="person-id-field" class="field" for="person-id" hidden>
           <span id="person-id-label">Person ID</span>
           <input id="person-id" autocomplete="off" />
         </label>
         <label id="saved-access-name-field" class="field" for="saved-access-name" hidden>
-          <span>Connection name</span>
+          <span>App connection name</span>
           <input id="saved-access-name" autocomplete="off" spellcheck="false" maxlength="64" pattern="[a-z][a-z0-9._\-]{0,63}" />
           <span class="help-text">Start with a lowercase letter; use lowercase letters, numbers, dots, underscores or hyphens.</span>
         </label>
@@ -1367,18 +1399,20 @@
         </fieldset>
         <p id="permissions-impact" class="help-text" hidden>
         </p>
-        <p id="permissions-error" class="help-text danger-text" role="alert" hidden>
+        <p id="permissions-error" class="error-note" role="alert" hidden>
         </p>
-        <div class="form-actions">
+        </div>
+        <footer class="dialog-footer">
           <button id="cancel-permissions" class="secondary" type="button">Cancel</button>
           <button id="save-permissions" class="primary" type="submit">Save permissions</button>
-        </div>
+        </footer>
       </form>
     </dialog>
-    <dialog id="remote-dialog" aria-labelledby="remote-heading">
-      <form id="remote-form" class="form-stack">
-        <h2 id="remote-heading" class="task-title">Set up remote access</h2>
-        <ol id="remote-steps" class="remote-steps" aria-label="Remote setup progress"><li data-remote-step="access" aria-current="step">Allow access</li><li data-remote-step="sign-in">Sign in</li><li data-remote-step="connect">Connect</li></ol>
+    <dialog id="remote-dialog" class="dialog" aria-labelledby="remote-heading">
+      <form id="remote-form">
+        <header class="dialog-header"><h2 id="remote-heading" class="task-title">Set up remote access</h2>
+        <ol id="remote-steps" class="remote-steps" aria-label="Remote setup progress"><li data-remote-step="access" aria-current="step">Allow access</li><li data-remote-step="sign-in">Sign in</li><li data-remote-step="connect">Connect</li></ol></header>
+        <div class="dialog-body form-stack">
         <p id="remote-guidance">Sign in through your browser, then approve any account or workspace prompts yourself.</p>
         <label id="remote-trust-field" class="check-row"><input id="remote-trust" type="checkbox" required /> I allow this separate agent to access my workspace and knowledge. fhold’s protected-client policies do not apply.</label>
         <section id="remote-recall-field" class="form-stack" aria-labelledby="remote-recall-heading" hidden>
@@ -1388,15 +1422,16 @@
           <details class="disclosure"><summary>Review the commands Codex will run</summary><textarea id="remote-recall-definitions" class="technical-output log-output" readonly spellcheck="false" aria-label="Actual AKM hook definitions"></textarea></details>
           <label class="check-row"><input id="remote-recall" type="checkbox" disabled /> Enable automatic knowledge recall. I approve the AKM commands shown above.</label>
           <p class="help-text">Saved across restarts for new sessions. Changed commands require another review. This does not approve tools or automatic memory writes.</p>
-          <button id="remote-recall-disable" class="text-button" type="button" hidden>Turn off automatic knowledge recall</button>
+          <button id="remote-recall-disable" class="secondary" type="button" hidden>Turn off automatic knowledge recall</button>
         </section>
-        <details id="remote-advanced" class="disclosure"><summary>Advanced settings</summary><label id="remote-sandbox-field" class="field" for="remote-sandbox"><span>Execution isolation</span><select id="remote-sandbox" aria-describedby="remote-sandbox-help"><option value="workspace-write">Workspace sandbox (default)</option><option value="read-only">Read-only sandbox</option><option value="danger-full-access">Container isolation (full container access)</option></select></label><p id="remote-sandbox-help" class="help-text">Uses Codex’s native sandbox and the instance task permission policy. This requires host sandbox support.</p></details>
+        <details id="remote-advanced" class="disclosure"><summary>Advanced settings</summary><label id="remote-sandbox-field" class="field" for="remote-sandbox"><span>Execution isolation</span><select id="remote-sandbox" aria-describedby="remote-sandbox-help"><option value="workspace-write">Workspace sandbox (default)</option><option value="read-only">Read-only sandbox</option><option value="danger-full-access">Container isolation (full container access)</option></select></label><p id="remote-sandbox-help" class="help-text">Uses Codex’s native sandbox and the assistant’s task permission policy. This requires host sandbox support.</p></details>
         <p id="remote-stage" role="status" aria-live="polite">Ready to begin.</p>
         <div id="remote-prompts" class="form-stack" hidden>
         <details id="remote-output-details" class="disclosure"><summary>Private sign-in and connection details</summary><textarea id="remote-output" class="technical-output log-output" readonly spellcheck="false" aria-label="Private native sign-in and consent output"></textarea><p class="help-text">Keep these codes and links private. If the browser does not open, use the link here.</p></details>
         <label id="remote-answer-field" class="field" for="remote-answer" hidden><span id="remote-answer-label">Sign-in code</span><input id="remote-answer" type="password" autocomplete="off" maxlength="2048" /></label>
         </div>
-        <div class="form-actions"><button id="remote-cancel" class="secondary" type="button">Cancel</button><button id="remote-send" class="primary" type="button" disabled hidden>Send answer</button><button id="remote-begin" class="primary" type="submit">Continue</button></div>
+        </div>
+        <footer class="dialog-footer"><button id="remote-cancel" class="secondary" type="button">Cancel</button><button id="remote-send" class="primary" type="button" disabled hidden>Send answer</button><button id="remote-begin" class="primary" type="submit">Continue</button></footer>
       </form>
     </dialog>
 

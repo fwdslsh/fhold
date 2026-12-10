@@ -45,7 +45,7 @@ v1 configuration through its own converter; new fhold edits use native fields.
 generation request. It neither creates a session nor changes the default.
 A failed billed request is not retried.
 
-**Disable connection** in the connection editor retains its definition and sign-in, using native
+**Disable provider connection** in the provider connection editor retains its definition and sign-in, using native
 `provider.use` resource policy. Saving an endpoint re-enables that ID only.
 **Remove sign-in** deletes credentials for that provider's native integration,
 not unrelated accounts or MCP OAuth tokens. A saved credential is not proof

@@ -42,7 +42,7 @@ upstream-owned.
 | Remote Disable was unreachable | Expose it from the observed saved startup preference, separately from runtime readiness. |
 | Existing client access disappeared after reload | Select existing named credentials and explicitly copy their keys through the existing native operation; no plaintext persistence. |
 | One failed progress read stranded remote setup | Continue observing the same native session. Cancellation failures stay in the modal and do not claim cancellation succeeded. |
-| Custom endpoint saving required a potentially paid test | Save connection and Test response have separate effects. Testing is optional and cannot silently save. |
+| Custom endpoint saving required a potentially paid test | Save provider connection and Test response have separate effects. Testing is optional and cannot silently save. |
 | Cancel implied undoing completed authentication | Acknowledged credential/OAuth/endpoint writes use Done; model selection remains a distinct uncommitted choice. |
 | Bot setup required repeated page hopping | One Configure task contains explicit private token storage, access and default permissions. Configuration saves once through the existing native boundary; per-person exceptions remain separate. |
 | OpenCode sign-in was dominated by a network save | Address and credentials stay on the connection page. Network access is a separate native detail task with its own configuration capability. |
@@ -56,7 +56,7 @@ upstream-owned.
 | Unsaved Cancel and saved-pending discard were conflated | Restore local draft baselines separately from discarding saved pending intent. Neither silently replaces newer edits. |
 | Backup initialization required stop/navigate/initialize/navigate/start | Stop, initialize/restore and Start are together, with the existing native confirmations and offline safety checks. |
 | Settings displaced observed protection status | Inspect status on entry and retain target/configuration-bound observations with their time; configuration alone is never proof of protection. |
-| Backup child pages said Done without saving | Coverage and expert pages submit the existing whole backup form with Save backup settings. Back preserves the draft; no extra write boundary is introduced. |
+| Backup child pages said Done without saving | Coverage and expert pages submit the existing whole backup form with Save changes; Cancel discards unsaved edits. Back preserves the draft; no extra write boundary is introduced. |
 | Backup goals added empty navigation levels | Back up, Restore and Transfer are section headings over their actual task rows on one screen. |
 | Checkpoint inspection demanded destinations first | Inspect source first; destinations are reviewed and rechecked before mutation. Offer Open restored assistant without starting it. |
 | Export warnings were buried in technical output | Actionable warnings appear in the result. |
@@ -225,7 +225,7 @@ the earlier renderer checks. This follow-up fixes:
 - Server addresses must be HTTP(S) URLs before advancing, discovering models or
   saving. Invalid addresses remain visible and focused. Connection save reports
   one result. New connection terminology is consistent across its task.
-- Apps has Clients, Bots and Connections groups. Shared headings remain visible
+- Apps has Clients, Bots and App connections groups. Shared headings remain visible
   when a model editor is mounted in another view. Normal backup/MCP status and
   Back links use open layouts, and Keep-alive drops its redundant fieldset box.
 - Token editing hides unrelated per-person navigation. Successful remote setup

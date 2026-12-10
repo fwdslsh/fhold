@@ -375,30 +375,51 @@ it('keeps component drafts and System backup navigation in the actual renderer',
 		`(async()=>{const {state}=await import('./state.js');const {render}=await import('./snapshot.js');state.currentView='connections';render(window.overviewQa,{preserveDirty:false});})()`
 	);
 	await capture('apps-desktop.png');
-	for (const app of ['opencode', 'claude', 'codex', 'discord', 'slack', 'mcp']) {
-		await evaluate(`window.openAdminDetail('${app}-connection')`);
+	for (const app of ['opencode', 'claude-desktop', 'claude-remote', 'codex', 'discord', 'slack', 'mcp']) {
+		const id = app.startsWith('claude') ? `${app}-page` : `${app}-connection`;
+		if (app.startsWith('claude')) {
+			// Opened from its own row of the Apps index, like every other app.
+			await pointerClick('[data-view="connections"]');
+			await pointerClick(`[data-detail-target="${id}"]`);
+		} else await evaluate(`window.openAdminDetail('${id}')`);
 		await capture(`app-${app}-desktop.png`);
-		if (app === 'claude') {
-			for (const method of ['desktop', 'remote']) {
-				await evaluate(`window.openAdminDetail('claude-${method}-page')`);
-				expect(
-					await evaluate(
-						`!document.querySelector('#claude-${method === 'desktop' ? 'remote' : 'desktop'}-page').checkVisibility()`
-					)
-				).toBe(true);
-				await capture(`app-claude-${method}-desktop.png`);
-				await evaluate("document.querySelector('#page-location button').click()");
-				await waitRenderer(
-					"document.activeElement === document.querySelector('#claude-connection > h2')"
-				);
-				expect(
-					await evaluate(
-						"document.activeElement === document.querySelector('#claude-connection > h2')"
-					)
-				).toBe(true);
-			}
+		if (app.startsWith('claude')) {
+			// Claude Desktop and Claude Code sit one level below Apps: no hub page and
+			// no breadcrumb, only the Back link, which returns to the Apps index.
+			expect(await evaluate("document.querySelector('#claude-connection')")).toBeNull();
+			expect(
+				await evaluate(`document.querySelector('#${id}').parentElement.id === 'view-connections'`)
+			).toBe(true);
+			expect(await evaluate("document.querySelector('#page-breadcrumb').hidden")).toBe(true);
+			expect(
+				await evaluate("document.querySelector('#page-location button').textContent")
+			).toBe('←Back to Apps');
+			await evaluate("document.querySelector('#page-location button').click()");
+			await waitRenderer(
+				"document.querySelector('#view-connections > nav').checkVisibility()"
+			);
+			expect(await evaluate(`document.querySelector('#${id}').hidden`)).toBe(true);
+			expect(
+				await evaluate(
+					`document.querySelector('#view-connections > nav [data-detail-target="${id}"] strong').textContent`
+				)
+			).toBe(app === 'claude-desktop' ? 'Claude Desktop' : 'Claude Code');
 		}
 	}
+	// Two levels down, the breadcrumb's parent link is the way back up.
+	await evaluate("window.openAdminDetail('discord-user-access')");
+	expect(
+		await evaluate(
+			"[...document.querySelectorAll('#page-breadcrumb li')].map(item=>item.textContent)"
+		)
+	).toEqual(['Apps', 'Discord', 'Per-person permissions']);
+	await evaluate("document.querySelector('#page-breadcrumb li:nth-last-child(2) a').click()");
+	await waitRenderer(
+		"document.activeElement === document.querySelector('#discord-connection > h2')"
+	);
+	expect(
+		await evaluate("document.activeElement === document.querySelector('#discord-connection > h2')")
+	).toBe(true);
 	// Back retains drafts and restores focus. Snapshot refreshes keep the editor open.
 	await pointerClick('[data-view="connections"]');
 	await pointerClick('[data-detail-target="discord-connection"]');
@@ -498,7 +519,7 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 	// Native dialog presentation and Escape/focus containment, without starting
 	// vendor sign-in, changing a policy or granting tool access.
 	await evaluate(
-		`(async()=>{const {bindRemoteEvents}=await import('./remote.js');const {showView}=await import('./ui.js');bindRemoteEvents();showView('connections');window.openAdminDetail('claude-connection');window.openAdminDetail('claude-remote-page');})()`
+		`(async()=>{const {bindRemoteEvents}=await import('./remote.js');const {showView}=await import('./ui.js');bindRemoteEvents();showView('connections');window.openAdminDetail('claude-remote-page');})()`
 	);
 	await pointerClick('[data-remote-enable="claude"]');
 	expect(await evaluate("document.querySelector('#remote-trust').checked")).toBe(false);
@@ -784,7 +805,16 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 		'Edit QA custom'
 	);
 	await capture('model-custom-endpoint-edit.png');
-	await click('#provider-details-next');
+	// An edited endpoint keeps the shared footer, Cancel then Save changes; its
+	// model step is a row above the footer, not a third footer button.
+	expect(
+		await evaluate(
+			"[...document.querySelectorAll('#provider-form .form-actions button')].filter(button=>button.checkVisibility()).map(button=>button.textContent)"
+		)
+	).toEqual(['Cancel', 'Save changes']);
+	expect(await evaluate("document.querySelector('#save-provider-details').disabled")).toBe(true);
+	await pointerClick('#provider-edit-choose-model');
+	await idle();
 	expect(await evaluate("document.querySelector('#provider-editor-actions').hidden")).toBe(true);
 	await click('#cancel-provider-editor');
 	await click('[data-provider-id=orphan][data-provider-action=edit]');
@@ -807,7 +837,7 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 	await page.keyboard.insertText('cannot-change-existing-id');
 	expect(await evaluate("document.querySelector('#provider-endpoint-id').value")).toBe('ollama');
 	await value('#provider-base-url', 'http://192.0.2.31:1234/v1');
-	await click('#provider-details-next');
+	await click('#provider-edit-choose-model');
 	await value('#provider-model', 'team/local-model', 'change');
 	await click('#save-provider-endpoint');
 	await click('#test-provider');
@@ -858,7 +888,7 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 	).toBe(false);
 	await capture('model-endpoint-disabled.png');
 	await click('[data-provider-id=ollama][data-provider-action=edit]');
-	await click('#provider-details-next');
+	await click('#provider-edit-choose-model');
 	await click('#load-provider-models');
 	await value('#provider-model', 'team/local-model', 'change');
 	expect(
@@ -919,8 +949,25 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 	await click('#test-current-model');
 	expect(await evaluate("document.querySelector('#finish-provider-setup').hidden")).toBe(false);
 	await capture('model-setup-explicit-continue.png');
+	// Setup step 2: the next step leads under the model with Finish later beside
+	// it; the optional import is an ordinary secondary action below.
+	const setupLayout = JSON.parse(
+		(await evaluate(
+			`(()=>{const box=id=>{const e=document.getElementById(id),r=e.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,width:r.width,visible:e.checkVisibility(),secondary:e.classList.contains('secondary')}};return JSON.stringify({model:box('provider-default-model'),next:box('change-provider-model'),later:box('setup-finish-later'),importing:box('begin-portable-restore'),column:box('provider-current-model').width,exit:document.querySelectorAll('.wizard-exit').length})})()`
+		)) as string
+	);
+	expect(setupLayout.exit).toBe(0);
+	expect(setupLayout.next.visible && setupLayout.later.visible).toBe(true);
+	expect(Math.abs(setupLayout.next.left - setupLayout.model.left)).toBeLessThan(2);
+	expect(setupLayout.next.top).toBeGreaterThan(setupLayout.model.top);
+	expect(setupLayout.later.top).toBe(setupLayout.next.top);
+	expect(setupLayout.later.left).toBeGreaterThan(setupLayout.next.right);
+	expect(setupLayout.later.secondary).toBe(true);
+	expect(setupLayout.importing.visible && setupLayout.importing.secondary).toBe(true);
+	expect(setupLayout.importing.top).toBeGreaterThan(setupLayout.next.top);
+	expect(setupLayout.importing.width).toBeLessThan(setupLayout.column / 2);
 	await evaluate("document.querySelector('#change-provider-model').focus()");
-	for (const id of ['test-current-model', 'finish-provider-setup']) {
+	for (const id of ['test-current-model', 'setup-finish-later', 'finish-provider-setup']) {
 		await keypress('Tab');
 		expect(await evaluate('document.activeElement.id')).toBe(id);
 	}

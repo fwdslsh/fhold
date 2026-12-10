@@ -127,16 +127,33 @@ await initializeAdmin();qa.ready=true;
 		expect(
 			await page.evaluate(() => window.qa.state.dirtyForms.has('discord-connections-form'))
 		).toBe(true);
+		// An invalid name is explained under the field and stays until corrected.
+		await page.locator('#install-instance-name').fill('Bad Name!');
+		await page.locator('#install').click();
+		expect(await page.locator('#install-instance-name-error').isVisible()).toBe(true);
+		expect(await page.locator('#install-instance-name-error').innerText()).toContain(
+			'lowercase letters'
+		);
+		expect(await page.evaluate(() => document.activeElement?.id)).toBe('install-instance-name');
 		await page.locator('#install-instance-name').fill('draft-name');
+		expect(await page.locator('#install-instance-name-error').isHidden()).toBe(true);
 		await page.locator('#install-add-host').click();
 		await page.waitForFunction(() => !document.getElementById('hosting-add-form').hidden);
-		await page.locator('#hosting-label').fill('Sample SSH');
+		// A missing host name is explained under its field, as in the installer.
 		await page.locator('#hosting-host').fill('sample.invalid');
+		await page.locator('#hosting-add-form button[type=submit]').click();
+		expect(await page.locator('#hosting-label-error').isVisible()).toBe(true);
+		expect(await page.locator('#hosting-label-error').getAttribute('class')).toBe('error-note');
+		expect(await page.evaluate(() => document.activeElement?.id)).toBe('hosting-label');
+		await page.locator('#hosting-label').fill('Sample SSH');
+		expect(await page.locator('#hosting-label-error').isHidden()).toBe(true);
+		// The CLI name derives from the label, so its message clears with it.
+		expect(await page.locator('#hosting-add-form .error-note:visible').count()).toBe(0);
 		await page.evaluate(() => (window.qa.failHostsAfterSave = true));
 		await page.locator('#hosting-add-form button[type=submit]').click();
 		await idle();
 		expect(await page.locator('#hosting-manager-status').innerText()).toContain(
-			'Connection saved. The connection list could not be refreshed.'
+			'Host saved. The host list could not be refreshed.'
 		);
 		expect(await page.locator('#hosting-add-form').isHidden()).toBe(true);
 		expect(await page.locator('#hosting-manager-list').innerText()).toContain('Sample SSH');
@@ -153,7 +170,7 @@ await initializeAdmin();qa.ready=true;
 		await page.locator('#hosting-add-form button[type=submit]').click();
 		await idle();
 		expect(await page.locator('#hosting-manager-status').innerText()).toContain(
-			'Connection saved. Could not check Sample SSH updated.'
+			'Host saved. Could not check Sample SSH updated.'
 		);
 		expect(await page.locator('#hosting-manager-list').innerText()).toContain('Sample SSH updated');
 		expect(await page.locator('#hosting-add-form').isHidden()).toBe(true);
@@ -221,6 +238,15 @@ await initializeAdmin();qa.ready=true;
 		await page.locator('#install-cpu').fill('0.5');
 		expect(await page.locator('#install-actions').isHidden()).toBe(true);
 		await page.locator('#install-options-back').click();
+		// Each option panel ends with Done, and its row then shows the kept values.
+		await page.locator('[data-install-option="runtime"]').click();
+		expect(await page.locator('#install-cpu').inputValue()).toBe('0.5');
+		await page.locator('#install-options-done').click();
+		expect(await page.locator('#install-options-done').isHidden()).toBe(true);
+		expect(await page.locator('#install-option-summary-runtime').innerText()).toContain('0.5 CPU');
+		expect(await page.evaluate(() => document.activeElement?.dataset.installOption)).toBe(
+			'runtime'
+		);
 		await page.locator('#install-instance-name').fill('sample-cloud');
 		await page.locator('#install').click();
 		await idle();
@@ -289,6 +315,75 @@ await initializeAdmin();qa.ready=true;
 				}
 			})
 		).toBe(true);
+		expect(errors).toEqual([]);
+	} finally {
+		await renderer.close();
+	}
+}, 60000);
+
+it('shows host checks in progress and offers Clear search when nothing matches', async () => {
+	const script = `
+import {state} from './state.js';
+import {bindUiEvents} from './ui.js';
+import {bindInstanceEvents,initializeAdmin} from './instances.js';
+import {bindAdminSettingsEvents} from './settings.js';
+import {bindHostingEvents} from './hosting.js';
+import {bindProvisioningEvents} from './provisioning.js';
+import {bindBackupEvents} from './backup.js';
+const qa=window.qa={state,ready:false,failHosts:false,release:undefined};
+const preferences={settings:{updates:{channel:'stable',automatic:false}},update:{version:'0.4.1202-beta',phase:'idle',supported:true}};
+state.api={
+welcome:async()=>({recentInstances:[{kind:'local',homeDir:'/synthetic/assistants/sample',name:'Sample assistant',available:true}],defaultInstance:{kind:'local',homeDir:'/synthetic/default',available:false},instancesDirectory:'/synthetic/assistants'}),
+selectedHome:async()=>undefined,
+hostingConnections:async()=>{if(qa.failHosts)throw Error('Synthetic host list unavailable');return [{id:'local',kind:'local-docker',label:'This computer'},{id:'lab',kind:'ssh-docker',label:'Sample SSH',host:'sample.invalid'}];},
+hostingInstances:id=>id==='lab'?new Promise(resolve=>{qa.release=()=>resolve([]);}):Promise.resolve([]),
+appSettings:async()=>structuredClone(preferences),
+desktopStatus:async()=>({supported:false}),
+onAppUpdate:()=>{}
+};
+bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindHostingEvents();bindProvisioningEvents();bindBackupEvents();
+await initializeAdmin();qa.ready=true;
+`;
+	const renderer = await launchAdminRenderer(script);
+	try {
+		const page = await renderer.browser.newPage({ viewport: { width: 1280, height: 800 } });
+		const errors = [];
+		page.on('pageerror', (error) => errors.push(error.message));
+		await page.goto(renderer.url);
+		await page.waitForFunction(() => window.qa?.ready && window.qa.release);
+		// The pending host is named on screen, with the shared spinner, not only to screen readers.
+		const checking = page.locator('#instance-checking');
+		expect(await checking.isVisible()).toBe(true);
+		expect(await checking.innerText()).toBe('Checking 1 host…');
+		const box = await checking.boundingBox();
+		expect(box.width).toBeGreaterThan(100);
+		expect(box.height).toBeGreaterThanOrEqual(20);
+		expect(await checking.evaluate((element) => element.classList.contains('loading-status'))).toBe(
+			true
+		);
+		expect(await page.locator('#instance-count').isVisible()).toBe(true);
+		expect(await page.locator('#instance-count').innerText()).toBe('1 assistant');
+		await page.evaluate(() => window.qa.release());
+		await page.waitForFunction(() => document.getElementById('instance-checking').hidden);
+		// A search without results is cleared from the empty state; Add host does not help it.
+		await page.locator('#instance-search').fill('no-such-assistant');
+		expect(await page.locator('#instance-empty-title').innerText()).toBe('No matching assistants');
+		expect(await page.locator('#instance-clear-search').isVisible()).toBe(true);
+		expect(await page.locator('#instance-empty-add-host').isHidden()).toBe(true);
+		await page.locator('#instance-clear-search').click();
+		expect(await page.locator('#instance-search').inputValue()).toBe('');
+		expect(await page.locator('#instance-empty').isHidden()).toBe(true);
+		expect(await page.locator('#recent-instances .instance-choice').count()).toBe(1);
+		expect(await page.evaluate(() => document.activeElement?.id)).toBe('instance-search');
+		// A failed read of the host list has no host to name.
+		await page.evaluate(() => {
+			window.qa.failHosts = true;
+			document.getElementById('instance-welcome').dispatchEvent(new Event('library-refresh'));
+		});
+		await page.waitForFunction(() => document.querySelector('#instance-discovery-errors .error-note'));
+		expect(await page.locator('#instance-discovery-errors .error-note').innerText()).toBe(
+			'Synthetic host list unavailable'
+		);
 		expect(errors).toEqual([]);
 	} finally {
 		await renderer.close();

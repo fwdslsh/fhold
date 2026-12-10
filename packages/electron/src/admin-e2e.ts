@@ -1826,7 +1826,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await assertRenderedFloor(window, 'connections');
 		assert(
 			await window.webContents.executeJavaScript(`(() => {
-			return [...document.querySelectorAll('[data-connection-app]')].map(app => app.dataset.connectionApp).join(',') === 'opencode,claude,codex,discord,slack,mcp' &&
+			return [...document.querySelectorAll('[data-connection-app]')].map(app => app.dataset.connectionApp).join(',') === 'opencode,claude-desktop,claude-code,codex,discord,slack,mcp' &&
 				document.querySelector('#direct-url').tagName === 'A' &&
 				document.querySelector('#direct-url').href === document.querySelector('#overview-opencode-link').href &&
 				!document.querySelector('[data-view="access"], #native-connections, #portal-tokens');
@@ -2075,7 +2075,7 @@ async function run(): Promise<Record<string, unknown>> {
 			'the explicit OpenCode password reveal'
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-view=connections]').click(); document.querySelector('[data-detail-target=claude-connection]').click(); document.querySelector('[data-detail-target=claude-desktop-page]').click(); document.querySelector('#claude-credential').value=''; document.querySelector('#claude-credential').dispatchEvent(new Event('change',{bubbles:true}))"
+			"document.querySelector('[data-view=connections]').click(); document.querySelector('[data-detail-target=claude-desktop-page]').click(); document.querySelector('#claude-credential').value=''; document.querySelector('#claude-credential').dispatchEvent(new Event('change',{bubbles:true}))"
 		);
 		await waitForRenderer(
 			window,
@@ -2151,7 +2151,7 @@ async function run(): Promise<Record<string, unknown>> {
 			);
 			await waitForRenderer(
 				window,
-				"document.body.dataset.busy!=='true' && document.querySelector('#notice-message').textContent.includes('Connection key copied.')",
+				"document.body.dataset.busy!=='true' && document.querySelector('#notice-message').textContent.includes('App connection key copied.')",
 				'explicit IPC connection-key copy'
 			);
 			const username = (await window.webContents.executeJavaScript(
@@ -3176,7 +3176,7 @@ async function run(): Promise<Record<string, unknown>> {
 		);
 		await waitForRenderer(
 			window,
-			"document.body.dataset.busy!=='true' && document.querySelector('#backup-summary').textContent.includes('full-instance items exported')",
+			"document.body.dataset.busy!=='true' && document.querySelector('#backup-summary').textContent.includes('entire-assistant items exported')",
 			'full stopped export'
 		);
 		assert(

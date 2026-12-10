@@ -46,6 +46,20 @@
 	display: grid;
 	gap: var(--space-md);
 }
+/* Numbered steps: what to do, then the button that does it. */
+.connection-steps {
+	display: grid;
+	gap: var(--space-md);
+	margin: 0;
+	padding-inline-start: var(--space-lg);
+}
+.connection-steps > li > div {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--space-sm) var(--space-md);
+}
 .setting-row {
 	display: flex;
 	align-items: center;
@@ -154,7 +168,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: stretch;
-	justify-content: flex-end;
+	justify-content: flex-start;
 	gap: var(--action-gap);
 	padding-top: var(--space-lg);
 	border-top: 1px solid var(--border-soft);
@@ -172,9 +186,67 @@
 	display: none;
 }
 .form-actions:not(:has(> :not([hidden]))),
-.wizard-actions:not(:has(> :not([hidden]))),
-form[data-dirty="false"] .form-actions:not(:has(> :not([data-draft-action], [hidden]))) {
+.wizard-actions:not(:has(> :not([hidden]))) {
 	display: none;
+}
+/* Every dialog: fixed header, scrolling body, fixed separated footer, bounded
+   to the window. The footer never scrolls out of reach. */
+.dialog {
+	width: min(640px, calc(100vw - 32px));
+	max-width: none;
+	max-height: calc(100dvh - 32px);
+	padding: 0;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--panel-radius);
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: var(--shadow);
+}
+.dialog::backdrop {
+	background: var(--overlay);
+}
+.dialog[open],
+.dialog > form {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+.dialog > form {
+	flex: 1 1 auto;
+	margin: 0;
+}
+.dialog-header {
+	display: grid;
+	flex: none;
+	gap: var(--space-control);
+	padding: var(--panel-padding) var(--panel-padding) var(--space-md);
+	border-bottom: 1px solid var(--border-soft);
+}
+.dialog-header h2 {
+	font-size: var(--text-title);
+	line-height: var(--leading-heading);
+	overflow-wrap: anywhere;
+}
+.dialog-body {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	padding: var(--space-md) var(--panel-padding);
+}
+.dialog-footer {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--action-gap);
+	padding: var(--space-md) var(--panel-padding);
+	border-top: 1px solid var(--border-soft);
+}
+/* A dialog's action result stays beside its footer, outside the scrolling body. */
+.dialog [data-action-status]:has(+ .dialog-footer) {
+	flex: none;
+	margin: 0 var(--panel-padding) var(--space-md);
 }
 .editor-heading {
 	display: flex;
@@ -207,13 +279,21 @@ form[data-dirty="false"] .form-actions:not(:has(> :not([data-draft-action], [hid
 }
 .field > .help-text,
 .field > small {
+	max-width: 51ch;
 	font-weight: var(--weight-normal);
 	color: var(--ink-soft);
 }
 
-.form-stack > button,
-.field-grid > button {
+/* Buttons are sized to their labels, never stretched to the column. */
+:is(.form-stack, .field-grid, .form-section, .editor-section, .editor-page, .panel, .settings-section)
+	> button {
 	justify-self: start;
+}
+/* A plain link beside buttons keeps the shared control height. */
+.button-row > a[href]:not([class]) {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--control-height);
 }
 
 .field-grid.two-column {
@@ -337,18 +417,71 @@ input[type="checkbox"] {
 	color: var(--ink);
 }
 
-.inline-status.error {
+/* One error note: a danger bar and danger text on the page surface. */
+.error-note,
+.inline-status.error,
+.action-status.error {
+	padding: var(--space-sm) var(--space-md);
+	border: 0;
 	border-inline-start: 3px solid var(--danger);
-	border-color: var(--border-danger);
-	background: var(--danger-soft);
+	background: transparent;
 	color: var(--danger);
-	padding: 12px;
+	overflow-wrap: anywhere;
+}
+
+/* One loading indicator: the startup spinner, alone or before a short text. */
+.loading-mark,
+.loading-status::before {
+	width: 20px;
+	height: 20px;
+	flex: none;
+	border: 2px solid var(--border-soft);
+	border-top-color: var(--accent);
+	border-radius: 50%;
+	animation: spin 800ms linear infinite;
+}
+.loading-status {
+	display: flex;
+	align-items: center;
+	gap: var(--space-sm);
+	color: var(--ink-soft);
+}
+.loading-status::before {
+	content: "";
+}
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
+	}
 }
 
 .warning-callout {
 	border-inline-start: 3px solid var(--warning);
 	padding-inline-start: var(--space-md);
 	color: var(--ink-soft);
+}
+
+/* Review summary: each sub-heading sits closer to its own list or code block
+   than to the block before it. */
+.review-summary {
+	display: grid;
+	gap: 0;
+	min-width: 0;
+}
+.review-summary > :is(h3, h4) {
+	margin: var(--space-lg) 0 var(--space-sm);
+	font-size: var(--text-body);
+	font-weight: var(--weight-emphasis);
+	line-height: var(--leading-body);
+}
+.review-summary > :is(h3, h4):first-child {
+	margin-top: 0;
+}
+.review-summary > :is(ul, ol, dl, pre, p) {
+	margin: 0;
+}
+.review-summary > :is(ul, ol) {
+	padding-inline-start: var(--space-lg);
 }
 
 .disclosure {
@@ -405,7 +538,7 @@ input[type="checkbox"] {
 	border-radius: var(--control-radius) var(--control-radius) 0 0;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 640px) {
 	.collection-row:has(.button-row > :nth-child(2)) {
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--space-sm);

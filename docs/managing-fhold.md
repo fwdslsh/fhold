@@ -187,7 +187,7 @@ folder-selection step and separate review screen, without new-agent name or port
 **Install fhold** follows Advanced and is the explicit installation confirmation.
 The first step has only **Cancel setup**, returning to the instance choices
 without installing. Import likewise has only **Cancel import** on its first
-step; **Back** appears on review and preserves both folder choices.
+step; **Edit choices** appears on review and preserves both folder choices.
 After installation, **Finish later** leaves the agent running;
 reopening its home resumes account setup. Ports are chosen automatically:
 3810/3830 when available, otherwise a generated free pair. Saved ports remain
@@ -200,7 +200,7 @@ Existing names are not changed when opening a home; System → Installation deta
 shows the current name. Switching instances clears transient connection choices,
 sign-in steps and previews after
 unsaved-change confirmation; it does not stop a stack. Recent paths are stored
-in the separate `fhold-admin` desktop profile, not instance state. Connection keys
+in the separate `fhold-admin` desktop profile, not instance state. App connection keys
 are copy-only and fetched on request; OpenCode's password can still be loaded
 masked or explicitly copied. Window size remains user-controlled.
 SSH management is not implemented.
@@ -272,12 +272,12 @@ Claude Desktop, MCP, Discord and Slack offer three choices:
   permissions. Choose this only for trusted apps or people; confirmation is
   required when granting it.
 
-For Claude Desktop or another MCP app, choose permissions and select **Create
+For Claude Desktop or another MCP app, choose permissions and select **Create app
 connection** before copying the address and **Copy access key** into the external
 app's fields. A key is needed only for that connection step. New external access
 retains the existing Read files default and receives a name automatically. Once
 created, **Save permissions** edits that connection for the rest of this Admin
-window. For an existing connection after reopening Admin, use **Saved connections →
+window. For an existing connection after reopening Admin, use **Saved app connections →
 Manage** to change its permissions rather than creating another connection.
 There is no per-app saved-access picker; fhold cannot detect which external app
 uses a copied key. Never interpret a saved name as verified client readiness.
@@ -301,13 +301,13 @@ setting up separate access starts separate
 credential-scoped conversations. Old conversations stay with the old identity;
 external apps must be reconfigured when their connection key changes.
 
-**Saved connections**, in the Connections group of Apps, offers compact
+**Saved app connections**, in the App connections group of Apps, offers compact
 permission editing through **Manage** buttons, not a policy matrix or key-card
 destination. Permission dialogs do not include copy, replacement or removal.
 Only saved bot assignments are known, not external usage. Missing selected
 access never silently selects a more privileged identity.
 
-**Apps → Saved connections → Connection keys → Replace key** is for advanced security maintenance,
+**Apps → Saved app connections → App connection keys → Replace key** is for advanced security maintenance,
 such as replacing an exposed key. Confirmation explains that the old key stops
 working. Permissions and conversations stay unchanged. After rotation, **Copy
 new key** provides the replacement for each external app where it was pasted.
@@ -332,7 +332,7 @@ the same automatic backup settings. The hub contains:
   on local Docker, SSH and cloud hosts. It preserves native
   sessions, account files, approvals and consistent SQLite snapshots. It is not
   a host/Guardian/Portal rollback or an archive to import into a different agent.
-- **Import / export** retains the current manual operations: an **entire instance**
+- **Import / export** retains the current manual operations: an **entire assistant**
   requires stopped containers and includes native conversations, sign-ins and
   runtime authority; **portable content** transfers reviewed knowledge, workspace
   and allowlisted settings into a fresh agent. Portable sensitive content is
@@ -351,12 +351,12 @@ and coverage.
 
 CLI and Admin use the same shared backup operations.
 Portable content can export while running; import it after installing a fresh
-instance, before provider setup completes. For an entire-instance export, stop
-the instance in Overview first and select **Entire instance (must be stopped)**.
-To import that export, choose **Import an instance…** directly at Welcome,
-**without installing first**. Choose the entire-instance export and a new/empty
+instance, before provider setup completes. For an entire-assistant export, stop
+the assistant in Overview first and select **Entire assistant (must be stopped)**.
+To import that export, choose **Import → Recover an assistant** in the assistant library,
+**without installing first**. Choose the entire-assistant export and a new/empty
 destination, then **Review import**. Review shows the saved name, both paths and
-warnings. **Back** preserves those choices for editing and requires another
+warnings. **Edit choices** preserves those choices for editing and requires another
 preview; **Cancel import** exits without copying files. Folder choices are
 independent of new-agent setup and never hidden under Advanced. The native confirmation
 explains downtime, credentials, active tasks and external-storage limitations.
@@ -447,7 +447,7 @@ to check the current model; the result describes this check, not permanent healt
 
 To change or add a service:
 
-1. Choose **Add connection** under **Connections**, then OpenCode Zen/Go, OpenAI, Ollama, LM Studio,
+1. Choose **Add provider connection** under **Provider connections**, then OpenCode Zen/Go, OpenAI, Ollama, LM Studio,
    llama.cpp or a custom OpenAI-compatible endpoint. **Another provider** searches
    OpenCode's native catalog.
 2. Sign in or save an API key for a cloud service. For your own server, enter its
@@ -474,10 +474,10 @@ models using native capabilities. Custom endpoint capabilities are native defaul
 their advertised IDs do not prove tool-call support. The short response test
 proves inference, not every agent tool or vendor entitlement.
 
-Use **Connections → Edit** to manage a saved sign-in or endpoint, including restored records.
+Use **Provider connections → Edit** to manage a saved sign-in or endpoint, including restored records.
 Saved credentials are not proof of a working connection. Removing a saved sign-in deletes only
 that instance's native credential, not vendor access or endpoint/environment
-settings. **Disable connection** preserves its definition and separate sign-in,
+settings. **Disable provider connection** preserves its definition and separate sign-in,
 using OpenCode's native provider resource policy. Edit and test it to explicitly
 re-enable it; other disabled services stay disabled. Choose
 another default first if the setup is currently used by your agent. Advanced
@@ -749,7 +749,7 @@ and retry journals while preserving existing target sessions.
 
 V2 transfer preserves transcripts, IDs, timestamps and parent/child relationships
 through native APIs. Upstream import does not recreate fork-origin/revert state,
-worktrees or file snapshots; the receipt lists these limits. Use an entire-instance
+worktrees or file snapshots; the receipt lists these limits. Use an entire-assistant
 export for complete same-instance recovery. V1 archives are converted by OpenCode
 on a private copy, never by writing the vendor database schema directly.
 
@@ -769,7 +769,7 @@ No foreign-home importer or in-place foreign upgrade is provided.
 
 ### Moving from OpenCode v1 to v2
 
-Before upgrading, stop the instance and retain an entire-instance export with its
+Before upgrading, stop the instance and retain an entire-assistant export with its
 matching v1 image. The native engine performs its own one-time database and
 credential conversion. Do not downgrade against the converted database; restore
 the untouched export with the original image instead.

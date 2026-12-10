@@ -13,7 +13,6 @@
 	font-family: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 	font-size: 16px;
 	--text-caption: 0.875rem;
-	--text-nav: 0.75rem;
 	--text-label: var(--text-body);
 	--text-body: 1rem;
 	--text-control: 1rem;

@@ -323,3 +323,196 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		await renderer.close();
 	}
 }, 90_000);
+
+// Feedback stays with its trigger, an unavailable form is replaced by its
+// reason, and the Knowledge shell keeps its notes inside the page gutter.
+it('places Apps feedback, unavailable notes and Knowledge status where they belong', async () => {
+	const config = defaultStackConfig();
+	const script = `
+import {state} from './state.js';
+import {render} from './snapshot.js';
+import {bindUiEvents,showView} from './ui.js';
+import {bindConnectionsEvents} from './connections.js';
+import {bindAccessEvents} from './access.js';
+import {openDetail} from './navigation.js';
+const known=value=>({state:'known',value:structuredClone(value),observedAt:'2026-12-10T00:00:00Z'});
+const ready={support:'supported',availability:{state:'ready'}};
+const config=${JSON.stringify(config)};
+const operations=Object.fromEntries(['agent.connect','agent.assistantPassword','docker.saveConfig','data.knowledgeUi','apps.credentials.create','apps.credentials.updatePolicy','apps.credentials.revealKey'].map(name=>[name,ready]));
+const qa=window.qa={ready:false,state,open:openDetail,operations,copied:[],saves:[],failKnowledge:true};
+const snapshot=()=>({identity:{ref:{kind:'local-docker',homeDir:'/synthetic-apps'},name:'Sample assistant',location:'/synthetic-apps'},lifecycle:known('ready'),deployment:known({warnings:[]}),services:known([{name:'assistant',state:'running',health:'healthy',running:true}]),operations,pendingChanges:known({pending:false}),agent:{access:known({endpoint:'http://127.0.0.1:3810',username:'owner'})},apps:{config:known({credentials:config.credentials,portalMappings:Object.fromEntries(['discord','slack'].map(portal=>[portal,{default:config.portals[portal].credential,users:{}}])),portalSecrets:{discord:{},slack:{}}}),connections:known({opencode:{url:'http://127.0.0.1:3810'},mcp:{url:'http://127.0.0.1:8787/mcp'}}),status:known({})},docker:{homeDir:'/synthetic-apps',configPath:'/synthetic-apps/state/stack.json',config:structuredClone(config)}});
+qa.refresh=()=>render(snapshot());
+state.api={snapshot:async()=>snapshot(),copyText:async text=>{qa.copied.push(text);},operation:async name=>name==='agent.assistantPassword'?{password:'synthetic-password'}:undefined,saveConfig:async input=>{qa.saves.push(structuredClone(input));return snapshot();},confirmRestart:async()=>false,openKnowledge:async()=>{if(qa.failKnowledge)throw Error('Synthetic knowledge failure');}};
+bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());showView('connections');qa.ready=true;
+`;
+	const renderer = await launchAdminRenderer(script);
+	try {
+		const page = await renderer.browser.newPage({ viewport: { width: 1280, height: 800 } });
+		const errors: string[] = [];
+		page.on('pageerror', (error) => errors.push(error.message));
+		page.on('dialog', (dialog) => dialog.accept());
+		await page.goto(renderer.url);
+		await page.waitForFunction(() => (window as any).qa?.ready);
+		const idle = () => page.waitForFunction(() => !(window as any).qa.state.operationInFlight);
+		const visibleNotices = () =>
+			page.locator('#view-connections [data-action-status]:visible').allInnerTexts();
+		// The notice of an action, measured against the control that caused it.
+		const besideTrigger = (trigger: string) =>
+			page.evaluate((trigger) => {
+				const button = document.querySelector(trigger)!;
+				const status = [...document.querySelectorAll('#view-connections [data-action-status]')]
+					.filter((node) => (node as HTMLElement).checkVisibility())
+					.at(-1)!;
+				const area = button.closest('[data-action-feedback]')!;
+				return {
+					text: status.textContent,
+					sameArea: status.parentElement === area,
+					distance: Math.round(
+						status.getBoundingClientRect().top - button.getBoundingClientRect().bottom
+					)
+				};
+			}, trigger);
+
+		// A2: each OpenCode notice appears beside the control that caused it.
+		await page.locator('[data-detail-target="opencode-connection"]').click();
+		await page.locator('[data-copy-field="direct-username"]').click();
+		await idle();
+		expect(await page.evaluate(() => (window as any).qa.copied)).toEqual(['owner']);
+		const copied = await besideTrigger('[data-copy-field="direct-username"]');
+		expect(copied.text).toBe('Copied.');
+		expect(copied.sameArea).toBe(true);
+		expect(copied.distance).toBeGreaterThanOrEqual(0);
+		expect(copied.distance).toBeLessThanOrEqual(48);
+
+		// One button serves the password: Load it masked, then Show or Hide it.
+		expect(await page.locator('#show-direct-password').count()).toBe(0);
+		const password = page.locator('#direct-password');
+		const loader = page.locator('#load-direct-password');
+		expect(await loader.innerText()).toBe('Load');
+		await loader.click();
+		await idle();
+		expect(await password.inputValue()).toBe('synthetic-password');
+		expect(await password.getAttribute('type')).toBe('password');
+		expect(await loader.innerText()).toBe('Show');
+		const loaded = await besideTrigger('#load-direct-password');
+		expect(loaded.text).toBe('OpenCode password loaded and kept masked.');
+		expect(loaded.sameArea).toBe(true);
+		expect(loaded.distance).toBeGreaterThanOrEqual(0);
+		expect(loaded.distance).toBeLessThanOrEqual(48);
+		await loader.click();
+		expect(await password.getAttribute('type')).toBe('text');
+		expect(await loader.innerText()).toBe('Hide');
+		expect(await loader.getAttribute('aria-label')).toBe('Hide password');
+		expect(await visibleNotices()).not.toContain('OpenCode password loaded and kept masked.');
+		await loader.click();
+		expect(await password.getAttribute('type')).toBe('password');
+
+		// A finished notice does not follow the user to another page.
+		await page.locator('[data-copy-field="direct-username"]').click();
+		await idle();
+		expect(await visibleNotices()).toContain('Copied.');
+		await page.locator('[data-detail-target="opencode-network-page"]').click();
+		expect(await page.locator('#opencode-network-form').isVisible()).toBe(true);
+		expect(await visibleNotices()).toEqual([]);
+
+		// A3: the shared editor footer; Save waits for a change and Cancel restores it.
+		const footer = page.locator('#opencode-network-form .form-actions button');
+		expect(await footer.allInnerTexts()).toEqual(['Cancel', 'Save changes']);
+		expect(await footer.nth(1).isDisabled()).toBe(true);
+		const savedPort = await page.locator('#assistant-port').inputValue();
+		await page.locator('#assistant-port').fill('4999');
+		expect(await footer.nth(1).isDisabled()).toBe(false);
+		await footer.nth(0).click();
+		expect(await page.locator('#assistant-port').inputValue()).toBe(savedPort);
+		expect(await footer.nth(1).isDisabled()).toBe(true);
+		expect(await page.evaluate(() => (window as any).qa.saves.length)).toBe(0);
+
+		// A3: a host that cannot save settings shows one reason instead of a dead form.
+		await page.evaluate(() => {
+			const qa = (window as any).qa;
+			qa.operations['docker.saveConfig'] = {
+				support: 'unsupported',
+				reason: 'This host cannot save network settings.'
+			};
+			qa.refresh();
+		});
+		for (const [pageId, name] of [
+			['opencode-network-page', 'opencode-network'],
+			['mcp-network-page', 'mcp-network']
+		]) {
+			await page.evaluate((id) => (window as any).qa.open(id), pageId);
+			const note = page.locator(`#${name}-fields-unavailable`);
+			expect(await note.isVisible()).toBe(true);
+			expect(await note.innerText()).toBe('This host cannot save network settings.');
+			expect(await page.locator(`#${name}-form`).isVisible()).toBe(false);
+			expect(await page.locator(`#${pageId} :is(input, button[type=submit]):visible`).count()).toBe(
+				0
+			);
+			expect(await page.locator(`#${name}-fields`).getAttribute('aria-describedby')).toBe(
+				`${name}-fields-unavailable`
+			);
+		}
+
+		// K1: the failed status sits under the header, inside the page gutter, as an error.
+		for (const width of [1280, 900]) {
+			await page.setViewportSize({ width, height: width === 1280 ? 800 : 640 });
+			await page.locator('[data-view="knowledge"]:visible').first().click();
+			await page.locator('#knowledge-retry').waitFor({ state: 'visible' });
+			const shell = await page.evaluate(() => {
+				const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+				return {
+					role: document.querySelector('#knowledge-status')!.getAttribute('role'),
+					error: document.querySelector('#knowledge-message')!.className,
+					titleLeft: Math.round(box('#view-title').left),
+					messageLeft: Math.round(box('#knowledge-message').left),
+					retryLeft: Math.round(box('#knowledge-retry').left),
+					workspaceLeft: Math.round(box('#workspace').left),
+					underHeader: box('#knowledge-status').top >= box('#instance-page-header').bottom,
+					insideRight: box('#knowledge-status').right < innerWidth
+				};
+			});
+			expect(shell.role).toBe('alert');
+			expect(shell.error).toBe('error-note');
+			expect(shell.messageLeft).toBe(shell.titleLeft);
+			expect(shell.retryLeft).toBe(shell.titleLeft);
+			expect(shell.titleLeft - shell.workspaceLeft).toBeGreaterThanOrEqual(16);
+			expect(shell.underHeader).toBe(true);
+			expect(shell.insideRight).toBe(true);
+			expect(await page.locator('#knowledge-message').innerText()).toBe(
+				'Synthetic knowledge failure'
+			);
+			await page.locator('[data-view="connections"]:visible').first().click();
+		}
+		// K1: the unavailable note sits under the header too, like Codex and Keep-alive.
+		await page.evaluate(() => {
+			const qa = (window as any).qa;
+			qa.operations['data.knowledgeUi'] = {
+				support: 'unsupported',
+				reason: 'This host cannot open knowledge.'
+			};
+			qa.refresh();
+		});
+		await page.locator('[data-view="knowledge"]:visible').first().click();
+		const unavailable = await page.evaluate(() => {
+			const note = document.querySelector('#knowledge-fields-unavailable')!;
+			const header = document.querySelector('#instance-page-header')!;
+			return {
+				text: note.textContent,
+				inHeader: header.contains(note),
+				underHeader: note.getBoundingClientRect().top >= header.getBoundingClientRect().bottom,
+				left: Math.round(note.getBoundingClientRect().left),
+				titleLeft: Math.round(document.querySelector('#view-title')!.getBoundingClientRect().left)
+			};
+		});
+		expect(unavailable).toEqual({
+			text: 'This host cannot open knowledge.',
+			inHeader: false,
+			underHeader: true,
+			left: unavailable.titleLeft,
+			titleLeft: unavailable.titleLeft
+		});
+		expect(errors).toEqual([]);
+	} finally {
+		await renderer.close();
+	}
+}, 60_000);

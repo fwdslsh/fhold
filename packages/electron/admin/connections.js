@@ -49,6 +49,11 @@ function appEntryStatus(id, description) {
 	if (entry) entry.textContent = description;
 }
 
+// A stopped or unhealthy app is a problem state on every page: the warning
+// tone, as on Services and Overview.
+const problemTone = (status) =>
+	status === 'Stopped' || status === 'Needs attention' ? 'warning' : 'neutral';
+
 export function renderConnectionStatus(snapshot) {
 	renderOverviewChatLink(snapshot);
 	const services = known(snapshot.services);
@@ -57,7 +62,7 @@ export function renderConnectionStatus(snapshot) {
 	const connectionError = connections?.error || snapshot.apps?.connections?.reason;
 	const assistant = services?.find((service) => service.name === 'assistant');
 	const openCodeStatus = connectionError
-		? 'Connection unavailable'
+		? 'App connections unavailable'
 		: !services
 			? 'Status unavailable'
 			: isHealthy(assistant)
@@ -70,7 +75,7 @@ export function renderConnectionStatus(snapshot) {
 	setBadge(
 		byId('opencode-connection-status'),
 		openCodeStatus,
-		!connectionError && isHealthy(assistant) ? 'success' : 'neutral'
+		!connectionError && isHealthy(assistant) ? 'success' : problemTone(openCodeStatus)
 	);
 	appEntryStatus('opencode-connection', openCodeStatus);
 	const mcpStatus = config
@@ -99,7 +104,11 @@ export function renderConnectionStatus(snapshot) {
 									? 'Disabled'
 									: 'Not configured'
 								: 'Configuration unavailable';
-		setBadge(byId(`${portal}-connection-status`), status, healthy ? 'success' : 'neutral');
+		setBadge(
+			byId(`${portal}-connection-status`),
+			status,
+			healthy ? 'success' : problemTone(status)
+		);
 		appEntryStatus(`${portal}-connection`, status);
 		const users = known(snapshot.apps?.config)?.portalMappings?.[portal]?.users;
 		appEntryStatus(
@@ -127,12 +136,6 @@ export function renderConnectionStatus(snapshot) {
 			snapshot.operations[key].availability?.state === 'ready'
 	);
 	appEntryStatus(
-		'claude-connection',
-		desktop
-			? `Desktop setup available · ${remoteStatus('claude').toLowerCase()}`
-			: remoteStatus('claude')
-	);
-	appEntryStatus(
 		'claude-desktop-page',
 		desktop
 			? config
@@ -148,7 +151,9 @@ export function renderConnectionStatus(snapshot) {
 	const count = credentials && Object.keys(credentials).length;
 	appEntryStatus(
 		'advanced-access',
-		credentials ? `${count} saved connection${count === 1 ? '' : 's'}` : 'Connections not reported'
+		credentials
+			? `${count} saved app connection${count === 1 ? '' : 's'}`
+			: 'App connections not reported'
 	);
 }
 
@@ -156,14 +161,8 @@ export function updateGuardianGuide() {
 	if (!state.currentSnapshot) return;
 	const config = state.currentSnapshot.docker?.config;
 	if (!config) {
-		setText(
-			'claude-guardian-help',
-			'This app configuration is not managed through the selected connection.'
-		);
-		setText(
-			'mcp-guardian-help',
-			'This app configuration is not managed through the selected connection.'
-		);
+		setText('claude-guardian-help', 'This app configuration is not managed through this host.');
+		setText('mcp-guardian-help', 'This app configuration is not managed through this host.');
 		byId('mcp-guardian-help').hidden = false;
 		return;
 	}
@@ -176,7 +175,7 @@ export function updateGuardianGuide() {
 			: saved
 				? pending
 					? 'MCP access is enabled in settings. Saved changes apply at the next restart.'
-					: 'MCP access is enabled in settings. Your instance must be running to connect.'
+					: 'MCP access is enabled in settings. Your assistant must be running to connect.'
 				: 'MCP access is disabled.';
 	setText('claude-guardian-help', guide);
 	byId('claude-service-setup').hidden = saved && !pending;
@@ -275,7 +274,7 @@ export function renderConnectionDetails(snapshot) {
 	};
 	byId('direct-password').value = '';
 	byId('direct-password').type = 'password';
-	byId('show-direct-password').checked = false;
+	renderPasswordControl();
 	byId('native-agent-password').value = '';
 	// Only an explicitly connected native agent may be inspected. The field is
 	// intentionally cleared on every render and never enters drafts or recents.
@@ -291,11 +290,17 @@ export function renderConnectionDetails(snapshot) {
 	byId('native-agent-password-field').hidden =
 		snapshot.operations?.['agent.connect']?.input?.requiresPassword !== true &&
 		snapshot.operations?.['agent.connect']?.input?.acceptsPassword !== true;
-	for (const id of ['load-direct-password', 'copy-direct-password', 'show-direct-password'])
+	for (const id of ['load-direct-password', 'copy-direct-password'])
 		byId(id).disabled = state.operationInFlight || !ready('agent.assistantPassword');
-	for (const control of byId('opencode-network-form').querySelectorAll('input, select, button'))
-		control.disabled = state.operationInFlight || !ready('docker.saveConfig');
 	updateGuardianGuide();
+}
+
+// One button for the password field: Load it masked, then Show or Hide it.
+function renderPasswordControl() {
+	const field = byId('direct-password');
+	const label = !field.value ? 'Load' : field.type === 'password' ? 'Show' : 'Hide';
+	setText('load-direct-password', label);
+	byId('load-direct-password').setAttribute('aria-label', `${label} password`);
 }
 
 // A saved URL survives stopping the runtime. Keep the Overview action tied
@@ -373,7 +378,7 @@ export async function loadDirectPassword(copyOnly) {
 	const verb = copyOnly ? 'copy' : 'load';
 	if (
 		!window.confirm(
-			`${verb === 'copy' ? 'Copy' : 'Load'} the trusted OpenCode password? It provides full access to this instance.`
+			`${verb === 'copy' ? 'Copy' : 'Load'} the trusted OpenCode password? It provides full access to this assistant.`
 		)
 	)
 		return;
@@ -406,6 +411,17 @@ export function bindConnectionsEvents() {
 		});
 	for (const id of ['gateway', 'discord', 'slack'])
 		byId(id).addEventListener('change', updateConditionalConnections);
+	// The shared editor footer: Cancel restores the saved settings of its form.
+	for (const button of all('[data-cancel-config]'))
+		button.addEventListener('click', () => {
+			const formId = button.dataset.cancelConfig;
+			if (state.operationInFlight || !state.dirtyForms.has(formId)) return;
+			setFormClean(formId);
+			render(state.currentSnapshot);
+			notice('Unsaved edits discarded. Saved settings are unchanged.', 'success', {
+				statusTarget: byId(formId)
+			});
+		});
 
 	byId('connect-native-agent').addEventListener('click', () => connectNativeAgent());
 	byId('provider-connect-agent').addEventListener('click', () => {
@@ -558,17 +574,20 @@ export function bindConnectionsEvents() {
 		button.addEventListener('click', async () => {
 			const field = byId(button.dataset.copyField);
 			const value = field.tagName === 'A' ? field.getAttribute('href') : field.textContent;
-			await operation('Copying connection value', () => state.api.copyText(value), 'Copied.');
+			await operation('Copying value', () => state.api.copyText(value), 'Copied.');
 		});
 	}
 
-	byId('load-direct-password').addEventListener('click', () => void loadDirectPassword(false));
+	byId('load-direct-password').addEventListener('click', async () => {
+		const field = byId('direct-password');
+		if (field.value) {
+			field.type = field.type === 'password' ? 'text' : 'password';
+			notice('', 'success', { statusTarget: byId('load-direct-password') });
+		} else await loadDirectPassword(false);
+		renderPasswordControl();
+	});
 
 	byId('copy-direct-password').addEventListener('click', () => void loadDirectPassword(true));
-
-	byId('show-direct-password').addEventListener('change', () => {
-		byId('direct-password').type = byId('show-direct-password').checked ? 'text' : 'password';
-	});
 
 	for (const button of all('[data-copy-client-key]')) {
 		button.addEventListener('click', () => {

@@ -308,7 +308,7 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 		expect(await page.locator('#apply-instance-restore').isEnabled()).toBe(false);
 		expect(await page.locator('#instance-restore-backups').isEnabled()).toBe(false);
 		expect(await page.locator('#instance-restore-source-label').textContent()).toBe(
-			'Entire-instance export folder on this computer'
+			'Entire-assistant export folder on this computer'
 		);
 		expect(await page.locator('#instance-restore-source-help').textContent()).toContain(
 			'Keep the original assistant stopped'
@@ -401,13 +401,61 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 		await page.locator('[data-detail-target="recovery-coverage"]').click();
 		expect(await page.locator('#runtime-recovery-directory').isVisible()).toBe(false);
 		expect(await page.locator('#save-recovery-settings').isVisible()).toBe(false);
+		// Four levels down, one breadcrumb names every ancestor; it replaces the Back
+		// link, which would only repeat its last ancestor.
+		const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb', exact: true });
+		expect(await breadcrumb.locator('ol > li').allInnerTexts()).toEqual([
+			'System',
+			'Backup and recovery',
+			'Automatic backups',
+			'Coverage and exclusions'
+		]);
+		expect(await breadcrumb.getByRole('link').allInnerTexts()).toEqual([
+			'System',
+			'Backup and recovery',
+			'Automatic backups'
+		]);
+		expect(await breadcrumb.locator('[aria-current="page"]').innerText()).toBe(
+			'Coverage and exclusions'
+		);
+		expect(await page.locator('#page-location').isVisible()).toBe(false);
+		expect(await page.locator('#recovery-coverage .detail-back').isVisible()).toBe(false);
+		for (const width of [1280, 320]) {
+			await page.setViewportSize({ width, height: 900 });
+			expect(
+				await page.evaluate(() => {
+					const trail = document.querySelector('#page-breadcrumb');
+					const box = trail.getBoundingClientRect();
+					return {
+						fits: document.documentElement.scrollWidth <= innerWidth && box.right <= innerWidth,
+						targets: [...trail.querySelectorAll('a')].every((link) => {
+							const rect = link.getBoundingClientRect();
+							return rect.height >= 44 && rect.width >= 44;
+						}),
+						text: [...trail.querySelectorAll('a, [aria-current]')].every(
+							(node) => parseFloat(getComputedStyle(node).fontSize) >= 14
+						)
+					};
+				})
+			).toEqual({ fits: true, targets: true, text: true });
+		}
+		await page.setViewportSize({ width: 1280, height: 900 });
+		// An ancestor link opens that ancestor; the trail shortens with the depth.
+		await breadcrumb.getByRole('link', { name: 'Automatic backups', exact: true }).click();
+		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe('/synthetic/draft');
+		expect(await breadcrumb.locator('ol > li').allInnerTexts()).toEqual([
+			'System',
+			'Backup and recovery',
+			'Automatic backups'
+		]);
+		await page.locator('[data-detail-target="recovery-coverage"]').click();
 		await page.locator('#runtime-recovery-paths').fill('/work/additional');
 		await page.locator('#runtime-recovery-sqlite').fill('/work/additional/state.sqlite');
-		await page.locator('#page-location button').click();
+		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
 		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe('/synthetic/draft');
 		await page.locator('[data-detail-target="recovery-expert"]').click();
 		await page.locator('#runtime-recovery-timeout').fill('3');
-		await page.locator('#page-location button').click();
+		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
 		await page.locator('#runtime-recovery-interval-unit').selectOption('60');
 		await page.locator('#runtime-recovery-interval').fill('1.5');
 		await page.setViewportSize({ width: 320, height: 900 });
@@ -431,7 +479,7 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 		await page.evaluate(() => (window.recoveryQa.waitSave = true));
 		await page.locator('#recovery-coverage button[type="submit"]').click();
 		await page.waitForFunction(() => !!window.recoveryQa.releaseSave);
-		await page.locator('#page-location button').click();
+		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
 		await page.locator('#runtime-recovery-directory').fill('/synthetic/newer-edit');
 		await page.evaluate(() => window.recoveryQa.releaseSave());
 		await idle();

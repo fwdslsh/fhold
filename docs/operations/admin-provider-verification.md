@@ -111,10 +111,10 @@ invalid credentials or readiness failure against an operator's live account.
 Start the selected instance normally and open it in the preview AppImage.
 
 1. Open **AI model**. The main card must identify the actual configured
-   default service/model. Saved sign-ins belong in the separate Connections
+   default service/model. Saved sign-ins belong in the separate Provider connections
    list, not a list of supposedly working accounts. No model request should run
    merely by opening the page. No JSON or memory/scheduler section should appear.
-2. Choose **Connections → Add connection**. Try a common shortcut, then catalog search for a
+2. Choose **Provider connections → Add provider connection**. Try a common shortcut, then catalog search for a
    service outside the shortcuts. Nonsense search must produce no unrelated
    choice. Saving an API key or completing native OAuth must lead to model
    selection, not a different application page or automatic default change.
@@ -126,7 +126,7 @@ Start the selected instance normally and open it in the preview AppImage.
    models or enter an exact model ID, then **Save setup & test response**. Test
    failure must distinguish a saved endpoint from a working response. Edit its
    URL/model and repeat. Saving alone must not select it as the default.
-5. From **Connections → Edit**, disable a non-default endpoint. Its definition and sign-in
+5. From **Provider connections → Edit**, disable a non-default endpoint. Its definition and sign-in
    must remain available; editing and explicitly re-enabling it must work.
    **Remove sign-in** inside the connection editor is separate and must leave endpoint settings and
    other services intact. The default service must be protected from either

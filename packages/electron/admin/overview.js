@@ -1,4 +1,4 @@
-import { known, isRunning, isHealthy } from './model.js';
+import { friendlyServiceName, known, isRunning, isHealthy } from './model.js';
 import { state } from './state.js';
 
 // A summary of existing observations only: opening Overview must not probe,
@@ -10,11 +10,13 @@ export function renderOverview(snapshot = state.currentSnapshot) {
 		...new Set([
 			...(known(snapshot?.deployment)?.warnings || []),
 			...(services || []).flatMap((service) =>
-				(service.warnings || []).map((warning) => `${service.name}: ${warning}`)
+				(service.warnings || []).map(
+					(warning) => `${friendlyServiceName(service.name)}: ${warning}`
+				)
 			),
 			...(services || [])
 				.filter((service) => isRunning(service) && !isHealthy(service))
-				.map((service) => `${service.name}: ${service.health}`),
+				.map((service) => `${friendlyServiceName(service.name)}: ${service.health}`),
 			...(snapshot?.services?.state === 'unavailable' ? ['Service status is unavailable.'] : []),
 			...(services?.some(
 				(service) =>

@@ -1,6 +1,6 @@
 // Placement is the only provider-specific part of the common installation wizard.
 import { state } from './state.js';
-import { byId, all, notice, operation, setOptions, setText } from './ui.js';
+import { byId, all, inlineValidation, notice, operation, setOptions, setText } from './ui.js';
 import { refresh } from './snapshot.js';
 import { targetKey } from './hosting.js';
 import { openPortableRestore } from './backup.js';
@@ -22,17 +22,6 @@ function installStage(stage) {
 				? 'Review installation'
 				: 'Install fhold'
 	);
-	const cloud = state.installOptions?.kind === 'azure-container-apps';
-	for (const [index, label] of (cloud
-		? ['Configure', 'Review', 'Install']
-		: ['Install', 'Connect', 'Ready']
-	).entries()) {
-		const step = byId('install-progress').children[index];
-		step.querySelector('bdi').textContent = label;
-		if (index === (cloud ? ['configure', 'review', 'outcome'].indexOf(stage) : 0))
-			step.setAttribute('aria-current', 'step');
-		else step.removeAttribute('aria-current');
-	}
 }
 
 function installationHost() {
@@ -74,6 +63,7 @@ function suggestCloudPlacement() {
 	if (!storage.value || storage.value === storage.dataset.suggestedName)
 		storage.value = storageName;
 	storage.dataset.suggestedName = storageName;
+	renderInstallOptionSummaries();
 }
 
 export function renderInstallPlacement() {
@@ -221,7 +211,7 @@ async function installationResult(result) {
 	setText(
 		'install-continuation-reference',
 		result.reference ||
-			'No continuation reference returned. Inspect the selected connection before retrying.'
+			'No continuation reference returned. Inspect the selected host before retrying.'
 	);
 	byId('install-continue').disabled = !result.reference;
 	byId('install-retry-step').hidden = !canRetryFailedStep(result);
@@ -289,9 +279,42 @@ export async function submitCloudInstall() {
 				state: 'unknown',
 				step: 'submission',
 				message:
-					'The installation response was lost. Reopen this connection to inspect saved progress before another attempt.'
+					'The installation response was lost. Reopen this host to inspect saved progress before another attempt.'
 			}
 		);
+	}
+}
+
+// Each option row repeats the values its panel holds, so leaving a panel shows
+// they were kept.
+function renderInstallOptionSummaries() {
+	const chosen = (id) =>
+		[...byId(id).options].find((option) => option.value === byId(id).value)?.textContent || '';
+	const value = (id) => byId(id).value.trim();
+	const mounts = byId('install-mounts').children.length;
+	const summaries = {
+		resources: [
+			value('install-region'),
+			byId('install-environment').value
+				? chosen('install-environment')
+				: value('install-environment-name') && `New environment ${value('install-environment-name')}`
+		],
+		backups: [
+			byId('install-storage').value
+				? chosen('install-storage')
+				: value('install-storage-name') && `New storage account ${value('install-storage-name')}`,
+			chosen('install-recovery')
+		],
+		mounts: [mounts ? `${mounts} shared ${mounts === 1 ? 'folder' : 'folders'}` : 'None'],
+		runtime: [
+			value('install-timezone'),
+			value('install-cpu') && `${value('install-cpu')} CPU`,
+			value('install-memory')
+		]
+	};
+	for (const [name, parts] of Object.entries(summaries)) {
+		const text = parts.filter(Boolean).join(' · ');
+		if (text) setText(`install-option-summary-${name}`, text);
 	}
 }
 
@@ -300,6 +323,8 @@ function showInstallOption(name, focus = false) {
 		panel.hidden = panel.dataset.installPanel !== name;
 	byId('install-cloud-options').hidden = !!name;
 	byId('install-options-back').hidden = !name;
+	byId('install-options-done').hidden = !name;
+	if (!name && state.installOptions?.kind === 'azure-container-apps') renderInstallOptionSummaries();
 	for (const id of [
 		'install-host-field',
 		'install-add-host',
@@ -346,7 +371,7 @@ function addMount() {
 	}
 	const remove = document.createElement('button');
 	remove.type = 'button';
-	remove.className = 'text-button';
+	remove.className = 'secondary';
 	remove.textContent = 'Remove folder';
 	remove.addEventListener('click', () => {
 		row.remove();
@@ -382,11 +407,13 @@ export function bindProvisioningEvents() {
 			notice('', 'success', { statusTarget: byId('install') });
 			showInstallOption(button.dataset.installOption, true);
 		});
-	byId('install-options-back').addEventListener('click', () => {
-		const name = all('[data-install-panel]').find((panel) => !panel.hidden)?.dataset.installPanel;
-		showInstallOption();
-		document.querySelector(`[data-install-option="${name}"]`)?.focus();
-	});
+	for (const id of ['install-options-back', 'install-options-done'])
+		byId(id).addEventListener('click', () => {
+			const name = all('[data-install-panel]').find((panel) => !panel.hidden)?.dataset.installPanel;
+			showInstallOption();
+			document.querySelector(`[data-install-option="${name}"]`)?.focus();
+		});
+	inlineValidation(byId('install-cloud-advanced'), byId('install-form'));
 	byId('install-add-mount').addEventListener('click', addMount);
 	byId('install-form').addEventListener('input', (event) => {
 		if (event.target.id !== 'install-cloud-confirm') invalidatePreview();

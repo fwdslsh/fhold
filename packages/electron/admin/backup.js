@@ -41,6 +41,7 @@ export function syncPortableRestore(snapshot = state.currentSnapshot) {
 		byId('restore-source').value = '';
 		byId('restore-preservation').replaceChildren();
 		byId('restore-summary').hidden = true;
+		byId('restore-warnings').hidden = true;
 		byId('data-result').value = '';
 	}
 	byId('begin-portable-restore').disabled =
@@ -141,11 +142,26 @@ export function renderRestorePlan(result, applied) {
 	} else {
 		title.textContent = `${result.copyCount} item${result.copyCount === 1 ? '' : 's'} ready to import.`;
 		detail.textContent = result.warnings.length
-			? `${result.warnings.length} warning${result.warnings.length === 1 ? '' : 's'} need review.`
+			? `${result.warnings.length} warning${result.warnings.length === 1 ? ' needs' : 's need'} review.`
 			: 'No conflicts or warnings were found.';
 		summary.className = 'inline-status success';
 	}
 	summary.append(title, detail);
+	// The warnings counted above are listed here, not only in the technical details.
+	const warnings = byId('restore-warnings');
+	warnings.replaceChildren();
+	warnings.hidden = applied || !result.warnings?.length;
+	if (!warnings.hidden) {
+		const heading = document.createElement('h3');
+		heading.textContent = 'Warnings to review';
+		const list = document.createElement('ul');
+		for (const warning of result.warnings) {
+			const item = document.createElement('li');
+			item.textContent = warning;
+			list.append(item);
+		}
+		warnings.append(heading, list);
+	}
 	const inventory = byId('restore-preservation');
 	inventory.replaceChildren();
 	for (const item of result.preservation) {
@@ -197,7 +213,7 @@ export function updateBackupScope() {
 		: 'Knowledge, workspace, selected settings and inactive task definitions. Conversations and remote sign-ins are not included.';
 	byId('backup-sensitive-options').hidden = full;
 	byId('backup-full-help').hidden = !full;
-	byId('export-backup').textContent = full ? 'Export entire instance' : 'Export selected content';
+	byId('export-backup').textContent = full ? 'Export entire assistant' : 'Export selected content';
 }
 
 export function invalidateInstanceRestorePreview() {
@@ -224,7 +240,7 @@ function updateInstanceRestoreFormat() {
 		'instance-restore-source-label',
 		checkpoint
 			? 'Assistant backup package folder on the selected host'
-			: 'Entire-instance export folder on this computer'
+			: 'Entire-assistant export folder on this computer'
 	);
 	setText(
 		'instance-restore-source-help',
@@ -241,8 +257,8 @@ function updateInstanceRestoreFormat() {
 	setText(
 		'instance-restore-safety',
 		checkpoint
-			? 'The Assistant keeps its identity and private state. Host settings, Guardian/Portal state and external drives are not restored. Containers stay stopped; review settings before starting. Keep the original writers stopped.'
-			: 'The saved name, ports, sign-ins and active schedules are retained. Containers stay stopped. Never run the original and restored copies together. External drives and backup storage need separate protection.'
+			? 'The Assistant keeps its identity and private state. Host settings, Guardian/Portal state and external drives are not restored. The assistant stays stopped; review settings before starting. Keep the original writers stopped.'
+			: 'The saved name, ports, sign-ins and active schedules are retained. The assistant stays stopped. Never run the original and restored copies together. External drives and backup storage need separate protection.'
 	);
 	invalidateInstanceRestorePreview();
 }
@@ -335,6 +351,7 @@ function showImportTaskChoice() {
 	byId('instance-import-review').hidden = true;
 	byId('instance-import-progress').hidden = true;
 	byId('instance-restore-back').hidden = true;
+	byId('import-choice-back').hidden = true;
 	for (const note of all(
 		'#instance-import-section [data-install-requirements], #instance-import-section [data-setup-location]'
 	))
@@ -440,7 +457,7 @@ export function bindInstanceRestoreEvents() {
 		const { sourceHome, targetHome } = choices;
 		const checkpoint = choices.format === 'checkpoint';
 		const result = await operation(
-			checkpoint ? 'Previewing Assistant backup package' : 'Previewing entire-instance export',
+			checkpoint ? 'Previewing Assistant backup package' : 'Previewing entire-assistant export',
 			async () => {
 				await prepareSetupTarget(
 					state.installConnection?.kind === 'ssh-docker'
@@ -543,7 +560,7 @@ export function bindInstanceRestoreEvents() {
 		if (!commitSetupTask()) return;
 		const checkpoint = choices.format === 'checkpoint';
 		const result = await operation(
-			checkpoint ? 'Importing Assistant backup package' : 'Importing entire-instance export',
+			checkpoint ? 'Importing Assistant backup package' : 'Importing entire-assistant export',
 			() =>
 				checkpoint
 					? state.api.operation(
@@ -562,13 +579,13 @@ export function bindInstanceRestoreEvents() {
 							{ sourceHome, apply: true, previewDigest: preview.digest },
 							{ confirmed: true }
 						),
-			'Assistant imported. Containers remain stopped; review settings before starting.',
+			'Assistant imported. It stays stopped; review settings before starting.',
 			{ statusTarget: byId('apply-instance-restore') }
 		);
 		if (!result) return;
 		invalidateInstanceRestorePreview();
 		await refresh();
-		notice('Assistant imported. Containers remain stopped; review settings before starting.');
+		notice('Assistant imported. It stays stopped; review settings before starting.');
 		byId('view-title').focus();
 	});
 }
@@ -603,7 +620,7 @@ export function bindBackupEvents() {
 		const full = byId('backup-scope').value === 'instance';
 		if (full && !(await state.api.confirmRestart('instance-export'))) return;
 		const result = await operation(
-			full ? 'Exporting entire instance' : 'Exporting portable content',
+			full ? 'Exporting entire assistant' : 'Exporting selected content',
 			() =>
 				state.api.operation(
 					'data.backup',
@@ -621,7 +638,7 @@ export function bindBackupEvents() {
 					{ confirmed: full }
 				),
 			full
-				? 'Entire instance exported, including conversations. Containers remain stopped.'
+				? 'Entire assistant exported, including conversations. Containers remain stopped.'
 				: 'Export created. Native conversation history is not included.',
 			{ statusTarget: byId('backup-form') }
 		);
@@ -632,7 +649,7 @@ export function bindBackupEvents() {
 		byId('backup-summary').replaceChildren();
 		const title = document.createElement('strong');
 		title.textContent = full
-			? `${result.entryCount} full-instance items exported.`
+			? `${result.entryCount} entire-assistant items exported.`
 			: `${result.files.length} portable file${result.files.length === 1 ? '' : 's'} exported.`;
 		const detail = document.createElement('span');
 		detail.textContent = full
@@ -667,7 +684,8 @@ export function bindBackupEvents() {
 		const result = await operation(
 			'Previewing import',
 			() => state.api.operation('data.restoreData', restoreInput(false)),
-			'Import preview is ready for review.'
+			// The review that replaces the form is the result; no second notice under it.
+			''
 		);
 		if (!result) return;
 		if (signature !== restoreSignature()) {

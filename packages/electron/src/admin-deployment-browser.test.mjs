@@ -107,7 +107,13 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		expect(await page.locator('#deployment-keepalive-mode').inputValue()).toBe('off');
 		expect(await page.locator('#deployment-keepalive-auth').inputValue()).toBe('opencode');
 		expect(await page.locator('#keepalive-connection-fields').isVisible()).toBe(false);
-		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(false);
+		// The footer is always present; Save waits for an unsaved change.
+		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(true);
+		expect(await page.locator('#keepalive-edit-form [type=submit]').isDisabled()).toBe(true);
+		expect(await page.locator('#keepalive-edit-form [type=submit]').innerText()).toBe('Save changes');
+		expect(
+			await page.getByRole('button', { name: 'Cancel', exact: true }).and(page.locator('#keepalive-edit-form button')).isEnabled()
+		).toBe(true);
 		// A response must preserve even edits made after the refresh began.
 		let releaseInspection;
 		inspectionGate = new Promise((resolve) => {
@@ -144,10 +150,10 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		});
 		expect(config.assistant.keepalive.mode).toBe('off');
 		expect(calls.some((call) => call.name === 'apply')).toBe(false);
-		expect(await page.locator('#keepalive-edit-form [data-draft-action]').first().isVisible()).toBe(
-			false
+		expect(await page.locator('#keepalive-edit-form [data-draft-action]').first().isDisabled()).toBe(
+			true
 		);
-		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(false);
+		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(true);
 		expect(await page.locator('#discard-keepalive').isVisible()).toBe(true);
 		await page.locator('#deployment-keepalive-url').fill('https://original.example/api/info');
 		await page.locator('#deployment-keepalive-mode').selectOption('off');
@@ -247,5 +253,138 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 	} finally {
 		await renderer.close();
 		rmSync(temporary, { recursive: true, force: true });
+	}
+}, 30000);
+
+// Review fixes for System: problem states in words with a mark, one title for the
+// image page and its row, a timezone chosen from the runtime's list, and a retry
+// beside a failed read.
+it('names stopped and unhealthy services, validates the timezone and retries a failed read', async () => {
+	const bootstrap = `
+import {state} from './state.js';
+import {bindUiEvents,showView} from './ui.js';
+import {render} from './snapshot.js';
+import {bindConfigurationEvents} from './configuration.js';
+import {bindRuntimeEvents} from './runtime.js';
+import {openDetail} from './navigation.js';
+const known=value=>({state:'known',value});
+const ready={support:'supported',availability:{state:'ready'}};
+const snapshot={identity:{ref:{kind:'local-docker',homeDir:'/synthetic/system'},name:'Sample',location:'/synthetic/system'},lifecycle:known('ready'),deployment:known({warnings:[]}),pendingChanges:known({pending:false}),
+services:known([{name:'assistant',state:'exited'},{name:'guardian',state:'running',health:'unhealthy'},{name:'discord',state:'running',health:'healthy'},{name:'slack',state:'running',health:'starting'}]),
+operations:Object.fromEntries(['host.deployment.inspect','host.deployment.prepare'].map(key=>[key,ready])),
+agent:{access:{state:'not-inspected'}},apps:{config:known({credentials:{},portalMappings:{discord:{users:{}},slack:{users:{}}},portalSecrets:{discord:{},slack:{}}}),connections:{state:'not-inspected'},status:{state:'not-inspected'}},data:{},docker:{homeDir:'/synthetic/system',configPath:'/synthetic/system/state/stack.json'}};
+const deployment={environment:{FH_TIMEZONE:'UTC',FH_SCHEDULER_ENABLED:'1'},containers:[{name:'assistant',image:'fhold:1.0.0'}],unavailable:{availability:'Use Start and Stop on this host.'}};
+window.qa={state,open:openDetail,failRead:true,reads:0,patches:[]};
+state.api={snapshot:async()=>snapshot,confirmRestart:async()=>false,operation:async(name,input)=>{
+if(name==='host.deployment.inspect'){window.qa.reads++;if(window.qa.failRead)throw Error('Saved service settings could not be read.');return structuredClone(deployment);}
+if(name==='host.deployment.prepare'){window.qa.patches.push(input);return structuredClone(deployment);}
+throw Error('Unexpected '+name);}};
+bindUiEvents();bindConfigurationEvents();bindRuntimeEvents();render(snapshot);showView('system');window.ready=true;`;
+	const renderer = await launchAdminRenderer(bootstrap);
+	const errors = [];
+	try {
+		const page = await renderer.browser.newPage({ viewport: { width: 1280, height: 800 } });
+		page.setDefaultTimeout(5000);
+		page.on('pageerror', (error) => errors.push(error.message));
+		await page.goto(renderer.url);
+		await page.waitForFunction(() => window.ready);
+		const idle = () => page.waitForFunction(() => document.body.dataset.busy === 'false');
+
+		// The index row and its page share one title before any settings are read.
+		const imageRow = page.locator('[data-detail-target=deployment-image-settings]');
+		expect(await imageRow.locator('strong').innerText()).toBe('Container images');
+		expect(
+			await page.locator('#deployment-image-settings h2').evaluate((node) => node.textContent)
+		).toBe('Container images');
+		expect(
+			await page.locator('[data-detail-target=deployment-edition] span').innerText()
+		).not.toContain('AIO');
+		expect(
+			(await page.locator('[data-detail-target=recent-logs] span').innerText()).length
+		).toBeGreaterThan(0);
+
+		// Problem states are worded, toned and marked at least as strongly as Healthy.
+		await page.locator('[data-detail-target=runtime-services]').click();
+		const badges = await page.locator('#services .service').evaluateAll((rows) =>
+			rows.map((row) => {
+				const badge = row.querySelector('.status-badge');
+				const mark = getComputedStyle(badge, '::before');
+				return {
+					name: row.querySelector('strong').textContent,
+					text: badge.textContent,
+					tone: badge.className.replace('status-badge ', ''),
+					mark: mark.content === 'none' ? 0 : parseFloat(mark.width)
+				};
+			})
+		);
+		expect(badges).toEqual([
+			{ name: 'Personal Assistant', text: 'Stopped', tone: 'warning', mark: 18 },
+			{ name: 'Protected access', text: 'Unhealthy', tone: 'warning', mark: 18 },
+			{ name: 'Discord', text: 'Healthy', tone: 'success', mark: 6 },
+			{ name: 'Slack', text: 'Starting', tone: 'neutral', mark: 0 }
+		]);
+		expect(await page.locator('#services').innerText()).not.toMatch(/exited|unhealthy|running/);
+
+		// A failed read on Remote workers shows one error and a retry beside it.
+		await page.locator('#page-location').getByRole('button', { name: 'Back to System' }).click();
+		await page.locator('[data-detail-target=deployment-workers]').click();
+		await idle();
+		expect(await page.locator('#deployment-workers [role=alert]:visible').allInnerTexts()).toEqual([
+			'Saved service settings could not be read.'
+		]);
+		expect(await page.locator('#workers-retry').isVisible()).toBe(true);
+
+		// A failed read on Scheduling shows one error and a retry beside it.
+		await page.locator('#page-location').getByRole('button', { name: 'Back to System' }).click();
+		await page.locator('[data-detail-target=deployment-scheduling]').click();
+		await idle();
+		expect(await page.locator('#deployment-scheduling [role=alert]:visible').allInnerTexts()).toEqual([
+			'Saved service settings could not be read.'
+		]);
+		expect(await page.locator('#scheduling-edit-form').isVisible()).toBe(false);
+		await page.evaluate(() => {
+			window.qa.failRead = false;
+		});
+		await page.locator('#scheduling-retry').click();
+		await idle();
+		// One failed read on each of the two pages above, then this retry.
+		expect(await page.evaluate(() => window.qa.reads)).toBe(3);
+		expect(await page.locator('#scheduling-retry').isVisible()).toBe(false);
+		expect(await page.locator('#workers-retry-row').isHidden()).toBe(true);
+		expect(await page.locator('#deployment-scheduling [role=alert]:visible').count()).toBe(0);
+		expect(await page.locator('#scheduling-edit-form').isVisible()).toBe(true);
+
+		// The timezone comes from the runtime's IANA list and is checked before saving.
+		const timezone = page.locator('#deployment-timezone');
+		expect(await timezone.inputValue()).toBe('UTC');
+		expect(await timezone.getAttribute('list')).toBe('deployment-timezone-options');
+		expect(
+			await page.evaluate(() =>
+				[...document.querySelectorAll('#deployment-timezone-options option')].some(
+					(option) => option.value === 'America/Chicago'
+				)
+			)
+		).toBe(true);
+		for (const wrong of ['Chicago', 'america/chicago', '+05:00', 'America/Chicgo']) {
+			await timezone.fill(wrong);
+			expect(await timezone.evaluate((field) => field.validity.valid)).toBe(false);
+		}
+		await page.locator('#scheduling-edit-form [type=submit]').click();
+		expect(await page.evaluate(() => window.qa.patches)).toEqual([]);
+		// The message stays under the field until the value is corrected.
+		expect(await page.locator('#deployment-timezone-error').textContent()).toContain(
+			'Choose a timezone from the list'
+		);
+		await timezone.fill('America/Chicago');
+		expect(await timezone.evaluate((field) => field.validity.valid)).toBe(true);
+		expect(await page.locator('#deployment-timezone-error').isHidden()).toBe(true);
+		await page.locator('#scheduling-edit-form [type=submit]').click();
+		await idle();
+		expect(await page.evaluate(() => window.qa.patches.map((patch) => patch.environment))).toEqual([
+			{ FH_TIMEZONE: 'America/Chicago' }
+		]);
+		expect(errors).toEqual([]);
+	} finally {
+		await renderer.close();
 	}
 }, 30000);

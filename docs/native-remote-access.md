@@ -288,9 +288,8 @@ See [Codex's hook trust model](https://learn.chatgpt.com/docs/hooks#review-and-t
 
 ## Toggles, recovery, and trust
 
-In Admin, open **Apps → Claude → Claude remote connection** and choose
-**Set up remote connection**,
-or **Apps → Codex → Set up Codex**. Confirm trusted workspace access and select
+In Admin, open **Apps → Claude Code** or **Apps → Codex** and choose
+**Sign in & set up**. Confirm trusted workspace access and select
 **Continue**. Codex uses workspace-write by default; read-only and explicit
 container isolation are under **Advanced settings**. The latter explains full
 container access before you confirm trust. The browser handles account login;

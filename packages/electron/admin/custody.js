@@ -1,7 +1,7 @@
 import { instanceCapability } from './instance-presentation.js';
 import { navigationOrigin, openDetail, renderLocation, returnToNavigation } from './navigation.js';
 import { state } from './state.js';
-import { byId, formDraft, operation, setFormClean } from './ui.js';
+import { byId, formDraft, message, notice, operation, setFormClean } from './ui.js';
 
 let review;
 let returnControl;
@@ -20,14 +20,21 @@ function renderPage(page, { focus = true } = {}) {
 	byId('custody-task-revision').textContent = revisionFrom
 		? `Revising ${revisionFrom}. Choose a new task name and its credential. The original task and approval stay unchanged.`
 		: '';
+	byId('custody-task-heading').textContent = revisionFrom
+		? `New revision of ${revisionFrom}`
+		: 'New task draft';
+	byId('custody-task-form').dataset.title = byId('custody-task-heading').textContent;
 	if (page !== 'secret') byId('custody-secret-value').value = '';
 	for (const node of byId('custody-forms').querySelectorAll('[data-custody-page]'))
 		node.hidden = node.dataset.custodyPage !== page;
 	byId('custody-review-heading').textContent = review?.name
 		? `Review ${review.name}`
 		: 'Review task access';
+	// The breadcrumb names the page by its title; keep it equal to the heading.
+	byId('custody-review-panel').dataset.title = byId('custody-review-heading').textContent;
 	byId('custody-load-actions').hidden = page !== 'list';
 	byId('custody-status').hidden = page !== 'list';
+	if (page !== 'list') byId('custody-retry-row').hidden = true;
 	if (focus) {
 		const target =
 			page === 'list' && returnControl?.isConnected
@@ -70,11 +77,27 @@ export function resetCustody() {
 	for (const field of ['command', 'definition']) byId(`custody-review-${field}`).textContent = '';
 	byId('custody-reviewed').checked = false;
 	byId('custody-approve').disabled = true;
-	byId('custody-status').textContent = 'Load private task access to inspect this instance.';
+	setStatus('Load private task access to inspect this assistant.');
 	byId('custody-forms').hidden = true;
 	byId('custody-review-panel').hidden = true;
 	returnControl = undefined;
 	renderPage('list', { focus: false });
+}
+// One status line: the shared loading mark, the shared error note with a retry,
+// or plain supporting text.
+function setStatus(text, tone = 'help-text') {
+	const status = byId('custody-status');
+	status.textContent = text;
+	status.className = tone;
+	status.setAttribute('role', tone === 'error-note' ? 'alert' : 'status');
+	status.hidden = !text;
+	// The retry control stays in place, disabled, while its own read runs.
+	if (tone !== 'loading-status') byId('custody-retry-row').hidden = tone !== 'error-note';
+}
+function renderApproval() {
+	byId('custody-approve').disabled = !byId('custody-reviewed').checked;
+	byId('custody-approve-help').hidden =
+		byId('custody-approve').hidden || !byId('custody-approve').disabled;
 }
 function renderReview(value) {
 	review = value;
@@ -95,6 +118,7 @@ function renderReview(value) {
 		: 'Not approved.';
 	byId('custody-revoke').hidden = !value.approved;
 	byId('custody-approve').hidden = value.approved;
+	renderApproval();
 	byId('custody-revision-note').hidden = !revisionFrom;
 	byId('custody-revision-note').textContent = revisionFrom
 		? `This is a separate task. After verifying it, return to ${revisionFrom} and revoke its approval if it is no longer needed.`
@@ -154,30 +178,53 @@ export async function restoreCustodyReview(name) {
 	if (result?.review?.name === name) renderReview(result.review);
 }
 
-function unavailable(message) {
+function unavailable(message, tone) {
 	byId('custody-forms').hidden = true;
 	byId('custody-task-list').replaceChildren();
 	review = undefined;
 	delete byId('custody-review-panel').dataset.reviewTask;
 	byId('custody-review-panel').hidden = true;
-	byId('custody-status').textContent = message;
-	byId('custody-status').hidden = false;
+	setStatus(message, tone);
 }
 async function load({ quiet = false } = {}) {
 	const capability = instanceCapability('agent.custody');
 	if (!capability.supported) {
-		unavailable(capability.reason || 'Private tasks are unavailable for this assistant.');
+		unavailable(
+			capability.reason || 'Private tasks are unavailable for this assistant.',
+			'capability-note'
+		);
 		return;
 	}
-	const result = await invoke({ action: 'inspect' }, false, { quiet });
+	if (byId('custody-forms').hidden) setStatus('Loading private tasks…', 'loading-status');
+	let failure = '';
+	const statusTarget = byId('custody-panel');
+	const result = await operation(
+		'Reading private task access',
+		async () => {
+			try {
+				return await state.api.operation(
+					'agent.custody',
+					{ action: 'inspect' },
+					{ confirmed: false }
+				);
+			} catch (error) {
+				failure = message(error);
+				throw error;
+			}
+		},
+		'Private task access loaded.',
+		{ quiet, statusTarget }
+	);
 	if (!result) {
-		unavailable('Private tasks could not be loaded. Refresh to try again.');
+		// One error with its retry, in place of the list.
+		notice('', 'success', { statusTarget });
+		unavailable(`Private tasks could not be loaded. ${failure}`.trim(), 'error-note');
 		return;
 	}
-	byId('custody-status').textContent =
-		result.reason ||
-		(result.enabled ? '' : 'Private tasks are not enabled on this assistant.');
-	byId('custody-status').hidden = !byId('custody-status').textContent;
+	if (document.activeElement === byId('custody-retry')) byId('custody-heading').focus();
+	setStatus(
+		result.reason || (result.enabled ? '' : 'Private tasks are not enabled on this assistant.')
+	);
 	byId('custody-forms').hidden = !result.enabled;
 	if (!result.enabled) renderReview(undefined);
 	byId('custody-task-list').replaceChildren();
@@ -208,7 +255,7 @@ async function load({ quiet = false } = {}) {
 		if (result.grants?.includes(name)) {
 			const revoke = document.createElement('button');
 			revoke.type = 'button';
-			revoke.className = 'text-button danger';
+			revoke.className = 'secondary danger';
 			revoke.textContent = 'Revoke';
 			revoke.setAttribute('aria-label', `Revoke ${name}`);
 			revoke.addEventListener('click', async () => {
@@ -244,7 +291,7 @@ export function bindCustodyEvents() {
 	discard.type = 'button';
 	discard.id = 'custody-task-discard';
 	discard.className = 'secondary';
-	discard.textContent = 'Discard draft';
+	discard.textContent = 'Cancel';
 	discard.addEventListener('click', () => {
 		if (state.operationInFlight) return;
 		clearTask();
@@ -279,7 +326,6 @@ export function bindCustodyEvents() {
 		// The native review exposes the exact task text, not a parsed credential API.
 		// Ask for the public credential name rather than interpreting its YAML here.
 		showPage('task');
-		byId('custody-task-heading').textContent = `New revision of ${review.name}`;
 		byId('custody-task-name').focus();
 	});
 	byId('custody-panel').addEventListener('detail-open', (event) => {
@@ -303,10 +349,15 @@ export function bindCustodyEvents() {
 			showPage(page);
 		});
 	byId('custody-approve').disabled = true;
-	byId('custody-reviewed').addEventListener('change', () => {
-		byId('custody-approve').disabled = !byId('custody-reviewed').checked;
-	});
+	byId('custody-reviewed').addEventListener('change', renderApproval);
 	byId('custody-load').addEventListener('click', load);
+	byId('custody-retry').addEventListener('click', load);
+	byId('custody-secret-cancel').addEventListener('click', () => {
+		if (state.operationInFlight) return;
+		byId('custody-secret-name').value = '';
+		showPage('list');
+		if (returnControl?.isConnected) returnControl.focus();
+	});
 	byId('custody-secret-form').addEventListener('submit', async (event) => {
 		event.preventDefault();
 		if (state.operationInFlight) return;

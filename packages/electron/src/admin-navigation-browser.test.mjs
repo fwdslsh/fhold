@@ -101,6 +101,10 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 			renderConnectionStatus(value);
 		});
 		expect(await page.locator('#overview-opencode-link').isVisible()).toBe(false);
+		// Stopped is a problem state on Apps too: the same warning tone as Services.
+		expect(
+			await page.evaluate(() => document.getElementById('opencode-connection-status').className)
+		).toBe('status-badge warning');
 		await page.evaluate(async () => {
 			const { renderConnectionStatus } = await import('./connections.js');
 			const value = structuredClone(window.qa.snapshot);
@@ -181,9 +185,18 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 			if (width < 900) {
 				expect(
 					await page.evaluate(() => {
+						// Narrow windows keep the sidebar as an icon rail beside the workspace.
 						const nav = document.querySelector('#primary-nav').getBoundingClientRect();
 						const workspace = document.querySelector('.workspace').getBoundingClientRect();
-						return workspace.bottom <= nav.top && nav.bottom <= innerHeight + 1;
+						const items = [...document.querySelectorAll('#primary-nav .nav-item')];
+						return (
+							nav.right <= workspace.left &&
+							nav.bottom <= innerHeight + 1 &&
+							items.every((item) => {
+								const box = item.getBoundingClientRect();
+								return box.width >= 44 && box.height >= 44 && !!item.title;
+							})
+						);
 					})
 				).toBe(true);
 			}
@@ -343,9 +356,19 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		await page.locator('#load-logs').click();
 		await page.waitForFunction('window.qa.logAttempts===2');
 		expect(await page.locator('#logs-scope').textContent()).toContain('Previous output');
-		expect(await page.locator('#recent-logs [data-action-status]').textContent()).toContain(
-			'Log connection failed'
+		// One error with its retry; the earlier output stays in place.
+		expect(await page.locator('#logs-error-message').textContent()).toBe(
+			'Logs could not be loaded. Log connection failed'
 		);
+		expect(await page.locator('#recent-logs [role=alert]:visible').count()).toBe(1);
+		expect(await page.locator('#logs').isVisible()).toBe(true);
+		await page.evaluate(() => {
+			window.qa.failLogs = false;
+		});
+		await page.locator('#retry-logs').click();
+		await page.waitForFunction('window.qa.logAttempts===3');
+		await page.waitForFunction(() => document.querySelector('#logs-error').hidden);
+		expect(await page.locator('#logs').inputValue()).toContain('Synthetic service output');
 		await page.evaluate(() => {
 			void window.qa.slow();
 		});
@@ -370,15 +393,23 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		expect(await page.evaluate(() => window.qa.knowledgeAttempts)).toBe(2);
 		await page.setViewportSize({ width: 320, height: 844 });
 		await page.evaluate(() => document.fonts.ready);
+		// The icon rail keeps every destination's name for assistive technology and
+		// as a tooltip; no navigation text is rendered below 14px.
 		expect(
-			await page
-				.locator('#primary-nav [data-view="knowledge"] > span:not(.nav-icon)')
-				.evaluate(
-					(label) =>
-						label.getBoundingClientRect().height <=
-						parseFloat(getComputedStyle(label).lineHeight) + 1
+			await page.evaluate(() =>
+				[...document.querySelectorAll('#primary-nav .nav-item')].map(
+					(button) => button.getAttribute('aria-label') || button.textContent.trim()
 				)
-		).toBe(true);
+			)
+		).toEqual(['Overview', 'AI model', 'Knowledge', 'Apps', 'System']);
+		expect(
+			await page.evaluate(() =>
+				[...document.querySelectorAll('#primary-nav .nav-item')].map((button) => button.title)
+			)
+		).toEqual(['Overview', 'AI model', 'Knowledge', 'Apps', 'System']);
+		expect(await page.getByRole('button', { name: 'Knowledge', exact: true }).isVisible()).toBe(
+			true
+		);
 		await page.evaluate(() => {
 			document.documentElement.style.fontSize = '32px';
 		});
@@ -393,20 +424,23 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		).toBe(true);
 		await page.waitForFunction(
 			() =>
-				document.querySelector('.workspace').getBoundingClientRect().bottom <=
-				document.querySelector('#primary-nav').getBoundingClientRect().top
+				document.querySelector('#primary-nav').getBoundingClientRect().right <=
+				document.querySelector('.workspace').getBoundingClientRect().left
 		);
 		expect(
-			await page.evaluate(() =>
-				[...document.querySelectorAll('#primary-nav .nav-item')].every((button) => {
-					const rect = button.getBoundingClientRect();
-					const text = button.querySelector('span:not(.nav-icon)').getBoundingClientRect();
-					return (
-						text.left >= rect.left &&
-						text.right <= rect.right &&
-						button.scrollWidth <= button.clientWidth
-					);
-				})
+			await page.evaluate(
+				() =>
+					document.documentElement.scrollWidth <= innerWidth &&
+					[...document.querySelectorAll('#primary-nav .nav-item')].every((button) => {
+						const rect = button.getBoundingClientRect();
+						const icon = button.querySelector('.nav-icon').getBoundingClientRect();
+						return (
+							rect.width >= 44 &&
+							rect.height >= 44 &&
+							icon.left >= rect.left &&
+							icon.right <= rect.right
+						);
+					})
 			)
 		).toBe(true);
 		// Settings is a round trip from the current task, not a fresh visit to its

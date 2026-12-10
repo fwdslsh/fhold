@@ -416,6 +416,10 @@ class Control {
 	reportValidity() {
 		return true;
 	}
+	validationMessage = '';
+	setCustomValidity(message: string) {
+		this.validationMessage = message;
+	}
 	reset() {
 		for (const child of this.children) {
 			child.value = '';
@@ -1243,7 +1247,7 @@ describe('Admin static security boundary', () => {
 		updateBackupScope();
 		expect(control('backup-full-help').hidden).toBe(false);
 		expect(control('backup-sensitive-options').hidden).toBe(true);
-		expect(control('export-backup').textContent).toBe('Export entire instance');
+		expect(control('export-backup').textContent).toBe('Export entire assistant');
 		expect(control('backup-scope-help').textContent).toContain('All writers must remain stopped');
 		let exported = false;
 		state.api = {
@@ -1302,6 +1306,22 @@ describe('Admin static security boundary', () => {
 		expect(control('instance-import-review').hidden).toBe(true);
 		expect(control('instance-import-choices').hidden).toBe(false);
 		await cancelSetupTask();
+	});
+	it('gives every backup settings page the shared Cancel and Save changes footer', () => {
+		const start = html.indexOf('<form id="runtime-recovery-form"');
+		const form = html.slice(start, html.indexOf('</form>', start));
+		const footers = [...form.matchAll(/<div class="form-actions[^>]*>(.*?)<\/div>/g)].map((match) =>
+			[...match[1].matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map((button) => [
+				button[2],
+				/\sdata-draft-action\b/.test(button[1])
+			])
+		);
+		expect(footers).toHaveLength(3);
+		for (const footer of footers)
+			expect(footer).toEqual([
+				['Cancel', false],
+				['Save changes', true]
+			]);
 	});
 	it('keeps the storage connection string in a password field', () => {
 		expect(html).toContain('id="runtime-recovery-connection-string" type="password"');
@@ -2064,7 +2084,7 @@ describe('Admin static security boundary', () => {
 		control('remote-sandbox').listeners.get('change')?.({});
 		expect(control('remote-sandbox-help').textContent).toContain('every file, credential');
 		expect(control('remote-sandbox-help').textContent).toContain(
-			'Task permissions follow the instance policy'
+			'Task permissions follow the assistant’s policy'
 		);
 		expect(control('remote-trust').checked).toBe(false);
 		control('remote-sandbox').value = 'workspace-write';
@@ -2080,7 +2100,10 @@ describe('Admin static security boundary', () => {
 				)
 			);
 		expect(html).toContain('<h2 tabindex="-1" class="task-title">Claude Desktop</h2>');
-		expect(html).toMatch(/id="claude-fields"[^>]*data-navigation="Claude"/);
+		// Claude Desktop and Claude Code are rows of the Apps index, not of a Claude hub.
+		expect(html).not.toContain('data-navigation="Claude"');
+		for (const id of ['claude-desktop-page', 'claude-remote-page'])
+			expect(html).toMatch(new RegExp(`<section id="${id}" data-navigation-group="Clients"`));
 		expect(html).toContain('data-title="Claude Code"');
 		for (const tool of ['claude', 'codex']) {
 			const button = new Control();
@@ -2117,7 +2140,7 @@ describe('Admin static security boundary', () => {
 		button.listeners.get('click')?.({});
 		expect(control('remote-dialog').open).toBe(true);
 		expect(control('remote-heading').textContent).toBe(
-			'Set up Claude remote connection (experimental)'
+			'Set up Claude remote access (experimental)'
 		);
 		expect(control('remote-trust').checked).toBe(false);
 		expect(control('remote-sandbox-field').hidden).toBe(true);
@@ -2607,7 +2630,7 @@ describe('Admin instance picker and automatic status', () => {
 		expect(await changeSetupHost('install-host', false, false)).toBe(false);
 		expect(options).toBe(0);
 		expect(state.installConnection.id).toBe('local');
-		expect(control('notice-message').textContent).toContain('instance folders');
+		expect(control('notice-message').textContent).toContain('keeps assistants in folders');
 	});
 	it('waits for an automatic status read before switching and disables the picker while busy', async () => {
 		state.currentSnapshot = emptySnapshot();
@@ -3008,16 +3031,22 @@ describe('Admin instance picker and automatic status', () => {
 		const snapshot = {
 			...runtimeSnapshot()
 		};
-		for (const [services, label] of [
-			[[{ name: 'assistant', state: 'running', health: 'healthy' }], 'Running'],
-			[[{ name: 'assistant', state: 'running', health: 'unhealthy' }], 'Needs attention'],
-			[[{ name: 'assistant', state: 'exited', health: '' }], 'Stopped'],
-			[[{ name: 'assistant', state: 'stopped', health: '' }], 'Stopped'],
-			[[{ name: 'assistant', state: 'restarting', health: '' }], 'Needs attention'],
-			[[], 'Stopped']
+		// A stopped or unhealthy assistant carries the warning tone, as on Services.
+		for (const [services, label, tone] of [
+			[[{ name: 'assistant', state: 'running', health: 'healthy' }], 'Running', 'success'],
+			[
+				[{ name: 'assistant', state: 'running', health: 'unhealthy' }],
+				'Needs attention',
+				'warning'
+			],
+			[[{ name: 'assistant', state: 'exited', health: '' }], 'Stopped', 'warning'],
+			[[{ name: 'assistant', state: 'stopped', health: '' }], 'Stopped', 'warning'],
+			[[{ name: 'assistant', state: 'restarting', health: '' }], 'Needs attention', 'warning'],
+			[[], 'Stopped', 'warning']
 		] as const) {
 			renderServices(withServices(snapshot, [...services]));
 			expect(control('assistant-summary').textContent).toBe(label);
+			expect(control('assistant-summary').className).toBe(`status-badge ${tone}`);
 			expect(control('assistant-summary').textContent).not.toContain('ready');
 		}
 		renderServices({
@@ -3449,6 +3478,10 @@ describe('Admin runtime recovery controls', () => {
 			'data.recovery.setCredential': unsupported('This instance uses an identity instead.')
 		};
 		renderRecovery(snapshot);
+		// Save waits for an edit, as in every other editor.
+		expect(control('save-recovery-settings').disabled).toBe(true);
+		state.dirtyForms.add('runtime-recovery-form');
+		updateRecoveryFields();
 		expect(control('save-recovery-settings').disabled).toBe(false);
 		expect(control('inspect-recovery').disabled).toBe(false);
 		expect(control('initialize-recovery').disabled).toBe(true);
@@ -3544,6 +3577,9 @@ describe('Admin runtime recovery controls', () => {
 		await control('inspect-recovery').listeners.get('click')?.({});
 		expect(actions).toEqual(['inspect']);
 		expect(control('runtime-recovery-form').hidden).toBe(false);
+		expect(control('save-recovery-settings').disabled).toBe(true);
+		state.dirtyForms.add('runtime-recovery-form');
+		updateRecoveryFields();
 		expect(control('save-recovery-settings').disabled).toBe(false);
 		expect(control('runtime-recovery-details').value).toContain('selection');
 	});
@@ -4460,9 +4496,9 @@ describe('Admin renderer behavior', () => {
 
 	it('routes app shortcuts to Connections; browser tests verify the dedicated editor', () => {
 		state.currentSnapshot = normalizedSnapshot();
-		showConnectionApp('claude');
+		showConnectionApp('codex');
 		expect(state.currentView).toBe('connections');
-		expect(html).toContain('<section id="claude-connection"');
+		expect(html).not.toContain('id="claude-connection"');
 		expect(control('opencode-connection').open).toBe(false);
 		showConnectionApp('not-an-app');
 		expect(state.currentView).toBe('connections');
@@ -4587,8 +4623,8 @@ describe('Admin renderer behavior', () => {
 			}
 		};
 		renderRemoteStatus(snapshot);
-		expect(control('codex-remote-status').textContent).toContain('Unavailable for this instance');
-		expect(control('claude-remote-status').textContent).toBe('Unavailable for this instance');
+		expect(control('codex-remote-status').textContent).toContain('Unavailable for this assistant');
+		expect(control('claude-remote-status').textContent).toBe('Unavailable for this assistant');
 	});
 
 	it('exposes remote startup disable without treating pending intent as worker status', () => {

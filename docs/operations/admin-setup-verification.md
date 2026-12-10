@@ -8,7 +8,7 @@ or Overview, or treat an axe pass as visual approval.
 
 **Settings** on Welcome, the sidebar and the error view opens
 the app's own settings page, without changing the selected instance or its
-drafts. Host connections now live on this page, not in a modal or the instance
+drafts. Hosts now live on this page, not in a modal or the instance
 picker. Add/Edit/Check/Remove retain their native
 backends. Save stays on the page; Open explicitly returns to instance discovery.
 Returning from Settings leaves the prior page and all running agents alone.
@@ -80,7 +80,7 @@ previous pass. Recents supplement discovery for folders outside configured roots
 No launch or discovery may start, restart or reconcile a deployment.
 
 There is no host browser. **New assistant** and **Import assistant** select their
-destination host within the form. Host connections remain in **Admin settings**,
+destination host within the form. Hosts remain in **Admin settings**,
 opened using the header gear, with Edit/Check/Remove.
 Returning from settings refreshes the library without automatically opening an
 instance. **New assistant** / **Import assistant** remain distinct actions.
@@ -130,7 +130,7 @@ an unavailable field cannot invoke IPC by pointer or keyboard, while logs and
 supported lifecycle controls still work through the selected connection. Refresh
 must preserve the selected page/log filters and never access local provider
 credentials or wake an idle agent. An opening error omits an unknown location
-instead of showing “Selected fhold home”; Choose another instance remains usable.
+instead of showing “Selected fhold home”; Choose another assistant remains usable.
 
 ## Current wizard and Apps
 
@@ -200,8 +200,8 @@ requests and incomplete provider setup. Earlier real Go responses remain separat
 evidence; account-free management success is not provider-readiness proof.
 
 Apps presents OpenCode first, followed
-by Claude, Codex, Discord, Slack and MCP, replacing the old client tabs/chat/native
-groups. Claude offers Claude Desktop and Claude remote connection. Bot-specific tokens and user
+by Claude Desktop, Claude Code, Codex, Discord, Slack and MCP, replacing the old client
+tabs/chat/native groups. Claude Desktop and Claude Code are separate rows of the Apps index. Bot-specific tokens and user
 mappings live with that app. Each app/network form saves only its own settings;
 bot enablement retains the existing shared MCP dependency. Credential handling,
 native consent and restart confirmation still use the existing APIs. Renderer
@@ -214,10 +214,10 @@ access / Access keys destinations, policy table and per-key cards are removed.
 Apps owns inline Chat only, Read files and Full access choices. Normal
 Discord/Slack setup never exposes a fhold key or offers a saved-access picker.
 Claude Desktop/MCP explicitly create a connection before showing the copy step
-required by the external app. The Saved connections page in the Connections group
+required by the external app. The Saved app connections page in the App connections group
 of Apps edits existing permissions through visible Manage buttons.
 Permission dialogs have no copy/replace/remove controls. Its
-Connection keys section provides confirmed rotation and then a copy-new-key
+App connection keys section provides confirmed rotation and then a copy-new-key
 action. Existing identities, values, bot mappings and policy contracts stay
 unchanged; no app registry or inferred external assignment is introduced. Tests
 now cover the current Apps and System controls. The full live gate checks explicit
@@ -245,7 +245,7 @@ Product navigation must never resize the window.
 
 For Apps, open each app with keyboard and pointer at normal/narrow sizes
 and 200% zoom. Check that OpenCode is first, only the chosen app's controls appear,
-Claude offers Claude Desktop / Claude remote connection, and no saved-access picker,
+Claude Desktop and Claude Code each open from their own row, and no saved-access picker,
 shared token selector or separate remote
 group remains. In a disposable instance, edit two apps, save one and verify the
 other draft remains unsaved and the saved configuration is unchanged for that
@@ -261,7 +261,7 @@ account/pairing verification only after explicit sign-in and workspace consent;
 startup or a running container must never be presented as a connected client.
 
 After final design approval, manually review inline permission choices and the
-Saved connections list at narrow sizes and 200% zoom. There must be no
+Saved app connections list at narrow sizes and 200% zoom. There must be no
 access-manager sidebar, policy matrix or credential cards. Check keyboard focus,
 native radio navigation, Cancel/Escape, duplicate/invalid labels for explicitly
 created separate access, and failed-write messages. In a disposable home, complete a
@@ -271,12 +271,12 @@ key-naming task. Saving a mapping must
 not silently allow that person or change other mappings. Returning to bot
 permissions must warn if access would increase.
 
-For Claude Desktop/MCP, choose permissions, select Create connection, then privately
+For Claude Desktop/MCP, choose permissions, select Create app connection, then privately
 paste the copied key into the app (never into test output). Read-only refresh or
 opening setup must not create access. New external access keeps the prior Read
 files default and receives an automatic unique name. Confirm that reopening Admin
 does not infer an app assignment or create a key. Edit an existing connection's
-permissions through Saved connections → Manage instead of creating another. Names
+permissions through Saved app connections → Manage instead of creating another. Names
 must not be presented as detected external assignments or connected-client readiness.
 Copy occurs only on request in connection details or after explicit System key
 rotation; there is no
@@ -293,7 +293,7 @@ transfer sessions or revoke old access. Concurrent changes reject stale saves.
 Full access still requires confirmation. OpenCode/Claude remote connection/Codex retain native
 consent and must never display Guardian restrictions as their own permissions.
 
-In Apps → Saved connections → Connection keys, select an existing connection and cancel rotation;
+In Apps → Saved app connections → App connection keys, select an existing connection and cancel rotation;
 verify nothing changes. Confirm rotation and verify that only its key changes,
 permissions and conversations survive, bot keys use the normal deferred apply
 path and external apps must update. Copy new key must appear only after successful
@@ -377,7 +377,7 @@ render/accessibility/capture wait. A stalled native renderer must fail the test
 instead of hanging indefinitely; test focus and sizing are not production behavior.
 
 System has one view with four collapsed sections, in order: **Installation
-details**, **Recent logs**, **Connection keys**, **Backup and recovery**.
+details**, **Recent logs**, **App connection keys**, **Backup and recovery**.
 The backup hub contains **Automatic Assistant backups**, **Export / import
 Assistant backup**, and **Other export options**.
 Static and rendered checks verify this order, the names, matching setup import

@@ -65,8 +65,27 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.waitForFunction(() => !(window as any).qa.state.operationInFlight);
 		expect(await page.locator('#custody-forms').isHidden()).toBe(true);
 		expect(await page.locator('#custody-status').innerText()).toContain('could not be loaded');
+		// The failure is the one standard error note, with its retry beside it.
+		expect(await page.locator('#custody-panel [role=alert]:visible').count()).toBe(1);
+		expect(await page.locator('#custody-status').getAttribute('class')).toBe('error-note');
+		const inspections = () =>
+			page.evaluate(
+				() => (window as any).qa.calls.filter((call: any) => call.action === 'inspect').length
+			);
+		const before = await inspections();
+		await page.locator('#custody-retry').click();
+		await page.waitForFunction(() => !(window as any).qa.state.operationInFlight);
+		expect(await inspections()).toBe(before + 1);
+		expect(await page.locator('#custody-retry').isVisible()).toBe(true);
 		await page.evaluate(() => {
 			(window as any).qa.failInspect = false;
+		});
+		await page.locator('#custody-retry').click();
+		await page.waitForFunction(() => !(window as any).qa.state.operationInFlight);
+		expect(await page.locator('#custody-forms').isVisible()).toBe(true);
+		expect(await page.locator('#custody-retry').isVisible()).toBe(false);
+		expect(await page.locator('#custody-panel [role=alert]:visible').count()).toBe(0);
+		await page.evaluate(() => {
 			(window as any).qa.state.currentSnapshot.operations['agent.custody'] = {support:'unsupported',reason:'Unavailable on this host'};
 		});
 		await page.locator('#custody-load').click();
@@ -98,11 +117,14 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		);
 		const script = '#!/bin/sh\nprintf "synthetic task\\n"\n';
 		expect(await page.locator('#custody-back').count()).toBe(0);
-		expect(await page.locator('#page-location').innerText()).toContain(
-			'Back to Private tasks & secrets'
+		expect(await page.locator('#page-breadcrumb').innerText()).toContain(
+			'Private tasks & secrets'
 		);
-		expect(await page.locator('#custody-secret-form .form-actions button').count()).toBe(1);
-		await page.locator('#page-location button').click();
+		expect(await page.locator('#custody-secret-form .form-actions button').allInnerTexts()).toEqual([
+			'Cancel',
+			'Save credential'
+		]);
+		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
 		await page.locator('#custody-add-credential').click();
 		await capture('credential-desktop.png');
 		await page.locator('#custody-secret-value').fill('unsaved-secret-canary');
@@ -115,15 +137,15 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.goForward();
 		await page.waitForFunction(() => document.querySelector<HTMLElement>('#custody-secret-form')?.hidden === false);
 		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
-		await page.locator('#page-location button').click();
+		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
 		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
 		await page.locator('#custody-add-task').click();
 		await page.locator('#custody-task-name').fill('check-service');
 		await page.locator('#custody-task-credential').fill('service');
 		await page.locator('#custody-task-script').fill(script);
 		expect(await page.locator('#custody-back').count()).toBe(0);
-		expect(await page.locator('#page-location').innerText()).toContain(
-			'Back to Private tasks & secrets'
+		expect(await page.locator('#page-breadcrumb').innerText()).toContain(
+			'Private tasks & secrets'
 		);
 		expect(await page.locator('#custody-task-discard').isVisible()).toBe(true);
 		// Nested task pages own one parent return, preserve nonsecret drafts, and use normal history.
@@ -134,7 +156,8 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.waitForFunction(() => document.querySelector<HTMLElement>('#custody-task-form')?.hidden === false);
 		expect(await page.locator('#custody-task-script').inputValue()).toBe(script);
 		expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(script);
-		expect(await page.locator('#page-location button').count()).toBe(1);
+		expect(await page.locator('#page-breadcrumb li:nth-last-child(2) a').count()).toBe(1);
+		expect(await page.locator('#page-location button').count()).toBe(0);
 		await page.locator('#instance-picker').click();
 		await page.locator('#library-back').click();
 		await page.waitForFunction(() => document.querySelector<HTMLElement>('#instance-welcome')?.hidden === true);
@@ -183,14 +206,25 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.setViewportSize({ width: 1100, height: 900 });
 		await page.locator('#page-location button').click();
 		await page.locator('#custody-task-form').waitFor({ state: 'visible' });
-		await page.locator('#page-location button').click();
+		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
 		await page.getByRole('button', { name: 'Review probe' }).click();
 		expect(await page.locator('#custody-task-inventory').isHidden()).toBe(true);
 		expect(await page.locator('#custody-task-form').isHidden()).toBe(true);
 		expect(await page.locator('#custody-review-heading').innerText()).toBe('Review probe');
+		// The breadcrumb names the page as its heading does.
+		expect(await page.locator('#page-breadcrumb [aria-current=page]').innerText()).toBe(
+			'Review probe'
+		);
+		// The disabled approval says what enables it, until the review is confirmed.
+		expect(await page.locator('#custody-approve').isDisabled()).toBe(true);
+		expect(await page.locator('#custody-approve-help').isVisible()).toBe(true);
+		await page.locator('#custody-reviewed').check();
+		expect(await page.locator('#custody-approve').isEnabled()).toBe(true);
+		expect(await page.locator('#custody-approve-help').isVisible()).toBe(false);
+		await page.locator('#custody-reviewed').uncheck();
 		await capture('review-desktop.png');
 		// A history entry names the public task, never whichever review was displayed last.
-		await page.locator('#page-location button').click();
+		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
 		await page.getByRole('button', { name: 'Review second', exact: true }).click();
 		await page.waitForFunction(
 			() => document.querySelector('#custody-review-heading')?.textContent === 'Review second'

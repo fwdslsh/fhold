@@ -60,6 +60,20 @@ score without `--detail agent`, and the plugins stop passing `--detail` to
 override added in 0.4.1205-beta is removed; nothing in the workspace installs
 `css-what` any more.
 
+Admin interface: fixes from a design review of every screen. Dialogs keep
+their header and buttons in view and scroll only their body, at every window
+size. Pages two or more levels deep show a breadcrumb; the Claude page is gone,
+and Claude Desktop and Claude Code are rows on Apps. Narrow windows keep an
+icon sidebar instead of a bottom tab bar. Editors share one footer, Cancel and
+"Save changes", with Save disabled until something changes. Errors, loading and
+unavailable settings look the same everywhere, each read error has "Try again",
+and a form that cannot be saved is replaced by the reason. Stopped and
+unhealthy services are marked as problems on Overview, Apps and System. Setup
+step 2 leads with "Choose model". The library shows when hosts are being
+checked. Scheduling validates the timezone against a list. Wording: "assistant"
+instead of "instance", "host" for where an assistant runs, "provider
+connection" for AI providers and "app connection" for apps and bots; docs match.
+
 Security exceptions: the owner renewed every image advisory exception for 30
 days past its previous expiry (to February 2 and 6, 2027); see
 [current advisory exceptions](docs/operations/release.md#current-advisory-exceptions).

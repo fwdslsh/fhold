@@ -51,7 +51,7 @@ function summarizeUses(uses) {
 	return uses.slice(0, 3).join(', ') + (uses.length > 3 ? ` and ${uses.length - 3} more` : '');
 }
 
-function confirmPolicy(username, previous, policy, subject = `saved access “${username}”`) {
+function confirmPolicy(username, previous, policy, subject = `app connection “${username}”`) {
 	if (previous === policy) return true;
 	const full =
 		policy === 'full'
@@ -61,7 +61,7 @@ function confirmPolicy(username, previous, policy, subject = `saved access “${
 		return policy !== 'full' || window.confirm(`Allow Full access for ${subject}?${full}`);
 	const known = usages(username);
 	return window.confirm(
-		`Change ${subject} to ${policyLabels[policy]}? This also changes everyone using the same access.${known.length ? ` Known uses: ${summarizeUses(known)}.` : ''} Other apps may also use it; fhold cannot detect them. Existing conversations are preserved.${full}`
+		`Change ${subject} to ${policyLabels[policy]}? This also changes everyone using the same app connection.${known.length ? ` Known uses: ${summarizeUses(known)}.` : ''} Other apps may also use it; fhold cannot detect them. Existing conversations are preserved.${full}`
 	);
 }
 
@@ -102,10 +102,10 @@ export function updateAppPermissions(app) {
 	setText(
 		`${app}-policy-help`,
 		portals.includes(app)
-			? `Shared access: ${username || 'unavailable'}.${otherUses.length ? ` Also used by ${summarizeUses(otherUses)}.` : ''} Permission changes affect every use.`
+			? `Shared app connection: ${username || 'unavailable'}.${otherUses.length ? ` Also used by ${summarizeUses(otherUses)}.` : ''} Permission changes affect every use.`
 			: saved
 				? `${changed ? 'Save permissions before connecting' : `Saved: ${policyLabels[saved]}`}.`
-				: 'Choose an existing connection, or create a separate connection with its own key.'
+				: 'Choose an existing app connection, or create a separate one with its own key.'
 	);
 	const details = clients.includes(app) ? byId(`${app}-connect-details`) : undefined;
 	if (details) details.hidden = !saved || saved !== policy;
@@ -117,7 +117,7 @@ export function updateAppPermissions(app) {
 			: 'Create an app connection below, then copy its address and key into your app.';
 	}
 	if (clients.includes(app)) {
-		setText(`save-${app}-permissions`, saved ? 'Save permissions' : 'Create connection');
+		setText(`save-${app}-permissions`, saved ? 'Save permissions' : 'Create app connection');
 		const form = byId(`${app}-permissions-form`);
 		const editing =
 			!saved ||
@@ -138,13 +138,13 @@ export function applyAppPermissions(config, app) {
 	const policy = selectedPolicy(app);
 	if (!config.credentials[username] || !['chat', 'read', 'full'].includes(policy)) {
 		notice(
-			'The configured connection is unavailable. Reopen this instance before saving.',
+			'The configured app connection is unavailable. Reopen this assistant before saving.',
 			'error'
 		);
 		return false;
 	}
 	if (config.portals[app].credential !== username) {
-		notice('The bot connection changed. Reopen this instance before saving.', 'error');
+		notice('The bot’s app connection changed. Reopen this assistant before saving.', 'error');
 		return false;
 	}
 	if (
@@ -152,7 +152,7 @@ export function applyAppPermissions(config, app) {
 			username,
 			config.credentials[username].policy,
 			policy,
-			`shared access “${username}” used by ${appLabels[app]}`
+			`app connection “${username}” used by ${appLabels[app]}`
 		)
 	)
 		return false;
@@ -164,13 +164,13 @@ export function applyAppPermissions(config, app) {
 export async function copyAccessKey(username) {
 	if (!username || state.operationInFlight) return;
 	return operation(
-		'Copying connection key',
+		'Copying app connection key',
 		async () => {
 			const value = await state.api.operation('apps.credentials.revealKey', { username });
 			await state.api.copyText(value.key);
 			return true;
 		},
-		'Connection key copied. Paste it into the app’s connection settings.'
+		'App connection key copied. Paste it into the app’s settings.'
 	);
 }
 
@@ -183,7 +183,7 @@ export function renderCredentials(snapshot) {
 	byId('access-fields-unavailable').hidden = !unavailable;
 	setText(
 		'access-fields-unavailable',
-		unavailable ? snapshot.apps?.config?.reason || 'Saved connections could not be loaded.' : ''
+		unavailable ? snapshot.apps?.config?.reason || 'Saved app connections could not be loaded.' : ''
 	);
 	const list = byId('saved-access');
 	list.replaceChildren();
@@ -198,7 +198,7 @@ export function renderCredentials(snapshot) {
 		button.className = 'secondary';
 		button.textContent = 'Manage';
 		button.dataset.manageSavedAccess = choice.value;
-		button.setAttribute('aria-label', `Manage saved access ${choice.value}`);
+		button.setAttribute('aria-label', `Manage app connection ${choice.value}`);
 		button.hidden = !instanceCapability('apps.credentials.updatePolicy', snapshot).supported;
 		const copy = document.createElement('button');
 		copy.type = 'button';
@@ -215,7 +215,7 @@ export function renderCredentials(snapshot) {
 	}
 	if (!choices.length && !unavailable) {
 		const empty = document.createElement('p');
-		empty.textContent = 'No saved connections.';
+		empty.textContent = 'No saved app connections.';
 		list.append(empty);
 	}
 	for (const app of [...portals, ...clients]) {
@@ -226,7 +226,7 @@ export function renderCredentials(snapshot) {
 		const selected =
 			portals.includes(app) && !dirty ? config.portalMappings?.[app]?.default : field.value;
 		if (clients.includes(app)) {
-			setOptions(field, [{ value: '', label: 'New separate connection' }, ...choices]);
+			setOptions(field, [{ value: '', label: 'New separate app connection' }, ...choices]);
 			delete field.dataset.needsRefresh;
 		}
 		field.value = selected && Object.hasOwn(config.credentials, selected) ? selected : '';
@@ -243,20 +243,26 @@ export function renderMappings(snapshot) {
 		const list = byId(`${portal}-mappings`);
 		list.replaceChildren();
 		for (const [userId, username] of Object.entries(config.portalMappings?.[portal]?.users || {})) {
+			// The same row as a saved app connection: who it is, then what they may do.
 			const row = document.createElement('div');
-			row.className = 'mapping-row';
+			row.className = 'collection-row';
 			const label = document.createElement('span');
-			label.textContent = `User ${userId} · ${username} · ${policyLabels[config.credentials[username]?.policy] || 'Unavailable'}`;
+			label.className = 'collection-identity';
+			const person = document.createElement('strong');
+			person.textContent = `${appLabels[portal]} user ${userId}`;
+			const access = document.createElement('small');
+			access.textContent = `${policyLabels[config.credentials[username]?.policy] || 'Permissions unavailable'} · app connection “${username}”`;
+			label.append(person, access);
 			row.append(label);
 			const actions = document.createElement('div');
-			actions.className = 'button-row compact mapping-actions';
+			actions.className = 'button-row';
 			for (const [text, action] of [
 				['Change permissions', 'changePersonPermissions'],
 				['Use bot permissions', 'useBotPermissions']
 			]) {
 				const button = document.createElement('button');
 				button.type = 'button';
-				button.className = 'text-button';
+				button.className = 'secondary';
 				button.textContent = text;
 				button.dataset[action] = portal;
 				button.dataset.userId = userId;
@@ -307,26 +313,26 @@ function openEditor({ username, portal, userId } = {}) {
 			? `${appLabels[portal]} permissions`
 			: username
 				? `Permissions for ${username}`
-				: 'New connection'
+				: 'New app connection'
 	);
 	setText(
 		'permissions-guidance',
 		portal
 			? `They must also be allowed to use the ${appLabels[portal]} bot. This changes permissions, not the allowed people.`
-			: 'Apps sharing this connection share its permissions.'
+			: 'Apps sharing this app connection share its permissions.'
 	);
 	setText(
 		'permissions-impact',
 		username
-			? `These permissions apply to everyone using the same access.${usages(username).length ? ` Known uses: ${summarizeUses(usages(username))}.` : ''} External apps may not be listed. Existing conversations are preserved.`
+			? `These permissions apply to everyone using the same app connection.${usages(username).length ? ` Known uses: ${summarizeUses(usages(username))}.` : ''} External apps may not be listed. Existing conversations are preserved.`
 			: portal
-				? 'This person will have separate conversations from the bot’s shared access.'
-				: 'Separate access is created only when you save.'
+				? 'This person will have separate conversations from the bot’s shared app connection.'
+				: 'A separate app connection is created only when you save.'
 	);
 	byId('permissions-impact').hidden = !username && !portal;
 	setText(
 		'save-permissions',
-		portal ? 'Save person permissions' : username ? 'Save permissions' : 'Create connection'
+		portal ? 'Save person permissions' : username ? 'Save permissions' : 'Create app connection'
 	);
 	byId(
 		`dialog-policy-${username ? appConfig(state.currentSnapshot).credentials[username].policy : portal ? 'chat' : 'read'}`
@@ -378,11 +384,11 @@ async function saveEditor() {
 		setText('permissions-heading', `${appLabels[draft.portal]} permissions`);
 		setText(
 			'permissions-impact',
-			'Changing these permissions affects every app or person using this access. Existing conversations are preserved.'
+			'Changing these permissions affects every app or person using this app connection. Existing conversations are preserved.'
 		);
 		setText(
 			'permissions-error',
-			'This person already has permissions. Their existing access is selected; review the permissions and save again.'
+			'This person already has permissions. Their existing app connection is selected; review the permissions and save again.'
 		);
 		byId('permissions-error').hidden = false;
 		return;
@@ -400,8 +406,8 @@ async function saveEditor() {
 			draft.portal
 				? `${appLabels[draft.portal]} user ${userId} permissions`
 				: draft.username
-					? `saved access “${username}”`
-					: 'the new saved access'
+					? `app connection “${username}”`
+					: 'the new app connection'
 		)
 	)
 		return;
@@ -429,7 +435,7 @@ async function saveEditor() {
 						saved = await state.api.snapshot();
 					} catch {
 						throw new Error(
-							'Permissions were saved, but their status could not be refreshed. Save again to refresh the saved connection.'
+							'Permissions were saved, but their status could not be refreshed. Save again to refresh the saved app connection.'
 						);
 					}
 					draft.needsRefresh = false;
@@ -452,7 +458,7 @@ async function saveEditor() {
 						saved = await state.api.snapshot();
 					} catch {
 						throw new Error(
-							`Connection “${username}” was created, but its status could not be refreshed. Save again to refresh the existing connection and finish; it will not create another.`
+							`App connection “${username}” was created, but its status could not be refreshed. Save again to refresh the existing app connection and finish; it will not create another.`
 						);
 					}
 					draft.needsRefresh = false;
@@ -493,7 +499,7 @@ async function saveClient(app) {
 	const field = byId(`${app}-credential`);
 	if (field.dataset.needsRefresh) {
 		const fresh = await operation(
-			'Refreshing saved connection',
+			'Refreshing saved app connection',
 			() => state.api.snapshot(),
 			undefined,
 			{ statusTarget: byId(`${app}-permissions-form`) }
@@ -505,7 +511,7 @@ async function saveClient(app) {
 	let username = byId(`${app}-credential`).value;
 	if (username && !baseline.credentials[username]) {
 		notice(
-			'This saved connection is no longer available. Reopen the assistant before saving permissions.',
+			'This saved app connection is no longer available. Reopen the assistant before saving permissions.',
 			'error',
 			{ statusTarget: byId(`${app}-permissions-form`) }
 		);
@@ -560,7 +566,7 @@ async function saveClient(app) {
 					saved = await state.api.snapshot();
 				} catch {
 					throw new Error(
-						`Connection “${username}” was saved, but its status could not be refreshed. Save again to refresh this connection; it will not create another.`
+						`App connection “${username}” was saved, but its status could not be refreshed. Save again to refresh this app connection; it will not create another.`
 					);
 				}
 				setFormClean(`${app}-permissions-form`);

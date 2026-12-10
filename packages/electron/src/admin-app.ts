@@ -701,7 +701,7 @@ export function createAdminWindow(options: { show?: boolean } = {}): BrowserWind
 		minHeight: 540,
 		title: 'fhold Admin',
 		icon: join(app.getAppPath(), 'assets/icon.png'),
-		backgroundColor: '#0d1117',
+		backgroundColor: '#191c1d',
 		show: options.show ?? true,
 		webPreferences: {
 			preload: join(import.meta.dirname, 'admin-preload.cjs'),
