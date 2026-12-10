@@ -461,7 +461,8 @@ describe('release completeness gate', () => {
 		);
 		expect(steps[auditIndex]['continue-on-error']).not.toBe(true);
 		expect(steps[auditIndex].if).toBeUndefined();
-		expect(gates.jobs.images.needs).toBeUndefined();
+		// Image builds wait for the whole source gate, audit included.
+		expect(gates.jobs.images.needs).toBe('quality');
 	});
 
 	test('the builder declares the optional Admin product', () => {

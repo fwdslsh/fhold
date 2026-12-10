@@ -194,7 +194,7 @@ test('sparse reusable-job steps require the complete native full-scope evidence'
 	).toBe(false);
 });
 
-test('parallel native images retain the same full-scope condition and independent source gate', () => {
+test('native images wait for the source gate and retain the same full-scope condition', () => {
 	const gates = Bun.YAML.parse(
 		readFileSync(new URL('../.github/workflows/gates.yml', import.meta.url), 'utf8')
 	) as {
@@ -203,7 +203,7 @@ test('parallel native images retain the same full-scope condition and independen
 			images: { if: string; needs: string };
 		};
 	};
-	expect(gates.jobs.images.needs).toBeUndefined();
+	expect(gates.jobs.images.needs).toBe('quality');
 	expect(gates.jobs.images.if).toContain("inputs.scope != 'tools'");
 	expect(gates.jobs.quality.steps.find((step) => step.name === 'Test active packages')?.if).toBe(
 		"inputs.scope != 'tools'"

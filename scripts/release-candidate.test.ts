@@ -468,7 +468,8 @@ test('publication only promotes exact candidate IDs; ordinary PR gates do not ex
 	expect(gates.jobs.cli.if).toBe('inputs.candidate');
 	expect(gates.jobs.admin.if).toBe('inputs.candidate');
 	expect(gates.permissions).toEqual({ contents: 'read' });
-	for (const job of ['images', 'cli', 'admin']) expect(gates.jobs[job].needs).toBeUndefined();
+	expect(gates.jobs.images.needs).toBe('quality');
+	for (const job of ['cli', 'admin']) expect(gates.jobs[job].needs).toBeUndefined();
 	const registry = gates.jobs.images.steps.find((step: any) => step.id === 'registry');
 	const expression = registry.env.TRUSTED.replace(/^\$\{\{\s*|\s*\}\}$/g, '');
 	const trusted = (candidate: boolean, event: string, ref: string, repository = 'fwdslsh/fhold') =>

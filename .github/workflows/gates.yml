@@ -117,6 +117,8 @@ jobs:
           retention-days: 2
 
   images:
+    # Image builds are the expensive jobs: start them only after the source gate passes.
+    needs: quality
     if: inputs.scope != 'tools' && inputs.images != '[]' && !inputs.draft
     name: Build ${{ matrix.image }} (${{ matrix.platform }})
     runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
