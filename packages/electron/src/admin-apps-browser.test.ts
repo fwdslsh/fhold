@@ -1,21 +1,16 @@
 import { expect, it } from 'bun:test';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { launchAdminRenderer } from './admin-browser-harness.js';
 import { defaultStackConfig } from '@fhold/lib';
 
 // Real renderer, disposable native DTOs, and no Docker/host/model connections.
 it('separates app connection tasks while preserving independent drafts and native writes', async () => {
-	const admin = join(import.meta.dir, '../admin');
 	const config = defaultStackConfig();
 	config.gateway.enabled = true;
 	config.portals.discord.enabled = true;
 	config.portals.discord.access.users = ['12345'];
 	config.portals.slack.access.users = ['U12345'];
-	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
-		'src="admin.js"',
-		'src="apps-qa.js"'
-	);
 	const script = `
 import {state} from './state.js';
 import {render} from './snapshot.js';
@@ -35,25 +30,9 @@ qa.refresh=()=>render(snapshot());
 state.api={saveConfig:async input=>{qa.saves.push(structuredClone(input));if(qa.failed)throw Error('Synthetic settings failure');Object.assign(config,structuredClone(input.config));return snapshot();},snapshot:async()=>{if(qa.failSnapshot)throw Error("Synthetic read failure");return snapshot();},confirmRestart:async action=>{qa.confirmations.push(action);return false;},copyText:async value=>{qa.copied=value;},operation:async(name,input)=>{qa.calls.push({name,input});if(qa.failed)throw Error('Synthetic operation failure');if(name==='apps.portal.saveToken'){await qa.tokenGate;secrets[input.portal][input.portal+'_bot_token']=true;if(input.appToken)secrets.slack.slack_app_token=true;return {saved:true};}if(name==='apps.credentials.create'){config.credentials[input.username]={policy:input.policy};return {username:input.username};}if(name==='apps.credentials.updatePolicy'){config.credentials[input.username].policy=input.policy;return {updated:true};}if(name==='apps.credentials.revealKey')return {key:'synthetic-key'};throw Error('Unexpected operation: '+name);}};
 bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvents();render(snapshot());showView('connections');openDetail('discord-connection');qa.ready=true;
 `;
-	const server = Bun.serve({
-		hostname: '127.0.0.1',
-		port: 0,
-		fetch(request) {
-			const path = new URL(request.url).pathname;
-			if (path === '/') return new Response(html, { headers: { 'content-type': 'text/html' } });
-			if (path === '/apps-qa.js')
-				return new Response(script, { headers: { 'content-type': 'text/javascript' } });
-			if (!/^\/[a-z0-9.-]+\.(js|css|svg|ttf)$/.test(path)) return new Response('', { status: 404 });
-			return new Response(Bun.file(join(admin, path.slice(1))));
-		}
-	});
-	const browser = await chromium.launch({
-		executablePath: process.env.FH_ADMIN_PROVIDER_CHROME || '/usr/bin/google-chrome',
-		headless: true,
-		args: ['--no-sandbox']
-	});
+	const renderer = await launchAdminRenderer(script);
 	try {
-		const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+		const page = await renderer.browser.newPage({ viewport: { width: 1280, height: 900 } });
 		const errors: string[] = [];
 		let consent = false;
 		page.on('pageerror', (error) => {
@@ -61,7 +40,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			console.error(error.stack);
 		});
 		page.on('dialog', (dialog) => (consent ? dialog.accept() : dialog.dismiss()));
-		await page.goto(`http://127.0.0.1:${server.port}`);
+		await page.goto(renderer.url);
 		await page.waitForFunction(() => (window as any).qa?.ready);
 		const open = async (id: string) => {
 			await page.evaluate((id) => (window as any).qa.open(id), id);
@@ -341,7 +320,6 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		expect(await page.evaluate('window.qa.confirmations')).toEqual([]);
 		expect(errors).toEqual([]);
 	} finally {
-		await browser.close();
-		server.stop(true);
+		await renderer.close();
 	}
 }, 90_000);

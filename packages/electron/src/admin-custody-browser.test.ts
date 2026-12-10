@@ -1,24 +1,11 @@
 import { expect, it } from 'bun:test';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { launchAdminRenderer } from './admin-browser-harness.js';
 
 // Explicit focused renderer qualification, independent of Docker qualification.
 it('keeps credential entry transient and requires a review before granting task access', async () => {
-	const admin = join(import.meta.dir, '../admin');
-	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
-		'src="admin.js"',
-		'src="custody-qa.js"'
-	);
-	const server = Bun.serve({
-		hostname: '127.0.0.1',
-		port: 0,
-		fetch(request) {
-			const path = new URL(request.url).pathname;
-			if (path === '/') return new Response(html, { headers: { 'content-type': 'text/html' } });
-			if (path === '/custody-qa.js')
-				return new Response(
-					`
+	const script = `
 import {state} from './state.js';
 import {bindCustodyEvents,resetCustody} from './custody.js';
 import {bindUiEvents,captureDirtyForms} from './ui.js';
@@ -52,20 +39,10 @@ document.getElementById('app-shell').hidden=false;
 document.getElementById('view-system').hidden=false;
 state.currentView='system';
 bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-panel');window.qa.ready=true;
-`,
-					{ headers: { 'content-type': 'text/javascript' } }
-				);
-			if (!/^\/[a-z0-9.-]+\.(js|css|svg|ttf)$/.test(path)) return new Response('', { status: 404 });
-			return new Response(Bun.file(join(admin, path.slice(1))));
-		}
-	});
-	const browser = await chromium.launch({
-		executablePath: process.env.FH_ADMIN_PROVIDER_CHROME || '/usr/bin/google-chrome',
-		headless: true,
-		args: ['--no-sandbox']
-	});
+`;
+	const renderer = await launchAdminRenderer(script);
 	try {
-		const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+		const page = await renderer.browser.newPage({ viewport: { width: 1100, height: 900 } });
 		const artifactDir = process.env.FH_ADMIN_CUSTODY_ARTIFACTS;
 		if (artifactDir) mkdirSync(artifactDir, { recursive: true });
 		const capture = async (name: string) => {
@@ -77,7 +54,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.exposeFunction('recordOpen', (target: unknown) => opened.push(target));
 		page.on('pageerror', (error) => errors.push(error.message));
 		page.on('dialog', (dialog) => (acceptDialog ? dialog.accept() : dialog.dismiss()));
-		await page.goto(`http://127.0.0.1:${server.port}`);
+		await page.goto(renderer.url);
 		await page.waitForFunction(() => (window as any).qa?.ready);
 		await page.locator('#custody-load').click();
 		expect(await page.locator('#custody-task-inventory').isVisible()).toBe(true);
@@ -357,7 +334,6 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
 		expect(errors).toEqual([]);
 	} finally {
-		await browser.close();
-		server.stop(true);
+		await renderer.close();
 	}
 }, 45_000);

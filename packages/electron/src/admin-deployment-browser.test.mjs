@@ -1,15 +1,14 @@
 import { expect, it } from 'bun:test';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { launchAdminRenderer } from './admin-browser-harness.ts';
 import { defaultStackConfig } from '../../lib/src/control-plane/stack-config.ts';
 import { dockerDeploymentOperations } from '../../lib/src/hosting/docker-deployment.ts';
 import { invokeOperation, supportedOperation } from '../../lib/src/management/contracts.ts';
 
 // Actual renderer and shared draft backend; only host IO is synthetic. No live instance is used.
 it('preserves edits, removes reverted pending values and refreshes saved settings after explicit apply', async () => {
-	const admin = join(import.meta.dir, '../admin');
 	const temporary = mkdtempSync(join(tmpdir(), 'fhold-deployment-browser-'));
 	const output = process.env.FH_ADMIN_UX_OUTPUT || temporary;
 	mkdirSync(output, { recursive: true });
@@ -83,31 +82,9 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		data: {}
 	});
 	const bootstrap = `import {state} from './state.js'; import {bindUiEvents,showView} from './ui.js'; import {render} from './snapshot.js'; import {bindConfigurationEvents} from './configuration.js'; import {bindRuntimeEvents} from './runtime.js'; import {openDetail} from './navigation.js'; state.api={snapshot:()=>window.bridge('snapshot'),operation:(name,input)=>window.bridge(name,input),confirmRestart:()=>window.bridge('confirm'),applyDeployment:()=>window.bridge('apply')}; bindUiEvents();bindConfigurationEvents();bindRuntimeEvents();render(await state.api.snapshot());showView('system');openDetail('keepalive-settings');window.ready=true;`;
-	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
-		'src="admin.js"',
-		'src="fixture.js"'
-	);
-	const server = Bun.serve({
-		hostname: '127.0.0.1',
-		port: 0,
-		async fetch(request) {
-			const name = new URL(request.url).pathname.slice(1);
-			if (!name) return new Response(html, { headers: { 'content-type': 'text/html' } });
-			if (name === 'fixture.js')
-				return new Response(bootstrap, { headers: { 'content-type': 'text/javascript' } });
-			if (!/^[a-z0-9.-]+$/.test(name)) return new Response('', { status: 404 });
-			const file = Bun.file(join(admin, name));
-			return (await file.exists()) ? new Response(file) : new Response('', { status: 404 });
-		}
-	});
-	let browser;
+	const renderer = await launchAdminRenderer(bootstrap);
 	try {
-		browser = await chromium.launch({
-			headless: true,
-			executablePath: process.env.FH_ADMIN_PROVIDER_CHROME || '/usr/bin/google-chrome',
-			args: ['--no-sandbox']
-		});
-		const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+		const page = await renderer.browser.newPage({ viewport: { width: 1280, height: 900 } });
 		page.setDefaultTimeout(5000);
 		page.on('pageerror', (error) => errors.push(error.message));
 		await page.exposeFunction('bridge', async (name, input) => {
@@ -122,7 +99,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 			if (key === 'inspect') await inspectionGate;
 			return invokeOperation(ops[key], input);
 		});
-		await page.goto(`http://127.0.0.1:${server.port}`);
+		await page.goto(renderer.url);
 		const idle = () => page.waitForFunction(() => document.body.dataset.busy === 'false');
 		await page.waitForFunction(
 			() => window.ready && !document.querySelector('#keepalive-edit-form').hidden
@@ -268,8 +245,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		expect(await page.evaluate(() => window.hostReads)).toBe(2);
 		expect(errors).toEqual([]);
 	} finally {
-		await browser?.close();
-		server.stop(true);
+		await renderer.close();
 		rmSync(temporary, { recursive: true, force: true });
 	}
 }, 30000);

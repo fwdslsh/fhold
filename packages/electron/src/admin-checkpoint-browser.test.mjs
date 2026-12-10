@@ -1,11 +1,9 @@
 import { expect, it } from 'bun:test';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { launchAdminRenderer } from './admin-browser-harness.ts';
 
 // Real renderer, synthetic native responses. No checkpoint contents, credentials or hosts are accessed.
 it('reviews checkpoint and portable imports and preserves backup drafts, exact schedules and native confirmation boundaries', async () => {
-	const admin = join(import.meta.dir, '../admin');
 	const known = (value) => ({ state: 'known', value });
 	const snapshot = {
 		identity: {
@@ -61,31 +59,9 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 		confirmGate,
 		previewGate;
 	const bootstrap = `import { state } from './state.js'; import { bindUiEvents } from './ui.js'; import { bindInstanceRestoreEvents } from './backup.js'; import { bindRecoveryEvents } from './recovery.js'; state.api={prepareNewInstance:target=>window.bridge('prepare',target),operation:(name,input,context)=>window.bridge(name,input,context),confirmRestart:action=>window.bridge('confirm',action),snapshot:()=>window.bridge('snapshot'),hostingDirectory:input=>window.bridge('directory',input),chooseDirectory:input=>window.bridge('local-directory',input),hostingConnections:()=>window.bridge('connections'),hostingInstances:async()=>[],hostingFeatures:id=>window.bridge('features',id),hostingInfo:id=>window.bridge('info',id),installationReadiness:id=>window.bridge('readiness',id)};state.installationReadiness={ok:true};bindUiEvents();bindInstanceRestoreEvents();bindRecoveryEvents();document.querySelector('#loading-state').hidden=true;document.querySelector('#begin-instance-import').click();window.ready=true;`;
-	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
-		'src="admin.js"',
-		'src="fixture.js"'
-	);
-	const server = Bun.serve({
-		hostname: '127.0.0.1',
-		port: 0,
-		async fetch(request) {
-			const name = new URL(request.url).pathname.slice(1);
-			if (!name) return new Response(html, { headers: { 'content-type': 'text/html' } });
-			if (name === 'fixture.js')
-				return new Response(bootstrap, { headers: { 'content-type': 'text/javascript' } });
-			if (!/^[a-z0-9.-]+$/.test(name)) return new Response('', { status: 404 });
-			const file = Bun.file(join(admin, name));
-			return (await file.exists()) ? new Response(file) : new Response('', { status: 404 });
-		}
-	});
-	let browser;
+	const renderer = await launchAdminRenderer(bootstrap);
 	try {
-		browser = await chromium.launch({
-			headless: true,
-			executablePath: process.env.FH_ADMIN_PROVIDER_CHROME || '/usr/bin/google-chrome',
-			args: ['--no-sandbox']
-		});
-		const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+		const page = await renderer.browser.newPage({ viewport: { width: 1280, height: 900 } });
 		page.setDefaultTimeout(5000);
 		page.on('pageerror', (error) => errors.push(error.message));
 		page.on('dialog', (dialog) => dialog.accept());
@@ -123,7 +99,7 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 			}
 			throw Error(`Unexpected native operation: ${name}`);
 		});
-		await page.goto(`http://127.0.0.1:${server.port}`);
+		await page.goto(renderer.url);
 		await page.waitForFunction(() => window.ready);
 		await page.locator('#import-recover-choice').click();
 		await page.waitForFunction(
@@ -629,7 +605,6 @@ it('reviews checkpoint and portable imports and preserves backup drafts, exact s
 		expect(await page.locator('#portable-restore-page').isVisible()).toBe(false);
 		expect(errors).toEqual([]);
 	} finally {
-		await browser?.close();
-		server.stop(true);
+		await renderer.close();
 	}
 }, 30000);

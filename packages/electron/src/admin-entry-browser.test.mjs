@@ -1,14 +1,9 @@
 import { expect, it } from 'bun:test';
-import { readFileSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { launchAdminRenderer } from './admin-browser-harness.ts';
 
 it('keeps entry tasks reversible and distinguishes unknown reads from accepted writes', async () => {
-	const admin = join(import.meta.dir, '../admin');
-	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
-		'src="admin.js"',
-		'src="entry-qa.js"'
-	);
 	const script = `
 import {state} from './state.js';
 import {bindUiEvents} from './ui.js';
@@ -49,25 +44,9 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindHostingEvents(
 document.getElementById('install-form').addEventListener('submit',event=>{event.preventDefault();void submitCloudInstall();});
 await initializeAdmin();qa.ready=true;
 `;
-	const server = Bun.serve({
-		hostname: '127.0.0.1',
-		port: 0,
-		fetch(request) {
-			const path = new URL(request.url).pathname;
-			if (path === '/') return new Response(html, { headers: { 'content-type': 'text/html' } });
-			if (path === '/entry-qa.js')
-				return new Response(script, { headers: { 'content-type': 'text/javascript' } });
-			if (!/^\/[a-z0-9.-]+\.(js|css|svg|ttf)$/.test(path)) return new Response('', { status: 404 });
-			return new Response(Bun.file(join(admin, path.slice(1))));
-		}
-	});
-	const browser = await chromium.launch({
-		executablePath: '/usr/bin/google-chrome',
-		headless: true,
-		args: ['--no-sandbox']
-	});
+	const renderer = await launchAdminRenderer(script);
 	try {
-		const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+		const page = await renderer.browser.newPage({ viewport: { width: 1280, height: 900 } });
 		const errors = [];
 		page.on('pageerror', (error) => {
 			errors.push(error.message);
@@ -75,7 +54,7 @@ await initializeAdmin();qa.ready=true;
 		});
 		let consent = false;
 		page.on('dialog', (dialog) => (consent ? dialog.accept() : dialog.dismiss()));
-		await page.goto(`http://127.0.0.1:${server.port}`);
+		await page.goto(renderer.url);
 		await page.waitForFunction(() => window.qa?.ready);
 		const screenshot = async (name) => {
 			if (process.env.FH_ADMIN_ENTRY_EVIDENCE) {
@@ -312,7 +291,6 @@ await initializeAdmin();qa.ready=true;
 		).toBe(true);
 		expect(errors).toEqual([]);
 	} finally {
-		await browser.close();
-		server.stop(true);
+		await renderer.close();
 	}
 }, 60000);
