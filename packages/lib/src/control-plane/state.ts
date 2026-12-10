@@ -161,7 +161,6 @@ export function ensureRuntime(state: FholdState): void {
 	ensureCredentialKeys(state.homeDir, config);
 	ensureOAuthFiles(state.homeDir);
 	syncPortalCredentialBundles(state.homeDir, config);
-	ensureRegularFile(join(state.homeDir, 'knowledge', 'secrets', 'auth.json'), '{}\n');
 	ensureRegularFile(join(state.homeDir, 'knowledge', 'env', 'user.env'), '');
 	ensureSecrets(state.homeDir);
 	ensureRegularFile(stateSecretFile(state.homeDir, 'fhold_recovery_connection_string'), '\n');

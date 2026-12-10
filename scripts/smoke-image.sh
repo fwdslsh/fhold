@@ -345,7 +345,6 @@ assistant)
 	cp -R packages/skeleton/config/assistant/. "$root/config/"
 	cp packages/skeleton/config/akm/config.json "$root/akm.json"
 	printf '%s\n' 'assistant-smoke-password-0000000000000000' >"$root/password"
-	printf '%s\n' '{}' >"$root/knowledge/secrets/auth.json"
 	# Untrusted workspace configuration must not become Bun startup authority.
 	# Keep it throughout native-harness and restart tests so legitimate vendor
 	# configuration remains functional while Bun project config stays disabled.
@@ -372,7 +371,6 @@ assistant)
 		-v "$root/akm.json:/etc/akm/config.json:ro" \
 		-v "$root/akm-cache:/opt/akm/cache" \
 		-v "$root/knowledge:/stash" \
-		-v "$root/knowledge/secrets/auth.json:/home/fhold/.local/share/opencode/auth.json" \
 		-v "$root/workspace:/work" \
 		-v "$root/password:/run/fhold/password:ro" \
 		"$image" >/dev/null

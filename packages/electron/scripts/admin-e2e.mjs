@@ -156,7 +156,6 @@ try {
 	process.stdout.write(`Admin E2E artifacts: ${outputDirectory}\n`);
 	exitCode = 0;
 } finally {
-	keepHome ||= retainAdminE2eHome(process.env, homeDirectory);
 	for (const name of ['report.json', 'failure.json']) {
 		const path = join(outputDirectory, name);
 		if (!existsSync(path)) continue;

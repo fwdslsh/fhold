@@ -258,20 +258,6 @@ describe('Admin domain', () => {
 		expect(retainAdminE2eHome({})).toBe(false);
 	});
 
-	it('retains unexpectedly populated or malformed E2E provider auth', () => {
-		const root = mkdtempSync(join(tmpdir(), 'fhold-admin-retention-'));
-		roots.push(root);
-		mkdirSync(join(root, 'knowledge', 'secrets'), { recursive: true });
-		const auth = join(root, 'knowledge', 'secrets', 'auth.json');
-		writeFileSync(auth, '{}');
-		expect(retainAdminE2eHome({}, root)).toBe(false);
-		writeFileSync(auth, JSON.stringify({ test: { type: 'api', key: 'synthetic-test-key' } }));
-		expect(retainAdminE2eHome({}, root)).toBe(true);
-		writeFileSync(auth, '{malformed');
-		expect(retainAdminE2eHome({}, root)).toBe(true);
-		expect(readFileSync(auth, 'utf8')).toBe('{malformed');
-	});
-
 	it('opens ordinary HTTP and HTTPS links without embedded credentials', () => {
 		for (const address of [
 			'http://127.0.0.1:3810',
