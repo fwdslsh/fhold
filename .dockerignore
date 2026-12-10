@@ -27,10 +27,8 @@ packages/cli/embedded
 test-results/
 
 docs/
+# Matches root-level Markdown only; .dockerignore patterns without ** are root-relative.
 *.md
-!packages/skeleton/system/assistant/AGENTS.md
-!packages/skeleton/system/assistant/agents/*.md
-!packages/skeleton/config/assistant/*.md
 
 # Host state and credentials must never enter an image build context.
 .fhold/
