@@ -28,9 +28,9 @@
         "@opencode/cli": "2.2.6",
         "@opencode/client": "2.2.6",
         "@opencode/plugin": "2.2.6",
-        "akm-cli": "0.10.261201",
-        "akm-opencode-v2": "0.10.261204",
-        "akm-web": "0.10.261201",
+        "akm-cli": "0.10.261203",
+        "akm-opencode-v2": "0.10.261206",
+        "akm-web": "0.10.261203",
         "playwright": "1.65.2",
       },
     },
@@ -49,7 +49,7 @@
     },
     "packages/cli": {
       "name": "fhold",
-      "version": "0.4.1204-beta",
+      "version": "0.4.1205-beta",
       "devDependencies": {
         "@fhold/lib": "workspace:*",
         "@types/node": "^26.6.11",
@@ -61,7 +61,7 @@
     },
     "packages/electron": {
       "name": "@fhold/electron",
-      "version": "0.4.1204-beta",
+      "version": "0.4.1205-beta",
       "dependencies": {
         "electron-updater": "6.8.12",
       },
@@ -93,7 +93,7 @@
     },
     "packages/lib": {
       "name": "@fhold/lib",
-      "version": "0.4.1204-beta",
+      "version": "0.4.1205-beta",
       "dependencies": {
         "@azure/arm-appcontainers": "4.0.0",
         "@azure/arm-resources": "8.0.0",
@@ -122,13 +122,13 @@
     },
     "packages/skeleton": {
       "name": "@fhold/skeleton",
-      "version": "0.4.1204-beta",
+      "version": "0.4.1205-beta",
     },
     "plugins/fhold": {
       "name": "@fhold/harness-hooks",
       "dependencies": {
         "@opencode/plugin": "2.2.6",
-        "akm-opencode-v2": "0.10.261204",
+        "akm-opencode-v2": "0.10.261206",
         "effect": "4.1.0",
       },
     },
@@ -146,12 +146,13 @@
   ],
   "overrides": {
     "@discordjs/rest": "2.6.3",
+    "css-what": "8.1.0",
     "tmp": "0.2.7",
   },
   "packages": {
     "@ai-sdk/provider": ["@ai-sdk/provider@3.0.8", "", { "dependencies": { "json-schema": "^0.4.0" } }, "sha512-oGMAgGoQdBXbZqNG0Ze56CHjDZ1IDYOwGYxYjO5KLSlz5HiNQ9udIXsPZ61VWaHGZ5XW/jyjmr6t2xz2jGVwbQ=="],
 
-    "@anthropic-ai/claude-code": ["@anthropic-ai/claude-code@2.1.337", "", { "optionalDependencies": { "@anthropic-ai/claude-code-darwin-arm64": "2.1.337", "@anthropic-ai/claude-code-darwin-x64": "2.1.337", "@anthropic-ai/claude-code-linux-arm64": "2.1.337", "@anthropic-ai/claude-code-linux-arm64-musl": "2.1.337", "@anthropic-ai/claude-code-linux-x64": "2.1.337", "@anthropic-ai/claude-code-linux-x64-musl": "2.1.337", "@anthropic-ai/claude-code-win32-arm64": "2.1.337", "@anthropic-ai/claude-code-win32-x64": "2.1.337" }, "hasInstallScript": true, "bin": { "claude": "bin/claude.exe" } }, "sha512-JuH7xI6IzMtpOGblBFQMN9kAWw9WHT5HV8qkg2ITNAjV/57NdLyGASQAfm01lNDl5tnRcP1DHnB+m+sVmQ4GCw=="],
+    "@anthropic-ai/claude-code": ["@anthropic-ai/claude-code@2.1.337", "", { "optionalDependencies": { "@anthropic-ai/claude-code-darwin-arm64": "2.1.337", "@anthropic-ai/claude-code-darwin-x64": "2.1.337", "@anthropic-ai/claude-code-linux-arm64": "2.1.337", "@anthropic-ai/claude-code-linux-arm64-musl": "2.1.337", "@anthropic-ai/claude-code-linux-x64": "2.1.337", "@anthropic-ai/claude-code-linux-x64-musl": "2.1.337", "@anthropic-ai/claude-code-win32-arm64": "2.1.337", "@anthropic-ai/claude-code-win32-x64": "2.1.337" }, "bin": { "claude": "bin/claude.exe" } }, "sha512-JuH7xI6IzMtpOGblBFQMN9kAWw9WHT5HV8qkg2ITNAjV/57NdLyGASQAfm01lNDl5tnRcP1DHnB+m+sVmQ4GCw=="],
 
     "@anthropic-ai/claude-code-darwin-arm64": ["@anthropic-ai/claude-code-darwin-arm64@2.1.337", "", { "os": "darwin", "cpu": "arm64" }, "sha512-7cFftiaL0zheWdlM9h04yR2Zg437tc3990hrKCSdu4FU9qJowg1ZRzqCKdGMJZaP9k7kFIswltBHDoNk3iDAXQ=="],
 
@@ -449,7 +450,7 @@
 
     "@opencode/ai": ["@opencode/ai@2.2.6", "", { "dependencies": { "@aws-sdk/credential-providers": "3.1057.0", "@opencode/schema": "2.2.6", "@smithy/eventstream-codec": "4.2.14", "@smithy/util-utf8": "4.2.2", "aws4fetch": "1.0.20", "effect": "4.1.0", "google-auth-library": "10.5.0" } }, "sha512-VRes4ACJj1Lw8tpAgWwOy8+QPeXTko/KkJA8NDGVgVtl+MmzV/J5tlrpnpAI6zAgUARYV3GDFYj6EHn1V5ndLQ=="],
 
-    "@opencode/cli": ["@opencode/cli@2.2.6", "", { "optionalDependencies": { "@opencode/cli-darwin-arm64": "2.2.6", "@opencode/cli-darwin-x64": "2.2.6", "@opencode/cli-darwin-x64-baseline": "2.2.6", "@opencode/cli-linux-arm64": "2.2.6", "@opencode/cli-linux-arm64-musl": "2.2.6", "@opencode/cli-linux-x64": "2.2.6", "@opencode/cli-linux-x64-baseline": "2.2.6", "@opencode/cli-linux-x64-baseline-musl": "2.2.6", "@opencode/cli-linux-x64-musl": "2.2.6", "@opencode/cli-windows-arm64": "2.2.6", "@opencode/cli-windows-x64": "2.2.6", "@opencode/cli-windows-x64-baseline": "2.2.6" }, "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ], "hasInstallScript": true, "bin": { "opencode": "bin/opencode.exe", "opencode2": "bin/opencode.exe" } }, "sha512-QTa4MBGUSTlE41juBAMRZxyjZZWXm/qKul1ZJMYKxrrdCyq5Asn3IiyXUXDQDK97A4BZ5LQuyHz86KFp85AzkQ=="],
+    "@opencode/cli": ["@opencode/cli@2.2.6", "", { "optionalDependencies": { "@opencode/cli-darwin-arm64": "2.2.6", "@opencode/cli-darwin-x64": "2.2.6", "@opencode/cli-darwin-x64-baseline": "2.2.6", "@opencode/cli-linux-arm64": "2.2.6", "@opencode/cli-linux-arm64-musl": "2.2.6", "@opencode/cli-linux-x64": "2.2.6", "@opencode/cli-linux-x64-baseline": "2.2.6", "@opencode/cli-linux-x64-baseline-musl": "2.2.6", "@opencode/cli-linux-x64-musl": "2.2.6", "@opencode/cli-windows-arm64": "2.2.6", "@opencode/cli-windows-x64": "2.2.6", "@opencode/cli-windows-x64-baseline": "2.2.6" }, "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ], "bin": { "opencode": "bin/opencode.exe", "opencode2": "bin/opencode.exe" } }, "sha512-QTa4MBGUSTlE41juBAMRZxyjZZWXm/qKul1ZJMYKxrrdCyq5Asn3IiyXUXDQDK97A4BZ5LQuyHz86KFp85AzkQ=="],
 
     "@opencode/cli-darwin-arm64": ["@opencode/cli-darwin-arm64@2.2.6", "", { "os": "darwin", "cpu": "arm64" }, "sha512-OZwkLtiDOvcsfWkRS4e0o/Vpgb7vw12xBLlIFyuDZfglsCmOSNzihS3Akg0Wh3kbob8JKDngIbktctgbfHmF8w=="],
 
@@ -691,11 +692,11 @@
 
     "ajv": ["ajv@8.20.0", "", { "dependencies": { "fast-deep-equal": "^3.1.3", "fast-uri": "^3.0.1", "json-schema-traverse": "^1.0.0", "require-from-string": "^2.0.2" } }, "sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA=="],
 
-    "akm-cli": ["akm-cli@0.10.261201", "", { "dependencies": { "@clack/prompts": "^1.3.0", "@huggingface/tokenizers": "0.1.3", "citty": "^0.2.2", "dotenv": "^17.4.2", "fast-xml-parser": "^5.10.1", "jsonc-parser": "^3.3.1", "marked": "^18.1.1", "node-html-parser": "^9.0.1", "semver": "^7.6.0", "smol-toml": "^1.9.1", "turndown": "^7.2.4", "yaml": "^2.8.4", "zod": "^4.6.6" }, "optionalDependencies": { "better-sqlite3": "13.0.3", "sqlite-vec": "^0.1.9" }, "bin": { "akm": "dist/akm" } }, "sha512-zjndVvtVregyR3B3WYqy4tuL86+HBDyDGbhkfcT8UZ997xRSgN9GoeiKRebK8qhUjWkj+IsJcxF1Y42sxHDQ1w=="],
+    "akm-cli": ["akm-cli@0.10.261203", "", { "dependencies": { "@clack/prompts": "^1.3.0", "@huggingface/tokenizers": "0.1.3", "citty": "^0.2.2", "dotenv": "^17.4.2", "fast-xml-parser": "^5.10.1", "jsonc-parser": "^3.3.1", "marked": "^18.1.1", "node-html-parser": "^9.0.1", "semver": "^7.6.0", "smol-toml": "^1.9.1", "turndown": "^7.2.4", "yaml": "^2.8.4", "zod": "^4.6.6" }, "optionalDependencies": { "better-sqlite3": "13.0.3", "sqlite-vec": "^0.1.9" }, "bin": { "akm": "dist/akm" } }, "sha512-ky7feVMA49cyQwLKVkZjjI1OcLCqfUCOxZhX3xR57OkC4QRg1q4jGN457+z2h4NzI608Wtgx+XB6t6g+c06j8w=="],
 
-    "akm-opencode-v2": ["akm-opencode-v2@0.10.261204", "", { "dependencies": { "akm-cli": "0.10.261201" }, "peerDependencies": { "@opencode/plugin": "2.1.4", "effect": "4.0.1" } }, "sha512-HCAFv7v5ol/OWrCiV11701ez+zopoJoHEITD44mtoCXekbNn/1d47061l4bMXMsMl5AsmubaoUV8HtSvgW7ZTA=="],
+    "akm-opencode-v2": ["akm-opencode-v2@0.10.261206", "", { "dependencies": { "akm-cli": "0.10.261203" }, "peerDependencies": { "@opencode/plugin": "2.1.4", "effect": "4.0.1" } }, "sha512-GWPiHCM2xpey0MSXd2PliL/pqGHgPLJxSU989Zi6OtMH8vfiWQI3DgUwedB4wr+Lt2KvKzkYV4H9Mv+mQERcOA=="],
 
-    "akm-web": ["akm-web@0.10.261201", "", { "dependencies": { "akm-cli": "0.10.261201", "jsonc-parser": "3.3.1" }, "bin": { "akm-web": "server/server.mjs" } }, "sha512-XcHQ3C+eIOlaUdYsqtd5832gFMcWKz4yqbXRxawU1KjPPItz4CAaOk+DqA4+HChj0ROwdqeZlX7InyfBMeZZ0w=="],
+    "akm-web": ["akm-web@0.10.261203", "", { "dependencies": { "akm-cli": "0.10.261203", "jsonc-parser": "3.3.1" }, "bin": { "akm-web": "server/server.mjs" } }, "sha512-YZt2t+y8nWEpr3myOGdwg/oNpC4dZDigSHqF3l/DG9teY1TVk6to5HexTdS5VjrGMvUJEhLSWVrKNqHfW8OlsA=="],
 
     "ansi-escapes": ["ansi-escapes@4.3.2", "", { "dependencies": { "type-fest": "^0.21.3" } }, "sha512-gKXj5ALrKWQLsYG9jlTRmR/xKluxHV+Z9QEwNIgCfM1/uwPMCuzVVnh5mwTd+OuBZcwSIMbqssNWRm1lE51QaQ=="],
 
@@ -825,7 +826,7 @@
 
     "css-select": ["css-select@5.2.2", "", { "dependencies": { "boolbase": "^1.0.0", "css-what": "^6.1.0", "domhandler": "^5.0.2", "domutils": "^3.0.1", "nth-check": "^2.0.1" } }, "sha512-TizTzUddG/xYLA3NXodFM0fSbNizXjOKhqiQQwvhlspadZokn1KDy0NZFS0wuEubIYAV5/c1/lAr0TaaFXEXzw=="],
 
-    "css-what": ["css-what@6.2.2", "", {}, "sha512-u/O3vwbptzhMs3L1fQE82ZSLHQQfto5gyZzwteVIEyeaY5Fc7R4dapF/BvRoSYFeqfBk4m0V1Vafq5Pjv25wvA=="],
+    "css-what": ["css-what@8.1.0", "", {}, "sha512-P7VMq265N8+Qgb8o6dPpyGgq4oPa8kLaLKOadQva5Tk+JwPALXRh9TIqN3U4moxXJIUFrMFbgqg9D54FuWpGgQ=="],
 
     "cssesc": ["cssesc@3.0.0", "", { "bin": { "cssesc": "bin/cssesc" } }, "sha512-/Tb/JcjK111nNScGob5MNtsntNM1aCNUDipB/TkwZFhyDrrE47SOx/18wF2bbjgc3ZzCSKW1T5nt5EbFoAz/Vg=="],
 

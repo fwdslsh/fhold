@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.1205-beta — stable AKM 0.10.261203
+
+Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,
+Portal and the Claude Desktop extension. The `css-what` override below is a
+root workspace override, so it changes all of them.
+
+Update to stable AKM CLI/Web 0.10.261203 and AKM plugins 0.10.261206. AKM's
+startup migration now moves a git bundle checkout into AKM's data directory
+when the cache and data directories are on different mounts, as in the
+Assistant; 0.10.261201 stopped with `EXDEV` and reported "AKM migration needs
+attention" (itlackey/akm#1919, #150). Under Node, AKM no longer prints the
+`module.register()` deprecation warning on every start of AKM Web
+(itlackey/akm#1923).
+
+Override `css-what` to 8.1.0, which fixes three moderate advisories
+(GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff) in the copy AKM
+reaches through `node-html-parser` and `css-select` 5; no release in that range
+accepts a fixed `css-what` yet.
+
+Fix the Claude and Codex sign-in skills occasionally reading an empty exit code
+and reporting a finished sign-in as failed or expired: the exit code is now
+written whole.
+
 ## 0.4.1204-beta — keep-alive coverage fix and stable AKM 0.10.261201
 
 Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,

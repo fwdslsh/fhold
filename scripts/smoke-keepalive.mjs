@@ -205,9 +205,13 @@ try {
       await (await observeStart(second, () => api('/config?' + new URLSearchParams({'location[directory]': second})))).started;
       assert.equal((await client.shell.get({id:long.id,location})).data.status, 'running');
       assert.equal(await observed(), 'busy', 'Work in one location stays busy after another location starts');
+      // A tick sends before it writes its receipt, and in aggressive mode the
+      // one-tick location-starting unknown also sends: wait for a busy, sent receipt.
       const before = count;
-      await until(() => count > before, 20);
-      assert.equal(keepaliveStatus('/tmp/fhold-runtime').activity, 'busy');
+      await until(() => {
+        const status = keepaliveStatus('/tmp/fhold-runtime');
+        return count > before && status.activity === 'busy' && status.sent === true;
+      }, 20);
       await client.shell.remove({id:long.id,location});
       jobs.splice(jobs.indexOf(long.id),1);
       await until(async () => (await observed()) === 'idle', 10);

@@ -227,6 +227,14 @@ Shared native-pipeline changes still require all eight image jobs, regardless of
 the stamped publication scope; unchanged images are validated without publishing
 new versions for them.
 
+Pull requests build only amd64, and only AIO when both Assistant editions are in
+scope: AIO is Slim plus the native harnesses. Slim and every ARM64 image are
+built, scanned and smoked only by the release candidate (`release/*` push or
+release dispatch), which publication requires anyway, so an edition- or
+ARM64-only failure appears there first. Image jobs start only after `stack
+quality` (tests, lint and `bun run audit`) passes, so run `bun run audit` with
+the other local checks before pushing.
+
 Keep the PR draft while iterating. Source checks run, but image builds and desktop
 packaging wait until ready. Chromium/system-library installation has its own
 Docker cache boundary based on the locked Playwright packages; changing AKM alone

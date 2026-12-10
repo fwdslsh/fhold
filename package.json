@@ -1,6 +1,6 @@
 {
   "name": "fhold",
-  "version": "0.4.1204-beta",
+  "version": "0.4.1205-beta",
   "private": true,
   "license": "MIT",
   "packageManager": "bun@1.4.5",
@@ -53,6 +53,7 @@
   },
   "overrides": {
     "@discordjs/rest": "2.6.3",
+    "css-what": "8.1.0",
     "tmp": "0.2.7"
   }
 }
