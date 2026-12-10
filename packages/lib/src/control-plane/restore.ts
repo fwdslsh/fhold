@@ -287,7 +287,6 @@ function pristineDestination(relativePath: string, path: string): boolean {
 		}
 	}
 	const text = readFileSync(path, 'utf8').trim();
-	if (relativePath === 'knowledge/secrets/auth.json') return text === '' || text === '{}';
 	if (relativePath === 'knowledge/env/user.env') return text === '';
 	return false;
 }
@@ -526,9 +525,6 @@ export function planRestore(options: RestoreOptions): RestorePlan {
 	if (options.includeProviderAuth) {
 		if (verifiedBackupFiles.files.has(PROVIDER_CREDENTIAL_EXPORT))
 			providerFiles.push(PROVIDER_CREDENTIAL_EXPORT);
-		const authPath = 'knowledge/secrets/auth.json';
-		assertSafePortablePath(sourceHome, authPath, true);
-		if (existsSync(join(sourceHome, authPath))) providerFiles.push(authPath);
 		for (const relativePath of new Set(providerFiles)) {
 			const source = join(sourceHome, relativePath);
 			readProviderSecretFile(sourceHome, relativePath);

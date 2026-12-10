@@ -269,7 +269,7 @@ describe.skipIf(!image)('native v2 offline transfer (real image, no model usage)
 	}, 180_000);
 
 	it.skipIf(!oldImage)(
-		'upgrades v1 history and credentials through upstream migration without changing its source',
+		'upgrades v1 history through upstream migration without changing its source',
 		async () => {
 			const root = mkdtempSync(join(tmpdir(), 'fhold-v1-v2-transfer-'));
 			const source = await home(root, 'legacy');
@@ -368,15 +368,11 @@ describe.skipIf(!image)('native v2 offline transfer (real image, no model usage)
 				'/seed.json'
 			]);
 			if (!result.ok) throw new Error(result.stderr);
-			writeFileSync(
-				join(source, 'knowledge/secrets/auth.json'),
-				JSON.stringify({ openai: { type: 'api', key: 'legacy-synthetic-key' } })
-			);
 			const before = digest(join(runtime(source), 'opencode/opencode.db'));
 			const archive = join(root, 'history');
 			// The v2 worker opens a private SQLite-native snapshot of the v1 DB.
 			// This exercises upstream startup migration, not legacy transcript import,
-			// while leaving the original database and credentials untouched.
+			// while leaving the original database untouched.
 			await exportHistory({ sourceHome: source, image: image!, destination: archive });
 			const restored = await restoreHistory({
 				homeDir: target,
@@ -402,23 +398,6 @@ describe.skipIf(!image)('native v2 offline transfer (real image, no model usage)
 			expect(digest(join(source, 'state/applied-runtime.json'))).toBe(pendingReceipt);
 			expect(restartStatus(source).required).toBe(true);
 			expect(digest(join(runtime(source), 'opencode/opencode.db'))).toBe(before);
-			const backup = join(root, 'portable');
-			await createBackup({ sourceHome: source, destination: backup, includeProviderAuth: true });
-			expect(
-				JSON.parse(
-					readFileSync(join(backup, 'knowledge/secrets/opencode-credentials.json'), 'utf8')
-				)[0].value.key
-			).toBe('legacy-synthetic-key');
-			const credentials = JSON.parse(readFileSync(join(backup, 'knowledge/secrets/opencode-credentials.json'), 'utf8'));
-			expect(credentials).toHaveLength(1);
-			expect(credentials[0].integrationID).toBe('openai');
-			await applyRestore({ sourceHome: backup, destinationHome: target, includeProviderAuth: true, acknowledgeUnrestored: true });
-			await runNativeWorker(image!, mounts(target), async ({ open, api }) => {
-				await open('/native-data');
-				const entries = ((await api('/credential')) as { data: Array<{ id: string; integrationID: string; value: { key?: string } }> }).data;
-				if (entries.length !== 1 || entries[0]?.id !== process.env.FH_EXPECTED_CREDENTIAL_ID || entries[0]?.integrationID !== 'openai' || entries[0]?.value.key !== 'legacy-synthetic-key')
-					throw new Error('Migrated native credential identity/value was not preserved.');
-			}, [`FH_EXPECTED_CREDENTIAL_ID=${credentials[0].id}`]);
 		},
 		180_000
 	);

@@ -256,10 +256,6 @@ export function createBackupSync(
 		);
 	}
 	if (options.includeProviderAuth) {
-		if (!nativeCredentials) addIfFile(files, source, 'knowledge/secrets/auth.json');
-		if (files.has(join(source, 'knowledge/secrets/auth.json'))) {
-			readProviderSecretFile(source, 'knowledge/secrets/auth.json');
-		}
 		for (const relativePath of providerFiles) {
 			readProviderSecretFile(source, relativePath);
 			files.add(join(source, relativePath));
