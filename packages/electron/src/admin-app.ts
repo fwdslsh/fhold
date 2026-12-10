@@ -255,12 +255,8 @@ export function registerAdminIpc(): void {
 					: process.platform !== 'linux'
 						? 'Automatic updates are not yet published for Windows or macOS. Use a new native build to update Admin.'
 						: undefined,
-		createUpdater: () =>
-			process.platform === 'win32'
-				? new electronUpdater.NsisUpdater()
-				: process.platform === 'darwin'
-					? new electronUpdater.MacUpdater()
-					: new electronUpdater.AppImageUpdater(),
+		// Only the Linux AppImage reaches the updater; other platforms report unavailableReason.
+		createUpdater: () => new electronUpdater.AppImageUpdater(),
 		changed: (snapshot) => {
 			for (const window of BrowserWindow.getAllWindows())
 				if (!window.isDestroyed())
