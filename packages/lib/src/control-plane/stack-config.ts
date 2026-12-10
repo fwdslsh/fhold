@@ -367,8 +367,6 @@ export function parseStackConfig(value: unknown): StackConfigReadResult {
 			'bindAddress',
 			'port',
 			'timezone',
-			// Retired: AKM owns learning (`akm setup --learning`); older configs keep the key.
-			'automaticMemory',
 			'codexRemote',
 			'codexSandbox',
 			'claudeRemote'
