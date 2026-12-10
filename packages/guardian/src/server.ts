@@ -182,6 +182,33 @@ async function boundedRequestBody(request: Request): Promise<Request | null> {
 	});
 }
 
+function onBodyEnd(
+	body: ReadableStream<Uint8Array>,
+	done: () => void
+): ReadableStream<Uint8Array> {
+	const reader = body.getReader();
+	return new ReadableStream<Uint8Array>({
+		async pull(controller) {
+			try {
+				const chunk = await reader.read();
+				if (chunk.done) {
+					done();
+					controller.close();
+				} else {
+					controller.enqueue(chunk.value);
+				}
+			} catch (error) {
+				done();
+				controller.error(error);
+			}
+		},
+		async cancel(reason) {
+			done();
+			await reader.cancel(reason);
+		}
+	});
+}
+
 export function createGuardianHandler(
 	overrides: Partial<GuardianDependencies> = {}
 ): (request: Request, clientIp?: string, acceptMcp?: () => void) => Promise<Response> {
@@ -264,20 +291,41 @@ export function createGuardianHandler(
 		// idle timeout only after authentication/admission; operation bounds remain.
 		acceptMcp?.();
 		activeRequests += 1;
+		let released = false;
+		const release = () => {
+			if (released) return;
+			released = true;
+			activeRequests -= 1;
+		};
 		try {
 			const response = await dependencies.handleMcp(boundedRequest, principal, id);
-			dependencies.audit({
-				event: 'mcp_request',
-				requestId: id,
-				principal: principal.username,
-				principalId: principal.id,
-				clientIp,
-				method: request.method,
-				status: response.status,
-				durationMs: Math.round(performance.now() - startedAt)
-			});
-			return withResponseHeaders(response, id, origin ?? undefined);
+			// A streamed (SSE) response keeps its slot until the body ends, so the
+			// cap and the audit cover the whole run, not just the upgrade.
+			const complete = () => {
+				if (released) return;
+				release();
+				dependencies.audit({
+					event: 'mcp_request',
+					requestId: id,
+					principal: principal.username,
+					principalId: principal.id,
+					clientIp,
+					method: request.method,
+					status: response.status,
+					durationMs: Math.round(performance.now() - startedAt)
+				});
+			};
+			if (!response.body) {
+				complete();
+				return withResponseHeaders(response, id, origin ?? undefined);
+			}
+			return withResponseHeaders(
+				new Response(onBodyEnd(response.body, complete), response),
+				id,
+				origin ?? undefined
+			);
 		} catch (error) {
+			release();
 			logger.error('request_failed', {
 				requestId: id,
 				principal: principal.username,
@@ -292,8 +340,6 @@ export function createGuardianHandler(
 				clientIp
 			});
 			return errorResponse(500, 'internal_error', id, origin ?? undefined);
-		} finally {
-			activeRequests -= 1;
 		}
 	};
 }
