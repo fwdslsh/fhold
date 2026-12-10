@@ -268,11 +268,9 @@ the native ACA template adapter translates it to the image's TZ variable.
 The managed/seed-once asset allowlists in `packages/lib/src/control-plane/seed-manifest.ts`
 drive CLI, Admin and the standalone Assistant image. Updates replace only release-owned
 managed files, seed missing operator files and never synchronize or delete
-whole trees. Native system policies belong to that managed allowlist:
-`system/assistant/opencode.json`, `system/codex/{config,requirements}.toml` and
-`system/claude/managed-settings.json`. OpenCode uses the existing read-only
-`system/assistant` directory; Codex/Claude use individual file mounts so image-baked
-hook files remain visible. User preferences/account state, AKM task activation and
+whole trees. The one native system policy, `system/codex/config.toml`, belongs
+to that managed allowlist and is an individual file mount. OpenCode uses the
+existing read-only `system/assistant` directory. User preferences/account state, AKM task activation and
 custom engines/bundles, Guardian settings and custom Compose stay operator-owned.
 Ordinary native user/project policy remains available without custom mounts.
 Explicit system-level policy mounts are operator-owned. Old config policy files remain inert and untouched without

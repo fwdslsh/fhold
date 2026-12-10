@@ -37,8 +37,7 @@ try {
 	run(['--name', home, 'install', '--no-start']);
 	for (const file of [
 		'system/stack/stack.compose.yml',
-		'system/codex/config.toml',
-		'system/claude/managed-settings.json'
+		'system/codex/config.toml'
 	]) {
 		if (!readFileSync(join(home, file)).equals(readFileSync(join('packages/skeleton', file))))
 			throw new Error(`Native helper embedded Skeleton mismatch: ${file}`);

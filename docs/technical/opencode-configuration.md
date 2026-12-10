@@ -8,7 +8,6 @@ credential, session or plugin service.
 | Layer | Host path | Purpose |
 |---|---|---|
 | Managed directory | `system/assistant` | Release-owned instructions, restricted agents and native AKM/fhold plugins; read-only in Assistant |
-| System policy | `system/assistant/opencode.json` | Release-owned native permission defaults and resource policies within the managed directory; no shadowing nested mount |
 | User configuration | `config/assistant/` | Writable native preferences, persona and user plugins |
 | Native database | `data/assistant/.local/share/opencode/opencode.db` | OpenCode sessions and provider credentials |
 | Workspace | `workspace/` | Trusted local working files |

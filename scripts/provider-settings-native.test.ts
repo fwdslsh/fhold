@@ -151,12 +151,7 @@ it.skipIf(process.env.FH_NATIVE_PROVIDER_TESTS !== '1')(
 		try {
 			console.info('Native settings regression fixture:', root);
 			await run(['install', '--no-start', '--config', join(root, 'fixture-stack.json')]);
-			const managedPaths = [
-				'system/assistant/opencode.json',
-				'system/codex/config.toml',
-				'system/codex/requirements.toml',
-				'system/claude/managed-settings.json'
-			].map((path) => join(home, path));
+			const managedPaths = ['system/codex/config.toml'].map((path) => join(home, path));
 			const beforeHashes = Object.fromEntries(managedPaths.map((path) => [path, digest(path)]));
 			const preserved = {
 				'config/assistant/opencode.json': '{"$schema":"https://opencode.ai/config.json"}\n',
@@ -298,26 +293,21 @@ it.skipIf(process.env.FH_NATIVE_PROVIDER_TESTS !== '1')(
 			);
 			assert.equal(mounts.find((item) => item.Destination === '/etc/opencode')?.RW, false);
 			assert(!mounts.some((item) => item.Destination === '/etc/opencode/opencode.json'));
-			for (const [source, target] of [
-				['system/codex/config.toml', '/etc/codex/config.toml'],
-				['system/codex/requirements.toml', '/etc/codex/requirements.toml'],
-				['system/claude/managed-settings.json', '/etc/claude-code/managed-settings.json']
-			]) {
-				const mount = mounts.find((item) => item.Destination === target);
-				assert.equal(mount?.Source, join(home, source));
-				assert.equal(mount?.RW, false);
-			}
+			const codexPolicy = mounts.find((item) => item.Destination === '/etc/codex/config.toml');
+			assert.equal(codexPolicy?.Source, join(home, 'system/codex/config.toml'));
+			assert.equal(codexPolicy?.RW, false);
+			for (const target of ['/etc/codex/requirements.toml', '/etc/claude-code/managed-settings.json'])
+				assert(!mounts.some((item) => item.Destination === target));
 			assert(!mounts.some((item) => ['/etc/codex', '/etc/claude-code'].includes(item.Destination)));
-			for (const [source, target] of [
-				['system/assistant/opencode.json', '/etc/opencode/opencode.json'],
-				['system/codex/config.toml', '/etc/codex/config.toml'],
-				['system/codex/requirements.toml', '/etc/codex/requirements.toml'],
-				['system/claude/managed-settings.json', '/etc/claude-code/managed-settings.json']
-			]) assert.equal((await execute('docker', ['exec', cid, 'cat', target])).stdout, readFileSync(join(home, source), 'utf8'));
+			assert.equal(
+				(await execute('docker', ['exec', cid, 'cat', '/etc/codex/config.toml'])).stdout,
+				readFileSync(join(home, 'system/codex/config.toml'), 'utf8')
+			);
 			await execute('docker', ['exec', cid, 'test', '!', '-e', '/etc/codex/hooks.json']);
 			await execute('docker', ['exec', cid, 'test', '!', '-e', '/etc/claude-code/managed-settings.d/10-fhold.json']);
 			const effective = await localNativeAgent(home).readConfig();
-			assert.deepEqual(effective.permissions, JSON.parse(readFileSync(managedPaths[0], 'utf8')).permissions);
+			// fhold ships no OpenCode permission policy.
+			assert.equal(effective.permissions, undefined);
 			const writableConfig = mounts.filter(
 				(item) => item.Destination === '/home/fhold/.config/opencode' && item.RW
 			);

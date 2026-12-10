@@ -23,11 +23,8 @@ writable and are not converted or overwritten.
 
 | Host file | Container file | Owner |
 |---|---|---|
-| `system/assistant/opencode.json` | `/etc/opencode/opencode.json` | Product schema declaration, no extra task restrictions |
 | `config/assistant/opencode.json[c]` | `/home/fhold/.config/opencode/opencode.json[c]` | Native operator preferences |
 | `system/codex/config.toml` | `/etc/codex/config.toml` | Native built-in plugin registration |
-| `system/codex/requirements.toml` | `/etc/codex/requirements.toml` | Empty product requirements, no hook/task restriction |
-| `system/claude/managed-settings.json` | `/etc/claude-code/managed-settings.json` | Empty product settings |
 | `data/assistant/.codex/config.toml` | `/home/fhold/.codex/config.toml` | Native operator settings and exact-hash hook approvals |
 | `data/assistant/.claude/settings.json` | `/home/fhold/.claude/settings.json` | Native operator settings |
 | `config/akm/config.json` | `/etc/akm/config.json` | Native operator AKM catalog, harnesses and task activation |

@@ -73,6 +73,7 @@ export type ProviderEndpointInput = {
 };
 type Options = NativeAgentRequestOptions;
 type ConfigFile = { value: Record<string, unknown> };
+// Releases no longer ship this file; update keeps a copy an operator edited.
 const POLICY_FILE = 'system/assistant/opencode.json';
 
 function id(value: string): string {
@@ -349,7 +350,7 @@ export async function saveProviderEndpoint(
 		const { users, policy } = await configurations(home);
 		if (definition(policy, provider))
 			throw new Error(
-				'This service is controlled by release-managed system/assistant/opencode.json. For a deliberate policy override, supply an operator-owned native settings mount through config/stack/custom.compose.yml; maintain it separately from release updates.'
+				'This service is controlled by system/assistant/opencode.json, an edited policy file kept from an earlier release. Change or remove the setting there.'
 			);
 		const existing = [...users].reverse().find((file) => definition(file, provider));
 		if (!existing && !model) throw new Error('Choose a model for the new connection.');
@@ -443,7 +444,7 @@ export async function useProviderModel(
 			!(managedModel?.providerID === provider && managedModel.model === model)
 		)
 			throw new Error(
-				'The default model is controlled by release-managed system/assistant/opencode.json. For a deliberate policy override, supply an operator-owned native settings mount through config/stack/custom.compose.yml; maintain it separately from release updates.'
+				'The default model is controlled by system/assistant/opencode.json, an edited policy file kept from an earlier release. Change or remove the setting there.'
 			);
 		const write = await applyConfigChange(
 			home,
@@ -473,7 +474,7 @@ export async function removeProviderSetup(
 			const { users, policy } = await configurations(home);
 			if (definition(policy, provider))
 				throw new Error(
-					'This endpoint is controlled by release-managed system/assistant/opencode.json. For a deliberate policy override, supply an operator-owned native settings mount through config/stack/custom.compose.yml; maintain it separately from release updates.'
+					'This endpoint is controlled by system/assistant/opencode.json, an edited policy file kept from an earlier release. Change or remove the setting there.'
 				);
 			const files = users.filter((file) => definition(file, provider));
 			if (

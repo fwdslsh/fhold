@@ -214,8 +214,6 @@ bypasses Guardian.
 | `config/assistant` | `/home/fhold/.config/opencode` | read/write native user settings/plugins directory; supports atomic editor saves |
 | `system/assistant` | `/etc/opencode` | read-only |
 | `system/codex/config.toml` | `/etc/codex/config.toml` | read-only individual file |
-| `system/codex/requirements.toml` | `/etc/codex/requirements.toml` | read-only individual file |
-| `system/claude/managed-settings.json` | `/etc/claude-code/managed-settings.json` | read-only individual file |
 | `config/akm` | `/etc/akm` | read-write; native AKM settings and task activation, no delegated ingress credentials |
 | `knowledge` | `/stash` | read/write |
 | `data/akm/cache` | `/opt/akm/cache` | read/write |
@@ -230,10 +228,9 @@ and its value never appears in environment settings.
 Admin makes narrow native provider/model preference edits and verifies the
 effective result through OpenCode's authenticated API. Native file watching
 applies ordinary and atomic saves; no explicit reload or process/container
-restart is needed. Managed plugins and system policy remain read-only. OpenCode's
-policy is `system/assistant/opencode.json`, with no default nested mount hiding it.
-Individual Codex/Claude mounts preserve the image's `/etc/codex/hooks.json` and
-`/etc/claude-code/managed-settings.d/10-fhold.json`.
+restart is needed. Managed plugins and system policy remain read-only. fhold
+ships no OpenCode or Claude policy file; Codex's `config.toml` is an individual
+file mount.
 `OPENCODE_CONFIG` selects the derived preferred filename inside the writable
 user-config directory. Selecting a different filename requires `fhold restart`
 to change that startup environment value; editing the selected file or a local

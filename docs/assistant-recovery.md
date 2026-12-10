@@ -153,7 +153,7 @@ surface, so their allowlisted Compose file has the recovery mounts. Saving never
 updates an old image implicitly. Activation and offline operations also require
 the matching Assistant image's mixed-storage recovery capability; an older image
 is refused before containers or checkpoints are changed. Compose derives termination grace from the
-operation budget (297 seconds by default), mounts the backup root at `/recovery`,
+operation budget (300 seconds by default), mounts the backup root at `/recovery`,
 the policy read-only at `/run/fhold-recovery/include.json`, and private staging/
 receipts from `data/recovery` at
 `/run/fhold-recovery-state/<destination-and-ID-digest>`. Changing a destination
@@ -182,7 +182,6 @@ members. A different home or image does not make a checkpoint portable.
 | `AZURE_CLIENT_ID` | Unset uses system managed identity; UUID selects a user-assigned identity. |
 | `FH_RECOVERY_ALLOW_INSECURE` | Off; exact `1` enables HTTP only for allowed emulator hosts. |
 | `FH_RESTORE_TIMEOUT_SECONDS` | `300`; entrypoint wait for validated restoration before native startup. |
-| `FH_SHUTDOWN_SECONDS` | `25`; writer-stop grace, not the final backup deadline. |
 
 Invalid numeric timing/probe settings log their setting names and use the
 documented defaults; they do not prevent a valid instance from starting.
@@ -370,7 +369,8 @@ The recovery shutdown phase has a separate derived budget of twice
 `FH_RECOVERY_OPERATION_TIMEOUT_SECONDS` plus 30 seconds. This allows an in-flight
 capture to finish and then a final capture of the stopped writers. The default
 host termination grace must cover 25 seconds for writers, two seconds for
-killed-writer settling and 270 seconds for recovery: at least 297 seconds.
+killed-writer settling, 270 seconds for recovery and three seconds for process
+exit: at least 300 seconds. Managed installs derive this grace.
 External deployments must supply a grace period covering the total budget. Increasing operation or writer
 budgets requires increasing the host grace too. These bounds do not cancel
 kernel-level hung filesystem I/O or guarantee a successful upload during an outage.
@@ -776,8 +776,10 @@ manual directory snapshot is separate from automatic ephemeral checkpoints.
 
 ### Independently persistent mounts
 
-Use the versioned form of the same externally supplied include file when some
-content belongs to an independent drive/volume rather than recovery:
+Include files must declare `"version": 1`; recovery refuses an unversioned
+include file and checkpoints from releases before alpha.5. Use the same
+externally supplied include file when some content belongs to an independent
+drive/volume rather than recovery:
 
 ```json
 {
