@@ -18,14 +18,18 @@ const outputs = [
 ].map((path) => join(cli, path));
 
 function inputs(): string {
-	const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-		cwd: repo,
-		encoding: 'utf8'
-	});
+	const listed = spawnSync(
+		'git',
+		['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+		{
+			cwd: repo,
+			encoding: 'utf8'
+		}
+	);
 	if (listed.status !== 0) throw new Error(listed.stderr);
 	const hash = createHash('sha256').update(process.execPath).update(Bun.version);
 	for (const file of listed.stdout.split('\0').filter(Boolean).sort()) {
-		hash.update(file + '\0');
+		hash.update(`${file}\0`);
 		const path = join(repo, file);
 		if (statSync(path, { throwIfNoEntry: false })?.isFile()) hash.update(readFileSync(path));
 	}

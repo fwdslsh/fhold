@@ -16,7 +16,7 @@ test('MCPB signing tooling stays outside the delivered unsigned bridge', () => {
 		encoding: 'utf8'
 	});
 	expect(packed.status, packed.stderr).toBe(0);
-	const bundle = readFileSync(packed.stdout.trim().split('\n').at(-1)!);
+	const bundle = readFileSync(packed.stdout.trim().split('\n').at(-1) ?? '');
 	expect(bundle.subarray(0, 2).toString()).toBe('PK');
 	// The mcpb signer appends this header; the delivered bundle stays unsigned.
 	expect(bundle.includes('MCPB_SIG_V1')).toBe(false);
