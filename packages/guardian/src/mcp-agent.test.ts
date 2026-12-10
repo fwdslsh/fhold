@@ -86,6 +86,15 @@ class FakeAssistant implements AssistantClient {
 		return this.statuses.get(sessionId) ?? { type: 'idle' };
 	}
 
+	activeReads = 0;
+
+	async activeSessions(): Promise<ReadonlySet<string>> {
+		this.activeReads += 1;
+		return new Set(
+			[...this.statuses].filter(([, status]) => status.type !== 'idle').map(([id]) => id)
+		);
+	}
+
 	async sessionDiff(): Promise<SnapshotFileDiff[]> {
 		return [{ file: 'src/index.ts', additions: 2, deletions: 1, status: 'modified' }];
 	}
@@ -524,6 +533,30 @@ describe('full fhold MCP gateway', () => {
 			await client.close();
 			await server.close();
 		}
+	});
+
+	it('reads native session activity once per session list', async () => {
+		const assistant = new FakeAssistant();
+		const { client, server } = await connect({
+			assistant,
+			handleKey: 'k'.repeat(64),
+			policy: 'full',
+			moderate: allow
+		});
+		for (const message of ['one', 'two']) {
+			await client.callTool({ name: 'fhold.agent.run', arguments: { message, waitMs: 0 } });
+		}
+		assistant.runMode = 'running';
+		await client.callTool({ name: 'fhold.agent.run', arguments: { message: 'three', waitMs: 0 } });
+		assistant.activeReads = 0;
+		const listed = await client.callTool({ name: 'fhold.session.list', arguments: {} });
+		const statuses = (body(listed).sessions as Array<{ status: string }>).map(
+			(session) => session.status
+		);
+		expect(statuses).toEqual(['idle', 'idle', 'busy']);
+		expect(assistant.activeReads).toBe(1);
+		await client.close();
+		await server.close();
 	});
 
 	it('keeps an accepted job running when the Assistant cannot be inspected', async () => {

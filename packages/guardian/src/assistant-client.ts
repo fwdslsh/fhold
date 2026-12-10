@@ -99,6 +99,7 @@ export interface AssistantClient {
 	): Promise<AssistantSession>;
 	listMessages(sessionId: string, limit: number, signal: AbortSignal): Promise<AssistantMessage[]>;
 	sessionStatus(sessionId: string, signal: AbortSignal): Promise<SessionStatus>;
+	activeSessions(signal: AbortSignal): Promise<ReadonlySet<string>>;
 	sessionDiff(sessionId: string, signal: AbortSignal): Promise<SnapshotFileDiff[]>;
 	runAsync(
 		sessionId: string,
@@ -417,6 +418,11 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
 			requireSessionId(sessionId);
 			const response = await client.session.active(callOptions(signal));
 			return { type: response[sessionId] ? 'busy' : 'idle' };
+		},
+
+		async activeSessions(signal) {
+			const response = await client.session.active(callOptions(signal));
+			return new Set(Object.keys(response).filter((sessionId) => response[sessionId]));
 		},
 
 		async sessionDiff(sessionId, signal) {

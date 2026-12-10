@@ -352,12 +352,16 @@ export class GatewayService {
 
 	private async statusFor(session: AssistantSession, signal: AbortSignal): Promise<PublicSession> {
 		const status = await this.assistant.sessionStatus(session.id, signal);
+		return this.publicSession(session, status.type);
+	}
+
+	private publicSession(session: AssistantSession, status: PublicSession['status']): PublicSession {
 		return {
 			handle: this.sessionHandle(session.id),
 			title: session.title,
 			createdAt: session.createdAt,
 			updatedAt: session.updatedAt,
-			status: status.type,
+			status,
 			...(session.parentId ? { parent: this.sessionHandle(session.parentId) } : {})
 		};
 	}
@@ -697,7 +701,11 @@ export class GatewayService {
 				hasGuardianOwnership(session.metadata, session.id, this.principal, this.handleKey)
 			)
 			.slice(0, requested);
-		return Promise.all(owned.map((session) => this.statusFor(session, signal)));
+		// One native activity read covers every listed session.
+		const active = await this.assistant.activeSessions(signal);
+		return owned.map((session) =>
+			this.publicSession(session, active.has(session.id) ? 'busy' : 'idle')
+		);
 	}
 
 	async getSession(
