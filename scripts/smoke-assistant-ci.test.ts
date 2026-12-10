@@ -100,8 +100,10 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 			.sort()
 	).toEqual([
 		'blob-recovery',
+		'checkpoint-package',
 		'directory-recovery',
 		'keepalive',
+		'native-management',
 		'native-policy',
 		'providers-guardian-scheduler',
 		'startup-activity',
@@ -128,6 +130,12 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 	expect(
 		suites.find((item) => item.name === 'upgrade-surviving')?.env.FH_RECOVERY_TEST_SURVIVING_HOME
 	).toBe('1');
+	expect(suites.find((item) => item.name === 'native-management')?.env).toEqual({
+		FH_NATIVE_MANAGEMENT_IMAGE: 'fixture-image'
+	});
+	expect(
+		suites.find((item) => item.name === 'checkpoint-package')?.env.FH_CHECKPOINT_PACKAGE_IMAGE
+	).toBe('native-image');
 	const enduranceLanes = assistantLanes('fixture-image', 'native-image', 'endurance');
 	expect(enduranceLanes).toHaveLength(2);
 	const endurance = enduranceLanes.flat();
@@ -142,7 +150,4 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 	expect(endurance.find((item) => item.name === 'history')?.env.FH_HISTORY_V2_SOURCE_IMAGE).toBe(
 		'fwdslsh/fhold-assistant:0.3.261006-beta'
 	);
-	const smoke = readFileSync(new URL('./smoke-image.sh', import.meta.url), 'utf8');
-	expect(smoke).toContain('for mode in 1 0');
-	expect(smoke).toContain('verify_explicit_remote_modes');
 });

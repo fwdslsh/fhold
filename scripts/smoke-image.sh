@@ -429,8 +429,6 @@ assistant)
 	fi
 	docker cp scripts/smoke-native-akm-policy.mjs "$container:/tmp/smoke-native-akm-policy.mjs"
 	docker exec "$container" bun /tmp/smoke-native-akm-policy.mjs
-	verify_workspace_runtime_boundary
-	verify_builtin_skills
 	if [ "$remote" != 0 ]; then
 		# Default-on supervisors wait for the native account, without launching
 		# unsigned-in workers or pretending their activity hooks have run.

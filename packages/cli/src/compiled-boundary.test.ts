@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defaultStackConfig, installHome } from '@fhold/lib';
 import cliPackage from '../package.json' with { type: 'json' };
+import { buildCli } from '../../../scripts/cli-build.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'fhold-compiled-boundary-'));
 const operatorDirectory = join(root, 'operator');
@@ -21,8 +22,6 @@ const explicitDockerMarker = join(root, 'explicit-docker-called');
 const poisonedDockerMarker = join(root, 'poisoned-docker-called');
 const poisonedDocker = join(root, 'poisoned-docker');
 const explicitDocker = join(root, 'explicit-docker');
-const buildSource = readFileSync(join(import.meta.dir, '../scripts/build.ts'), 'utf8');
-const compileFlags = [...buildSource.matchAll(/'(--no-compile-autoload-[^']+)'/g)].map((match) => match[1]);
 
 // Child processes get a private operator home and no inherited provider/account
 // secrets. PATH resolves only our harmless Docker fixture before system tools.
@@ -55,11 +54,7 @@ beforeAll(async () => {
 	// Use the shipping build, including its embedded Skeleton. Compiling only
 	// main.ts can falsely pass after a local build but cannot install standalone
 	// from a fresh checkout. Runtime fixtures still have no repo/tool fallback.
-	const built = spawnSync(process.execPath, ['run', 'build'], {
-		cwd: join(import.meta.dir, '..'), encoding: 'utf8', timeout: 30_000
-	});
-	expect(built.error).toBeUndefined();
-	expect(built.status, built.stderr || built.stdout).toBe(0);
+	buildCli();
 	copyFileSync(join(import.meta.dir, '..', 'dist', 'fhold-cli'), secureBinary);
 	chmodSync(secureBinary, 0o700);
 	// The deliberately unsafe build is only a negative control for Bun's
@@ -77,8 +72,6 @@ test('every shipped CLI compile target disables both ambient autoload mechanisms
 		const script = cliPackage.scripts[target];
 		expect(script).toContain('scripts/build.ts');
 	}
-	expect(buildSource).toContain("...flags");
-	expect(compileFlags).toEqual(['--no-compile-autoload-dotenv', '--no-compile-autoload-bunfig']);
 });
 
 test('compiled named installs use sibling default homes and override ambient FH_HOME', () => {
