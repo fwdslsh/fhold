@@ -5,8 +5,7 @@ from the supplied image. Use it exactly as supplied: no tracing, redrawing,
 cropping, recoloring, background removal or added effects. Only native-format
 conversion and proportional resizing are allowed. Preserve its supplied alpha,
 margins, navy mark and teal highlights. This changes app artwork, not navigation
-icons or the selector. The earlier `icon-source.jpg` and `admin-mark.svg` are
-superseded references and are not used to export or package the current icon.
+icons or the selector.
 
 Committed native exports:
 

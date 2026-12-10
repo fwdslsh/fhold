@@ -1,8 +1,8 @@
 import { expect, it } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { launchAdminRenderer } from './admin-browser-harness.js';
 import { installHome } from '../../lib/src/control-plane/install.js';
 import { mapPortalUser, saveStackIntent } from '../../lib/src/control-plane/operations.js';
 import {
@@ -77,11 +77,6 @@ it('saves bot admission and shared permissions without changing mappings or iden
 		},
 		docker: { homeDir: home, configPath: join(home, 'state/stack.json'), config: current() }
 	});
-	const admin = join(import.meta.dir, '../admin');
-	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
-		'src="admin.js"',
-		'src="enforcement-qa.js"'
-	);
 	const script = `
 import {state} from './state.js';
 import {render} from './snapshot.js';
@@ -94,25 +89,9 @@ state.api={saveConfig:window.saveNativeConfig,snapshot:window.readNativeSnapshot
 bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(await state.api.snapshot());showView('connections');openDetail('discord-connection');window.qa.ready=true;
 `;
 	let saves = 0;
-	const server = Bun.serve({
-		hostname: '127.0.0.1',
-		port: 0,
-		async fetch(request) {
-			const path = new URL(request.url).pathname;
-			if (path === '/') return new Response(html, { headers: { 'content-type': 'text/html' } });
-			if (path === '/enforcement-qa.js')
-				return new Response(script, { headers: { 'content-type': 'text/javascript' } });
-			if (!/^\/[a-z0-9.-]+\.(js|css|svg|ttf)$/.test(path)) return new Response('', { status: 404 });
-			return new Response(Bun.file(join(admin, path.slice(1))));
-		}
-	});
-	const browser = await chromium.launch({
-		executablePath: process.env.FH_ADMIN_PROVIDER_CHROME || '/usr/bin/google-chrome',
-		headless: true,
-		args: ['--no-sandbox']
-	});
+	const renderer = await launchAdminRenderer(script);
 	try {
-		const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+		const page = await renderer.browser.newPage({ viewport: { width: 390, height: 844 } });
 		await page.exposeFunction('readNativeSnapshot', snapshot);
 		await page.exposeFunction(
 			'saveNativeConfig',
@@ -132,13 +111,13 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(await state.api
 			consent.push(dialog.message());
 			void dialog.accept();
 		});
-		await page.goto(`http://127.0.0.1:${server.port}`);
-		await page.waitForFunction(() => (window as TestWindow).qa?.ready, undefined, {
+		await page.goto(renderer.url);
+		await page.waitForFunction(() => (window as unknown as TestWindow).qa?.ready, undefined, {
 			timeout: 10_000
 		});
 		const save = async (portal: string) => {
 			await page.locator(`button[form="${portal}-connections-form"]`).click();
-			await page.waitForFunction(() => !(window as TestWindow).qa.state.operationInFlight);
+			await page.waitForFunction(() => !(window as unknown as TestWindow).qa.state.operationInFlight);
 		};
 		await page.locator('#discord-guilds').fill('11111');
 		await page.locator('#discord-roles').fill('22222,33333');
@@ -192,7 +171,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(await state.api
 		await save('discord');
 		expect(saves).toBe(3);
 		expect(discordAllowed('44444', undefined, [])).toBe(false);
-		await page.evaluate(() => (window as TestWindow).qa.open('slack-connection'));
+		await page.evaluate(() => (window as unknown as TestWindow).qa.open('slack-connection'));
 		await page.locator('#slack').check();
 		await page.locator('#slack-channels').fill('C12345');
 		await page.locator('#slack-users').fill('U12345,U67890');
@@ -217,8 +196,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(await state.api
 		expect(adminPortalMappings(home)).toEqual(mappings);
 		expect(errors).toEqual([]);
 	} finally {
-		await browser.close();
-		server.stop(true);
+		await renderer.close();
 		rmSync(root, { recursive: true, force: true });
 	}
 }, 30_000);

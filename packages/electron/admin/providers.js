@@ -148,7 +148,6 @@ function clearTest() {
 	state.lastReadiness = null;
 	state.lastReadinessProvider = null;
 	state.lastReadinessModel = null;
-	state.lastReadinessAuthSaved = false;
 	state.providerTestTarget = null;
 	hide('finish-provider-setup', true);
 }

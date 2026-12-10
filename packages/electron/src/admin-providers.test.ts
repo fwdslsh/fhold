@@ -11,10 +11,12 @@ import {
 	renderProviderAvailability,
 	resetProviderState,
 	verifyProvider
+// @ts-expect-error: untyped JavaScript module.
 } from '../admin/providers.js';
+// @ts-expect-error: untyped JavaScript module.
 import { createAdminState, state } from '../admin/state.js';
 
-let operations: Record<string, (input?: never) => unknown> = {};
+let operations: Record<string, (input: never) => unknown> = {};
 
 // Decision/action tests, not evidence of browser layout or live native inference.
 class Control {
@@ -445,7 +447,7 @@ describe('Model-first provider manager', () => {
 		expect(state.providerEditor).toBeNull();
 		expect(state.providersLoaded).toBe(true);
 		expect(state.providerCurrentModel).toEqual(settings().currentModel);
-		expect(state.providerSummaries.some((provider) => provider.id === 'uncommon')).toBe(true);
+		expect(state.providerSummaries.some((provider: { id: string }) => provider.id === 'uncommon')).toBe(true);
 		fire('add-provider-service');
 		expect(state.providerEditor.stage).toBe('service');
 		fire('cancel-provider-editor');
@@ -506,8 +508,8 @@ describe('Model-first provider manager', () => {
 		openProviderEditor('edit', 'existing');
 		control('provider-base-url').value = 'http://192.0.2.2:8080/v1';
 		fire('provider-base-url', 'input');
-		let payload;
-		operations['agent.saveEndpoint'] = async (input) => {
+		let payload: unknown;
+		operations['agent.saveEndpoint'] = async (input: unknown) => {
 			payload = input;
 			return saved;
 		};
@@ -862,10 +864,10 @@ describe('AI model page states and navigation', () => {
 	it('returns to the invoking action and puts destructive connection actions only in its editor', () => {
 		openProviderEditor('add');
 		closeProviderEditor();
-		expect(document.activeElement).toBe(control('add-provider-service'));
+		expect(document.activeElement as unknown).toBe(control('add-provider-service'));
 		openProviderEditor('change', 'current-service');
 		closeProviderEditor();
-		expect(document.activeElement).toBe(control('change-provider-model'));
+		expect(document.activeElement as unknown).toBe(control('change-provider-model'));
 		expect(
 			descendants(control('provider-saved-list')).filter(
 				(item) => item.dataset.providerAction && item.dataset.providerAction !== 'edit'
@@ -881,7 +883,8 @@ describe('AI model page states and navigation', () => {
 		).toEqual(['auth']);
 		renderProviders(settings()); // Row replacement must not lose the return target.
 		closeProviderEditor();
-		expect(document.activeElement.dataset.providerId).toBe('orphan');
-		expect(document.activeElement.dataset.providerAction).toBe('edit');
+		const active = document.activeElement as unknown as Control;
+		expect(active.dataset.providerId).toBe('orphan');
+		expect(active.dataset.providerAction).toBe('edit');
 	});
 });

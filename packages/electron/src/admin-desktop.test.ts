@@ -181,6 +181,14 @@ test('startup refresh never installs a download or changes a customized desktop 
 	expect(notifications).toHaveLength(1);
 });
 
+test('install during the startup refresh waits for the refresh, then installs', async () => {
+	const { desktop } = await fixture();
+	const [refreshed, installed] = await Promise.all([desktop.refresh(), desktop.install()]);
+	expect(refreshed.installed).toBe(false);
+	expect(installed.installed).toBe(true);
+	expect(desktop.busy()).toBe(false);
+});
+
 test('startup refresh repairs missing artwork but does not block when desktop notification fails', async () => {
 	const { env, desktop } = await fixture();
 	await desktop.install();
@@ -267,7 +275,7 @@ test('desktop identity matches packaging and handles Exec reserved characters wi
 test('native packages use the same identity and OS installers own Windows/macOS integration', async () => {
 	const config = Bun.YAML.parse(
 		await readFile(join(import.meta.dir, '../electron-builder.yml'), 'utf8')
-	);
+	) as { appId: string } & Record<'linux' | 'win' | 'nsis' | 'mac', Record<string, unknown>>;
 	expect(config.appId).toBe(ADMIN_DESKTOP_ID);
 	expect(config.linux.syncDesktopName).toBe(true);
 	expect(config.win.target).toBe('nsis');
@@ -289,7 +297,7 @@ test('native packages use the same identity and OS installers own Windows/macOS 
 	expect(await stat(join(env.home, '.local')).catch(() => undefined)).toBeUndefined();
 });
 
-test('brand assets include native desktop sizes and builds never redraw the old mark', async () => {
+test('brand assets include native desktop sizes and builds export the approved source', async () => {
 	const asset = (name: string) => readFile(join(import.meta.dir, '../assets', name));
 	// Preserve the owner's exact fhold-icon.png; never substitute a traced/generated interpretation.
 	expect(
@@ -299,7 +307,6 @@ test('brand assets include native desktop sizes and builds never redraw the old 
 	).toBe('a0acfe437ba50ece39373997e4491e20940f9c232593175b97a676b5f881d394');
 	const exporter = await readFile(join(import.meta.dir, '../scripts/export-icons.mjs'), 'utf8');
 	expect(exporter).toContain("'assets/icon-source.png'");
-	expect(exporter).not.toContain('admin-mark.svg');
 	const png = await asset('icon.png');
 	expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
 	// The opt-in Linux menu installer copies this exact file into hicolor/512x512.

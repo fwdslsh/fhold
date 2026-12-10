@@ -1,15 +1,8 @@
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { launchAdminRenderer } from './admin-browser-harness.ts';
 import { defaultStackConfig } from '@fhold/lib';
 
 test('navigation, scoped feedback, logs and Knowledge recover without unrelated global UI', async () => {
-	const admin = join(import.meta.dir, '../admin');
-	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
-		'src="admin.js"',
-		'src="navigation-qa.js"'
-	);
 	const bootstrap = `
 import {state} from './state.js';
 import {render} from './snapshot.js';
@@ -41,29 +34,13 @@ prepareNewInstance:async target=>{qa.nativeChanges.push({prepare:target});},open
 qa.slow=()=>operation('Checking task',()=>new Promise((resolve,reject)=>{qa.finish=resolve;qa.reject=reject;}),'Checked',{statusTarget:document.querySelector('#load-logs')});
 bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents();bindAccessEvents();bindRemoteEvents();bindProvidersEvents();bindRuntimeEvents();bindCustodyEvents();render(snapshot);showView('system');qa.ready=true;
 `;
-	const server = Bun.serve({
-		hostname: '127.0.0.1',
-		port: 0,
-		fetch(request) {
-			const path = new URL(request.url).pathname;
-			if (path === '/') return new Response(html, { headers: { 'content-type': 'text/html' } });
-			if (path === '/navigation-qa.js')
-				return new Response(bootstrap, { headers: { 'content-type': 'text/javascript' } });
-			if (!/^\/[a-z0-9.-]+\.(js|css|svg|ttf)$/.test(path)) return new Response('', { status: 404 });
-			return new Response(Bun.file(join(admin, path.slice(1))));
-		}
-	});
-	const browser = await chromium.launch({
-		executablePath: process.env.FH_ADMIN_PROVIDER_CHROME || '/usr/bin/google-chrome',
-		headless: true,
-		args: ['--no-sandbox']
-	});
+	const renderer = await launchAdminRenderer(bootstrap);
 	try {
-		const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+		const page = await renderer.browser.newPage({ viewport: { width: 390, height: 844 } });
 		page.setDefaultTimeout(6000);
 		const errors = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.goto(`http://127.0.0.1:${server.port}`);
+		await page.goto(renderer.url);
 		await page.waitForFunction('window.qa?.ready');
 		expect(await page.locator('#backup-recovery .task-section > h3').allTextContents()).toEqual([
 			'Restore',
@@ -473,7 +450,6 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		);
 		expect(errors).toEqual([]);
 	} finally {
-		await browser.close();
-		server.stop(true);
+		await renderer.close();
 	}
 }, 30000);

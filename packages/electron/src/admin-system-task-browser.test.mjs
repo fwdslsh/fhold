@@ -1,16 +1,11 @@
 import { expect, test } from 'bun:test';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { launchAdminRenderer } from './admin-browser-harness.ts';
 
 // Focused real-DOM task transitions with synthetic native services. Snapshot
 // rendering is isolated here; the provider browser suite covers full integration.
 test('System tasks preserve native boundaries and provide coherent completion and cancellation', async () => {
-	const admin = join(import.meta.dir, '../admin');
-	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
-		'src="admin.js"',
-		'src="system-test.js"'
-	);
 	const bootstrap = `
 import {state} from './state.js';
 import {bindUiEvents, captureDirtyForms, restoreDirtyForms} from './ui.js';
@@ -47,35 +42,16 @@ for(const id of ['loading-state','instance-welcome','install-section','instance-
 document.body.dataset.phase='ready';document.querySelector('#app-shell').hidden=false;document.querySelector('#view-system').hidden=false;
 bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents();bindKeyEvents();bindBackupEvents();window.qa.render(snapshot);window.qa.ready=true;
 `;
-	const server = Bun.serve({
-		hostname: '127.0.0.1',
-		port: 0,
-		async fetch(request) {
-			const path = new URL(request.url).pathname.slice(1);
-			if (!path) return new Response(html, { headers: { 'content-type': 'text/html' } });
-			if (path === 'system-test.js')
-				return new Response(bootstrap, { headers: { 'content-type': 'text/javascript' } });
-			if (path === 'snapshot.js')
-				return new Response(
-					`export function render(value){window.qa.render(value);} export async function refresh(){const value=await window.qa.state.api.snapshot();render(value);return value;} export function showFatalError(){};`,
-					{ headers: { 'content-type': 'text/javascript' } }
-				);
-			if (!/^[a-z0-9.-]+$/.test(path)) return new Response('', { status: 404 });
-			const file = Bun.file(join(admin, path));
-			return (await file.exists()) ? new Response(file) : new Response('', { status: 404 });
-		}
-	});
-	const browser = await chromium.launch({
-		executablePath: process.env.FH_ADMIN_PROVIDER_CHROME || '/usr/bin/google-chrome',
-		headless: true,
-		args: ['--no-sandbox']
+	const renderer = await launchAdminRenderer(bootstrap, {
+		'snapshot.js':
+			`export function render(value){window.qa.render(value);} export async function refresh(){const value=await window.qa.state.api.snapshot();render(value);return value;} export function showFatalError(){};`
 	});
 	try {
-		const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+		const page = await renderer.browser.newPage({ viewport: { width: 390, height: 844 } });
 		const errors = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		page.on('dialog', (dialog) => dialog.accept());
-		await page.goto(`http://127.0.0.1:${server.port}`);
+		await page.goto(renderer.url);
 		await page.waitForFunction('window.qa?.ready');
 		const open = async (id) => {
 			await page.evaluate(async (id) => {
@@ -315,7 +291,6 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		}
 		expect(errors).toEqual([]);
 	} finally {
-		await browser.close();
-		server.stop(true);
+		await renderer.close();
 	}
 }, 60000);

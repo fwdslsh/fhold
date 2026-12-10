@@ -106,6 +106,7 @@ export class AdminDesktop {
 	readonly paths: { appImage: string; entry: string; icon: string };
 	private readonly dataHome: string;
 	private pending?: Promise<DesktopStatus>;
+	private refreshing = false;
 	constructor(
 		private readonly environment: DesktopEnvironment,
 		private readonly notify: (dataHome: string) => Promise<void> = refreshDesktopIcons
@@ -154,17 +155,27 @@ export class AdminDesktop {
 	}
 	install(confirmReplacement: () => Promise<boolean> = async () => false): Promise<DesktopStatus> {
 		// One click/copy at a time, including repeated IPC requests.
-		this.pending ??= this.performInstall(confirmReplacement).finally(() => {
-			this.pending = undefined;
-		});
-		return this.pending;
+		if (this.pending && !this.refreshing) return this.pending;
+		// An install during the startup refresh waits for it, then installs.
+		const refresh = this.pending?.catch(() => undefined);
+		return this.track(
+			refresh
+				? refresh.then(() => this.performInstall(confirmReplacement))
+				: this.performInstall(confirmReplacement),
+			false
+		);
 	}
 	/** Maintain an existing opt-in installation after native AppImage self-update. */
 	refresh(): Promise<DesktopStatus> {
-		this.pending ??= this.performInstall(async () => false, true).finally(() => {
-			this.pending = undefined;
+		return this.pending ?? this.track(this.performInstall(async () => false, true), true);
+	}
+	private track(work: Promise<DesktopStatus>, refreshing: boolean): Promise<DesktopStatus> {
+		const pending: Promise<DesktopStatus> = work.finally(() => {
+			if (this.pending === pending) this.pending = undefined;
 		});
-		return this.pending;
+		this.pending = pending;
+		this.refreshing = refreshing;
+		return pending;
 	}
 	busy(): boolean {
 		return this.pending !== undefined;

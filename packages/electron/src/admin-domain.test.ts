@@ -25,9 +25,15 @@ import {
 	mapAdminPortalUser,
 	removeAdminCredential,
 	rotateAdminCredential,
-	saveAdminConfig
+	saveAdminConfig,
+	confirmedAdminAction,
+	interruptionPrompt,
+	externalAdminUrl,
+	installFromAdmin,
+	isAdminPageUrl
 } from '@fhold/lib';
 import { stageAdminAssets, DISTRIBUTION_ASSETS } from '../scripts/stage-assets.js';
+// @ts-expect-error: untyped JavaScript module.
 import { retainAdminE2eHome } from '../scripts/admin-e2e-retention.mjs';
 import { pendingChangeSummary } from './admin-pending-summary.js';
 
@@ -46,14 +52,6 @@ it('describes all pending scope without exposing credentials or arbitrary enviro
 		'Container resources (portal)'
 	);
 });
-
-import {
-	confirmedAdminAction,
-	interruptionPrompt,
-	externalAdminUrl,
-	installFromAdmin,
-	isAdminPageUrl
-} from './admin-domain.js';
 
 const roots: string[] = [];
 const originalHome = process.env.FH_HOME;
@@ -355,7 +353,10 @@ describe('Admin domain', () => {
 		writeFileSync(join(home, 'knowledge', 'inbox', 'result.md'), 'durable result');
 		const destination = join(root, 'backup');
 		const manifest = await backupFromAdmin(home, { destination });
-		expect(manifest.files.some((entry) => entry.path === 'knowledge/inbox/result.md')).toBe(true);
+		expect(
+			'files' in manifest &&
+				manifest.files.some((entry) => entry.path === 'knowledge/inbox/result.md')
+		).toBe(true);
 	});
 	it('offers whole-instance import before installation, binds it to preview and refuses unconfirmed export', async () => {
 		const { root, home } = await install();
@@ -419,8 +420,8 @@ describe('Admin domain', () => {
 		writeStackConfig(source, defaultStackConfig(source));
 		const archive = join(root, 'portable-backup');
 		await createBackup({ sourceHome: source, destination: archive, includePortalMaps: true });
-		const preview = restoreFromAdmin(home, { sourceHome: archive, includePortalMaps: true });
-		restoreFromAdmin(home, {
+		const preview = await restoreFromAdmin(home, { sourceHome: archive, includePortalMaps: true });
+		await restoreFromAdmin(home, {
 			sourceHome: archive,
 			apply: true,
 			previewDigest: preview.digest,

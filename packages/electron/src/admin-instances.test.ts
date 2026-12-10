@@ -12,7 +12,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createFholdState, defaultFholdHome, defaultStackConfig, markInstalled, resolveFholdHome, writeStackConfig } from '@fhold/lib';
 import { AdminInstances as Instances, validateInstance } from './admin-instances.js';
+import type { AdminTarget } from './admin-types.js';
 import { HostingPreferencesStore } from '@fhold/lib';
+
+const homeDir = (target: AdminTarget) => {
+	if (target.kind !== 'local') throw new Error('Expected a local instance.');
+	return target.homeDir;
+};
 
 class AdminInstances extends Instances {
 	constructor(profile: string, home: string) { super(home, new HostingPreferencesStore(join(profile, 'hosting.json'))); }
@@ -57,7 +63,7 @@ describe('Admin instance selection', () => {
 		const { root, profile, home } = fixture();
 		const instances = new AdminInstances(profile, home);
 		instances.hosting.saveConnection({ kind: 'ssh-docker', id: 'lab', host: 'lab', roots: ['/opt/stacks'] });
-		const target = { kind: 'hosted', ref: { kind: 'ssh-docker', connectionId: 'lab', remoteHome: join(root, 'must-not-create') } };
+		const target = { kind: 'hosted', ref: { kind: 'ssh-docker', connectionId: 'lab', remoteHome: join(root, 'must-not-create') } } as const;
 		instances.open(target);
 		expect(instances.current()).toEqual(target);
 		expect(existsSync(target.ref.remoteHome)).toBe(false);
@@ -112,14 +118,14 @@ describe('Admin instance selection', () => {
 		instances.open({ kind: 'local', homeDir: home });
 		instances.open({ kind: 'local', homeDir: other });
 		instances.open({ kind: 'local', homeDir: alias });
-		expect(instances.welcome().recentInstances.map((item) => item.homeDir)).toEqual([home, other]);
+		expect(instances.welcome().recentInstances.map(homeDir)).toEqual([home, other]);
 		const preferences = readFileSync(join(profile, 'hosting.json'), 'utf8');
 		const stack = readFileSync(join(home, 'state', 'stack.json'), 'utf8');
 		const restarted = new AdminInstances(profile, other);
 		expect(() => restarted.current()).toThrow('welcome screen');
 		expect(restarted.welcome().selectedInstance).toBeUndefined();
 		expect(restarted.welcome().defaultInstance.homeDir).toBe(other);
-		expect(restarted.welcome().recentInstances.map((item) => item.homeDir)).toEqual([home, other]);
+		expect(restarted.welcome().recentInstances.map(homeDir)).toEqual([home, other]);
 		expect(readFileSync(join(profile, 'hosting.json'), 'utf8')).toBe(preferences);
 		expect(readFileSync(join(home, 'state', 'stack.json'), 'utf8')).toBe(stack);
 	});
@@ -133,7 +139,7 @@ describe('Admin instance selection', () => {
 		const restarted = new AdminInstances(profile, home);
 		expect(restarted.welcome().selectedInstance).toBeUndefined();
 		restarted.open({ kind: 'local', homeDir: home });
-		expect(restarted.current().homeDir).toBe(home);
+		expect(homeDir(restarted.current())).toBe(home);
 		restarted.close();
 		for (let reload = 0; reload < 3; reload++) {
 			expect(restarted.welcome().selectedInstance).toBeUndefined();
@@ -165,7 +171,7 @@ describe('Admin instance selection', () => {
 			const instances = new AdminInstances(profile, folder);
 			expect(instances.welcome().selectedInstance).toBeUndefined();
 			expect(instances.welcome().preferenceError).toBeUndefined();
-			expect(instances.welcome().recentInstances.map((item) => item.homeDir)).toEqual([folder, home]);
+			expect(instances.welcome().recentInstances.map(homeDir)).toEqual([folder, home]);
 			expect(instances.welcome().recentInstances.map((item) => item.available)).toEqual([false, true]);
 			expect(instances.welcome().defaultInstance.available).toBe(false);
 			expect(readFileSync(join(profile, 'hosting.json'), 'utf8')).toBe(preferences);
@@ -282,7 +288,7 @@ describe('Admin instance selection', () => {
 		).rejects.toThrow('failed');
 		installed(join(root, 'other'));
 		instances.open({ kind: 'local', homeDir: join(root, 'other') });
-		expect(createFholdState(instances.current().homeDir).homeDir).toBe(join(root, 'other'));
+		expect(createFholdState(homeDir(instances.current())).homeDir).toBe(join(root, 'other'));
 		expect(process.env.FH_HOME).toBe(before);
 		instances.close();
 		expect(instances.welcome().selectedInstance).toBeUndefined();
@@ -298,7 +304,7 @@ describe('Admin instance selection', () => {
 			expect(existsSync(profile)).toBe(false);
 		}
 		instances.prepareNew({ kind: 'local', homeDir: home, name: 'april' });
-		expect(instances.current().homeDir).toBe(home);
+		expect(homeDir(instances.current())).toBe(home);
 		expect(instances.setupName).toBe('april');
 		expect(existsSync(join(home, 'state'))).toBe(false);
 	});
@@ -310,7 +316,7 @@ describe('Admin instance selection', () => {
 		mkdirSync(empty);
 		for (const folder of [empty, join(root, 'new-parent', 'new-instance')]) {
 			instances.prepareNew({ kind: 'local', homeDir: folder });
-			expect(instances.current().homeDir).toBe(folder);
+			expect(homeDir(instances.current())).toBe(folder);
 			expect(existsSync(join(folder, 'state'))).toBe(false);
 		}
 		expect(existsSync(join(root, 'new-parent'))).toBe(false);
@@ -321,7 +327,7 @@ describe('Admin instance selection', () => {
 		const folder = join(root, 'custom-folder');
 		const instances = new AdminInstances(profile, home);
 		instances.prepareNew({ kind: 'local', homeDir: folder, name: 'april' });
-		expect(instances.current().homeDir).toBe(folder);
+		expect(homeDir(instances.current())).toBe(folder);
 		expect(instances.setupName).toBe('april');
 		expect(existsSync(folder)).toBe(false);
 		for (const name of ['', '../april', 'April'])
@@ -349,7 +355,7 @@ describe('Admin instance selection', () => {
 		}
 		for (const folder of targets) {
 			expect(() => instances.prepareNew({ kind: 'local', homeDir: folder })).toThrow();
-			expect(instances.current().homeDir).toBe(home);
+			expect(homeDir(instances.current())).toBe(home);
 			expect(readFileSync(join(profile, 'hosting.json'), 'utf8')).toBe(preferences);
 		}
 		expect(readFileSync(sentinel, 'utf8')).toBe('keep');

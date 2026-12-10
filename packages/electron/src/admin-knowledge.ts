@@ -1,6 +1,6 @@
 import { type BrowserWindow, WebContentsView, shell } from 'electron';
 import { randomUUID } from 'node:crypto';
-import { externalAdminUrl } from './admin-domain.js';
+import { externalAdminUrl } from '@fhold/lib';
 import { knowledgeRequestHeaders } from './admin-knowledge-auth.js';
 
 /** The native AKM page owns its UI and cookie. Admin only hosts its browser view. */

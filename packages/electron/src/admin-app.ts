@@ -13,7 +13,11 @@ import {
 	parseProvisioningRequest,
 	type ComposedInstanceSession,
 	type Operation,
-	type OperationInputName
+	type OperationInputName,
+	confirmedAdminAction,
+	interruptionPrompt,
+	externalAdminUrl,
+	isAdminPageUrl
 } from '@fhold/lib';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron';
 import type { IpcMainInvokeEvent, OpenDialogOptions } from 'electron';
@@ -21,7 +25,7 @@ import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { AdminInstances } from './admin-instances.js';
+import { AdminInstances, adminInstanceRef } from './admin-instances.js';
 import electronUpdater from 'electron-updater';
 import { AdminSettingsStore } from './admin-settings.js';
 import { AdminUpdates } from './admin-updates.js';
@@ -36,12 +40,6 @@ import {
 	type AdminSnapshot,
 	type StackAction
 } from './admin-types.js';
-import {
-	confirmedAdminAction,
-	interruptionPrompt,
-	externalAdminUrl,
-	isAdminPageUrl
-} from './admin-domain.js';
 
 const adminDirectory = fileURLToPath(new URL('../admin', import.meta.url));
 const adminIndexPath = join(adminDirectory, 'index.html');
@@ -79,11 +77,7 @@ function session() {
 		target.kind === 'local'
 			? LOCAL_CONNECTION
 			: instances.hosting.connection(target.ref.connectionId);
-	const ref =
-		target.kind === 'local'
-			? { kind: 'local-docker' as const, connectionId: 'local' as const, homeDir: target.homeDir }
-			: target.ref;
-	api = openInstanceSession(connection, ref, {
+	api = openInstanceSession(connection, adminInstanceRef(target), {
 		setupName: instances.setupName,
 		openUrl
 	});
@@ -134,16 +128,39 @@ async function hostingInfo(id: string) {
 	return installation.info();
 }
 
+/** Register an IPC handler that only the Admin page's main frame may invoke. */
+function handle<Values extends unknown[]>(
+	channel: string,
+	handler: (event: IpcMainInvokeEvent, ...values: Values) => unknown
+): void {
+	ipcMain.handle(channel, (event, ...values) => {
+		requireAdminSender(event);
+		return handler(event, ...(values as Values));
+	});
+}
+
 function handleAdmin(
 	channel: string,
 	handler: (event: IpcMainInvokeEvent, ...values: unknown[]) => unknown
 ): void {
-	ipcMain.handle(channel, (event, ...values: unknown[]) => {
-		requireAdminSender(event);
+	handle(channel, (event, ...values: unknown[]) => {
 		if (closingSession)
 			throw new Error('The instance connection is changing. Try again when it finishes.');
 		return instances.run(() => handler(event, ...values));
 	});
+}
+
+/** Parent a native dialog to the requesting Admin window while it exists. */
+function showOwnedDialog<Options, Result>(
+	event: IpcMainInvokeEvent,
+	options: Options,
+	show: {
+		(window: BrowserWindow, options: Options): Promise<Result>;
+		(options: Options): Promise<Result>;
+	}
+): Promise<Result> {
+	const owner = BrowserWindow.fromWebContents(event.sender);
+	return owner ? show(owner, options) : show(options);
 }
 
 /** Allowlisted slots that take no input; every other allowlisted name has a parser. */
@@ -238,12 +255,8 @@ export function registerAdminIpc(): void {
 					: process.platform !== 'linux'
 						? 'Automatic updates are not yet published for Windows or macOS. Use a new native build to update Admin.'
 						: undefined,
-		createUpdater: () =>
-			process.platform === 'win32'
-				? new electronUpdater.NsisUpdater()
-				: process.platform === 'darwin'
-					? new electronUpdater.MacUpdater()
-					: new electronUpdater.AppImageUpdater(),
+		// Only the Linux AppImage reaches the updater; other platforms report unavailableReason.
+		createUpdater: () => new electronUpdater.AppImageUpdater(),
 		changed: (snapshot) => {
 			for (const window of BrowserWindow.getAllWindows())
 				if (!window.isDestroyed())
@@ -255,18 +268,12 @@ export function registerAdminIpc(): void {
 		[ADMIN_CHANNELS.checkAppUpdate, () => updates.check()],
 		[ADMIN_CHANNELS.downloadAppUpdate, () => updates.download()]
 	] as const)
-		ipcMain.handle(channel, (event) => {
-			requireAdminSender(event);
-			return operation();
-		});
-	ipcMain.handle(ADMIN_CHANNELS.saveAppSettings, (event, value: unknown) => {
-		requireAdminSender(event);
+		handle(channel, () => operation());
+	handle(ADMIN_CHANNELS.saveAppSettings, (_event, value: unknown) => {
 		return updates.save(value);
 	});
-	ipcMain.handle(ADMIN_CHANNELS.installAppUpdate, async (event) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.installAppUpdate, async (event) => {
 		requireSwitchable();
-		const owner = BrowserWindow.fromWebContents(event.sender);
 		const options = {
 			type: 'question' as const,
 			buttons: ['Later', 'Restart Admin'],
@@ -276,27 +283,22 @@ export function registerAdminIpc(): void {
 			detail:
 				'Unsaved forms and unfinished sign-in steps in Admin will close. Your agents and containers keep running. No instance configuration or remote CLI is updated.'
 		};
-		const result = owner
-			? await dialog.showMessageBox(owner, options)
-			: await dialog.showMessageBox(options);
+		const result = await showOwnedDialog(event, options, dialog.showMessageBox);
 		if (result.response !== 1) return;
 		await desktop.finish();
 		requireSwitchable();
 		updates.install();
 	});
 	updates.start();
-	ipcMain.handle(ADMIN_CHANNELS.desktopStatus, (event) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.desktopStatus, () => {
 		return desktop.status();
 	});
-	ipcMain.handle(ADMIN_CHANNELS.installDesktop, (event) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.installDesktop, (event) => {
 		if (['ready', 'installing'].includes(updates.snapshot().update.phase))
 			throw Error(
 				'Restart Admin to finish its downloaded update, then add it to your application menu.'
 			);
 		return desktop.install(async () => {
-			const owner = BrowserWindow.fromWebContents(event.sender);
 			const options = {
 				type: 'question' as const,
 				buttons: ['Cancel', 'Replace menu copy'],
@@ -305,14 +307,11 @@ export function registerAdminIpc(): void {
 				message: `Replace the menu copy with Admin ${app.getVersion()}?`,
 				detail: `This replaces ${desktop.paths.appImage} with this running download. The menu copy may be newer, so this can downgrade Admin. To keep it, cancel and open Admin from your application menu. Your agents are not changed.`
 			};
-			const result = owner
-				? await dialog.showMessageBox(owner, options)
-				: await dialog.showMessageBox(options);
+			const result = await showOwnedDialog(event, options, dialog.showMessageBox);
 			return result.response === 1;
 		});
 	});
-	ipcMain.handle(ADMIN_CHANNELS.hostingFeatures, (event, id: string) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.hostingFeatures, (_event, id: string) => {
 		const provider = hostingProvider(instances.hosting.connection(id));
 		return {
 			installation: !!provider.provisioning,
@@ -320,8 +319,7 @@ export function registerAdminIpc(): void {
 			emptyHint: provider.emptyHint
 		};
 	});
-	ipcMain.handle(ADMIN_CHANNELS.provisioningOptions, (event, id: unknown) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.provisioningOptions, (_event, id: unknown) => {
 		if (typeof id !== 'string') throw new Error('Choose a hosting connection.');
 		return instances.runConnection(() => {
 			const provisioning = hostingProvider(instances.hosting.connection(id)).provisioning;
@@ -336,8 +334,7 @@ export function registerAdminIpc(): void {
 				: action === 'install'
 					? ADMIN_CHANNELS.provisioningInstall
 					: ADMIN_CHANNELS.provisioningResume;
-		ipcMain.handle(channel, (event, value: unknown) => {
-			requireAdminSender(event);
+		handle(channel, (_event, value: unknown) => {
 			if (!value || typeof value !== 'object' || Array.isArray(value))
 				throw new Error('Choose an installation request.');
 			const input = value as Record<string, unknown>;
@@ -368,8 +365,7 @@ export function registerAdminIpc(): void {
 			});
 		});
 	}
-	ipcMain.handle(ADMIN_CHANNELS.hostingSetup, (event, value: unknown) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.hostingSetup, (_event, value: unknown) => {
 		return instances.runConnection(async () => {
 			if (!value || typeof value !== 'object' || Array.isArray(value))
 				throw new Error('Choose a connection setup action.');
@@ -393,14 +389,12 @@ export function registerAdminIpc(): void {
 			return setup.choices(input.field, values as Record<string, string>);
 		});
 	});
-	ipcMain.handle(ADMIN_CHANNELS.hostingInfo, (event, id: string) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.hostingInfo, (_event, id: string) => {
 		return instances.runConnection(() => hostingInfo(id));
 	});
-	ipcMain.handle(
+	handle(
 		ADMIN_CHANNELS.hostingDirectory,
-		(event, value: { connectionId: string; path?: string }) => {
-			requireAdminSender(event);
+		(_event, value: { connectionId: string; path?: string }) => {
 			return instances.runConnection(async () => {
 				const installation = hostingProvider(
 					instances.hosting.connection(value.connectionId)
@@ -439,8 +433,7 @@ export function registerAdminIpc(): void {
 			await knowledge.browser.sync();
 		}
 	});
-	ipcMain.handle(ADMIN_CHANNELS.syncKnowledge, async (event) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.syncKnowledge, async (event) => {
 		if (knowledge?.owner.webContents === event.sender) await knowledge.browser.sync();
 	});
 	handleAdmin(ADMIN_CHANNELS.openOpenCode, async () => {
@@ -471,35 +464,6 @@ export function registerAdminIpc(): void {
 		);
 		return { snapshot: await adminSnapshot(), outcome };
 	});
-	ipcMain.handle(ADMIN_CHANNELS.install, (event, config: unknown, automaticPorts: unknown) => {
-		requireAdminSender(event);
-		return instances.run(async () => {
-			const ref = session().ref;
-			if (ref.kind === 'azure-container-apps')
-				throw new Error('Choose cloud placement before installation.');
-			const provisioning = hostingProvider(
-				instances.hosting.connection(ref.connectionId)
-			).provisioning;
-			if (!provisioning) throw new Error('This connection does not support installation.');
-			const parsed = parseInput('docker.install', { config, automaticPorts });
-			const result = await invoke(
-				provisioning.install,
-				{
-					kind: 'directory',
-					name: instances.setupName || parsed.config.deployment.projectName,
-					directory: ref.kind === 'local-docker' ? ref.homeDir : ref.remoteHome,
-					config: parsed.config,
-					automaticPorts: parsed.automaticPorts
-				},
-				{
-					confirmed: true
-				}
-			);
-			if (result.state !== 'completed')
-				throw new Error(result.message || `Installation ${result.state}: ${result.step}`);
-			return adminSnapshot();
-		});
-	});
 	handleAdmin(ADMIN_CHANNELS.saveConfig, async (_event, value) => {
 		const operation = session().docker?.saveConfig;
 		if (!operation) throw new Error('This instance does not expose deployment configuration.');
@@ -516,7 +480,6 @@ export function registerAdminIpc(): void {
 		message: string,
 		detail: string
 	): Promise<boolean> {
-		const owner = BrowserWindow.fromWebContents(event.sender);
 		const options = {
 			type: 'warning' as const,
 			buttons: ['Cancel', 'Continue'],
@@ -525,15 +488,11 @@ export function registerAdminIpc(): void {
 			message,
 			detail
 		};
-		return (
-			(owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options))
-				.response === 1
-		);
+		return (await showOwnedDialog(event, options, dialog.showMessageBox)).response === 1;
 	}
-	ipcMain.handle(
+	handle(
 		ADMIN_CHANNELS.hostingUpdateConnection,
 		async (event, id: string, value: unknown) => {
-			requireAdminSender(event);
 			requireSwitchable();
 			const previous = instances.hosting.connection(id);
 			const next = parseHostingConnection(value);
@@ -557,8 +516,7 @@ export function registerAdminIpc(): void {
 			return result;
 		}
 	);
-	ipcMain.handle(ADMIN_CHANNELS.hostingRemoveConnection, async (event, id: string) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.hostingRemoveConnection, async (event, id: string) => {
 		requireSwitchable();
 		instances.hosting.connection(id);
 		if (
@@ -578,36 +536,30 @@ export function registerAdminIpc(): void {
 		else remove();
 		return true;
 	});
-	ipcMain.handle(ADMIN_CHANNELS.hostingCheckConnection, (event, id: string) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.hostingCheckConnection, (_event, id: string) => {
 		requireSwitchable();
 		return instances.runConnection(() => checkHostingConnection(instances.hosting.connection(id)));
 	});
-	ipcMain.handle(ADMIN_CHANNELS.hostingConnections, (event) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.hostingConnections, () => {
 		return [
 			LOCAL_CONNECTION,
 			...instances.hosting.read().connections.filter((item) => item.id !== 'local')
 		];
 	});
-	ipcMain.handle(ADMIN_CHANNELS.hostingSaveConnection, (event, value: unknown) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.hostingSaveConnection, (_event, value: unknown) => {
 		requireSwitchable();
 		return instances.hosting.saveConnection(value);
 	});
-	ipcMain.handle(ADMIN_CHANNELS.hostingInstances, async (event, id: unknown) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.hostingInstances, async (_event, id: unknown) => {
 		if (typeof id !== 'string') throw new Error('Choose a hosting connection.');
 		// Independent read: a slow/offline host must not lock selection or block
 		// discovery of the other connections. No selected session is touched.
 		return hostingProvider(instances.hosting.connection(id)).listInstances();
 	});
-	ipcMain.handle(ADMIN_CHANNELS.welcome, (event) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.welcome, () => {
 		return instances.welcome();
 	});
-	ipcMain.handle(ADMIN_CHANNELS.installationReadiness, (event, id?: string) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.installationReadiness, (_event, id?: string) => {
 		// Read-only host checks can run before any installation folder is selected.
 		return id && id !== 'local'
 			? checkHostingConnection(instances.hosting.connection(id)).then((result) => ({
@@ -616,24 +568,20 @@ export function registerAdminIpc(): void {
 				}))
 			: ensureDockerReady();
 	});
-	ipcMain.handle(ADMIN_CHANNELS.openInstance, async (event, target: unknown) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.openInstance, async (_event, target: unknown) => {
 		requireSwitchable();
 		await discardSession(() => instances.open(target));
 	});
-	ipcMain.handle(ADMIN_CHANNELS.prepareNewInstance, async (event, target: unknown) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.prepareNewInstance, async (_event, target: unknown) => {
 		requireSwitchable();
 		await discardSession(() => instances.prepareNew(target));
 	});
-	ipcMain.handle(ADMIN_CHANNELS.closeInstance, async (event) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.closeInstance, async () => {
 		requireSwitchable();
 		await discardSession(() => instances.close());
 	});
 
-	ipcMain.handle(ADMIN_CHANNELS.selectedHome, (event) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.selectedHome, () => {
 		const welcome = instances.welcome();
 		const target = welcome.selectedInstance;
 		return target?.kind === 'hosted'
@@ -687,10 +635,7 @@ export function registerAdminIpc(): void {
 						: connection.label;
 			options.detail += `\n\nHost: ${host}\nAssistant: ${snapshot.identity.name}\nSelected instance folder: ${snapshot.docker?.homeDir || snapshot.identity.location}`;
 		}
-		const owner = BrowserWindow.fromWebContents(event.sender);
-		const result = owner
-			? await dialog.showMessageBox(owner, options)
-			: await dialog.showMessageBox(options);
+		const result = await showOwnedDialog(event, options, dialog.showMessageBox);
 		return result.response === 1;
 	});
 
@@ -703,8 +648,7 @@ export function registerAdminIpc(): void {
 	handleAdmin(ADMIN_CHANNELS.openExternal, async (_event, value: unknown) => {
 		await shell.openExternal(externalAdminUrl(value));
 	});
-	ipcMain.handle(ADMIN_CHANNELS.chooseDirectory, async (event, value: unknown) => {
-		requireAdminSender(event);
+	handle(ADMIN_CHANNELS.chooseDirectory, async (event, value: unknown) => {
 		if (!value || typeof value !== 'object' || Array.isArray(value)) {
 			throw new Error('Invalid directory selection request.');
 		}
@@ -743,10 +687,7 @@ export function registerAdminIpc(): void {
 								: 'Use this export',
 			properties: purpose === 'restore' ? ['openDirectory'] : ['openDirectory', 'createDirectory']
 		};
-		const owner = BrowserWindow.fromWebContents(event.sender);
-		const result = owner
-			? await dialog.showOpenDialog(owner, options)
-			: await dialog.showOpenDialog(options);
+		const result = await showOwnedDialog(event, options, dialog.showOpenDialog);
 		return result.canceled ? undefined : result.filePaths[0];
 	});
 }

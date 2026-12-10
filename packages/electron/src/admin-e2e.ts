@@ -26,9 +26,9 @@ import {
 	deactivateComposeCommand,
 	runDocker,
 	testAssistantReadiness,
-	configureSshHelperDirectory
+	configureSshHelperDirectory,
+	installFromAdmin
 } from '@fhold/lib';
-import { installFromAdmin } from './admin-domain.js';
 
 import {
 	adminSnapshot as readAdminSnapshot,
@@ -552,11 +552,14 @@ async function browseLocalInstances(window: BrowserWindow): Promise<void> {
 async function openControlDisclosures(window: BrowserWindow, selector: string): Promise<void> {
 	// Open only ordinary native disclosures. Do not change hidden/disabled state,
 	// bypass application handlers, or turn a control on an inactive page visible.
-	await window.webContents.executeJavaScript(`(() => {
+	await window.webContents.executeJavaScript(`(async () => {
 		const control = document.querySelector(${JSON.stringify(selector)});
 		if (!control) throw new Error('Missing expected control.');
 		const page = control.closest('[data-detail-page]');
-		if (page) document.querySelector('[data-detail-target=' + page.id + ']').click();
+		// Task pages without an index card open through the renderer's own navigation.
+		const card = page && document.querySelector('[data-detail-target=' + page.id + ']');
+		if (card) card.click();
+		else if (page) (await import('./navigation.js')).openDetail(page.id);
 		const ancestors = [];
 		for (let node = control.parentElement; node; node = node.parentElement)
 			if (node.tagName === 'DETAILS') ancestors.push(node);
@@ -595,10 +598,10 @@ async function verifySidebar(window: BrowserWindow, outputDir: string): Promise<
 				picker.title === 'Back to all assistants' && picker.getBoundingClientRect().height >= 40 &&
 				!document.querySelector('.sidebar-footer') && !document.querySelector('#refresh') &&
 				!document.querySelector('#selected-instance-path') &&
-				document.querySelector('#overview-home').textContent === homeDir &&
+				document.querySelector('#home').textContent === homeDir &&
 				document.querySelector('#assistant-summary').textContent === 'Running';
 		})()`),
-			'Sidebar did not expose a simple named picker with identity/runtime details on Overview.'
+			'Sidebar did not expose a simple named picker with identity and runtime details.'
 		);
 		await window.webContents.executeJavaScript(
 			"document.querySelector('[data-view=system]').click()"
@@ -1438,8 +1441,15 @@ async function run(): Promise<Record<string, unknown>> {
 			'provider discovery after explicitly connecting to the agent',
 			240_000
 		);
+		await window.webContents.executeJavaScript(
+			"document.querySelector('#begin-portable-restore').click()"
+		);
+		await waitForRenderer(
+			window,
+			"!document.querySelector('#portable-restore-page').hidden",
+			'the portable restore page'
+		);
 		await window.webContents.executeJavaScript(`(() => {
-			document.querySelector('.restore-panel').open = true;
 			const input=document.querySelector('#restore-source');
 			input.value=${JSON.stringify(restoreFixture)};
 			input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -1466,7 +1476,7 @@ async function run(): Promise<Record<string, unknown>> {
 			'Reviewed omission acknowledgement did not allow the portable copy.'
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('.restore-panel').scrollIntoView({block:'start'})"
+			"document.querySelector('#portable-restore-page').scrollIntoView({block:'start'})"
 		);
 		const restoreScreenshot = await capture(
 			window,
@@ -1497,7 +1507,7 @@ async function run(): Promise<Record<string, unknown>> {
 			'Portable restore activated an old runtime artifact.'
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('.restore-panel').open = false"
+			"document.querySelector('#portable-restore-back').click()"
 		);
 		progress('restore preservation preview, acknowledgement and verified portable copy passed');
 		await waitForRenderer(
@@ -2191,7 +2201,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await waitForRenderer(
 			window,
 			`document.querySelector('#notice')?.classList.contains('error') &&
-					document.querySelector('#discord-access-disclosure')?.checkVisibility() === true &&
+					document.querySelector('#discord-access-page')?.checkVisibility() === true &&
 					document.activeElement?.id === 'discord-users'`,
 			'the Discord access-scope guidance',
 			10_000,
@@ -2932,7 +2942,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await window.webContents.executeJavaScript(
 			"document.querySelector('[data-view=system]').click()"
 		);
-		await openControlDisclosures(window, '#check-recovery-status');
+		await openControlDisclosures(window, '#inspect-recovery');
 		const customState = await runDocker([
 			'exec',
 			`${projectName}-assistant-1`,
@@ -2946,16 +2956,17 @@ async function run(): Promise<Record<string, unknown>> {
 		await window.webContents.executeJavaScript(`(async () => {
 			const deadline = Date.now() + 90000;
 			while (Date.now() < deadline) {
-				document.querySelector('#check-recovery-status').click();
+				document.querySelector('#inspect-recovery').click();
 				await new Promise(resolve => setTimeout(resolve, 1500));
-				const status = JSON.parse(document.querySelector('#runtime-recovery-details').value);
+				if (document.body.dataset.busy === 'true') continue;
+				const status = await window.fholdAdmin.operation('data.recovery.status');
 				if (status.healthy === true && status.lastPublishedAt >= ${publishedBefore}) return;
 			}
 			throw new Error('No fresh accepted checkpoint of the custom state.');
 		})()`);
 		assert(
 			await window.webContents.executeJavaScript(
-				"document.querySelector('#runtime-recovery-status').textContent.includes('Checkpoint accepted.')"
+				"document.querySelector('#runtime-recovery-status').textContent.startsWith('Last successful backup:')"
 			),
 			'Admin did not display actual accepted publication.'
 		);
@@ -3024,7 +3035,7 @@ async function run(): Promise<Record<string, unknown>> {
 		);
 		await sizeViewport(window, recoveryViewport.width, recoveryViewport.height);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('#recovery-coverage [data-recovery-return]').click()"
+			"document.querySelector('#recovery-coverage > .detail-back').click()"
 		);
 		const priorContainer = await containerId();
 		confirmations.push(1);
@@ -3563,7 +3574,7 @@ async function verifyReopenedLaunch(): Promise<Record<string, unknown>> {
 		);
 		assert(
 			await window.webContents.executeJavaScript(
-				`document.querySelector('#instance-picker').tagName === 'BUTTON' && document.querySelector('#overview-home').textContent === ${JSON.stringify(expectedHome)}`
+				`document.querySelector('#instance-picker').tagName === 'BUTTON' && document.querySelector('#home').textContent === ${JSON.stringify(expectedHome)}`
 			),
 			'Explicit Open did not select the requested instance.'
 		);

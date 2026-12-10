@@ -161,7 +161,6 @@ export type AdminApi = {
 	installationReadiness(connectionId?: string): Promise<{ ok: boolean; message?: string }>;
 	snapshot(): Promise<AdminSnapshot>;
 	selectedHome(): Promise<string>;
-	install(config: StackConfig, automaticPorts?: boolean): Promise<AdminSnapshot>;
 	saveConfig(value: { config: StackConfig; baseConfig: StackConfig }): Promise<AdminSnapshot>;
 	confirmRestart(action: InterruptingAction): Promise<boolean>;
 	action(
@@ -211,7 +210,6 @@ export const ADMIN_CHANNELS = {
 	installationReadiness: 'admin:installation-readiness',
 	snapshot: 'admin:snapshot',
 	selectedHome: 'admin:selected-home',
-	install: 'admin:install',
 	saveConfig: 'admin:save-config',
 	action: 'admin:action',
 	confirmRestart: 'admin:confirm-restart',

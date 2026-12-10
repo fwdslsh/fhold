@@ -1,7 +1,5 @@
 import { expect, it } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { launchAdminRenderer } from './admin-browser-harness.js';
 import { defaultStackConfig } from '@fhold/lib';
 
 type QaWindow = Window & {
@@ -26,15 +24,10 @@ type QaWindow = Window & {
 };
 
 it('completes reconnect, partial credential writes, bot configuration and remote observation without duplicate mutations', async () => {
-	const admin = join(import.meta.dir, '../admin');
 	const config = defaultStackConfig();
-	config.credentials['existing-desktop'] = { policy: 'read' };
+	config.credentials['existing-desktop'] = { id: 'existing-desktop', policy: 'read' };
 	config.gateway.enabled = true;
 	config.assistant.claudeRemote = true;
-	const html = readFileSync(join(admin, 'index.html'), 'utf8').replace(
-		'src="admin.js"',
-		'src="tasks-qa.js"'
-	);
 	const script = `
 import {state} from './state.js';
 import {render} from './snapshot.js';
@@ -54,29 +47,13 @@ qa.refresh=()=>render(snapshot());
 state.api={snapshot:async()=>{if(qa.failSnapshot)throw Error('Synthetic snapshot unavailable');return snapshot();},saveConfig:async input=>{qa.saves.push(structuredClone(input));await qa.saveGate;Object.assign(config,structuredClone(input.config));return snapshot();},confirmRestart:async action=>{qa.confirmations.push(action);return action==='remote-setup';},copyText:async text=>qa.copied=text,operation:async(name,input)=>{qa.calls.push({name,input});if(name==='apps.credentials.create'){if(config.credentials[input.username])throw Error('Duplicate identity');config.credentials[input.username]={policy:input.policy};return {username:input.username};}if(name==='apps.credentials.updatePolicy'){config.credentials[input.username].policy=input.policy;return {updated:true};}if(name==='apps.credentials.revealKey')return {key:'synthetic-private-key'};if(name==='apps.portal.mapUser')return {saved:true};if(name==='apps.portal.saveToken'){secrets[input.portal][input.portal+'_bot_token']=true;return {saved:true};}if(name==='agent.remote'){if(input.action==='enable')return {running:true,stage:'starting',output:''};if(input.action==='progress'){qa.progressReads++;if(qa.progressReads===1)throw Error('Synthetic transport interruption');return {running:!qa.finishRemote,enabled:!!qa.finishRemote,stage:qa.finishRemote?'connection':'account',output:''};}if(input.action==='cancel'){throw Error('Synthetic cancellation transport failure');}if(input.action==='disable'){config.assistant[input.tool+'Remote']=false;return {saved:true};}}throw Error('Unexpected operation '+name);}};
 bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();render(snapshot());showView('connections');qa.ready=true;
 `;
-	const server = Bun.serve({
-		hostname: '127.0.0.1',
-		port: 0,
-		fetch(request) {
-			const path = new URL(request.url).pathname;
-			if (path === '/') return new Response(html, { headers: { 'content-type': 'text/html' } });
-			if (path === '/tasks-qa.js')
-				return new Response(script, { headers: { 'content-type': 'text/javascript' } });
-			if (!/^\/[a-z0-9.-]+\.(js|css|svg|ttf)$/.test(path)) return new Response('', { status: 404 });
-			return new Response(Bun.file(join(admin, path.slice(1))));
-		}
-	});
-	const browser = await chromium.launch({
-		executablePath: process.env.FH_ADMIN_PROVIDER_CHROME || '/usr/bin/google-chrome',
-		headless: true,
-		args: ['--no-sandbox']
-	});
+	const renderer = await launchAdminRenderer(script);
 	try {
-		const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+		const page = await renderer.browser.newPage({ viewport: { width: 1280, height: 900 } });
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		page.on('dialog', (dialog) => dialog.accept());
-		await page.goto(`http://127.0.0.1:${server.port}`);
+		await page.goto(renderer.url);
 		await page.waitForFunction(() => (window as unknown as QaWindow).qa?.ready);
 		const open = (id: string) =>
 			page.evaluate((id) => (window as unknown as QaWindow).qa.open(id), id);
@@ -295,7 +272,6 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		);
 		expect(errors).toEqual([]);
 	} finally {
-		await browser.close();
-		server.stop(true);
+		await renderer.close();
 	}
 }, 30000);
