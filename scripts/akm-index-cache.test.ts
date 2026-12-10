@@ -65,7 +65,7 @@ async function fixture() {
 			dimension: 8
 		},
 		defaultBundle: 'fixture',
-		bundles: { fixture: { path: bundle, components: { main: { adapter: 'akm' } } } }
+		bundles: { fixture: { path: bundle, adapter: 'akm' } }
 	};
 	await fs.writeFile(path.join(roots.akmConfig, 'config.json'), JSON.stringify(config));
 	const env = {
@@ -178,18 +178,18 @@ describe('experimental AKM cache using the pinned native CLI', () => {
 		});
 
 	for (const inference of [
-		'missing-components',
 		'missing-adapter',
+		'retired-components-form',
 		'undeclared-default-bundle',
 		'deprecated-bundle-dir-override'
 	])
 		test(`${inference} declines caching without forcing native adapter detection`, async () => {
 			const f = await fixture();
 			const bundle =
-				inference === 'missing-components'
+				inference === 'missing-adapter'
 					? { path: f.bundle }
-					: inference === 'missing-adapter'
-						? { path: f.bundle, components: { main: {} } }
+					: inference === 'retired-components-form'
+						? { path: f.bundle, components: { main: { adapter: 'akm' } } }
 						: f.config.bundles.fixture;
 			if (inference === 'deprecated-bundle-dir-override') {
 				(f.env as Record<string, string | undefined>).AKM_BUNDLE_DIR = path.join(f.dir, 'override');
@@ -213,19 +213,13 @@ describe('experimental AKM cache using the pinned native CLI', () => {
 			await source.release();
 		});
 
-	test.each(['flat', 'legacy'])('default bundle with a supported %s content root remains eligible', async (form) => {
+	test('default bundle with a supported content root remains eligible', async () => {
 		const f = await fixture();
-		const content = { root: 'knowledge', adapter: 'akm' };
 		await fs.writeFile(
 			path.join(f.roots.akmConfig, 'config.json'),
 			JSON.stringify({
 				...f.config,
-				bundles: {
-					fixture: {
-						path: f.bundle,
-						...(form === 'flat' ? content : { components: { main: content } })
-					}
-				}
+				bundles: { fixture: { path: f.bundle, root: 'knowledge', adapter: 'akm' } }
 			})
 		);
 		await f.native();
@@ -236,38 +230,6 @@ describe('experimental AKM cache using the pinned native CLI', () => {
 		expect(source.status().akmIndexCache.state).toBe('captured');
 		expect((await f.saved()).manifest.akmIndexCache).toBeDefined();
 		await source.release();
-	});
-
-	test('native bundle config migration can skip an older vector cache and rebuild normally', async () => {
-		const f = await fixture();
-		const selected = path.join(f.dir, 'selected.json');
-		const config = {
-			...f.config,
-			bundles: { fixture: { ...f.config.bundles.fixture, writable: true } }
-		};
-		await fs.writeFile(selected, JSON.stringify(config));
-		f.env.AKM_CONFIG_FILE = selected;
-		const source = f.engine();
-		await source.initialize();
-		await source.acquireRestore();
-		await source.checkpoint();
-		expect(source.status().akmIndexCache.state).toBe('captured');
-		await source.release();
-
-		await f.native(['migrate', 'apply', '--format', 'json', '--quiet']);
-		expect(JSON.parse(await fs.readFile(selected, 'utf8')).bundles.fixture).toEqual({
-			path: f.bundle,
-			adapter: 'akm',
-			writable: true
-		});
-		await f.replacement();
-		const target = f.engine();
-		await target.acquireRestore();
-		expect(target.status().akmIndexCache.reason).toBe('source-policy-changed');
-		expect(target.status().ready).toBe(true);
-		await f.native();
-		expect(f.entries()).toHaveLength(2);
-		await target.release();
 	});
 
 	for (const capture of [false, true])
