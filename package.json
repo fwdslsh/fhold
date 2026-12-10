@@ -53,6 +53,7 @@
   },
   "overrides": {
     "@discordjs/rest": "2.6.3",
+    "css-what": "8.1.0",
     "tmp": "0.2.7"
   }
 }

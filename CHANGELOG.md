@@ -13,6 +13,11 @@ attention" (itlackey/akm#1919, #150). Under Node, AKM no longer prints the
 `module.register()` deprecation warning on every start of AKM Web
 (itlackey/akm#1923).
 
+Override `css-what` to 8.1.0, which fixes three moderate advisories
+(GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff) in the copy AKM
+reaches through `node-html-parser` and `css-select` 5; no release in that range
+accepts a fixed `css-what` yet.
+
 Fix the Claude and Codex sign-in skills occasionally reading an empty exit code
 and reporting a finished sign-in as failed or expired: the exit code is now
 written whole.
