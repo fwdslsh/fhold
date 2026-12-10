@@ -9,7 +9,7 @@
     "bun": ">=1.0.0"
   },
   "scripts": {
-    "test": "bun test src/control-plane/*.test.ts src/management/*.test.ts",
+    "test": "bun test src/control-plane/*.test.ts src/hosting/*.test.ts src/management/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "types": "./src/index.ts",

@@ -2,16 +2,16 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HostingPreferencesStore } from '../hosting/preferences.js';
-import type { AzureManagement } from '../hosting/azure-client.js';
+import { HostingPreferencesStore } from './preferences.js';
+import type { AzureManagement } from './azure-client.js';
 import {
 	azureContainerAppsProvider,
 	azureRecoveryInspectionEnvironment
-} from '../hosting/azure-container-apps.js';
-import { hostingConnectionSetup } from '../hosting/provider.js';
-import { checkHostingConnection } from '../hosting/maintenance.js';
-import { hostingFailure, type HostingProcess, type HostingTerminal } from './process.js';
-import type { HostingConnection } from '../hosting/types.js';
+} from './azure-container-apps.js';
+import { hostingConnectionSetup } from './provider.js';
+import { checkHostingConnection } from './maintenance.js';
+import { hostingFailure, type HostingProcess, type HostingTerminal } from '../control-plane/process.js';
+import type { HostingConnection } from './types.js';
 
 const subscriptionId = '00000000-1111-2222-3333-444444444444';
 const connection: Extract<HostingConnection, { kind: 'azure-container-apps' }> = {

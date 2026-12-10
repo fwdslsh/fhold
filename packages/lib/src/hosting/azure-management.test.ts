@@ -2,24 +2,24 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { azureClient, type AzureManagement, type AzurePoller } from '../hosting/azure-client.js';
+import { azureClient, type AzureManagement, type AzurePoller } from './azure-client.js';
 import {
 	azureDeploymentOperations,
 	azureDeploymentPatch,
 	azureObject
-} from '../hosting/azure-deployment.js';
-import { azureProvisioning } from '../hosting/azure-provisioning.js';
-import { azureRecovery } from '../hosting/azure-recovery.js';
+} from './azure-deployment.js';
+import { azureProvisioning } from './azure-provisioning.js';
+import { azureRecovery } from './azure-recovery.js';
 import {
 	azureApplicationTemplate,
 	azureInfrastructureTemplate,
 	azureInstallNames,
 	type AzureInstallRequest
-} from '../hosting/azure-template.js';
-import { HostingPreferencesStore } from '../hosting/preferences.js';
+} from './azure-template.js';
+import { HostingPreferencesStore } from './preferences.js';
 import { invokeOperation, supportedOperation } from '../management/contracts.js';
-import { defaultRecoverySettings } from './recovery-config.js';
-import { parseProvisioningRequest } from './provisioning-input.js';
+import { defaultRecoverySettings } from '../control-plane/recovery-config.js';
+import { parseProvisioningRequest } from '../control-plane/provisioning-input.js';
 
 const connection = {
 	kind: 'azure-container-apps' as const,
