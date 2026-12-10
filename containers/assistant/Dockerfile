@@ -191,7 +191,6 @@ COPY --from=tools /akm-cache /assistant-defaults/akm-cache
 # Native system configuration exists before the non-root entrypoint starts.
 COPY --from=tools /assistant-defaults/system/assistant/ /etc/opencode/
 COPY --from=tools /assistant-defaults/system/codex/ /etc/codex/
-COPY --from=tools /assistant-defaults/system/claude/ /etc/claude-code/
 
 ARG PLATFORM_VERSION
 ARG VCS_REF
@@ -213,8 +212,8 @@ RUN test -n "$PLATFORM_VERSION" \
     && gpasswd -d fhold sudo \
     && useradd --uid 1101 --create-home --home-dir /var/lib/fhold-credentials --shell /usr/sbin/nologin fhold-credentials \
     && chmod 0700 /var/lib/fhold-credentials \
-    && chmod -R a-w /fhold-bundle /fhold-plugins /akm-marketplace /etc/opencode /etc/codex /etc/claude-code \
-    && chmod -R a+rX /assistant-defaults /fhold-bundle /fhold-plugins /akm-marketplace /etc/opencode /etc/codex /etc/claude-code \
+    && chmod -R a-w /fhold-bundle /fhold-plugins /akm-marketplace /etc/opencode /etc/codex \
+    && chmod -R a+rX /assistant-defaults /fhold-bundle /fhold-plugins /akm-marketplace /etc/opencode /etc/codex \
     && ln -s /fhold-plugins/fhold/scripts/activity.mjs /usr/local/bin/fhold-keepalive \
     && chmod 0555 /fhold-plugins/fhold/scripts/activity.mjs \
     && for command in opencode akm akm-web playwright; do \

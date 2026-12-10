@@ -87,3 +87,25 @@ test('all retirement paths preflight before any managed output changes', async (
 	expect(readFileSync(current, 'utf8')).toBe('Current output sentinel');
 	expect(readFileSync(join(home, retired), 'utf8')).toBe(memory);
 });
+
+test('updates retire the shipped empty managed policy tombstones', async () => {
+	const { home } = await fixture();
+	const schema = '{\n\t"$schema": "https://opencode.ai/config.json"\n}\n';
+	const shipped: Record<string, string> = {
+		'system/assistant/opencode.json': schema,
+		'system/assistant/opencode.jsonc': schema,
+		'system/codex/requirements.toml':
+			'# No product task or hook restrictions. Native operator policy remains in control.\n',
+		'system/claude/managed-settings.json': '{}\n'
+	};
+	for (const [path, bytes] of Object.entries(shipped)) {
+		mkdirSync(dirname(join(home, path)), { recursive: true });
+		writeFileSync(join(home, path), bytes);
+	}
+	const result = await applyHomeSeed(home);
+	expect(result.warnings).toEqual([]);
+	for (const path of Object.keys(shipped)) {
+		expect(result.updated).toContain(path);
+		expect(existsSync(join(home, path))).toBe(false);
+	}
+});

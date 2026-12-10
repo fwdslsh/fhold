@@ -10,7 +10,6 @@ const locations = [
 	['system/assistant/', '/etc/opencode/'],
 	['config/assistant/', '/home/fhold/.config/opencode/'],
 	['system/codex/', '/etc/codex/'],
-	['system/claude/', '/etc/claude-code/'],
 	['config/akm/', '/etc/akm/'],
 	['knowledge/', '/stash/']
 ];
