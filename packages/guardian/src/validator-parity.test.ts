@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'bun:test';
 
-// Guardian's image does not ship packages/lib, so Guardian keeps its own copies
-// of these validators. This test keeps the two copies in agreement.
+// Guardian's and Portal's images do not ship packages/lib, so each keeps its own
+// copies of these validators. This test keeps the copies in agreement.
 import { asRecord as libAsRecord } from '../../lib/src/control-plane/foundation.js';
 import {
 	parseOAuthConfig,
 	parseOAuthIdentityMap
 } from '../../lib/src/control-plane/oauth-store.js';
 import { isCredentialUsername as libIsCredentialUsername } from '../../lib/src/control-plane/stack-config.js';
+import {
+	asRecord as portalAsRecord,
+	validUsername as portalIsCredentialUsername
+} from '../../portal/src/credential-registry.js';
 import { isCredentialUsername } from './credentials.js';
 import { asRecord } from './http-util.js';
 import { parseGuardianOAuthConfig, parseGuardianOAuthIdentityMap } from './oauth.js';
@@ -135,12 +139,20 @@ describe('Guardian and lib validator parity', () => {
 				value,
 				accepted: libIsCredentialUsername(value)
 			});
+			expect({ value, accepted: portalIsCredentialUsername(value) }).toEqual({
+				value,
+				accepted: libIsCredentialUsername(value)
+			});
 		}
 	});
 
 	it('recognizes the same records', () => {
 		for (const value of records) {
 			expect({ value, record: asRecord(value) ?? undefined }).toEqual({
+				value,
+				record: libAsRecord(value)
+			});
+			expect({ value, record: portalAsRecord(value) ?? undefined }).toEqual({
 				value,
 				record: libAsRecord(value)
 			});

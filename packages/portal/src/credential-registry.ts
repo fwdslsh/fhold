@@ -18,7 +18,7 @@ type CredentialBundle = {
 	credentials: Record<string, string>;
 };
 
-function asRecord(value: unknown): Record<string, unknown> | null {
+export function asRecord(value: unknown): Record<string, unknown> | null {
 	return value !== null && typeof value === 'object' && !Array.isArray(value)
 		? (value as Record<string, unknown>)
 		: null;
@@ -29,7 +29,7 @@ function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): b
 	return Object.keys(value).every((key) => allowed.has(key));
 }
 
-function validUsername(value: unknown): value is string {
+export function validUsername(value: unknown): value is string {
 	return (
 		typeof value === 'string' &&
 		USERNAME_RE.test(value) &&
