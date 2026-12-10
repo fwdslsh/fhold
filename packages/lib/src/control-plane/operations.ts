@@ -1,5 +1,5 @@
 import { createFholdState } from './foundation.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import { ensureRuntime, requireInstall } from './state.js';
 import {
 	createCredentialId,
@@ -36,16 +36,12 @@ import { rememberRuntimeBeforeChange } from './runtime-revision.js';
 export function mutateStack<T>(homeDir: string, action: (config: StackConfig) => T): T {
 	const state = createFholdState(homeDir);
 	requireInstall(state.homeDir);
-	const lock = acquireStackLock(state.dataDir);
-	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
-	try {
+	return withStackLock(state.dataDir, () => {
 		const result = readStackConfig(state.homeDir);
 		if (!result.ok) throw new Error(result.error);
 		rememberRuntimeBeforeChange(state.homeDir);
 		return action(result.config);
-	} finally {
-		releaseStackLock(lock);
-	}
+	});
 }
 
 function username(value: unknown): string {

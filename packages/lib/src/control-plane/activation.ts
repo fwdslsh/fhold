@@ -1,7 +1,7 @@
 import { buildComposeCliArgs, buildComposeOptions } from './compose.js';
 import { composeConfigJson, runComposeStreaming, runDocker } from './docker.js';
 import type { FholdState } from './foundation.js';
-import { acquireStackLock, releaseStackLock, type StackLock } from './lock.js';
+import { withStackLock, type StackLock } from './lock.js';
 import { ensureRuntime } from './state.js';
 import { readStackConfig } from './stack-config.js';
 import {
@@ -28,10 +28,7 @@ export async function activateComposeCommand(
 	composeArgs: string[],
 	options: { lock?: StackLock | null; deferAppliedReceipt?: boolean } = {}
 ): Promise<string> {
-	const lock = options.lock ?? acquireStackLock(state.dataDir);
-	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
-	const ownsLock = options.lock == null;
-	try {
+	const run = async () => {
 		const read = readStackConfig(state.homeDir);
 		if (!read.ok) throw new Error(read.error);
 		const selectedArgs = [...composeArgs];
@@ -75,9 +72,8 @@ export async function activateComposeCommand(
 		if (selectedArgs[0] === 'up' && selectedArgs.includes('--wait') && !options.deferAppliedReceipt)
 			recordAppliedRuntime(state.homeDir, revision);
 		return revision;
-	} finally {
-		if (ownsLock) releaseStackLock(lock);
-	}
+	};
+	return options.lock ? run() : withStackLock(state.dataDir, run);
 }
 
 /** Stop the current project without making an unsafe override impossible to contain. */
@@ -85,15 +81,11 @@ export async function deactivateComposeCommand(
 	state: FholdState,
 	options: { lock?: StackLock | null } = {}
 ): Promise<void> {
-	const lock = options.lock ?? acquireStackLock(state.dataDir);
-	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
-	const ownsLock = options.lock == null;
-	try {
+	const run = async () => {
 		const composeOptions = buildComposeOptions(state);
 		await runComposeStreaming([...buildComposeCliArgs(state), 'down'], {
 			envFiles: composeOptions.envFiles
 		});
-	} finally {
-		if (ownsLock) releaseStackLock(lock);
-	}
+	};
+	return options.lock ? run() : withStackLock(state.dataDir, run);
 }

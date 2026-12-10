@@ -78,3 +78,20 @@ export function acquireStackLock(dataDir: string): StackLock | null {
 export function releaseStackLock(lock: StackLock | null): void {
 	if (lock) rmSync(lock.path, { force: true });
 }
+
+/** Run one lifecycle operation under the per-home lock, releasing it when done. */
+export function withStackLock<T>(dataDir: string, fn: (lock: StackLock) => T): T {
+	const lock = acquireStackLock(dataDir);
+	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
+	let pending = false;
+	try {
+		const result = fn(lock);
+		if (result instanceof Promise) {
+			pending = true;
+			return result.finally(() => releaseStackLock(lock)) as T;
+		}
+		return result;
+	} finally {
+		if (!pending) releaseStackLock(lock);
+	}
+}

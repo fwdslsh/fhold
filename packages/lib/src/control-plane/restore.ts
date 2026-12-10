@@ -28,7 +28,7 @@ import { classifyInstall, ensureRuntime } from './state.js';
 import { createFholdState } from './foundation.js';
 import { readSeedFile } from './seed.js';
 import { importProviderCredentials, PROVIDER_CREDENTIAL_EXPORT } from './provider-transfer.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import {
 	assertSafePortablePath,
 	hasInlineProviderCredentials,
@@ -679,13 +679,7 @@ export async function applyRestore(
 	const source = realDirectory(options.sourceHome, 'Restore source');
 	const destination = realDirectory(options.destinationHome, 'Restore destination');
 	assertDisjointHomes(source, destination);
-	const lock = acquireStackLock(join(destination, 'data'));
-	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
-	try {
-		return await applyRestoreLocked(options, expectedDigest);
-	} finally {
-		releaseStackLock(lock);
-	}
+	return withStackLock(join(destination, 'data'), () => applyRestoreLocked(options, expectedDigest));
 }
 
 async function applyRestoreLocked(

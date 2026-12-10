@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { buildComposeCliArgs, buildComposeOptions } from './compose.js';
 import { composeProcessEnvironment, runDocker } from './docker.js';
 import { asRecord as record, createFholdState, writeFileAtomic } from './foundation.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import {
 	localNativeAgent,
 	type ProviderSummary,
@@ -46,16 +46,7 @@ export function localProviderSettings(
 				patch
 			);
 		},
-		async withLock(run) {
-			const lock = acquireStackLock(join(home, 'data'));
-			if (!lock)
-				throw new Error('Another instance operation is running. Try again when it finishes.');
-			try {
-				return await run();
-			} finally {
-				releaseStackLock(lock);
-			}
-		},
+		withLock: (run) => withStackLock(join(home, 'data'), run),
 		discoverModels: (input) => discoverLocalModels(home, input)
 	};
 }

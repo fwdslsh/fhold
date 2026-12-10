@@ -15,7 +15,7 @@ import { join, relative, resolve } from 'node:path';
 import { buildComposeOptions } from './compose.js';
 import { composeConfigJson, composePs, parseComposePsRows, runDocker } from './docker.js';
 import { contained, createFholdState, writeFileAtomic } from './foundation.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import { assertSafePortablePath } from './provider-files.js';
 import { nativeHistoryJob } from './history-native.js';
 import { nativeWorker } from './native-worker.js';
@@ -402,9 +402,7 @@ export async function restoreHistory(options: HistoryRestoreOptions): Promise<Hi
 		);
 	const state = createFholdState(home);
 	const compose = buildComposeOptions(state);
-	const lock = acquireStackLock(state.dataDir);
-	if (!lock) throw new Error('Another fhold lifecycle operation is in progress.');
-	try {
+	return withStackLock(state.dataDir, async () => {
 		const status = await composePs(compose);
 		if (
 			!status.ok ||
@@ -460,7 +458,5 @@ export async function restoreHistory(options: HistoryRestoreOptions): Promise<Hi
 			...(JSON.parse(readFileSync(receipt, 'utf8')) as Omit<HistoryReceipt, 'receipt'>),
 			receipt
 		};
-	} finally {
-		releaseStackLock(lock);
-	}
+	});
 }

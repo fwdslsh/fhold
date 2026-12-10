@@ -33,7 +33,7 @@ import {
 	parseComposePsRows,
 	runDocker
 } from './docker.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import { assertRecoveryImage } from './activation.js';
 
 export type { RecoverySettings, RecoverySelection } from '../dto/recovery.js';
@@ -181,9 +181,7 @@ export async function runRecoveryOperation(
 		throw new Error('Confirm this recovery operation first.');
 	const state = createFholdState(homeDir);
 	requireInstall(homeDir);
-	const lock = acquireStackLock(state.dataDir);
-	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
-	try {
+	return withStackLock(state.dataDir, async () => {
 		const read = readStackConfig(homeDir);
 		if (!read.ok) throw new Error(read.error);
 		if (!packaging && !read.config.recovery.enabled)
@@ -298,7 +296,5 @@ export async function runRecoveryOperation(
 			);
 		}
 		return result.stdout.trim();
-	} finally {
-		releaseStackLock(lock);
-	}
+	});
 }

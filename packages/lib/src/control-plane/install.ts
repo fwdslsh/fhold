@@ -19,7 +19,7 @@ import {
 	writeStackConfig,
 	type StackConfig
 } from './stack-config.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import { chooseInstallPorts } from './install-ports.js';
 import { defaultRecoverySettings } from './recovery-config.js';
 
@@ -79,9 +79,7 @@ export async function installHome(
 			: check.config;
 	preflightHomeSeed(state.homeDir);
 	ensureHomeDirs(state.homeDir);
-	const lock = acquireStackLock(state.dataDir);
-	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
-	try {
+	await withStackLock(state.dataDir, async () => {
 		// Another initializer may have won after the read-only classification.
 		if (
 			existsSync(stackConfigFile(state.homeDir)) ||
@@ -100,8 +98,6 @@ export async function installHome(
 			join(state.homeDir, 'state', 'installation.json'),
 			`${JSON.stringify({ product: 'fhold', homeDir: state.homeDir, release: FH_RELEASE_VERSION, managedImages: Object.fromEntries(Object.entries(config.deployment.images).filter(([component, tag]) => tag === FH_IMAGE_VERSIONS[component as keyof typeof FH_IMAGE_VERSIONS])) }, null, 2)}\n`
 		);
-	} finally {
-		releaseStackLock(lock);
-	}
+	});
 	return state.homeDir;
 }

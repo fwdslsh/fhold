@@ -28,7 +28,7 @@ import {
 	readEnvFile,
 	writeFileAtomic
 } from './foundation.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import { assertSafePortablePath } from './provider-files.js';
 import { recordRuntimeActivation, runtimeRevision } from './runtime-revision.js';
 import { readStackConfig } from './stack-config.js';
@@ -387,9 +387,7 @@ export async function exportInstance(
 	separate(source, destination);
 	empty(destination);
 	const project = validateHome(source);
-	const lock = acquireStackLock(join(source, 'data'));
-	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
-	try {
+	return withStackLock(join(source, 'data'), async () => {
 		await stopped(project, source);
 		const installation = readJson(source, 'state/installation.json', 1024 * 1024) as Record<
 			string,
@@ -439,9 +437,7 @@ export async function exportInstance(
 			throw new Error('Export destination changed during capture. Use a new empty folder.');
 		writeFileAtomic(join(destination, INSTANCE_BACKUP_MANIFEST), manifestBytes, 0o600);
 		return manifest;
-	} finally {
-		releaseStackLock(lock);
-	}
+	});
 }
 
 function readManifest(source: string): InstanceBackupManifest {
@@ -575,76 +571,74 @@ export async function restoreInstance(
 	// Reserve this empty destination through the ordinary per-home lifecycle lock.
 	mkdirSync(home, { recursive: true, mode: 0o700 });
 	chmodSync(home, 0o700);
-	const lock = acquireStackLock(join(home, 'data'));
-	if (!lock) throw new Error('lifecycle_in_progress: Another stack operation is running.');
-	const marker = join(home, 'data/.instance-restore.json');
-	let marked = false;
-	try {
-		if (
-			readdirSync(home).some((name) => name !== 'data') ||
-			readdirSync(join(home, 'data')).some((name) => name !== '.lifecycle.lock')
-		)
-			throw new Error('Import destination is no longer empty. Nothing was copied.');
-		await stopped(manifest.projectName, home);
-		writeFileAtomic(
-			marker,
-			`${JSON.stringify({ product: 'fhold', phase: 'importing', digest: plan.digest })}\n`,
-			0o600
-		);
-		marked = true;
-		copyEntries(join(plan.sourceHome, PAYLOAD), home, manifest, true);
-		for (const entry of manifest.files)
-			if (entry.type === 'file') {
-				const copied = transfer(home, entry.path);
-				if (copied.sha256 !== entry.sha256 || copied.bytes !== entry.bytes)
-					throw new Error(`Restored file verification failed: ${entry.path}`);
-			}
-		const envPath = join(home, 'state/stack.env');
-		const owner = lstatSync(home);
-		if (!owner.uid || !owner.gid)
-			throw new Error('Restore as a non-root user; native containers must not run as root.');
-		const updates: Record<string, string> = {
-			FH_HOME: home,
-			FH_UID: String(owner.uid),
-			FH_GID: String(owner.gid)
-		};
-		const oldEnv = readFileSync(envPath, 'utf8');
-		// Only generated host paths/ownership are reconciled; no seeding, upgrades,
-		// schedule pausing, regenerated credentials or native database conversion.
-		const recoveryDirectory = readEnvFile(envPath).FH_RECOVERY_DIRECTORY;
-		if (recoveryDirectory && contained(manifest.sourceHome, recoveryDirectory))
-			updates.FH_RECOVERY_DIRECTORY = join(home, relative(manifest.sourceHome, recoveryDirectory));
-		writeFileAtomic(envPath, mergeEnvContent(oldEnv, updates), 0o600);
-		const receiptPath = join(home, 'state/installation.json');
-		const installation = readJson(home, 'state/installation.json', 1024 * 1024) as Record<
-			string,
-			unknown
-		>;
-		if (installation.product !== 'fhold' || installation.homeDir !== manifest.sourceHome)
-			throw new Error('Original installation receipt does not match the exported home.');
-		writeFileAtomic(
-			receiptPath,
-			`${JSON.stringify({ ...installation, homeDir: home }, null, 2)}\n`,
-			0o600
-		);
-		recordRuntimeActivation(home, runtimeRevision(home));
-		await stopped(manifest.projectName, home);
-		writeFileAtomic(
-			join(home, 'state/instance-restore-receipts', `${plan.digest}.json`),
-			`${JSON.stringify({ ...plan, product: 'fhold', phase: 'complete', changedMetadata: ['state/stack.env', 'state/installation.json', 'state/applied-runtime.json'], containersStarted: false }, null, 2)}\n`,
-			0o600
-		);
-		rmSync(marker);
-		return plan;
-	} catch (error) {
-		if (marked)
+	return withStackLock(join(home, 'data'), async () => {
+		const marker = join(home, 'data/.instance-restore.json');
+		let marked = false;
+		try {
+			if (
+				readdirSync(home).some((name) => name !== 'data') ||
+				readdirSync(join(home, 'data')).some((name) => name !== '.lifecycle.lock')
+			)
+				throw new Error('Import destination is no longer empty. Nothing was copied.');
+			await stopped(manifest.projectName, home);
 			writeFileAtomic(
 				marker,
-				`${JSON.stringify({ product: 'fhold', phase: 'incomplete', digest: plan.digest })}\n`,
+				`${JSON.stringify({ product: 'fhold', phase: 'importing', digest: plan.digest })}\n`,
 				0o600
 			);
-		throw error;
-	} finally {
-		releaseStackLock(lock);
-	}
+			marked = true;
+			copyEntries(join(plan.sourceHome, PAYLOAD), home, manifest, true);
+			for (const entry of manifest.files)
+				if (entry.type === 'file') {
+					const copied = transfer(home, entry.path);
+					if (copied.sha256 !== entry.sha256 || copied.bytes !== entry.bytes)
+						throw new Error(`Restored file verification failed: ${entry.path}`);
+				}
+			const envPath = join(home, 'state/stack.env');
+			const owner = lstatSync(home);
+			if (!owner.uid || !owner.gid)
+				throw new Error('Restore as a non-root user; native containers must not run as root.');
+			const updates: Record<string, string> = {
+				FH_HOME: home,
+				FH_UID: String(owner.uid),
+				FH_GID: String(owner.gid)
+			};
+			const oldEnv = readFileSync(envPath, 'utf8');
+			// Only generated host paths/ownership are reconciled; no seeding, upgrades,
+			// schedule pausing, regenerated credentials or native database conversion.
+			const recoveryDirectory = readEnvFile(envPath).FH_RECOVERY_DIRECTORY;
+			if (recoveryDirectory && contained(manifest.sourceHome, recoveryDirectory))
+				updates.FH_RECOVERY_DIRECTORY = join(home, relative(manifest.sourceHome, recoveryDirectory));
+			writeFileAtomic(envPath, mergeEnvContent(oldEnv, updates), 0o600);
+			const receiptPath = join(home, 'state/installation.json');
+			const installation = readJson(home, 'state/installation.json', 1024 * 1024) as Record<
+				string,
+				unknown
+			>;
+			if (installation.product !== 'fhold' || installation.homeDir !== manifest.sourceHome)
+				throw new Error('Original installation receipt does not match the exported home.');
+			writeFileAtomic(
+				receiptPath,
+				`${JSON.stringify({ ...installation, homeDir: home }, null, 2)}\n`,
+				0o600
+			);
+			recordRuntimeActivation(home, runtimeRevision(home));
+			await stopped(manifest.projectName, home);
+			writeFileAtomic(
+				join(home, 'state/instance-restore-receipts', `${plan.digest}.json`),
+				`${JSON.stringify({ ...plan, product: 'fhold', phase: 'complete', changedMetadata: ['state/stack.env', 'state/installation.json', 'state/applied-runtime.json'], containersStarted: false }, null, 2)}\n`,
+				0o600
+			);
+			rmSync(marker);
+			return plan;
+		} catch (error) {
+			if (marked)
+				writeFileAtomic(
+					marker,
+					`${JSON.stringify({ product: 'fhold', phase: 'incomplete', digest: plan.digest })}\n`,
+					0o600
+				);
+			throw error;
+		}
+	});
 }

@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { acquireStackLock, releaseStackLock, withStackLock } from './lock.js';
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -44,4 +44,17 @@ test('stale-holder takeover never removes a lock another process took over first
 	expect(readFileSync(path, 'utf8')).toBe(`${otherPid}\n1\n`);
 	expect(readdirSync(dataDir)).toEqual(['.lifecycle.lock']);
 	expect(existsSync(`${path}.${process.pid}.stale`)).toBe(false);
+});
+
+test('withStackLock releases after sync and async work and refuses a held lock', async () => {
+	const dataDir = mkdtempSync(join(tmpdir(), 'fhold-lock-test-')); roots.push(dataDir);
+	const path = join(dataDir, '.lifecycle.lock');
+	expect(withStackLock(dataDir, () => existsSync(path))).toBe(true);
+	expect(existsSync(path)).toBe(false);
+	await expect(withStackLock(dataDir, async () => { throw new Error('failed'); })).rejects.toThrow('failed');
+	expect(existsSync(path)).toBe(false);
+	const held = acquireStackLock(dataDir);
+	try {
+		expect(() => withStackLock(dataDir, () => 1)).toThrow('lifecycle_in_progress: Another stack operation is running.');
+	} finally { releaseStackLock(held); }
 });

@@ -11,7 +11,7 @@ import {
 	runDocker
 } from './docker.js';
 import type { FholdState } from './foundation.js';
-import { acquireStackLock, releaseStackLock } from './lock.js';
+import { withStackLock } from './lock.js';
 import {
 	isCodexSandbox,
 	readStackConfig,
@@ -244,9 +244,7 @@ export async function beginRemoteEnable(
 				throw new Error('Setup cancelled. Existing remote startup settings were not changed.');
 			// Applying startup intent is an explicit successful workflow step,
 			// not a cleanup side effect. Recheck and lock immediately before it.
-			const lock = acquireStackLock(state.dataDir);
-			if (!lock) throw new Error('Another stack operation is running.');
-			try {
+			await withStackLock(state.dataDir, async (lock) => {
 				if (cancelled)
 					throw new Error('Setup cancelled. Existing remote startup settings were not changed.');
 				if ((await runningAssistantId(state)) !== runtimeId)
@@ -264,9 +262,7 @@ export async function beginRemoteEnable(
 				progress.enabled = true;
 				ensureRuntime(state);
 				await activateComposeCommand(state, ['up', '-d', '--wait'], { lock });
-			} finally {
-				releaseStackLock(lock);
-			}
+			});
 			progress.stage = 'pairing';
 			publish();
 			const pairingDeadline = Date.now() + 20_000;
