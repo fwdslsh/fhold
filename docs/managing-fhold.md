@@ -332,7 +332,7 @@ the same automatic backup settings. The hub contains:
   on local Docker, SSH and cloud hosts. It preserves native
   sessions, account files, approvals and consistent SQLite snapshots. It is not
   a host/Guardian/Portal rollback or an archive to import into a different agent.
-- **Import / export** retains the current manual operations: an **entire instance**
+- **Import / export** retains the current manual operations: an **entire assistant**
   requires stopped containers and includes native conversations, sign-ins and
   runtime authority; **portable content** transfers reviewed knowledge, workspace
   and allowlisted settings into a fresh agent. Portable sensitive content is
@@ -351,9 +351,9 @@ and coverage.
 
 CLI and Admin use the same shared backup operations.
 Portable content can export while running; import it after installing a fresh
-instance, before provider setup completes. For an entire-instance export, stop
-the instance in Overview first and select **Entire assistant (must be stopped)**.
-To import that export, choose **Import an instance…** directly at Welcome,
+instance, before provider setup completes. For an entire-assistant export, stop
+the assistant in Overview first and select **Entire assistant (must be stopped)**.
+To import that export, choose **Import → Recover an assistant** in the assistant library,
 **without installing first**. Choose the entire-assistant export and a new/empty
 destination, then **Review import**. Review shows the saved name, both paths and
 warnings. **Edit choices** preserves those choices for editing and requires another
@@ -749,7 +749,7 @@ and retry journals while preserving existing target sessions.
 
 V2 transfer preserves transcripts, IDs, timestamps and parent/child relationships
 through native APIs. Upstream import does not recreate fork-origin/revert state,
-worktrees or file snapshots; the receipt lists these limits. Use an entire-instance
+worktrees or file snapshots; the receipt lists these limits. Use an entire-assistant
 export for complete same-instance recovery. V1 archives are converted by OpenCode
 on a private copy, never by writing the vendor database schema directly.
 
@@ -769,7 +769,7 @@ No foreign-home importer or in-place foreign upgrade is provided.
 
 ### Moving from OpenCode v1 to v2
 
-Before upgrading, stop the instance and retain an entire-instance export with its
+Before upgrading, stop the instance and retain an entire-assistant export with its
 matching v1 image. The native engine performs its own one-time database and
 credential conversion. Do not downgrade against the converted database; restore
 the untouched export with the original image instead.

@@ -278,7 +278,8 @@ Unknown outcomes are not permission to replay installation or initialization.
 Deployment completion opens the ordinary Connect stage; it is not model-provider
 or native-worker readiness. A real native no-tool response is still required.
 
-All providers expose **Images and availability**, **Scheduling** and **Remote workers**
+All providers expose **Images and availability** (**Container images** on Docker
+hosts), **Scheduling** and **Remote workers**
 directly under **System** for supported image, timezone and native worker-startup
 changes. Load settings, choose changes and save them.
 The draft stays on this computer, bound to the selected target. **Later** changes
