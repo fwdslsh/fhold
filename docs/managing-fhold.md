@@ -200,7 +200,7 @@ Existing names are not changed when opening a home; System → Installation deta
 shows the current name. Switching instances clears transient connection choices,
 sign-in steps and previews after
 unsaved-change confirmation; it does not stop a stack. Recent paths are stored
-in the separate `fhold-admin` desktop profile, not instance state. Connection keys
+in the separate `fhold-admin` desktop profile, not instance state. App connection keys
 are copy-only and fetched on request; OpenCode's password can still be loaded
 masked or explicitly copied. Window size remains user-controlled.
 SSH management is not implemented.
@@ -272,12 +272,12 @@ Claude Desktop, MCP, Discord and Slack offer three choices:
   permissions. Choose this only for trusted apps or people; confirmation is
   required when granting it.
 
-For Claude Desktop or another MCP app, choose permissions and select **Create
+For Claude Desktop or another MCP app, choose permissions and select **Create app
 connection** before copying the address and **Copy access key** into the external
 app's fields. A key is needed only for that connection step. New external access
 retains the existing Read files default and receives a name automatically. Once
 created, **Save permissions** edits that connection for the rest of this Admin
-window. For an existing connection after reopening Admin, use **Saved connections →
+window. For an existing connection after reopening Admin, use **Saved app connections →
 Manage** to change its permissions rather than creating another connection.
 There is no per-app saved-access picker; fhold cannot detect which external app
 uses a copied key. Never interpret a saved name as verified client readiness.
@@ -301,13 +301,13 @@ setting up separate access starts separate
 credential-scoped conversations. Old conversations stay with the old identity;
 external apps must be reconfigured when their connection key changes.
 
-**Saved connections**, in the Connections group of Apps, offers compact
+**Saved app connections**, in the App connections group of Apps, offers compact
 permission editing through **Manage** buttons, not a policy matrix or key-card
 destination. Permission dialogs do not include copy, replacement or removal.
 Only saved bot assignments are known, not external usage. Missing selected
 access never silently selects a more privileged identity.
 
-**Apps → Saved connections → Connection keys → Replace key** is for advanced security maintenance,
+**Apps → Saved app connections → App connection keys → Replace key** is for advanced security maintenance,
 such as replacing an exposed key. Confirmation explains that the old key stops
 working. Permissions and conversations stay unchanged. After rotation, **Copy
 new key** provides the replacement for each external app where it was pasted.
@@ -447,7 +447,7 @@ to check the current model; the result describes this check, not permanent healt
 
 To change or add a service:
 
-1. Choose **Add connection** under **Connections**, then OpenCode Zen/Go, OpenAI, Ollama, LM Studio,
+1. Choose **Add provider connection** under **Provider connections**, then OpenCode Zen/Go, OpenAI, Ollama, LM Studio,
    llama.cpp or a custom OpenAI-compatible endpoint. **Another provider** searches
    OpenCode's native catalog.
 2. Sign in or save an API key for a cloud service. For your own server, enter its
@@ -474,10 +474,10 @@ models using native capabilities. Custom endpoint capabilities are native defaul
 their advertised IDs do not prove tool-call support. The short response test
 proves inference, not every agent tool or vendor entitlement.
 
-Use **Connections → Edit** to manage a saved sign-in or endpoint, including restored records.
+Use **Provider connections → Edit** to manage a saved sign-in or endpoint, including restored records.
 Saved credentials are not proof of a working connection. Removing a saved sign-in deletes only
 that instance's native credential, not vendor access or endpoint/environment
-settings. **Disable connection** preserves its definition and separate sign-in,
+settings. **Disable provider connection** preserves its definition and separate sign-in,
 using OpenCode's native provider resource policy. Edit and test it to explicitly
 re-enable it; other disabled services stay disabled. Choose
 another default first if the setup is currently used by your agent. Advanced

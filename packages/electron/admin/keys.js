@@ -12,15 +12,15 @@ function renderImpact() {
 	const uses = usages(username);
 	byId('key-rotation-impact').hidden = !username;
 	byId('key-rotation-impact').textContent = uses.length
-		? `Known uses: ${uses.join(', ')}. Other external clients may also use this key.`
-		: 'No bot mappings use this connection. External clients may still use its key.';
+		? `Known uses: ${uses.join(', ')}. Other external apps may also use this key.`
+		: 'No bot or person uses this app connection. External apps may still use its key.';
 }
 
 export function renderConnectionKeys(snapshot) {
 	const select = byId('key-rotation-credential');
 	setOptions(
 		select,
-		[{ value: '', label: 'Choose a connection…' }, ...credentialOptions(snapshot)],
+		[{ value: '', label: 'Choose an app connection…' }, ...credentialOptions(snapshot)],
 		select.value
 	);
 	byId('rotated-key-details').hidden = !rotatedUsername || select.value !== rotatedUsername;
@@ -48,7 +48,7 @@ export function bindKeyEvents() {
 		if (!apps?.credentials[username]) return;
 		if (
 			!window.confirm(
-				`Rotate the key for “${username}”? The old key will stop working. Update every external app using it. Permissions and conversations stay unchanged.`
+				`Replace the key for app connection “${username}”? The old key stops working.${usages(username).length ? ` Known uses: ${usages(username).join(', ')}.` : ''} Update every external app using it. Permissions and conversations stay unchanged.`
 			)
 		)
 			return;
@@ -56,7 +56,7 @@ export function bindKeyEvents() {
 		let saved;
 		try {
 			saved = await operation(
-				'Rotating connection key',
+				'Replacing app connection key',
 				async () => {
 					await state.api.operation('apps.credentials.rotate', { username });
 					try {
@@ -65,7 +65,7 @@ export function bindKeyEvents() {
 						return { refreshError: message(error) };
 					}
 				},
-				'Connection key rotated. Update external apps using this connection.',
+				'App connection key replaced. Update external apps using this app connection.',
 				{ statusTarget }
 			);
 		} finally {

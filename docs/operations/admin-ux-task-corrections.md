@@ -42,7 +42,7 @@ upstream-owned.
 | Remote Disable was unreachable | Expose it from the observed saved startup preference, separately from runtime readiness. |
 | Existing client access disappeared after reload | Select existing named credentials and explicitly copy their keys through the existing native operation; no plaintext persistence. |
 | One failed progress read stranded remote setup | Continue observing the same native session. Cancellation failures stay in the modal and do not claim cancellation succeeded. |
-| Custom endpoint saving required a potentially paid test | Save connection and Test response have separate effects. Testing is optional and cannot silently save. |
+| Custom endpoint saving required a potentially paid test | Save provider connection and Test response have separate effects. Testing is optional and cannot silently save. |
 | Cancel implied undoing completed authentication | Acknowledged credential/OAuth/endpoint writes use Done; model selection remains a distinct uncommitted choice. |
 | Bot setup required repeated page hopping | One Configure task contains explicit private token storage, access and default permissions. Configuration saves once through the existing native boundary; per-person exceptions remain separate. |
 | OpenCode sign-in was dominated by a network save | Address and credentials stay on the connection page. Network access is a separate native detail task with its own configuration capability. |
@@ -225,7 +225,7 @@ the earlier renderer checks. This follow-up fixes:
 - Server addresses must be HTTP(S) URLs before advancing, discovering models or
   saving. Invalid addresses remain visible and focused. Connection save reports
   one result. New connection terminology is consistent across its task.
-- Apps has Clients, Bots and Connections groups. Shared headings remain visible
+- Apps has Clients, Bots and App connections groups. Shared headings remain visible
   when a model editor is mounted in another view. Normal backup/MCP status and
   Back links use open layouts, and Keep-alive drops its redundant fieldset box.
 - Token editing hides unrelated per-person navigation. Successful remote setup

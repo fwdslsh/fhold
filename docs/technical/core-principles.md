@@ -338,9 +338,9 @@ ownership before acting, so a selected folder cannot take over another instance.
 Opening/switching homes never resizes the window or starts/stops a stack.
 
 Admin Apps is organized by the app the user wants to connect, not by
-protocol, container or harness: OpenCode first, then Claude, Codex, Discord, Slack
-and MCP. Claude offers Claude Desktop and Claude remote connection, not a choice
-between similarly named developer products. Each bot owns its token setup,
+protocol, container or harness: OpenCode first, then Claude Desktop, Claude Code, Codex,
+Discord, Slack and MCP. Claude Desktop and Claude Code are separate rows of the
+Apps index, not a choice between similarly named developer products. Each bot owns its token setup,
 allowlists, inline permissions and individual user mappings. Apps owns
 app permissions; there is no separate access-manager navigation destination.
 OpenCode/MCP network controls stay under that app's Advanced
@@ -367,14 +367,14 @@ Guarded apps present inline Chat only, Read files and Full access choices;
 granting Full access requires explicit confirmation. Normal bot setup hides
 fhold keys entirely and preserves its assigned identity without a credential
 picker. Claude Desktop/MCP explicitly create a connection before showing
-the key-copy step needed by the external app. The Saved connections page
-in the Connections group of Apps offers compact permission editing with real Manage
+the key-copy step needed by the external app. The Saved app connections page
+in the App connections group of Apps offers compact permission editing with real Manage
 buttons, not key cards, accounts or a policy matrix. Existing registry IDs, values, defaults and
 policy contracts do not change; no new policy or app-assignment store is added.
 Native OpenCode/Claude remote connection/Codex access is independent of Guardian
 permissions. Copy fetches connection keys only on explicit request; there is no
 key-reveal UI and values never persist in renderer preferences. Permission dialogs
-have no copy, replace or remove actions. Its Connection keys
+have no copy, replace or remove actions. Its App connection keys
 section owns explicit, confirmed key rotation; it preserves identity, permissions
 and conversations and explains that external apps must update their copied key.
 Native assignment/final-key restrictions remain unchanged.

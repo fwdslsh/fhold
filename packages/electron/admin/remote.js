@@ -20,8 +20,8 @@ let progressRequest = 0;
 function renderSandboxHelp() {
 	byId('remote-sandbox-help').textContent =
 		byId('remote-sandbox').value === 'danger-full-access'
-			? 'Use only when the container is your isolation boundary. Codex can access every file, credential and network connection available inside it. Task permissions follow the instance policy.'
-			: 'Uses Codex’s native sandbox and the instance task permission policy. This requires host sandbox support.';
+			? 'Use only when the container is your isolation boundary. Codex can access every file, credential and network connection available inside it. Task permissions follow the assistant’s policy.'
+			: 'Uses Codex’s native sandbox and the assistant’s task permission policy. This requires host sandbox support.';
 }
 
 export function recallStatusLabel(review) {
@@ -59,7 +59,7 @@ export function renderRemoteStatus(snapshot) {
 		setBadge(
 			byId(`${name}-remote-status`),
 			!available
-				? 'Unavailable for this instance'
+				? 'Unavailable for this assistant'
 				: enabled === true
 					? 'Enabled'
 					: enabled === false
@@ -67,8 +67,13 @@ export function renderRemoteStatus(snapshot) {
 						: 'Not reported',
 			'neutral'
 		);
-		for (const button of all(`[data-remote-connect="${name}"]`))
+		// The step that applies now is the primary one: set up first, then connect.
+		for (const button of all(`[data-remote-enable="${name}"]`))
+			button.className = enabled === true ? 'secondary' : 'primary';
+		for (const button of all(`[data-remote-connect="${name}"]`)) {
+			button.className = enabled === true ? 'primary' : 'secondary';
 			button.disabled = state.operationInFlight || !available;
+		}
 		for (const button of all(`[data-remote-disable="${name}"]`)) {
 			button.hidden = !available || enabled !== true;
 			button.disabled = state.operationInFlight || !available;
@@ -222,10 +227,10 @@ export function bindRemoteEvents() {
 				? 'Automatic knowledge recall for Codex'
 				: connectionOnly
 					? tool === 'claude'
-						? 'Open Claude remote connection (experimental)'
+						? 'Open Claude remote access (experimental)'
 						: 'Get Codex pairing code (experimental)'
 					: tool === 'claude'
-						? 'Set up Claude remote connection (experimental)'
+						? 'Set up Claude remote access (experimental)'
 						: 'Enable Codex remote (experimental)';
 			byId('remote-trust-field').hidden = connectionOnly || recallOnly;
 			byId('remote-trust').required = !connectionOnly && !recallOnly;

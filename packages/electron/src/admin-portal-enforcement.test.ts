@@ -128,7 +128,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(await state.api
 		expect(saves).toBe(0);
 		await save('discord');
 		expect(saves).toBe(1);
-		expect(consent[0]).toContain('shared access “discord”');
+		expect(consent[0]).toContain('app connection “discord” used by Discord');
 		expect(consent[0]).toContain('Slack bot');
 		expect(parseStackConfig(current()).ok).toBe(true);
 		expect(current().credentials.discord).toEqual({ ...credential, policy: 'read' });
