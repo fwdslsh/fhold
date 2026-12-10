@@ -14,13 +14,12 @@ import {
 	discoverProviderModels
 } from './provider-settings.js';
 
-// One disposable published-image run; no accounts, inference, host credentials,
+// One disposable image run; no accounts, inference, host credentials,
 // image repairs, existing stacks or Azure resources. Private fixtures retained.
 it.skipIf(!process.env.FH_NATIVE_MANAGEMENT_IMAGE)(
-	'qualifies the published native filesystem and terminal management path',
+	'qualifies the native filesystem and terminal management path',
 	async () => {
 		const image = process.env.FH_NATIVE_MANAGEMENT_IMAGE!;
-		expect(image).toMatch(/^fwdslsh\/fhold-assistant@sha256:[a-f0-9]{64}$/);
 		const execute = promisify(execFile);
 		const root = mkdtempSync(join(tmpdir(), 'fhold-native-management-'));
 		const password = randomUUID();

@@ -147,7 +147,20 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 		[
 			smoke('cache'),
 			smoke('activity'),
-			suite('blob-recovery', ['node', 'scripts/smoke-blob-recovery.mjs'], recovery)
+			suite('blob-recovery', ['node', 'scripts/smoke-blob-recovery.mjs'], recovery),
+			suite(
+				'native-management',
+				['bun', 'test', 'packages/lib/src/control-plane/native-management-image.test.ts'],
+				{ FH_NATIVE_MANAGEMENT_IMAGE: image }
+			),
+			suite(
+				'checkpoint-package',
+				['bun', 'test', 'packages/lib/src/control-plane/checkpoint-packages.test.ts'],
+				{
+					FH_CHECKPOINT_PACKAGE_IMAGE: nativeImage,
+					FH_CHECKPOINT_PACKAGE_CLI: resolve('packages/cli/dist/fhold-cli')
+				}
+			)
 		],
 		[
 			smoke('lifecycle'),
