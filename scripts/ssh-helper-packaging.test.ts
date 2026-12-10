@@ -13,12 +13,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
+import { buildCli } from './cli-build.ts';
 
 test('shipping CLI embeds exact current helpers for both Linux architectures, with no published-release dependency', () => {
 	const repo = join(import.meta.dir, '..');
 	const cli = join(repo, 'packages/cli');
-	const build = spawnSync(process.execPath, ['run', '--cwd', cli, 'build'], { encoding: 'utf8' });
-	expect(build.status, build.stderr).toBe(0);
+	buildCli();
 	const bytes = readFileSync(join(cli, `embedded/fhold-linux-${process.arch}`));
 	for (const [arch, machine] of [
 		['x64', 62],
