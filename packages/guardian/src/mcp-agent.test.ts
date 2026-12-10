@@ -200,9 +200,10 @@ class FakeAssistant implements AssistantClient {
 	}
 
 	async findText(): Promise<Array<{ path: string; line: number; text: string }>> {
+		// Real rg --json output: absolute paths and newline-terminated lines.
 		return [
-			{ path: 'src/index.ts', line: 4, text: 'export const value = 1' },
-			{ path: '.env', line: 1, text: 'SECRET=x' }
+			{ path: '/work/src/index.ts', line: 4, text: 'export const value = 1\n' },
+			{ path: '/work/.env', line: 1, text: 'SECRET=x\n' }
 		];
 	}
 
@@ -750,6 +751,30 @@ describe('full fhold MCP gateway', () => {
 			arguments: { path: '.env' }
 		});
 		expect(secret.isError).toBe(true);
+		await client.close();
+		await server.close();
+	});
+
+	it('maps text matches from the configured workspace directory', async () => {
+		const assistant = new FakeAssistant();
+		assistant.findText = async () => [
+			{ path: '/srv/workspace/src/index.ts', line: 4, text: 'export const value = 1\n' }
+		];
+		const { client, server } = await connect({
+			assistant,
+			handleKey: 'k'.repeat(64),
+			policy: 'read',
+			moderate: allow,
+			workspaceRoot: '/srv/workspace'
+		});
+		const search = await client.callTool({
+			name: 'fhold.workspace.search',
+			arguments: { mode: 'text', query: 'value' }
+		});
+		expect(body(search)).toEqual({
+			mode: 'text',
+			matches: [{ path: 'src/index.ts', line: 4, text: 'export const value = 1' }]
+		});
 		await client.close();
 		await server.close();
 	});

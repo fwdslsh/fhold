@@ -174,14 +174,9 @@ function publicError(error: unknown): GatewayError {
 	return new GatewayError('Assistant is unavailable.', 'assistant_unavailable');
 }
 
-function uriPath(uri: string): string {
-	try {
-		const url = new URL(uri);
-		if (url.protocol === 'file:') return decodeURIComponent(url.pathname).replace(/^\/work\//, '');
-	} catch {
-		// Fall through to the plain path normalization below.
-	}
-	return uri.replace(/^\/work\//, '').replace(/^work\//, '');
+function workspaceRelative(path: string, root: string): string {
+	const prefix = `${root.replace(/\/+$/, '')}/`;
+	return path.startsWith(prefix) ? path.slice(prefix.length) : path;
 }
 
 function createMessageId(now: number): string {
@@ -241,6 +236,7 @@ export class GatewayService {
 	private readonly moderate: (message: string) => Promise<ModerationResult>;
 	private readonly now: () => number;
 	private readonly workspace: WorkspaceAccess;
+	private readonly workspaceRoot: string;
 	private readonly startingSessions = new Set<string>();
 
 	constructor(principal: CredentialClass, options: GatewayServiceOptions = {}) {
@@ -251,9 +247,8 @@ export class GatewayService {
 		this.handleKey = options.handleKey ?? readHandleKey();
 		this.moderate = options.moderate ?? ((message) => moderateMessage(message));
 		this.now = options.now ?? Date.now;
-		this.workspace =
-			options.workspace ??
-			createWorkspaceAccess(options.workspaceRoot ?? Bun.env.FH_ASSISTANT_DIRECTORY ?? '/work');
+		this.workspaceRoot = options.workspaceRoot ?? Bun.env.FH_ASSISTANT_DIRECTORY ?? '/work';
+		this.workspace = options.workspace ?? createWorkspaceAccess(this.workspaceRoot);
 	}
 
 	private requireReady(): void {
@@ -780,13 +775,15 @@ export class GatewayService {
 			};
 		}
 		if (mode === 'text') {
-			const matches = await this.assistant.findText(safeQuery, signal);
+			const matches = await this.assistant.findText(safeQuery, MAX_SEARCH_SCAN, signal);
 			const safeMatches: Array<{ path: string; line: number; text: string }> = [];
 			const files = new Map<string, string | null>();
 			for (const match of matches.slice(0, MAX_SEARCH_SCAN)) {
-				const path = uriPath(match.path);
+				const path = workspaceRelative(match.path, this.workspaceRoot);
 				const checked = workspacePath(path);
-				if (!checked.ok || !match.text) continue;
+				// rg reports the matched line with its line terminator.
+				const text = match.text.replace(/\r?\n$/, '');
+				if (!checked.ok || !text) continue;
 				if (!files.has(checked.path)) {
 					if (files.size >= MAX_SEARCH_FILES) continue;
 					try {
@@ -798,11 +795,11 @@ export class GatewayService {
 					}
 				}
 				const content = files.get(checked.path);
-				if (content?.includes(match.text)) {
+				if (content?.includes(text)) {
 					safeMatches.push({
 						path: checked.path,
 						line: match.line,
-						text: match.text.slice(0, 2_000)
+						text: text.slice(0, 2_000)
 					});
 				}
 				if (safeMatches.length >= maximum) break;

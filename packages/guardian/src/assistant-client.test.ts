@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAssistantClient } from './assistant-client.js';
@@ -130,5 +130,52 @@ describe('OpenCode Assistant adapter', () => {
 		expect(requests[3]!.headers.get('authorization')).toBe(
 			`Basic ${Buffer.from('opencode:rotated-password').toString('base64')}`
 		);
+	});
+
+	it('keeps rg matches when some files are unreadable and stops at the scan limit', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'fhold-assistant-rg-'));
+		temporary.push(root);
+		// A stand-in for rg that prints its real --json shape: absolute paths,
+		// newline-terminated lines, begin/end records, then exit 2 as rg does
+		// when one file could not be read.
+		const match = (path: string, line: number) =>
+			JSON.stringify({
+				type: 'match',
+				data: {
+					path: { text: path },
+					lines: { text: `value ${line}\n` },
+					line_number: line,
+					absolute_offset: 0,
+					submatches: []
+				}
+			});
+		const lines = [
+			JSON.stringify({ type: 'begin', data: { path: { text: `${root}/a.ts` } } }),
+			...Array.from({ length: 5 }, (_, index) => match(`${root}/a.ts`, index + 1)),
+			JSON.stringify({ type: 'end', data: { path: { text: `${root}/a.ts` } } })
+		];
+		await writeFile(join(root, 'output.jsonl'), `${lines.join('\n')}\n`);
+		await writeFile(
+			join(root, 'rg'),
+			`#!/bin/sh\ncat '${root}/output.jsonl'\necho 'rg: ${root}/secret: Permission denied (os error 13)' >&2\nexit 2\n`
+		);
+		await chmod(join(root, 'rg'), 0o755);
+		const passwordFile = join(root, 'password');
+		await writeFile(passwordFile, 'synthetic');
+		const path = process.env.PATH;
+		process.env.PATH = `${root}:${path}`;
+		try {
+			const client = createAssistantClient({ passwordFile, directory: root });
+			const all = await client.findText('value', 100, AbortSignal.timeout(5_000));
+			expect(all).toHaveLength(5);
+			expect(all[0]).toEqual({ path: `${root}/a.ts`, line: 1, text: 'value 1\n' });
+			expect(await client.findText('value', 3, AbortSignal.timeout(5_000))).toHaveLength(3);
+			await writeFile(join(root, 'output.jsonl'), '');
+			await expect(client.findText('value', 100, AbortSignal.timeout(5_000))).rejects.toThrow(
+				'exit code 2'
+			);
+		} finally {
+			process.env.PATH = path;
+		}
 	});
 });
