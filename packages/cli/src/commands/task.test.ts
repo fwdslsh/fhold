@@ -31,6 +31,8 @@ import { appendFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 const args = process.argv.slice(2);
 appendFileSync(process.env.FH_AKM_CALLS, JSON.stringify(args) + '\\n');
+if (args[0] === 'config' && args[1] === 'get') console.log(args[2] === 'defaultBundle' ? '"stash"' : 'null');
+if (args[0] === 'show') console.log(JSON.stringify({ path: join(process.env.FH_KNOWLEDGE_DIR, 'tasks', args[1].split('/').pop() + '.yml') }));
 if (args[0] === 'import' && args.includes('--type')) {
   const id = args[args.indexOf('--name') + 1];
   mkdirSync(join(process.env.FH_KNOWLEDGE_DIR, 'tasks'), { recursive: true });
@@ -84,9 +86,17 @@ describe('Assistant task helper', () => {
 		const [imported = [], enabled, synced] = calls(root.calls);
 		expect([imported[0], ...imported.slice(2)]).toEqual(['import', '--type', 'task', '--name', 'morning-news', '--format', 'json', '--quiet']);
 		expect(enabled).toEqual(['task', 'enable', 'write-bundle//tasks/morning-news']);
-		expect(synced).toEqual(['doctor', 'scheduler', 'sync', '--bundle', 'write-bundle', '--rebind']);
+		expect(synced).toEqual(['doctor', 'scheduler', 'sync', '--rebind']);
 		const task = Bun.YAML.parse(readFileSync(join(root.knowledge, 'tasks', 'morning-news.yml'), 'utf8')) as Record<string, unknown>;
-		expect(task).toMatchObject({ version: 4, uses: 'akm/command', with: { content: 'Summarize local news' }, schedule: '0 8 * * *' });
+		expect(task).toEqual({
+			version: '5-beta.1',
+			description: 'fhold scheduled request: Summarize local news',
+			tags: ['fhold', 'scheduled'],
+			cwd: '.',
+			timeout: 900000,
+			prompt: 'Summarize local news',
+			schedule: '0 8 * * *'
+		});
 		expect(task).not.toHaveProperty('harness');
 		expect(existsSync(join(root.knowledge, 'inbox'))).toBe(false);
 		expect(run(root, ['create', 'codex-news', '--schedule', '@daily', '--prompt', 'p', '--harness', 'codex']).exitCode).toBe(0);
@@ -98,6 +108,17 @@ describe('Assistant task helper', () => {
 		expect(run(root, ['resume', 'morning-news']).exitCode).toBe(0);
 		expect(calls(root.calls).at(-1)).toEqual(['task', 'enable', 'morning-news']);
 		expect(readFileSync(join(root.knowledge, 'tasks', 'morning-news.yml'), 'utf8')).toBe(original);
+	});
+
+	it('requires a task id for history', () => {
+		const root = fixture();
+		const missing = run(root, ['history']);
+		expect(missing.exitCode).toBe(1);
+		expect(missing.stderr.toString()).toContain('usage: fhold task history <id>');
+		expect(run(root, ['history', '--limit', '5']).exitCode).toBe(1);
+		expect(existsSync(root.calls)).toBe(false);
+		expect(run(root, ['history', 'morning-news', '--limit', '5']).exitCode).toBe(0);
+		expect(calls(root.calls)).toEqual([['doctor', 'log', '--task', 'morning-news', '--limit', '5']]);
 	});
 
 	it('unschedules by preserving the exact task definition', () => {

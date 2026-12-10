@@ -259,13 +259,14 @@ describe('published AKM scheduler compatibility', () => {
 			FH_TEST_CRONTAB: join(root, 'crontab'),
 			TZ: 'America/Chicago'
 		};
-		const run = (...args: string[]) =>
+		const runWith = (overrides: Record<string, string>, ...args: string[]) =>
 			Bun.spawnSync([process.execPath, helper, ...args], {
-				env,
+				env: { ...env, ...overrides },
 				stdout: 'pipe',
 				stderr: 'pipe',
 				timeout: 30000
 			});
+		const run = (...args: string[]) => runWith({}, ...args);
 		// AKM's native crontab sync preserves the entrypoint's environment header
 		// and keep-alive line.
 		const header = '# fhold managed environment\nSHELL=/bin/bash';
@@ -295,6 +296,7 @@ describe('published AKM scheduler compatibility', () => {
 		expect(listed.stdout.toString()).toContain('tasks/published-check');
 		const source = readFileSync(join(knowledge, 'tasks', 'published-check.yml'), 'utf8');
 		expect(source).not.toContain('enabled:');
+		expect(Bun.YAML.parse(source)).toMatchObject({ version: '5-beta.1', prompt: 'Return an acceptance marker' });
 		expect(run('create', 'published-check', '--schedule', '@daily', '--prompt', 'Must not overwrite').exitCode).not.toBe(0);
 		expect(readFileSync(join(knowledge, 'tasks', 'published-check.yml'), 'utf8')).toBe(source);
 		expect(JSON.parse(readFileSync(configFile, 'utf8')).scheduler.enabled).toHaveLength(1);
@@ -388,7 +390,10 @@ describe('published AKM scheduler compatibility', () => {
 		expect(existsSync(join(knowledge, 'disabled-tasks'))).toBe(true);
 		// Native enable returns sync failures as data. fhold create must also
 		// check native sync's exit status and preserve the source for repair.
-		const failed = run('create', 'unschedulable', '--schedule', '@daily', '--prompt', 'Needs a missing harness', '--harness', 'missing-fixture');
+		const failed = runWith(
+			{ FH_TEST_CRONTAB: join(root, 'missing', 'crontab') },
+			'create', 'unschedulable', '--schedule', '@daily', '--prompt', 'Cannot be installed'
+		);
 		expect(failed.exitCode).not.toBe(0);
 		expect(existsSync(join(writeBundle, 'tasks', 'unschedulable.yml'))).toBe(true);
 		expect(run('pause', 'other//tasks/unschedulable').exitCode).toBe(0);

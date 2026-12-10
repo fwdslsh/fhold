@@ -70,14 +70,15 @@ function option(args, name) {
 function create(id, args) {
 	const schedule = option(args, '--schedule');
 	const prompt = option(args, '--prompt');
+	// Task source version 5 as the pinned AKM's own migration writes it.
 	const task = {
-		version: 4,
-		uses: 'akm/command',
-		with: { content: prompt },
+		version: '5-beta.1',
 		description: `fhold scheduled request: ${prompt.slice(0, 160)}`,
 		tags: ['fhold', 'scheduled'],
-		...(args.includes('--harness') ? { harness: option(args, '--harness') } : {}),
+		cwd: '.',
 		timeout: 15 * 60 * 1000,
+		...(args.includes('--harness') ? { harness: option(args, '--harness') } : {}),
+		prompt,
 		schedule
 	};
 	// AKM's native authoring path: import a task file (validated, no overwrite,
@@ -92,7 +93,7 @@ function create(id, args) {
 		runChecked('akm', ['task', 'enable', imported.ref]);
 		// Enable reports sync failures as data; native sync also fails its exit
 		// status, so an unschedulable task must not be reported as created.
-		runChecked('akm', ['doctor', 'scheduler', 'sync', '--bundle', imported.ref.split('//')[0], '--rebind']);
+		runChecked('akm', ['doctor', 'scheduler', 'sync', '--rebind']);
 	} finally {
 		rmSync(staging, { recursive: true, force: true });
 	}
@@ -163,11 +164,9 @@ try {
 			run('akm', ['show', args[0].includes('/') ? args[0] : `tasks/${args[0]}`, ...args.slice(1)]);
 			break;
 		case 'history':
-			// Native per-task run history. Listing every task's runs has no
-			// replacement for the deprecated command yet.
-			if (args[0] && !args[0].startsWith('-'))
-				run('akm', ['doctor', 'log', '--task', args[0], ...args.slice(1)]);
-			else run('akm', ['task', 'history', ...args]);
+			// AKM keeps run history per task.
+			if (!args[0] || args[0].startsWith('-')) fail('usage: fhold task history <id>');
+			run('akm', ['doctor', 'log', '--task', args[0], ...args.slice(1)]);
 			break;
 		case 'run':
 			if (!args[0]) fail('run requires a task id or native ref');

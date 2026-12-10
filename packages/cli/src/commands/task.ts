@@ -80,7 +80,7 @@ function oneIdCommand(homeDir: string, name: string, description: string, localF
 const history = (homeDir: string) => defineCommand({
 	meta: { name: 'history', description: 'Show durable task run history' },
 	args: {
-		id: { type: 'positional', required: false, description: 'optional task id or native AKM ref' },
+		id: { type: 'positional', required: true, description: 'task id or native AKM ref' },
 		limit: { type: 'string', description: 'maximum history entries' },
 		json: { type: 'boolean', description: 'print JSON' }
 	},
