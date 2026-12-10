@@ -347,6 +347,13 @@ describe('published AKM scheduler compatibility', () => {
 		expect(existsSync(join(writeBundle, 'tasks', 'alternate.yml'))).toBe(true);
 		expect(JSON.parse(readFileSync(configFile, 'utf8')).scheduler.enabled).toEqual(['other//tasks/alternate']);
 		expect(run('pause', 'other//tasks/alternate').exitCode).toBe(0);
+		// Removal resolves the same native write bundle, not the knowledge root.
+		expect(run('remove', 'alternate').exitCode).toBe(0);
+		expect(existsSync(join(writeBundle, 'tasks', 'alternate.yml'))).toBe(false);
+		expect(readdirSync(join(writeBundle, 'disabled-tasks'))).toEqual([
+			expect.stringMatching(/^alternate-.*\.yml$/)
+		]);
+		expect(existsSync(join(knowledge, 'disabled-tasks'))).toBe(true);
 		// Native enable returns sync failures as data. fhold create must also
 		// check native sync's exit status and preserve the source for repair.
 		const failed = run('create', 'unschedulable', '--schedule', '@daily', '--prompt', 'Needs a missing harness', '--harness', 'missing-fixture');
