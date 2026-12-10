@@ -335,6 +335,7 @@ function showImportTaskChoice() {
 	byId('instance-import-review').hidden = true;
 	byId('instance-import-progress').hidden = true;
 	byId('instance-restore-back').hidden = true;
+	byId('import-choice-back').hidden = true;
 	for (const note of all(
 		'#instance-import-section [data-install-requirements], #instance-import-section [data-setup-location]'
 	))

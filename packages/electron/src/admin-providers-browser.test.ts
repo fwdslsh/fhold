@@ -387,7 +387,8 @@ it('keeps component drafts and System backup navigation in the actual renderer',
 					)
 				).toBe(true);
 				await capture(`app-claude-${method}-desktop.png`);
-				await evaluate("document.querySelector('#page-location button').click()");
+				// Two levels down, the breadcrumb's parent link is the way back up.
+				await evaluate("document.querySelector('#page-breadcrumb li:nth-last-child(2) a').click()");
 				await waitRenderer(
 					"document.activeElement === document.querySelector('#claude-connection > h2')"
 				);

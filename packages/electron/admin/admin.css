@@ -40,21 +40,6 @@
 	line-height: 1.6;
 }
 
-.loading-mark {
-	width: 20px;
-	height: 20px;
-	border: 2px solid var(--border-soft);
-	border-top-color: var(--accent);
-	border-radius: 50%;
-	animation: spin 800ms linear infinite;
-}
-
-@keyframes spin {
-	to {
-		transform: rotate(360deg);
-	}
-}
-
 .welcome-shell {
 	display: flex;
 	width: calc(100% - 2 * var(--page-gutter));
@@ -218,10 +203,6 @@ fieldset.form-stack > legend {
 	padding: 0;
 	margin-bottom: var(--form-gap);
 	font-weight: var(--weight-emphasis);
-}
-
-form[data-dirty="false"] [data-draft-action] {
-	display: none;
 }
 
 .capability-fields[disabled] :is(input, select, textarea, button) {
@@ -567,13 +548,6 @@ code {
 	gap: 8px;
 	margin: 0;
 }
-.permissions-editor-heading h2 {
-	margin: 0;
-	overflow-wrap: anywhere;
-}
-.permissions-editor-heading .help-text {
-	margin-bottom: 0;
-}
 @media (max-width: 520px) {
 	.service {
 		align-items: flex-start;
@@ -708,10 +682,6 @@ code {
 	color: var(--ink-soft);
 	overflow-wrap: anywhere;
 }
-.action-status.error {
-	border-color: var(--danger);
-	color: var(--danger);
-}
 .action-status.success {
 	border-color: var(--success);
 	color: var(--ink);
@@ -749,12 +719,6 @@ body[data-busy="true"] #main-content {
 }
 
 @media (max-width: 900px) {
-	body[data-phase="setup_incomplete"] .sidebar {
-		gap: 0;
-		padding-top: 8px;
-		padding-bottom: 8px;
-	}
-
 	body[data-phase="setup_incomplete"] .page-header {
 		padding: 12px 0;
 	}
@@ -866,37 +830,8 @@ body[data-busy="true"] #main-content {
 	display: none !important;
 }
 /* Native setup uses existing form components, without an embedded terminal dependency. */
-#remote-dialog,
-#permissions-dialog {
-	width: min(640px, calc(100vw - 48px));
-	max-height: calc(100vh - 48px);
-	overflow: auto;
-	border: 1px solid var(--border);
-	border-radius: var(--control-radius);
-	padding: 24px;
-	background: var(--surface);
-	color: var(--ink);
-	box-shadow: var(--shadow);
-}
-dialog h2 {
-	margin: 0;
-	font-size: var(--text-model);
-	font-weight: var(--weight-emphasis);
-}
-#remote-dialog::backdrop,
-#permissions-dialog::backdrop {
-	background: var(--overlay);
-}
 #permissions-dialog {
 	width: min(540px, calc(100vw - 32px));
-	padding: 24px;
-}
-#permissions-form {
-	gap: 16px;
-	margin: 0;
-}
-#permissions-form > .help-text {
-	margin: 0;
 }
 #remote-output {
 	min-height: 120px;
@@ -928,9 +863,8 @@ dialog h2 {
 	flex-wrap: wrap;
 	gap: 8px 20px;
 	list-style: none;
-	padding: 0 0 12px;
+	padding: 0;
 	margin: 0;
-	border-bottom: 1px solid var(--border-soft);
 	color: var(--ink-faint);
 	font-size: var(--text-label);
 }
@@ -943,10 +877,6 @@ dialog h2 {
 :where(#remote-form h3) {
 	margin: 0;
 	font-size: var(--text-section);
-}
-:where(#remote-form) {
-	margin-top: 0;
-	gap: var(--space-md);
 }
 
 /* The current model stays compact; editing exposes one focused setup step. */
@@ -1439,12 +1369,6 @@ dialog h2 {
 	gap: 16px;
 	margin-bottom: var(--space-lg);
 }
-.wizard-navigation .text-button {
-	min-height: var(--control-height);
-	padding-inline: 0;
-	color: var(--ink-soft);
-	font-weight: var(--weight-medium);
-}
 .wizard-title {
 	margin: 0;
 	font-size: var(--text-title);
@@ -1467,9 +1391,6 @@ dialog h2 {
 }
 .wizard-navigation.wizard-exit {
 	justify-content: flex-end;
-}
-#instance-restore-back {
-	margin-right: auto;
 }
 .wizard-steps {
 	display: grid;
@@ -1564,11 +1485,6 @@ dialog h2 {
 .install-requirements .button-row {
 	margin-top: 12px;
 }
-.install-requirements a {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--control-height);
-}
 .install-requirements:not(.warning) p {
 	margin: 0;
 }
@@ -1578,8 +1494,10 @@ body[data-phase="setup_incomplete"] .app-shell {
 body[data-phase="setup_incomplete"] .sidebar {
 	display: none;
 }
+/* Every wizard step, before and after installation, shares the editor column. */
 body[data-phase="setup_incomplete"] .workspace {
 	width: calc(100% - 2 * var(--page-gutter));
+	max-inline-size: var(--editor-width);
 	margin: var(--space-xl) var(--page-gutter);
 }
 body[data-phase="setup_incomplete"] .page-header,
@@ -1602,24 +1520,6 @@ body[data-phase="setup_incomplete"] .page-header {
 	}
 }
 
-.hosting-manager {
-	width: min(680px, calc(100vw - 32px));
-	max-height: calc(100vh - 48px);
-	padding: 28px;
-	border: 1px solid var(--border-soft);
-	border-radius: var(--panel-radius);
-	background: var(--surface);
-	color: var(--ink);
-	box-shadow: var(--shadow);
-}
-.hosting-manager::backdrop {
-	background: var(--overlay);
-}
-.hosting-manager > .button-row {
-	justify-content: flex-end;
-	padding-top: var(--space-md);
-	border-top: 1px solid var(--border-soft);
-}
 body[data-admin-settings="true"]
 	> :is(
 		#loading-state,
@@ -1706,7 +1606,6 @@ body[data-admin-settings="true"]
 .update-actions > a {
 	margin-left: auto;
 	font-size: var(--text-label);
-	color: var(--ink-soft);
 }
 #admin-updates-form {
 	grid-template-columns: minmax(0, 1fr);
@@ -1877,9 +1776,6 @@ body[data-admin-settings="true"]
 .directory-list {
 	display: grid;
 	gap: 4px;
-	max-height: 320px;
-	overflow: auto;
-	margin: 12px 0 20px;
 }
 .directory-choice {
 	text-align: left;

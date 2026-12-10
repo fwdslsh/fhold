@@ -37,7 +37,7 @@
       <button id="hosting-retry-list" class="secondary" type="button" hidden>Retry connections</button>
       <div id="hosting-check-details" class="form-stack" aria-live="polite"></div>
       <form id="hosting-add-form" class="form-stack hosting-editor" hidden>
-        <div class="editor-heading"><h2 id="hosting-editor-title" tabindex="-1" class="task-title">Add connection</h2></div>
+        <div class="editor-heading"><h2 id="hosting-editor-title" tabindex="-1" class="task-title" aria-level="1">Add connection</h2></div>
         <label class="field" for="hosting-label"><span>Connection name</span><input id="hosting-label" required placeholder="Home server" autocomplete="off" /></label>
         <label class="field" for="hosting-provider"><span>Connection type</span><select id="hosting-provider"><option value="ssh-docker">Docker over SSH</option><option value="azure-container-apps">Azure Container Apps (experimental)</option></select></label>
         <div id="hosting-ssh-fields" class="form-stack">
@@ -92,12 +92,14 @@
       </div>
     </main>
 	    <a id="skip-link" class="skip-link" href="#main-content">Skip to content</a>
-		<dialog id="remote-directory-dialog" class="hosting-manager" aria-labelledby="remote-directory-title">
-		  <h2 id="remote-directory-title">Choose a folder</h2>
-		  <div class="hosting-picker-row"><button id="remote-directory-up" type="button" class="secondary" aria-label="Parent folder">↑</button><input id="remote-directory-path" aria-label="Folder path" spellcheck="false"/><button id="remote-directory-go" type="button" class="secondary">Go</button></div>
+		<dialog id="remote-directory-dialog" class="dialog" aria-labelledby="remote-directory-title">
+		  <header class="dialog-header"><h2 id="remote-directory-title">Choose a folder</h2>
+		  <div class="hosting-picker-row"><button id="remote-directory-up" type="button" class="secondary" aria-label="Parent folder">↑</button><input id="remote-directory-path" aria-label="Folder path" spellcheck="false"/><button id="remote-directory-go" type="button" class="secondary">Go</button></div></header>
+		  <div class="dialog-body">
 		  <p id="remote-directory-status" class="help-text" role="status" aria-live="polite"></p>
 		  <div id="remote-directory-list" class="directory-list"></div>
-		  <div class="button-row"><button id="remote-directory-cancel" class="secondary" type="button">Cancel</button><button id="remote-directory-select" class="primary" type="button">Use this folder</button></div>
+		  </div>
+		  <footer class="dialog-footer"><button id="remote-directory-cancel" class="secondary" type="button">Cancel</button><button id="remote-directory-select" class="primary" type="button">Use this folder</button></footer>
 		</dialog>
 
 	    <div id="loading-state" class="centered-state" aria-live="polite">
@@ -236,7 +238,7 @@
               <button class="task-link" type="button" data-install-option="mounts"><span><strong>Shared folders</strong><span class="help-text">Optional existing environment storage</span></span><span aria-hidden="true">→</span></button>
               <button class="task-link" type="button" data-install-option="runtime"><span><strong>Runtime</strong><span class="help-text">Image, compute and timezone</span></span><span aria-hidden="true">→</span></button>
             </nav>
-            <button id="install-options-back" class="text-button detail-back" type="button" hidden>← Back to setup</button>
+            <button id="install-options-back" class="back-link detail-back" type="button" hidden><span aria-hidden="true">←</span><span>Back to setup</span></button>
             <section data-install-panel="resources" class="form-stack" hidden aria-labelledby="install-resources-title">
               <h2 id="install-resources-title" tabindex="-1" class="task-title">Resources</h2>
               <label class="field" for="install-region"><span>Azure region</span><input id="install-region" required disabled autocomplete="off" /></label>
@@ -295,7 +297,8 @@
 
     <main id="instance-import-section" class="welcome-shell" tabindex="-1" hidden>
       <section class="welcome-card wizard-card" aria-labelledby="instance-import-title">
-        <button id="instance-restore-back" class="text-button detail-back" type="button" hidden>← Back to import</button>
+        <button id="instance-restore-back" class="back-link detail-back" type="button" hidden><span aria-hidden="true">←</span><span>Back to import</span></button>
+        <button id="import-choice-back" class="back-link" type="button" hidden><span aria-hidden="true">←</span><span>Back to import choices</span></button>
         <div class="wizard-navigation">
           <h1 id="instance-import-title" class="wizard-title">Import assistant</h1>
           <button id="instance-import-cancel" class="secondary" type="button">Cancel</button>
@@ -323,7 +326,6 @@
             <button id="begin-portable-import" class="navigation-card" type="button"><strong>Transfer selected content</strong><span>Create a fresh assistant, then import portable files before finishing setup. Conversations and remote sign-ins are not included.</span></button>
           </nav>
         <div id="instance-import-choices" class="form-stack">
-          <button id="import-choice-back" class="text-button" type="button" hidden>Back to import choices</button>
           <form id="instance-restore-form" class="form-stack" hidden>
             <label class="field" for="instance-import-host"><span>Restore on</span><select id="instance-import-host"><option value="local">This computer</option></select></label>
             <button class="text-button" type="button" data-add-host>Add host</button>
@@ -364,7 +366,7 @@
             <div><dt>Restore to</dt><dd id="instance-restore-review-home"></dd></div>
           </dl>
           <p id="instance-restore-summary" class="help-text"></p>
-          <div id="instance-checkpoint-summary" class="form-stack" hidden></div>
+          <div id="instance-checkpoint-summary" class="review-summary" hidden></div>
           <p id="instance-restore-safety" class="help-text">The saved name, ports, sign-ins and active schedules are retained. Containers stay stopped. Never run the original and restored copies together. External drives and checkpoint storage need separate protection.</p>
           <ul id="instance-restore-warnings" class="help-text" hidden></ul>
           <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="instance-restore-result" class="technical-output" readonly spellcheck="false" aria-label="Full-instance import technical details"></textarea></details>
@@ -386,23 +388,23 @@
       <aside class="sidebar">
         <div id="mobile-navigation" class="ready-only" hidden>
         <nav id="primary-nav" class="ready-only" aria-label="fhold settings" hidden>
-          <button class="nav-item" type="button" data-view="overview" aria-controls="view-overview">
+          <button class="nav-item" type="button" data-view="overview" aria-controls="view-overview" title="Overview">
             <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-overview"/></svg></span>
             <span>Overview</span>
           </button>
-          <button class="nav-item" type="button" data-view="provider" aria-controls="view-provider" aria-label="AI model">
+          <button class="nav-item" type="button" data-view="provider" aria-controls="view-provider" aria-label="AI model" title="AI model">
             <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-agent"/></svg></span>
             <span>Model</span>
           </button>
-          <button class="nav-item" type="button" data-view="knowledge" aria-controls="view-knowledge">
+          <button class="nav-item" type="button" data-view="knowledge" aria-controls="view-knowledge" title="Knowledge">
             <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-knowledge"/></svg></span>
             <span>Knowledge</span>
           </button>
-          <button class="nav-item" type="button" data-view="connections" aria-controls="view-connections">
+          <button class="nav-item" type="button" data-view="connections" aria-controls="view-connections" title="Apps">
             <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-apps"/></svg></span>
             <span>Apps</span>
           </button>
-          <button class="nav-item" type="button" data-view="system" aria-controls="view-system">
+          <button class="nav-item" type="button" data-view="system" aria-controls="view-system" title="System">
             <span class="nav-icon"><svg class="icon" aria-hidden="true"><use href="#icon-system"/></svg></span>
             <span>System</span>
           </button>
@@ -420,6 +422,7 @@
       </aside>
 
       <div id="workspace" class="workspace">
+        <nav id="page-breadcrumb" class="breadcrumb" aria-label="Breadcrumb" hidden><ol></ol></nav>
         <nav id="page-location" class="page-location" aria-label="Return to parent page" hidden></nav>
         <div class="setup-only wizard-navigation wizard-exit" hidden>
           <button class="text-button" type="button" data-instance-switch title="Leave setup; your installed agent keeps running.">Finish later</button>
@@ -522,11 +525,11 @@
               </section>
 
               <section id="provider-editor" class="panel provider-editor" aria-labelledby="provider-editor-title" hidden>
+                <button id="provider-service-back" class="back-link" type="button" hidden><span aria-hidden="true">←</span><span>Back to services</span></button>
                 <div class="editor-heading">
-                  <div><h2 id="provider-editor-title" tabindex="-1" class="task-title">Add connection</h2><p id="provider-editor-message" class="help-text" role="status" aria-live="polite" hidden></p></div>
+                  <div><h2 id="provider-editor-title" tabindex="-1" class="task-title" aria-level="1">Add connection</h2><p id="provider-editor-message" class="help-text" role="status" aria-live="polite" hidden></p></div>
                 </div>
                 <form id="provider-form" class="form-stack">
-                  <button id="provider-service-back" class="text-button" type="button" hidden>Back to services</button>
                   <label id="provider-model-connection-field" class="field" for="provider-model-connection" hidden><span>Connection</span><select id="provider-model-connection"></select></label>
                   <div id="provider-connection-choice" class="provider-connection-choice" hidden>
                     <div><span class="provider-field-caption">Connection</span><strong id="provider-connection-name"></strong></div>
@@ -622,8 +625,8 @@
               <p class="help-text">Transfer reviewed files from another assistant before finishing this setup.</p>
             </section>
             <section id="portable-restore-page" class="editor-page" tabindex="-1" aria-labelledby="portable-restore-title" hidden>
-              <button id="portable-restore-back" class="text-button detail-back" type="button">← Back to setup</button>
-              <h2 id="portable-restore-title" tabindex="-1" class="task-title">Import selected content</h2>
+              <button id="portable-restore-back" class="back-link detail-back" type="button"><span aria-hidden="true">←</span><span>Back to setup</span></button>
+              <h2 id="portable-restore-title" tabindex="-1" class="task-title" aria-level="1">Import selected content</h2>
               <form id="restore-form" class="form-stack">
                 <div id="restore-choices" class="form-stack">
                   <p class="help-text">Imports knowledge, workspace and selected settings. Native conversations and remote sign-ins are not restored; imported tasks stay inactive.</p>
@@ -1120,7 +1123,7 @@
                     <label class="field" for="checkpoint-export-directory"><span>Export directory on the instance host</span><span class="input-action"><input id="checkpoint-export-directory" autocomplete="off" required /><button id="choose-checkpoint-export" type="button" class="icon-button" aria-label="Choose export folder" title="Choose export folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
                     <div class="form-actions"><button id="export-checkpoint" class="primary" type="submit">Save backup package</button></div>
                   </form>
-                  <section id="checkpoint-export-summary" class="editor-section" aria-live="polite" hidden></section>
+                  <section id="checkpoint-export-summary" class="editor-section review-summary" aria-live="polite" hidden></section>
                   <details class="disclosure technical-disclosure"><summary>Technical details</summary><textarea id="checkpoint-export-result" class="technical-output" readonly spellcheck="false" aria-label="Checkpoint export result">No export has run.</textarea></details>
                 </fieldset>
               </section>
@@ -1154,7 +1157,7 @@
                   <form id="checkpoint-import-form" class="form-stack">
                     <label class="field" for="checkpoint-source"><span>Assistant backup package directory on the instance host</span><span class="input-action"><input id="checkpoint-source" autocomplete="off" required /><button id="choose-checkpoint-source" type="button" class="icon-button" aria-label="Choose backup source folder" title="Choose backup source folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
                     <div class="button-row compact"><button id="preview-checkpoint" class="primary" type="button">Inspect backup</button></div>
-                    <section id="checkpoint-package-summary" class="editor-section" aria-live="polite" hidden></section>
+                    <section id="checkpoint-package-summary" class="editor-section review-summary" aria-live="polite" hidden></section>
                     <div id="checkpoint-destinations" class="form-stack" hidden>
                     <label class="field" for="checkpoint-home"><span>New empty instance home</span><span class="input-action"><input id="checkpoint-home" autocomplete="off" required /><button id="choose-checkpoint-home" type="button" class="icon-button" aria-label="Choose restored assistant folder" title="Choose restored assistant folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
                     <label class="field" for="checkpoint-backups"><span>New unused backup directory</span><span class="input-action"><input id="checkpoint-backups" autocomplete="off" required /><button id="choose-checkpoint-backups" type="button" class="icon-button" aria-label="Choose new backup folder" title="Choose new backup folder"><svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg></button></span></label>
@@ -1203,7 +1206,7 @@
                     <label class="field" for="deployment-keepalive-url"><span>Heartbeat URL</span><input id="deployment-keepalive-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-assistant.example/api/info" aria-describedby="deployment-keepalive-url-help" /><small id="deployment-keepalive-url-help">Required when enabled: this instance’s HTTP(S) endpoint, without credentials in the URL.</small></label>
                     <label class="field" for="deployment-keepalive-auth"><span>Authentication</span><select id="deployment-keepalive-auth" aria-describedby="deployment-keepalive-auth-current"><option value="">Not reported</option><option value="none">No built-in authentication</option><option value="opencode">OpenCode credentials</option></select><small id="deployment-keepalive-auth-current" hidden></small><small>Send OpenCode credentials only to this assistant’s trusted URL. Do not combine with a mounted authorization file.</small></label>
                     </div>
-                  <div class="form-actions"><button id="discard-keepalive" class="secondary" type="button" hidden>Discard saved changes</button><button class="primary" type="submit">Save keep-alive</button></div>
+                  <div class="form-actions"><button id="discard-keepalive" class="secondary" type="button" hidden>Discard saved changes</button><button class="primary" type="submit">Save changes</button></div>
                 </form>
               </fieldset>
               <details class="disclosure technical-disclosure"><summary>Check runtime activity</summary><p>Run <code>fhold-keepalive status</code> in the Assistant terminal. This read-only command reports activity and the last heartbeat. Requires Assistant 0.4.1202-beta or newer; saved settings alone do not prove runtime activity.</p></details>
@@ -1214,7 +1217,7 @@
                 <fieldset id="assistant-edition-fields" class="capability-fields" data-instance-feature="docker.saveConfig" aria-describedby="assistant-edition-fields-unavailable">
                   <form id="assistant-edition-form" class="form-stack" data-managed-form>
                     <label class="field" for="assistant-edition"><span>Image edition</span><select id="assistant-edition"><option value="" disabled>Not reported</option><option value="aio">All-in-one — OpenCode, Claude Code and Codex</option><option value="slim">Slim — OpenCode</option><option value="claude">Claude (manual image)</option><option value="codex">Codex (manual image)</option></select><small>Restart to apply. Accounts and settings are preserved. Claude/Codex images require a manual build.</small></label>
-                    <div class="form-actions"><button class="primary" type="submit">Save edition</button></div>
+                    <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
                   </form>
                 </fieldset>
               </section>
@@ -1226,7 +1229,7 @@
                   <label id="deployment-availability-field" class="field" for="deployment-availability"><span>Availability</span><select id="deployment-availability" aria-describedby="deployment-availability-help"><option value="">Not reported</option><option value="always">Always running</option><option value="on-demand">On demand</option></select><small id="deployment-availability-help"></small></label>
                   <label class="field" for="deployment-container"><span>Container</span><select id="deployment-container"></select></label>
                   <label class="field" for="deployment-image"><span>Image</span><input id="deployment-image" autocomplete="off" spellcheck="false" aria-describedby="deployment-image-help" /><small id="deployment-image-help"></small></label>
-                  <div class="form-actions"><button class="primary" type="submit">Save deployment</button></div>
+                  <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
                 </form>
               </fieldset>
               </section>
@@ -1238,7 +1241,7 @@
                   <label class="field" for="deployment-schedule"><span>Scheduled tasks</span><select id="deployment-schedule"><option value="">Not reported</option><option value="1">Enabled</option><option value="0">Disabled</option><option id="deployment-schedule-removal" value="remove" hidden>Use image default (pending)</option></select><small id="deployment-schedule-current" hidden></small></label>
                   <label class="field" for="deployment-timezone"><span>Timezone</span><input id="deployment-timezone" placeholder="Not reported" aria-describedby="deployment-timezone-help" /><small id="deployment-timezone-help" hidden></small></label>
                   <label id="deployment-timezone-removal" class="check-row" hidden><input id="deployment-timezone-remove" type="checkbox" />Use image timezone default (pending)</label>
-                  <div class="form-actions"><button class="primary" type="submit">Save scheduling</button></div>
+                  <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
                 </form>
                 </fieldset>
               </section>
@@ -1250,7 +1253,7 @@
                   <label class="field" for="deployment-claude"><span>Claude</span><select id="deployment-claude"><option value="">Not reported</option><option value="1">Start automatically</option><option value="0">Off</option><option id="deployment-claude-removal" value="remove" hidden>Use image default (pending)</option></select><small id="deployment-claude-current" hidden></small></label>
                   <label class="field" for="deployment-codex"><span>Codex</span><select id="deployment-codex"><option value="">Not reported</option><option value="1">Start automatically</option><option value="0">Off</option><option id="deployment-codex-removal" value="remove" hidden>Use image default (pending)</option></select><small id="deployment-codex-current" hidden></small></label>
                   <p class="help-text">Workers require native sign-in and consent. Outbound connections cannot wake an on-demand instance.</p>
-                  <div class="form-actions"><button class="primary" type="submit">Save worker startup</button></div>
+                  <div class="form-actions"><button class="primary" type="submit">Save changes</button></div>
                 </form>
                 </fieldset>
               </section>
@@ -1311,9 +1314,9 @@
                   <p id="custody-grant-status"></p>
                   <p id="custody-revision-note" class="help-text" hidden></p>
                   <dl class="detail-list compact"><div><dt>Invocation</dt><dd><code id="custody-review-command"></code></dd></div></dl>
-                  <h3>Script to approve</h3>
-                  <pre id="custody-review" class="custody-review"></pre>
-                  <section class="form-stack"><h3>Task definition and credential reference</h3><pre id="custody-review-definition" class="custody-review"></pre></section>
+                  <section class="review-summary"><h3>Script to approve</h3>
+                  <pre id="custody-review" class="custody-review"></pre></section>
+                  <section class="review-summary"><h3>Task definition and credential reference</h3><pre id="custody-review-definition" class="custody-review"></pre></section>
                   <label class="check-row"><input id="custody-reviewed" type="checkbox"> I reviewed the script, dependencies and destinations and trust them to use this credential.</label>
                   <div class="form-actions"><button id="custody-revise" class="secondary" type="button">Create revised task</button><button id="custody-approve" class="primary" type="button">Approve repeated use</button></div>
                   <div class="destructive-actions"><button id="custody-revoke" class="secondary danger" type="button">Revoke task access</button></div>
@@ -1325,13 +1328,14 @@
       </div>
     </div>
 
-    <dialog id="permissions-dialog" aria-labelledby="permissions-heading" aria-describedby="permissions-guidance">
-      <form id="permissions-form" class="form-stack" data-managed-form>
-        <header class="permissions-editor-heading">
+    <dialog id="permissions-dialog" class="dialog" aria-labelledby="permissions-heading" aria-describedby="permissions-guidance">
+      <form id="permissions-form" data-managed-form>
+        <header class="dialog-header">
           <h2 id="permissions-heading" class="task-title">Permissions</h2>
           <p id="permissions-guidance" class="help-text">
           </p>
         </header>
+        <div class="dialog-body form-stack">
         <label id="person-id-field" class="field" for="person-id" hidden>
           <span id="person-id-label">Person ID</span>
           <input id="person-id" autocomplete="off" />
@@ -1369,16 +1373,18 @@
         </p>
         <p id="permissions-error" class="help-text danger-text" role="alert" hidden>
         </p>
-        <div class="form-actions">
+        </div>
+        <footer class="dialog-footer">
           <button id="cancel-permissions" class="secondary" type="button">Cancel</button>
           <button id="save-permissions" class="primary" type="submit">Save permissions</button>
-        </div>
+        </footer>
       </form>
     </dialog>
-    <dialog id="remote-dialog" aria-labelledby="remote-heading">
-      <form id="remote-form" class="form-stack">
-        <h2 id="remote-heading" class="task-title">Set up remote access</h2>
-        <ol id="remote-steps" class="remote-steps" aria-label="Remote setup progress"><li data-remote-step="access" aria-current="step">Allow access</li><li data-remote-step="sign-in">Sign in</li><li data-remote-step="connect">Connect</li></ol>
+    <dialog id="remote-dialog" class="dialog" aria-labelledby="remote-heading">
+      <form id="remote-form">
+        <header class="dialog-header"><h2 id="remote-heading" class="task-title">Set up remote access</h2>
+        <ol id="remote-steps" class="remote-steps" aria-label="Remote setup progress"><li data-remote-step="access" aria-current="step">Allow access</li><li data-remote-step="sign-in">Sign in</li><li data-remote-step="connect">Connect</li></ol></header>
+        <div class="dialog-body form-stack">
         <p id="remote-guidance">Sign in through your browser, then approve any account or workspace prompts yourself.</p>
         <label id="remote-trust-field" class="check-row"><input id="remote-trust" type="checkbox" required /> I allow this separate agent to access my workspace and knowledge. fhold’s protected-client policies do not apply.</label>
         <section id="remote-recall-field" class="form-stack" aria-labelledby="remote-recall-heading" hidden>
@@ -1396,7 +1402,8 @@
         <details id="remote-output-details" class="disclosure"><summary>Private sign-in and connection details</summary><textarea id="remote-output" class="technical-output log-output" readonly spellcheck="false" aria-label="Private native sign-in and consent output"></textarea><p class="help-text">Keep these codes and links private. If the browser does not open, use the link here.</p></details>
         <label id="remote-answer-field" class="field" for="remote-answer" hidden><span id="remote-answer-label">Sign-in code</span><input id="remote-answer" type="password" autocomplete="off" maxlength="2048" /></label>
         </div>
-        <div class="form-actions"><button id="remote-cancel" class="secondary" type="button">Cancel</button><button id="remote-send" class="primary" type="button" disabled hidden>Send answer</button><button id="remote-begin" class="primary" type="submit">Continue</button></div>
+        </div>
+        <footer class="dialog-footer"><button id="remote-cancel" class="secondary" type="button">Cancel</button><button id="remote-send" class="primary" type="button" disabled hidden>Send answer</button><button id="remote-begin" class="primary" type="submit">Continue</button></footer>
       </form>
     </dialog>
 

@@ -83,10 +83,12 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		).toBe(true);
 		await page.locator('#backup-primary-action').click();
 		expect(await page.locator('#checkpoint-packages').isVisible()).toBe(true);
-		await page.locator('#page-location button').click();
+		// Two levels down, the breadcrumb is the one way up; no duplicate Back link.
+		expect(await page.locator('#page-location').isVisible()).toBe(false);
+		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
 		await page.locator('#backup-secondary-action').click();
 		expect(await page.locator('#runtime-recovery').isVisible()).toBe(true);
-		await page.locator('#page-location button').click();
+		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
 		await page.evaluate(() => window.qa.renderRecovery(window.qa.snapshot));
 		expect(await page.locator('#backup-health').textContent()).toContain('Checked at');
 		expect(await page.evaluate(() => window.qa.calls.filter((c) => c.lifecycle))).toEqual([]);
@@ -196,7 +198,7 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		).toBe('source-digest');
 		await open('keepalive-settings');
 		await page.locator('#deployment-keepalive-mode').selectOption('always');
-		await page.locator('#keepalive-edit-form button', { hasText: 'Cancel edits' }).click();
+		await page.locator('#keepalive-edit-form button', { hasText: 'Cancel' }).click();
 		expect(await page.locator('#deployment-keepalive-mode').inputValue()).toBe('off');
 		expect(await page.evaluate(() => window.qa.deployment.pending.environment.FH_TIMEZONE)).toBe(
 			'Europe/London'
@@ -232,6 +234,8 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		await page.locator('#custody-use-credential').click();
 		expect(await page.locator('#custody-task-credential').inputValue()).toBe('service');
 		await page.locator('#custody-task-discard').click();
+		// Discard returns through history to the credential page; let that finish.
+		await page.locator('#custody-secret-form').waitFor({ state: 'visible' });
 		await open('custody-panel');
 		await page.locator('#custody-task-list button[aria-label="Review probe"]').click();
 		await page.locator('#custody-revise').click();

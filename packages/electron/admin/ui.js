@@ -49,6 +49,8 @@ export function setBadge(element, text, tone = 'neutral') {
 }
 
 const statusTimers = new WeakMap();
+// Finished success notices and the control that caused each one.
+const transientStatuses = new Map();
 /** Successful notices hide after this many milliseconds unless persistent. */
 export const NOTICE_DURATION = 3500;
 
@@ -73,7 +75,11 @@ function actionStatus(source, value, tone) {
 	if (!status) {
 		status = document.createElement('p');
 		status.setAttribute('data-action-status', '');
-		if (owner) owner.append(status);
+		// A dialog keeps its result beside the fixed footer, never below it.
+		const footer =
+			owner && [...owner.children].find((item) => item.classList?.contains('dialog-footer'));
+		if (footer) footer.before(status);
+		else if (owner) owner.append(status);
 		else button.insertAdjacentElement('afterend', status);
 	}
 	status.className = `action-status ${tone}`;
@@ -88,6 +94,16 @@ function actionStatus(source, value, tone) {
 	if (value && tone === 'error' && status.getClientRects().length)
 		status.scrollIntoView({ block: 'nearest' });
 	return status;
+}
+
+/** A finished notice stays with its trigger; navigation never carries it to another page. */
+export function clearTransientNotices() {
+	for (const [status, trigger] of transientStatuses) {
+		if (trigger?.checkVisibility?.()) continue;
+		clearTimeout(statusTimers.get(status));
+		status.hidden = true;
+		transientStatuses.delete(status);
+	}
 }
 
 export function notice(value, tone = 'success', options = {}) {
@@ -129,14 +145,18 @@ export function notice(value, tone = 'success', options = {}) {
 		element.setAttribute('aria-live', 'polite');
 		setText('notice-icon', tone === 'success' ? '✓' : '●');
 	}
+	if (localStatus) transientStatuses.delete(localStatus);
 	if (tone === 'success' && options.persist !== true) {
-		if (localStatus)
+		if (localStatus) {
+			transientStatuses.set(localStatus, options.statusTarget);
 			statusTimers.set(
 				localStatus,
 				setTimeout(() => {
 					localStatus.hidden = true;
+					transientStatuses.delete(localStatus);
 				}, NOTICE_DURATION)
 			);
+		}
 		state.noticeTimer = setTimeout(() => {
 			element.hidden = true;
 		}, NOTICE_DURATION);
@@ -173,6 +193,7 @@ export function setBusy(value) {
 	} else {
 		for (const { button, disabled } of state.disabledButtons) button.disabled = disabled;
 		state.disabledButtons = [];
+		for (const formId of managedFormIds) setFormDirty(formId, state.dirtyForms.has(formId));
 		if (!byId('install-section').hidden || !byId('instance-import-section').hidden)
 			renderInstallationReadiness(state.installationReadiness);
 		if (state.currentSnapshot) renderRuntimeControls(state.currentSnapshot);
@@ -254,9 +275,18 @@ export function restoreDirtyForms(drafts) {
 	}
 }
 
+// The one editor footer: Cancel and "Save changes" stay visible; a commit button
+// marked `data-draft-action` is available only while its form has unsaved edits.
+export function setFormDirty(id, dirty) {
+	if (dirty) state.dirtyForms.add(id);
+	else state.dirtyForms.delete(id);
+	const form = byId(id);
+	form.dataset.dirty = String(dirty);
+	for (const button of form.querySelectorAll('[data-draft-action]')) button.disabled = !dirty;
+}
+
 export function setFormClean(id) {
-	state.dirtyForms.delete(id);
-	byId(id).dataset.dirty = 'false';
+	setFormDirty(id, false);
 }
 
 export function setSkipTarget(id) {
@@ -278,6 +308,7 @@ export function showView(name, options = {}) {
 	document.body.dataset.activeView = name;
 	byId('knowledge-fields').hidden = name !== 'knowledge';
 	for (const panel of all('[data-view-panel]')) panel.hidden = panel.dataset.viewPanel !== name;
+	clearTransientNotices();
 	for (const button of all('[data-view]')) {
 		const active = button.dataset.view === name;
 		button.setAttribute('aria-current', active ? 'page' : 'false');
@@ -388,6 +419,8 @@ export function bindUiEvents() {
 	bindDetailNavigation((name, options = {}) =>
 		showView(name, { focus: true, history: false, reset: true, ...options })
 	);
+	for (const scope of all('[data-navigation]'))
+		scope.addEventListener('detail-change', clearTransientNotices);
 	byId('knowledge-retry').addEventListener('click', () => void openKnowledgeTask());
 	byId('dismiss-notice').addEventListener('click', () => notice(''));
 
@@ -403,13 +436,10 @@ export function bindUiEvents() {
 	});
 
 	for (const formId of managedFormIds) {
-		byId(formId).dataset.dirty = String(state.dirtyForms.has(formId));
+		setFormDirty(formId, state.dirtyForms.has(formId));
 		for (const eventName of ['input', 'change']) {
 			byId(formId).addEventListener(eventName, () => {
-				if (!state.renderingSnapshot) {
-					state.dirtyForms.add(formId);
-					byId(formId).dataset.dirty = 'true';
-				}
+				if (!state.renderingSnapshot) setFormDirty(formId, true);
 			});
 		}
 	}

@@ -10,6 +10,7 @@ import {
 	operation,
 	restoreDirtyForms,
 	setFormClean,
+	setFormDirty,
 	setOptions
 } from './ui.js';
 
@@ -280,11 +281,10 @@ export function bindConfigurationEvents() {
 		const cancel = document.createElement('button');
 		cancel.type = 'button';
 		cancel.className = 'secondary';
-		cancel.textContent = 'Cancel edits';
-		cancel.dataset.draftAction = '';
+		cancel.textContent = 'Cancel';
 		form.querySelector('[type="submit"]').dataset.draftAction = '';
 		cancel.addEventListener('click', () => {
-			if (state.operationInFlight) return;
+			if (state.operationInFlight || !state.dirtyForms.has(formId)) return;
 			setFormClean(formId);
 			if (formId === 'assistant-edition-form') render(state.currentSnapshot);
 			else if (state.deploymentSettings) renderDeploymentSettings(state.deploymentSettings);
@@ -293,7 +293,7 @@ export function bindConfigurationEvents() {
 			});
 		});
 		form.querySelector('.form-actions, .button-row').prepend(cancel);
-		form.dataset.dirty = String(state.dirtyForms.has(formId));
+		setFormDirty(formId, state.dirtyForms.has(formId));
 	}
 	byId('assistant-edition-form').addEventListener('submit', async (event) => {
 		event.preventDefault();

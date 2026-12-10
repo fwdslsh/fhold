@@ -81,6 +81,15 @@ summary {
 	font: inherit;
 }
 
+/* Links use the accent, never the browser's default link colour. */
+a:where([href]) {
+	color: var(--accent);
+	text-underline-offset: 0.2em;
+}
+a:where([href]:hover) {
+	color: var(--accent-hover);
+}
+
 :where(
 	a[href],
 	button,
@@ -196,13 +205,17 @@ button.primary.large {
 	font-size: var(--text-section);
 }
 
-button.secondary {
+/* One secondary style for every supporting command. `text-button` is a retired
+   name for the same control; new markup uses `secondary`. */
+button.secondary,
+button.text-button {
 	border-color: var(--border-soft);
 	background: var(--surface);
 	color: var(--ink);
 }
 
-button.secondary:hover:not(:disabled) {
+button.secondary:hover:not(:disabled),
+button.text-button:hover:not(:disabled) {
 	border-color: var(--border);
 	background: var(--surface-raised);
 }
@@ -220,28 +233,6 @@ button.danger.subtle {
 
 button.danger.subtle:hover:not(:disabled) {
 	border-color: var(--danger);
-}
-
-button.text-button {
-	min-height: var(--control-height);
-	border-color: transparent;
-	padding: var(--control-padding-block) var(--control-padding-inline);
-	border-radius: var(--control-radius);
-	background: transparent;
-	color: var(--ink);
-	font-size: var(--text-control);
-	font-weight: var(--weight-medium);
-	text-align: left;
-}
-
-button.text-button:hover:not(:disabled) {
-	background: var(--surface-raised);
-	border-color: transparent;
-	color: var(--ink);
-}
-
-button.text-button.danger {
-	color: var(--danger);
 }
 
 button.icon-button,

@@ -135,10 +135,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		await open('advanced-access');
 		await page.locator('[data-detail-target="connection-keys"]').click();
 		expect(await page.locator('#view-connections #connection-keys').isVisible()).toBe(true);
-		await page
-			.locator('#page-location button')
-			.filter({ hasText: /Back to Saved connections$/ })
-			.click();
+		await page.locator('#page-breadcrumb li:nth-last-child(2) a').filter({ hasText: /^Saved connections$/ }).click();
 		await page.locator('#saved-access').waitFor({ state: 'visible' });
 		expect(await page.locator('#saved-access').isVisible()).toBe(true);
 		await page.locator('[data-new-saved-access]').click();
@@ -157,6 +154,47 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 			'was created, but its status could not be refreshed'
 		);
 		expect(await page.locator('#permissions-dialog [role="alert"]:visible').count()).toBe(1);
+		// Every dialog keeps its footer inside the dialog and the window, with the
+		// result beside it, while only the body scrolls.
+		const viewport = page.viewportSize()!;
+		await page.setViewportSize({ width: 900, height: 640 });
+		expect(
+			await page.evaluate(() => {
+				const dialog = document.querySelector('#permissions-dialog')!;
+				const box = dialog.getBoundingClientRect();
+				const inside = (node: Element) => {
+					const rect = node.getBoundingClientRect();
+					return (
+						rect.top >= box.top &&
+						rect.bottom <= box.bottom &&
+						rect.left >= box.left &&
+						rect.right <= box.right
+					);
+				};
+				const body = dialog.querySelector('.dialog-body')!;
+				return {
+					bounded: box.top >= 0 && box.bottom <= innerHeight,
+					footer: [...dialog.querySelectorAll('.dialog-footer, .dialog-footer button')].every(
+						inside
+					),
+					status: inside(dialog.querySelector('[data-action-status]')!),
+					dialogScrolls: dialog.scrollHeight > dialog.clientHeight,
+					bodyScrolls:
+						getComputedStyle(body).overflowY === 'auto' && body.scrollHeight > body.clientHeight,
+					titleGap:
+						dialog.querySelector('#permissions-guidance')!.getBoundingClientRect().top -
+						dialog.querySelector('h2')!.getBoundingClientRect().bottom
+				};
+			})
+		).toEqual({
+			bounded: true,
+			footer: true,
+			status: true,
+			dialogScrolls: false,
+			bodyScrolls: true,
+			titleGap: 12
+		});
+		await page.setViewportSize(viewport);
 		expect(await page.locator('#saved-access-name').inputValue()).toBe('new-person-access');
 		await page.evaluate(() => {
 			(window as unknown as QaWindow).qa.failSnapshot = false;

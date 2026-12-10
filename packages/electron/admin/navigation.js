@@ -93,6 +93,20 @@ export function rememberNavigation({ replace = false } = {}) {
 	renderLocation();
 }
 
+// The one Back control: an arrow and "Back to X", placed above the page title.
+function backLink(text) {
+	const button = document.createElement('button');
+	button.type = 'button';
+	button.className = 'back-link';
+	const arrow = document.createElement('span');
+	arrow.textContent = '←';
+	arrow.setAttribute('aria-hidden', 'true');
+	const label = document.createElement('span');
+	label.textContent = text;
+	button.append(arrow, label);
+	return button;
+}
+
 // Local view navigation: keep the existing form nodes (and unsaved drafts)
 // mounted while moving between a card index and its editors.
 function pages(scope) {
@@ -175,10 +189,8 @@ export function bindDetailNavigation(showView) {
 				}
 				(groups.get(group) || index).append(button);
 			}
-			const back = document.createElement('button');
-			back.type = 'button';
-			back.className = 'text-button detail-back';
-			back.textContent = `Back to ${scope.dataset.navigation}`;
+			const back = backLink(`Back to ${scope.dataset.navigation}`);
+			back.classList.add('detail-back');
 			back.addEventListener('click', () => {
 				display(scope, null);
 				renderLocation();
@@ -326,6 +338,8 @@ export function renderLocation() {
 	const selected = [...(view?.querySelectorAll('[data-detail-page]') || [])].filter(
 		(page) => !page.closest('[hidden]')
 	);
+	const breadcrumb = document.getElementById('page-breadcrumb');
+	breadcrumb.hidden = selected.length < 2;
 	location.hidden = !selected.length;
 	if (location.hidden) return;
 	const items = [];
@@ -349,15 +363,41 @@ export function renderLocation() {
 				: previous?.detail
 					? document.getElementById(previous.detail)?.dataset.title
 					: viewMeta[previous?.view]?.title;
-	const element = document.createElement('button');
-	element.className = 'secondary';
-	element.type = 'button';
-	const arrow = document.createElement('span');
-	arrow.textContent = '←';
-	arrow.setAttribute('aria-hidden', 'true');
-	const label = document.createElement('span');
-	label.textContent = `Back to ${canReturn && previousTitle ? previousTitle : parent.title}`;
-	element.append(arrow, label);
+	// Two or more levels down, the breadcrumb is the way up. Back stays only when
+	// it leads somewhere the breadcrumb does not: a different entry point.
+	if (!breadcrumb.hidden) {
+		const trail = breadcrumb.querySelector('ol');
+		trail.replaceChildren();
+		for (const item of items) {
+			const link = document.createElement('a');
+			link.href = '#main-content';
+			link.textContent = item.title;
+			link.addEventListener('click', (event) => {
+				event.preventDefault();
+				item.action();
+			});
+			const entry = document.createElement('li');
+			entry.append(link);
+			trail.append(entry);
+		}
+		const current = document.createElement('span');
+		current.setAttribute('aria-current', 'page');
+		current.textContent = selected.at(-1).dataset.title;
+		const entry = document.createElement('li');
+		entry.append(current);
+		trail.append(entry);
+		const onTrail =
+			previous?.view === state.currentView &&
+			!previous.settings &&
+			!previous.library &&
+			!previous.providerEditor &&
+			(!previous.detail || selected.slice(0, -1).some((page) => page.id === previous.detail));
+		location.hidden = !canReturn || onTrail;
+		if (location.hidden) return;
+	}
+	const element = backLink(
+		`Back to ${canReturn && previousTitle ? previousTitle : parent.title}`
+	);
 	element.addEventListener('click', () => {
 		if (canReturn)
 			returnToNavigation({ instance: instanceKey(), index: history.state.fholdIndex - 1 });

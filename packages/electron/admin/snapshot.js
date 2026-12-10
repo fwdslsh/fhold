@@ -20,7 +20,7 @@ import { renderPhase, renderServices } from './runtime.js';
 import { renderInstallationReadiness, renderInstancePicker } from './instances.js';
 import { renderRemoteStatus } from './remote.js';
 import { renderRecovery, updateRecoveryFields } from './recovery.js';
-import { state } from './state.js';
+import { managedFormIds, state } from './state.js';
 import {
 	renderInstanceCapabilities,
 	instanceCapability,
@@ -33,6 +33,7 @@ import {
 	message,
 	notice,
 	restoreDirtyForms,
+	setFormClean,
 	setSkipTarget,
 	showView
 } from './ui.js';
@@ -55,6 +56,7 @@ export function render(snapshot, options = {}) {
 		state.currentView = phase === 'ready' || phase === 'deployed' ? 'overview' : 'provider';
 		for (const view of document.querySelectorAll('[data-view-panel]')) resetDetails(view);
 		resetCustody();
+		for (const formId of managedFormIds) setFormClean(formId);
 		state.dirtyForms.clear();
 		// Fresh setup has already cleared the previous provider state at submission.
 		// Preserve its explicit Connect/Verify phase across the first target render.

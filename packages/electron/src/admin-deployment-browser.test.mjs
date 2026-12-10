@@ -107,7 +107,13 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		expect(await page.locator('#deployment-keepalive-mode').inputValue()).toBe('off');
 		expect(await page.locator('#deployment-keepalive-auth').inputValue()).toBe('opencode');
 		expect(await page.locator('#keepalive-connection-fields').isVisible()).toBe(false);
-		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(false);
+		// The footer is always present; Save waits for an unsaved change.
+		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(true);
+		expect(await page.locator('#keepalive-edit-form [type=submit]').isDisabled()).toBe(true);
+		expect(await page.locator('#keepalive-edit-form [type=submit]').innerText()).toBe('Save changes');
+		expect(
+			await page.getByRole('button', { name: 'Cancel', exact: true }).and(page.locator('#keepalive-edit-form button')).isEnabled()
+		).toBe(true);
 		// A response must preserve even edits made after the refresh began.
 		let releaseInspection;
 		inspectionGate = new Promise((resolve) => {
@@ -144,10 +150,10 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		});
 		expect(config.assistant.keepalive.mode).toBe('off');
 		expect(calls.some((call) => call.name === 'apply')).toBe(false);
-		expect(await page.locator('#keepalive-edit-form [data-draft-action]').first().isVisible()).toBe(
-			false
+		expect(await page.locator('#keepalive-edit-form [data-draft-action]').first().isDisabled()).toBe(
+			true
 		);
-		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(false);
+		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(true);
 		expect(await page.locator('#discard-keepalive').isVisible()).toBe(true);
 		await page.locator('#deployment-keepalive-url').fill('https://original.example/api/info');
 		await page.locator('#deployment-keepalive-mode').selectOption('off');
