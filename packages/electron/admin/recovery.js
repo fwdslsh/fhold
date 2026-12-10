@@ -148,7 +148,7 @@ export function updateRecoveryFields() {
 	const directoryPicker = instanceCapability('docker.directory', snapshot).supported;
 	byId('choose-recovery-directory').hidden = !directoryPicker;
 	byId(id('directory')).placeholder = directoryPicker
-		? '/path/on/instance-host/private-backups'
+		? '/path/on/assistant-host/private-backups'
 		: '/recovery/instance-name';
 	byId(id('directory-help')).textContent = directoryPicker
 		? 'Private host directory outside this assistant’s home. Backups include credentials and conversations.'
@@ -238,7 +238,7 @@ export function renderRecovery(snapshot) {
 					? snapshot.data.recovery.reason
 					: undefined
 				: snapshot.data?.recovery?.reason ||
-					'Checkpoint settings are not available through this connection.'
+					'Checkpoint settings are not available on this host.'
 		}
 	);
 	updateRecoveryFields();
@@ -248,7 +248,7 @@ export function recoveryInput() {
 	const previous = known(state.currentSnapshot.data?.recovery);
 	const baselineDigest = byId(id('baseline')).value;
 	if (!previous?.digest || !previous?.settings || !baselineDigest)
-		throw new Error('Checkpoint settings are not available through this connection.');
+		throw new Error('Checkpoint settings are not available on this host.');
 	const settings = { ...previous.settings, enabled: byId(id('enabled')).checked };
 	const directory = byId(id('directory')).value.trim();
 	settings.destination =

@@ -19,7 +19,7 @@ export function instancePresentation(snapshot) {
 	const deployment = known(snapshot.deployment) || {};
 	return {
 		name: snapshot.identity?.name || 'Your assistant',
-		location: deployment.providerLabel || snapshot.identity?.location || 'Connected instance',
+		location: deployment.providerLabel || snapshot.identity?.location || 'Connected assistant',
 		path: snapshot.docker?.homeDir || snapshot.identity?.location || 'Not reported',
 		docker: snapshot.docker,
 		deployment,
@@ -29,7 +29,7 @@ export function instancePresentation(snapshot) {
 }
 
 export function instanceCapability(operationKey, snapshot = state.currentSnapshot) {
-	if (!snapshot) return { supported: false, reason: 'Open an instance first.' };
+	if (!snapshot) return { supported: false, reason: 'Open an assistant first.' };
 	const operation = snapshot.operations?.[operationKey];
 	if (!operation)
 		return { supported: false, reason: 'This operation is not available for this instance.' };
@@ -55,7 +55,7 @@ export function renderInstanceCapabilities(snapshot) {
 		note.hidden = capability.supported;
 		note.textContent = capability.supported
 			? ''
-			: capability.reason || 'This connection cannot manage these settings.';
+			: capability.reason || 'This host cannot manage these settings.';
 	}
 }
 
@@ -63,7 +63,7 @@ export function renderInstanceDetails(snapshot) {
 	const view = instancePresentation(snapshot);
 	setText('home', view.path);
 	setText('instance-name', view.name);
-	setText('config-path', view.docker?.configPath || 'Not managed through this connection');
+	setText('config-path', view.docker?.configPath || 'Not managed through this host');
 	const deployment = view.deployment;
 	const portal = byId('deployment-portal');
 	portal.hidden = !deployment.portalUrl;
@@ -166,7 +166,7 @@ export function renderPlatformAccess(snapshot) {
 		'slack-policy-help',
 		'codex-recall-guidance'
 	])
-		setText(id, 'Not inspected through this connection.');
+		setText(id, 'Not inspected through this host.');
 	for (const id of ['saved-access', 'discord-mappings', 'slack-mappings'])
 		byId(id).replaceChildren();
 	byId('runtime-recovery-status').replaceChildren();

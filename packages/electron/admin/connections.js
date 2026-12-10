@@ -57,7 +57,7 @@ export function renderConnectionStatus(snapshot) {
 	const connectionError = connections?.error || snapshot.apps?.connections?.reason;
 	const assistant = services?.find((service) => service.name === 'assistant');
 	const openCodeStatus = connectionError
-		? 'Connection unavailable'
+		? 'App connections unavailable'
 		: !services
 			? 'Status unavailable'
 			: isHealthy(assistant)
@@ -565,7 +565,7 @@ export function bindConnectionsEvents() {
 		button.addEventListener('click', async () => {
 			const field = byId(button.dataset.copyField);
 			const value = field.tagName === 'A' ? field.getAttribute('href') : field.textContent;
-			await operation('Copying connection value', () => state.api.copyText(value), 'Copied.');
+			await operation('Copying value', () => state.api.copyText(value), 'Copied.');
 		});
 	}
 

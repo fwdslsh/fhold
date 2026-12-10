@@ -1251,8 +1251,8 @@ async function removeProvider(id, endpoint) {
 		return;
 	}
 	const prompt = endpoint
-		? `Disable the ${provider.name} endpoint in this instance? Its definition and saved sign-in are kept. You can edit its setup to re-enable and test it. This does not revoke your vendor account.`
-		: `Remove the saved sign-in for ${provider.name} from this instance? This does not revoke your vendor account or remove endpoint/environment configuration.`;
+		? `Disable the ${provider.name} endpoint in this assistant? Its definition and saved sign-in are kept. You can edit its setup to re-enable and test it. This does not revoke your vendor account.`
+		: `Remove the saved sign-in for ${provider.name} from this assistant? This does not revoke your vendor account or remove endpoint/environment configuration.`;
 	if (!window.confirm(prompt)) return;
 	clearTest();
 	const outcome = await providerOperation(

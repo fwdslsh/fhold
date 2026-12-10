@@ -324,7 +324,7 @@ export function renderNavigationCapabilities(snapshot) {
 			? page.dataset.description
 			: capability?.reason ||
 				capability?.availability?.reason ||
-				'Unavailable through this connection.';
+				'Unavailable on this host.';
 	}
 }
 

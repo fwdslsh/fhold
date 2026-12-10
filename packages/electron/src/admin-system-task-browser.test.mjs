@@ -255,7 +255,7 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		await page.locator('#backup-scope').selectOption('instance');
 		await page.locator('#export-backup').click();
 		await page.waitForFunction(
-			'document.querySelector("#backup-summary").textContent.includes("1 full-instance items exported.")'
+			'document.querySelector("#backup-summary").textContent.includes("1 entire-assistant items exported.")'
 		);
 		expect(await page.locator('#backup-result').inputValue()).not.toContain('"files"');
 		await page.setViewportSize({ width: 320, height: 740 });

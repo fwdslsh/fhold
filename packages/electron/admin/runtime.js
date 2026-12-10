@@ -250,7 +250,7 @@ export function renderServices(snapshot) {
 			image.title =
 				(references.length
 					? `${configured ? 'Configured deployment image, not a running-replica observation: ' : ''}${references.join(', ')}`
-					: '') || 'This connection did not report an image reference.';
+					: '') || 'This host did not report an image reference.';
 			const details = serviceImageDetails(references[0]);
 			const label = document.createElement('span');
 			label.className = configured && references.length ? 'image-origin' : 'visually-hidden';
@@ -349,7 +349,7 @@ export function bindRuntimeEvents() {
 			}
 			if (!confirmed) return;
 			const result = await operation(
-				'Updating instance',
+				'Updating assistant',
 				() => state.api.update({ confirmed: true }),
 				'Update result received.',
 				{ statusTarget }
@@ -389,13 +389,13 @@ export function bindRuntimeEvents() {
 					!(await state.api.hostingFeatures(state.installConnection?.id || 'local')).directory
 				)
 					throw Error(
-						'This host does not support portable-content import. Choose a host with instance-folder support.'
+						'This host does not support portable-content import. Choose a host that stores the assistant in a folder.'
 					);
 				await prepareInstallTarget();
 				const snapshot = await state.api.snapshot();
 				const config = snapshot.docker?.config;
 				if (!config)
-					throw new Error('The selected instance does not expose local installation settings.');
+					throw new Error('The selected assistant does not expose local installation settings.');
 				const edition = byId('install-edition').value;
 				if (edition !== (config.assistant.edition ?? 'aio')) config.assistant.edition = edition;
 				if (!automaticPorts) {

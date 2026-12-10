@@ -455,7 +455,7 @@
               <button class="secondary" type="button" data-view-target="system" data-section-target="runtime-services">View services</button>
             </section>
             <section class="overview-workspace" aria-label="Assistant management">
-              <section class="overview-shortcuts" aria-label="Connections and private tasks">
+              <section class="overview-shortcuts" aria-label="Apps and private tasks">
                 <a id="overview-opencode-link" class="overview-shortcut" href="about:blank" target="_blank" rel="noreferrer" hidden><span><strong>OpenCode</strong><small>Web interface</small></span><svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
                 <button class="overview-shortcut" id="overview-claude" data-view-target="connections" data-section-target="claude-remote-page" type="button"><span><strong>Claude Code</strong><small>Remote access</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
                 <button class="overview-shortcut" id="overview-codex" data-view-target="connections" data-section-target="codex-connection" type="button"><span><strong>Codex</strong><small>Pair a device</small></span><svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg></button>
@@ -554,7 +554,7 @@
                   </section>
 
                   <section id="provider-account-actions" class="provider-details form-stack" aria-labelledby="provider-account-heading" hidden>
-                    <h3 id="provider-account-heading" class="visually-hidden">Connection details</h3><p id="provider-account-help" class="help-text" hidden></p>
+                    <h3 id="provider-account-heading" class="visually-hidden">Provider connection details</h3><p id="provider-account-help" class="help-text" hidden></p>
                     <label id="provider-method-field" class="field" for="provider-method" hidden><span>Sign-in method</span><select id="provider-method"></select></label>
                     <div id="api-key-fields" class="form-stack" hidden>
                       <label class="field" for="provider-key"><span id="provider-key-heading">API key</span><input id="provider-key" type="password" autocomplete="off" aria-describedby="provider-key-help" /></label>
@@ -598,12 +598,12 @@
                     <button id="cancel-provider-editor" class="secondary" type="button">Cancel</button>
                     <button id="cancel-provider-oauth" class="secondary" type="button" hidden>Cancel sign-in</button>
                     <div id="provider-details-footer" hidden><div id="provider-details-actions" class="button-row provider-details-actions">
-                      <button id="save-provider-details" class="primary" type="button" hidden>Save connection</button>
-                      <button id="provider-details-next" class="secondary" type="button" hidden>Use saved connection</button>
+                      <button id="save-provider-details" class="primary" type="button" hidden>Save provider connection</button>
+                      <button id="provider-details-next" class="secondary" type="button" hidden>Use saved provider connection</button>
                       <button id="provider-key-submit" class="primary" type="submit" hidden>Save key &amp; choose model</button>
                       <button id="start-provider-oauth" class="primary" type="button" hidden>Sign in</button>
                     </div></div>
-                    <div id="provider-model-commit" class="button-row" hidden><button id="save-provider-endpoint" class="primary" type="button" hidden>Save connection</button><div class="provider-use-actions"><button id="use-provider-model" class="primary" type="button" aria-describedby="provider-use-help" hidden>Use model</button></div></div>
+                    <div id="provider-model-commit" class="button-row" hidden><button id="save-provider-endpoint" class="primary" type="button" hidden>Save provider connection</button><div class="provider-use-actions"><button id="use-provider-model" class="primary" type="button" aria-describedby="provider-use-help" hidden>Use model</button></div></div>
                   </div>
                   <p id="provider-use-help" class="help-text" hidden></p>
                 </form>
@@ -936,7 +936,7 @@
                   <div id="mcp-connection-feedback" data-action-feedback></div>
                   <div id="mcp-saved-permissions" class="connection-choice" hidden><span id="mcp-saved-policy"></span><button class="secondary" type="button" data-edit-client-permissions="mcp">Change permissions</button></div>
                 <p id="mcp-fields-unavailable" class="capability-note" hidden></p>
-                <fieldset id="mcp-fields" class="capability-fields" data-instance-feature="apps.credentials.create" aria-describedby="mcp-fields-unavailable" aria-label="MCP connection settings">
+                <fieldset id="mcp-fields" class="capability-fields" data-instance-feature="apps.credentials.create" aria-describedby="mcp-fields-unavailable" aria-label="MCP app connection settings">
                 <form id="mcp-permissions-form" class="form-stack" data-managed-form>
                   <fieldset id="mcp-permissions" class="permission-options">
                     <legend>What can this app do?</legend>

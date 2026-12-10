@@ -2151,7 +2151,7 @@ async function run(): Promise<Record<string, unknown>> {
 			);
 			await waitForRenderer(
 				window,
-				"document.body.dataset.busy!=='true' && document.querySelector('#notice-message').textContent.includes('Connection key copied.')",
+				"document.body.dataset.busy!=='true' && document.querySelector('#notice-message').textContent.includes('App connection key copied.')",
 				'explicit IPC connection-key copy'
 			);
 			const username = (await window.webContents.executeJavaScript(
@@ -3176,7 +3176,7 @@ async function run(): Promise<Record<string, unknown>> {
 		);
 		await waitForRenderer(
 			window,
-			"document.body.dataset.busy!=='true' && document.querySelector('#backup-summary').textContent.includes('full-instance items exported')",
+			"document.body.dataset.busy!=='true' && document.querySelector('#backup-summary').textContent.includes('entire-assistant items exported')",
 			'full stopped export'
 		);
 		assert(
