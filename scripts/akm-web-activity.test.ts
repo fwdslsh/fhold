@@ -69,9 +69,10 @@ test('active or unobservable native web work prevents an idle decision without a
 		expect(
 			await observedActivity(
 				root,
-				{ remotes: [], opencodeAuthorization: 'fixture', opencodePort: 4096 },
+				{ remotes: [], opencodePort: 4096 },
 				idle,
-				async () => 'busy'
+				async () => 'busy',
+				{ OPENCODE_SERVER_PASSWORD: 'fixture' }
 			)
 		).toEqual({ activity: 'busy', reason: 'native-work' });
 		expect(await observedActivity(root, { remotes: [] }, fetch, async () => 'unknown')).toEqual({

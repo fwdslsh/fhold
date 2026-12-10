@@ -316,6 +316,14 @@ bun run --cwd packages/electron bundle
 bun run --cwd packages/electron test:e2e
 ```
 
+For an SSH instance, the opt-in packaged smoke selects an existing disposable
+SSH instance in the built AppImage. An optional fifth argument also installs a
+new instance through the wizard into an empty remote folder:
+
+```bash
+node packages/electron/scripts/smoke-ssh-admin.mjs <AppImage> <CLI> <SSH-alias> <absolute-disposable-home> [<new-remote-home>]
+```
+
 The rendered harness verifies separate first-launch setup/open/import
 choices, the single editable new-agent name, collapsed Advanced, and import
 folder/review navigation with draft preservation, at normal/narrow sizes and

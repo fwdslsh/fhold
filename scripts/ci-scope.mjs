@@ -338,9 +338,6 @@ export function assertRetainedComponents(scope, version, head = 'HEAD') {
 	}
 }
 
-export function gitScope(base, head = 'HEAD') {
-	return changeScope(...gitInputs(base, head));
-}
 
 export function gitValidationPlan(base, head = 'HEAD', mergeBase = false) {
 	try {

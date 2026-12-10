@@ -134,7 +134,8 @@ Standalone container deployments use the same environment variables.
 For another HTTP endpoint, omit `FH_KEEPALIVE_AUTH` for an unauthenticated GET,
 or mount a private file and set `FH_KEEPALIVE_AUTHORIZATION_FILE` to its path.
 The file contains the complete Authorization header value, such as a bearer
-credential. Do not combine the file with `FH_KEEPALIVE_AUTH=opencode`. Native
+credential. Keep-alive reads the file at every heartbeat, so a replaced
+credential is used without a restart; its runtime state records only the path. Do not combine the file with `FH_KEEPALIVE_AUTH=opencode`. Native
 OpenCode credentials are sent to the external heartbeat endpoint only after that
 explicit authentication choice. Native observation uses the same credentials
 only against OpenCode on container loopback.
