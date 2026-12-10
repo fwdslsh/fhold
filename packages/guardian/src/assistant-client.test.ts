@@ -41,7 +41,7 @@ describe('OpenCode Assistant adapter', () => {
 		const passwordFile = join(root, 'password');
 		await writeFile(passwordFile, 'first-password');
 		const requests: Request[] = [];
-		const fakeFetch: typeof fetch = async (input, init) => {
+		const fakeFetch = (async (input, init) => {
 			const request = new Request(input, init);
 			requests.push(request.clone());
 			const url = new URL(request.url);
@@ -79,7 +79,7 @@ describe('OpenCode Assistant adapter', () => {
 					cursor: {}
 				});
 			return Response.json({ error: 'unexpected request' }, { status: 500 });
-		};
+		}) as typeof fetch;
 		const client = createAssistantClient({
 			baseUrl: 'http://assistant:4096',
 			directory: '/work',

@@ -160,7 +160,6 @@ class FakeAssistant implements AssistantClient {
 			files: ['src/index.ts'],
 			cost: 0.01,
 			tokens: {
-				total: 8,
 				input: 4,
 				output: 4,
 				reasoning: 0,
@@ -713,7 +712,9 @@ describe('full fhold MCP gateway', () => {
 		const workspace = await client.readResource({
 			uri: 'fhold://workspace/src/index.ts'
 		});
-		expect(workspace.contents[0]?.text).toContain('contents:src/index.ts');
+		expect(workspace.contents[0]).toMatchObject({
+			text: expect.stringContaining('contents:src/index.ts')
+		});
 		const search = await client.callTool({
 			name: 'fhold.workspace.search',
 			arguments: { mode: 'text', query: 'value' }
@@ -848,7 +849,7 @@ describe('full fhold MCP gateway', () => {
 				verdict: 'block',
 				reason: 'injection',
 				source: 'llm',
-				signals: ['injection'],
+				signals: ['injection_phrase'],
 				score: 9
 			})
 		});

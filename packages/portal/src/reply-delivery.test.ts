@@ -206,7 +206,7 @@ function discordFixture() {
 		isTextBased: () => true,
 		send: post,
 		sendTyping: typing,
-		permissionsFor: mock(() => ({ has: () => true }))
+		permissionsFor: mock(() => ({ has: (): boolean => true }))
 	};
 	const channel = { id: '654321', isThread: () => false, isTextBased: () => true, send: post, sendTyping: typing };
 	const message = {
