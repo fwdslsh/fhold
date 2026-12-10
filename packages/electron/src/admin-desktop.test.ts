@@ -181,6 +181,14 @@ test('startup refresh never installs a download or changes a customized desktop 
 	expect(notifications).toHaveLength(1);
 });
 
+test('install during the startup refresh waits for the refresh, then installs', async () => {
+	const { desktop } = await fixture();
+	const [refreshed, installed] = await Promise.all([desktop.refresh(), desktop.install()]);
+	expect(refreshed.installed).toBe(false);
+	expect(installed.installed).toBe(true);
+	expect(desktop.busy()).toBe(false);
+});
+
 test('startup refresh repairs missing artwork but does not block when desktop notification fails', async () => {
 	const { env, desktop } = await fixture();
 	await desktop.install();
