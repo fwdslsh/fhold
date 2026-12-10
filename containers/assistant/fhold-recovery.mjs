@@ -1,9 +1,9 @@
 #!/usr/bin/env -S bun --no-env-file
 // Image-only same-instance recovery. Host deployment and lifecycle stay external.
 import * as fs from 'node:fs/promises';
-import { constants, readFileSync } from 'node:fs';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { constants } from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
 	checkpointPackageIdentity,
 	createEngine,
@@ -13,6 +13,7 @@ import {
 import { canonicalPath, readSelection } from './recovery/catalog.mjs';
 import { assertNoLinks, readRegular } from './recovery/directory-store.mjs';
 import { createRecoveryStore } from './recovery/storage.mjs';
+import { editionManifest } from './fhold-remote.mjs';
 
 export function integerSetting(env, name, fallback, min, max, warnings = []) {
 	const text = env[name] ?? String(fallback);
@@ -26,7 +27,7 @@ export function integerSetting(env, name, fallback, min, max, warnings = []) {
 	return value;
 }
 
-export function recoveryConfig(env = process.env) {
+export function recoveryConfig(env = process.env, manifest) {
 	if (!env.FH_RECOVERY_URL) throw new Error('FH_RECOVERY_URL is required');
 	const url = new URL(env.FH_RECOVERY_URL);
 	if (url.search || url.hash || url.username || url.password)
@@ -92,21 +93,11 @@ export function recoveryConfig(env = process.env) {
 		);
 		probePort = 0;
 	}
-	const toolsPath = '/opt/fhold/tools/package.json';
-	let dependencies;
-	try {
-		dependencies = JSON.parse(readFileSync(toolsPath, 'utf8')).dependencies;
-	} catch {
-		try {
-			dependencies = JSON.parse(
-				readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'tools/package.json'), 'utf8')
-			).dependencies;
-		} catch {
-			warnings.push(
-				'Native package provenance is unavailable; recovery still operates. Review the Assistant image.'
-			);
-		}
-	}
+	let dependencies = editionManifest(manifest)?.dependencies;
+	if (!dependencies)
+		warnings.push(
+			'Native package provenance is unavailable; recovery still operates. Review the Assistant image.'
+		);
 	dependencies ??= {};
 	return {
 		// Let the transport validate the original text, including dot segments and

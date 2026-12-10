@@ -309,6 +309,7 @@ prepare_native_defaults() {
 }
 
 native_included() {
+  # Fail closed like healthcheck.sh and fhold-remote's remoteIncluded.
   jq -e --arg tool "$1" '.harnesses | index($tool) != null' /opt/fhold/tools/package.json >/dev/null
 }
 

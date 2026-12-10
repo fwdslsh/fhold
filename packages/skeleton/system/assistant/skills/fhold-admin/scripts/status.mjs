@@ -2,7 +2,7 @@
 // Read-only, redacted container diagnostics. No host/cloud authority.
 import { hostname } from 'node:os';
 import { existsSync, readFileSync } from 'node:fs';
-import { remoteAccount, remoteEnvironment, remoteIncluded } from '/usr/local/bin/fhold-remote.mjs';
+import { editionManifest, remoteAccount, remoteEnvironment, remoteIncluded } from '/usr/local/bin/fhold-remote.mjs';
 
 function run(args, env = remoteEnvironment(process.env)) {
 	const result = Bun.spawnSync(args, {
@@ -83,7 +83,7 @@ console.log(
 	JSON.stringify(
 		{
 			version: process.env.PLATFORM_VERSION,
-				edition: JSON.parse(readFileSync('/opt/fhold/tools/package.json', 'utf8')).fholdEdition ?? 'unknown',
+				edition: editionManifest()?.fholdEdition ?? 'unknown',
 			hostname: hostname(),
 			uid: process.getuid(),
 			workspace: '/work',
