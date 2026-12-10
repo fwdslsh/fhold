@@ -6,7 +6,7 @@ import { withStackLock } from './lock.js';
 import { applyHomeSeed, MANAGED_FILES, preflightHomeSeed, readSeedFile } from './seed.js';
 import { readStackConfig, stackConfigEnv } from './stack-config.js';
 import { ensureRuntime, requireInstall } from './state.js';
-import { buildComposeArgs, composeConfigJson, ensureDockerReady, runComposeStreaming, runDocker } from './docker.js';
+import { buildComposeArgs, composeConfigJson, composePs, ensureDockerReady, parseComposePsRows, runComposeStreaming, runDocker } from './docker.js';
 import { buildComposeOptions } from './compose.js';
 import { activateComposeCommand, assertRecoveryImage } from './activation.js';
 import { FH_RELEASE_VERSION, FH_IMAGE_VERSIONS } from './release.js';
@@ -94,10 +94,10 @@ export async function updateHome(options: { homeDir?: string; start: boolean; pu
 				phase = 'activating'; record();
 				const revision = await activateComposeCommand(state, ['up', '-d', '--pull', 'never', '--force-recreate', '--remove-orphans', '--wait'], { lock, deferAppliedReceipt: true });
 				phase = 'verifying-images'; record();
-				const selected = buildComposeOptions(state);
-				const ps = await runDocker(['compose', ...buildComposeArgs(selected), 'ps', '-q']);
-				if (!ps.ok || !ps.stdout.trim()) throw new Error('Running container identities could not be verified');
-				const identities = await runDocker(['inspect', '--format', '{{json .}}', ...ps.stdout.trim().split(/\s+/)]);
+				const ps = await composePs(buildComposeOptions(state));
+				const ids = ps.ok ? parseComposePsRows(ps.stdout).filter((row) => row.state === 'running' && row.id).map((row) => row.id) : [];
+				if (!ids.length) throw new Error('Running container identities could not be verified');
+				const identities = await runDocker(['inspect', '--format', '{{json .}}', ...ids]);
 				if (!identities.ok) throw new Error('Running image identities could not be verified');
 				const rows = identities.stdout.trim().split(/\r?\n/).map((line) => {
 					const value = JSON.parse(line) as { Id?: string; Image?: string; Config?: { Image?: string; Labels?: Record<string, string> } };

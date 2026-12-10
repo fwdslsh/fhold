@@ -38,7 +38,8 @@ const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(callsPath)}, JSON.stringify(args) + '\\n');
 if (args.includes('pull') && !args.includes('up')) writeFileSync(${JSON.stringify(join(root, 'pulled'))}, 'pulled');
 if (args.includes('config') && args.includes('--format')) console.log(${JSON.stringify(JSON.stringify(resolved.config))});
-if (args.includes('ps') && args.includes('-q')) console.log(${JSON.stringify([...Array.from({ length: replicas }, (_, i) => `fixture-container-${i}`), ...(buildAddon ? ['fixture-addon'] : [])].join('\n'))});
+// Compose status reads receive the stack's own interpolation environment.
+if (args.includes('ps') && args.includes('json') && process.env.FH_OPENCODE_PREFERENCES_FILE) console.log(${JSON.stringify([...Array.from({ length: replicas }, (_, i) => ({ Service: 'assistant', State: 'running', ID: `fixture-container-${i}` })), ...(buildAddon ? [{ Service: 'addon', State: 'running', ID: 'fixture-addon' }] : [])].map((row) => JSON.stringify(row)).join('\n'))});
 if (args[0] === 'image' && args[1] === 'inspect') {
   if (!${imagePresent} && !existsSync(${JSON.stringify(join(root, 'pulled'))})) process.exit(1);
   console.log(args.some(arg => arg.includes('managed-harness-policy')) ? ${JSON.stringify(managedPolicy ? '1' : '<no value>')} : ${JSON.stringify(imageId)});
