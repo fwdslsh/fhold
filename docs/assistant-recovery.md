@@ -891,8 +891,6 @@ FH_RECOVERY_TEST_IMAGE=YOUR_EXACT_LOCAL_CANDIDATE_IMAGE bun run smoke:recovery:b
 # Exercise a published-image upgrade with empty storage, then a surviving home:
 FH_RECOVERY_TEST_IMAGE=YOUR_EXACT_LOCAL_CANDIDATE_IMAGE FH_RECOVERY_UPGRADE_FROM_IMAGE=YOUR_PUBLISHED_SOURCE_IMAGE bun run smoke:recovery
 FH_RECOVERY_TEST_IMAGE=YOUR_EXACT_LOCAL_CANDIDATE_IMAGE FH_RECOVERY_UPGRADE_FROM_IMAGE=YOUR_PUBLISHED_SOURCE_IMAGE FH_RECOVERY_TEST_SURVIVING_HOME=1 bun run smoke:recovery
-# Exercise AKM migration 031, proposal conversion and rollback in isolation:
-FH_RECOVERY_TEST_IMAGE=YOUR_LOCAL_AKM_261131_IMAGE FH_RECOVERY_UPGRADE_FROM_IMAGE=YOUR_LOCAL_AKM_261130_IMAGE bun run smoke:recovery --akm-031-only
 ```
 
 `FH_RECOVERY_TEST_IMAGE` is required for both image commands; choose the exact
