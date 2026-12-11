@@ -237,6 +237,9 @@ test('tooling workflow skips image gates and publication without skipping artifa
 	const gates = Bun.YAML.parse(
 		readFileSync(new URL('../.github/workflows/gates.yml', import.meta.url), 'utf8')
 	) as { jobs: Record<string, { if?: string; steps?: Array<{ name?: string; run?: string }> }> };
+	const builds = Bun.YAML.parse(
+		readFileSync(new URL('../.github/workflows/builds.yml', import.meta.url), 'utf8')
+	) as { jobs: Record<string, { if?: string }> };
 	const release = Bun.YAML.parse(
 		readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
 	) as {
@@ -245,14 +248,14 @@ test('tooling workflow skips image gates and publication without skipping artifa
 			{ if?: string; steps?: Array<{ name?: string; env?: Record<string, string> }> }
 		>;
 	};
-	expect(gates.jobs.images?.if).toContain("inputs.scope != 'tools'");
+	expect(builds.jobs.images?.if).toContain("inputs.scope != 'tools'");
 	expect(
 		gates.jobs.quality?.steps?.find((step) => step.name === 'Check and test tooling')?.run
 	).toContain('scripts/management-architecture.test.ts');
 	expect(release.jobs.images?.if).toBe("needs.validate.outputs.images != '[]'");
 	expect(release.jobs.release?.if).toContain("needs.images.result == 'skipped' && needs.validate.outputs.images == '[]'");
-	expect(gates.jobs.cli?.if).toBe("inputs.candidate && inputs.part != 'images'");
-	expect(gates.jobs.admin?.if).toBe("inputs.candidate && inputs.part != 'images'");
+	expect(builds.jobs.cli?.if).toBe('inputs.candidate');
+	expect(builds.jobs.admin?.if).toBe('inputs.candidate');
 	expect(release.jobs.gates?.if).toBeUndefined();
 	expect(
 		release.jobs.release?.steps?.find(

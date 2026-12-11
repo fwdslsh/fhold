@@ -206,8 +206,8 @@ API fields, live editing, restart preservation, provider disable/re-enable,
 Guardian and scheduled execution; a successful hook smoke alone does not cover
 those boundaries. Canonical candidate CI supplies the shared native gate evidence.
 
-The reusable [.github/workflows/gates.yml](../../.github/workflows/gates.yml)
-is the full gate inventory, including raw/reviewed image scans, native x64 and
+The reusable [gates.yml](../../.github/workflows/gates.yml) and
+[builds.yml](../../.github/workflows/builds.yml) are the full gate inventory, including raw/reviewed image scans, native x64 and
 ARM64 execution, security, real scheduler/provider behavior and recovery.
 Cross-building ARM64 is build evidence only. Record unrun gates honestly;
 successful unit tests do not waive image or release gates.

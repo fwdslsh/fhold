@@ -258,8 +258,8 @@ use tar 7; npm 12.2.3 still bundles tar 7.
 
 ## Public release gates
 
-Pull requests and releases run the same `gates.yml` and only build Linux
-targets. Product CI runs on pull requests only: `ci.yml` has one scope job that
+Pull requests and releases run the same `gates.yml` (tests) and `builds.yml`
+and only build Linux targets. Product CI runs on pull requests only: `ci.yml` has one scope job that
 selects the source checks, the amd64 image builds, the Linux Admin AppImage
 preview and, when the Electron app changes, the Windows/macOS installer check
 (`admin-desktop-native.yml`, which anyone can also run by hand). Pushes to

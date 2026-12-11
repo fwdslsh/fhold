@@ -64,9 +64,15 @@ jobs:
     uses: ./.github/workflows/gates.yml
     with:
       scope: ${{ needs.scope.outputs.scope }}
-      images: ${{ needs.scope.outputs.pr_images }}
-      draft: ${{ github.event.pull_request.draft }}
       admin: ${{ needs.scope.outputs.admin == 'true' }}
+  # Pull requests start the expensive image builds only after the tests pass.
+  builds:
+    needs: [scope, gates]
+    if: ${{ !github.event.pull_request.draft }}
+    uses: ./.github/workflows/builds.yml
+    with:
+      scope: ${{ needs.scope.outputs.scope }}
+      images: ${{ needs.scope.outputs.pr_images }}
   appimage:
     needs: scope
     if: ${{ !github.event.pull_request.draft && needs.scope.outputs.admin == 'true' }}

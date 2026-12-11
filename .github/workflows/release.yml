@@ -84,20 +84,14 @@ jobs:
   gates:
     needs: validate
     uses: ./.github/workflows/gates.yml
-    secrets:
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     with:
       scope: ${{ needs.validate.outputs.scope }}
-      images: ${{ needs.validate.outputs.images }}
       candidate: true
-      part: source
 
-  # Images build beside the source checks; nothing publishes until both pass.
+  # Everything builds beside the tests; nothing publishes until both pass.
   builds:
-    if: needs.validate.outputs.images != '[]'
     needs: validate
-    uses: ./.github/workflows/gates.yml
+    uses: ./.github/workflows/builds.yml
     secrets:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -105,10 +99,9 @@ jobs:
       scope: ${{ needs.validate.outputs.scope }}
       images: ${{ needs.validate.outputs.images }}
       candidate: true
-      part: images
 
   stop:
-    name: Stop the image builds when the source checks fail
+    name: Stop the builds when the source checks fail
     if: failure()
     needs: gates
     runs-on: ubuntu-latest
@@ -176,9 +169,9 @@ jobs:
 
   release:
     if: >-
-      always() && needs.gates.result == 'success' &&
+      always() && needs.gates.result == 'success' && needs.builds.result == 'success' &&
       (needs.images.result == 'success' || (needs.images.result == 'skipped' && needs.validate.outputs.images == '[]'))
-    needs: [validate, gates, images]
+    needs: [validate, gates, builds, images]
     runs-on: ubuntu-latest
     permissions:
       contents: write

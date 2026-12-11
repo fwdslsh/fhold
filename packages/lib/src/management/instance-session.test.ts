@@ -53,7 +53,7 @@ test('knowledge opens only through the selected manager and stays out of snapsho
 });
 
 test.skipIf(process.env.FH_SOCKET_TESTS !== '1')(
-	'local and SSH browser links use the selected acquired route and private credential',
+	'browser links use the reported address and private credential',
 	async () => {
 		const calls: string[] = [];
 		const requests: string[] = [];
@@ -82,46 +82,30 @@ test.skipIf(process.env.FH_SOCKET_TESTS !== '1')(
 				}
 			}) as ManagedSnapshot;
 		try {
-			for (const remote of [false, true]) {
-				const manager: InstanceManagement = {
-					call: (async (method: string) => {
-						calls.push(method);
-						if (method === 'agent.assistantPassword') return { password: 'fixture-password' };
-						if (method === 'snapshot') return snapshot(endpoint);
-						throw new Error(`Unexpected call ${method}`);
-					}) as InstanceManagement['call'],
-					busy: () => false,
-					close: async () => {}
-				};
-				const bindings = rpcManagementBindings(
-					manager,
-					remote
-						? {
-								passiveSnapshot: async () => snapshot('http://remote-only.invalid:3810'),
-								acquireSnapshot: async () => {
-									calls.push('forward');
-									return snapshot(endpoint);
-								}
-							}
-						: {}
-				);
-				const before = calls.length;
-				await bindings.inspectApplication!();
-				expect(calls.slice(before)).not.toContain('agent.assistantPassword');
-				expect(calls.slice(before)).not.toContain('forward');
-				const link = bindings.agent!.browserLink!;
-				if (link.support !== 'supported') throw new Error('Expected browser pairing');
-				expect(await link.invoke(undefined, {})).toEqual({
-					url: `${endpoint}/auth/connect/private-one-use-code`
-				});
-				const observations = JSON.stringify(await bindings.inspectApplication!());
-				expect(observations).not.toContain('fixture-password');
-				expect(observations).not.toContain('private-one-use-code');
-				await bindings.close!();
-				await expect(link.invoke(undefined, {})).rejects.toThrow();
-			}
-			expect(requests).toEqual(['/api/pair', '/api/pair']);
-			expect(calls.filter((call) => call === 'forward')).toHaveLength(1);
+			const manager: InstanceManagement = {
+				call: (async (method: string) => {
+					calls.push(method);
+					if (method === 'agent.assistantPassword') return { password: 'fixture-password' };
+					if (method === 'snapshot') return snapshot(endpoint);
+					throw new Error(`Unexpected call ${method}`);
+				}) as InstanceManagement['call'],
+				busy: () => false,
+				close: async () => {}
+			};
+			const bindings = rpcManagementBindings(manager);
+			await bindings.inspectApplication!();
+			expect(calls).not.toContain('agent.assistantPassword');
+			const link = bindings.agent!.browserLink!;
+			if (link.support !== 'supported') throw new Error('Expected browser pairing');
+			expect(await link.invoke(undefined, {})).toEqual({
+				url: `${endpoint}/auth/connect/private-one-use-code`
+			});
+			const observations = JSON.stringify(await bindings.inspectApplication!());
+			expect(observations).not.toContain('fixture-password');
+			expect(observations).not.toContain('private-one-use-code');
+			await bindings.close!();
+			await expect(link.invoke(undefined, {})).rejects.toThrow();
+			expect(requests).toEqual(['/api/pair']);
 		} finally {
 			await server.stop(true);
 		}

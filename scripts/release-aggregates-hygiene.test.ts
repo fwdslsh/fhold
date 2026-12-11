@@ -126,7 +126,7 @@ describe('release workflows', () => {
 			// Image exceptions mirror approved source exceptions, except exact npm-bundle paths.
 			if (!entry.paths) expect(audit).toContain(`--ignore ${advisory}`);
 		}
-		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'gates.yml'), 'utf8')) as {
+		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'builds.yml'), 'utf8')) as {
 			jobs: {
 				images: {
 					steps: Array<{
@@ -232,7 +232,7 @@ describe('release workflows', () => {
 		expect(workflow.concurrency.group).toContain('github.ref');
 		expect(workflow.concurrency['cancel-in-progress']).toBe(true);
 		// One scope job decides the gates, the AppImage and the desktop installers.
-		expect(Object.keys(workflow.jobs)).toEqual(['scope', 'gates', 'appimage', 'desktop']);
+		expect(Object.keys(workflow.jobs)).toEqual(['scope', 'gates', 'builds', 'appimage', 'desktop']);
 		const job = workflow.jobs.appimage;
 		expect(job.needs).toBe('scope');
 		const checkout = job.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
@@ -299,7 +299,7 @@ describe('release workflows', () => {
 	});
 
 	test('every release candidate image is built, scanned, and smoked on both supported architectures', () => {
-		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'gates.yml'), 'utf8')) as {
+		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'builds.yml'), 'utf8')) as {
 			on: { workflow_call: { inputs: { images: { default: string } } } };
 			jobs: {
 				images: {
@@ -409,7 +409,10 @@ describe('release completeness gate', () => {
 		);
 		expect(steps[auditIndex]['continue-on-error']).not.toBe(true);
 		expect(steps[auditIndex].if).toBeUndefined();
-		expect(gates.jobs.images.needs).toBe('quality');
+		const ci = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'ci.yml'), 'utf8'));
+		expect(ci.jobs.builds.needs).toContain('gates');
+		const release = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'release.yml'), 'utf8'));
+		expect(release.jobs.release.needs).toEqual(expect.arrayContaining(['gates', 'builds']));
 	});
 
 	test('the builder declares the optional Admin product', () => {
@@ -425,7 +428,7 @@ describe('release completeness gate', () => {
 		});
 		expect(builder).toContain('artifactName: fhold-admin-${version}-${arch}-${os}.${ext}');
 		// Native preview packaging is allowed; public distribution remains Linux-only.
-		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'gates.yml'), 'utf8'));
+		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'builds.yml'), 'utf8'));
 		expect(workflow.jobs.admin['runs-on']).toBe('ubuntu-latest');
 		expect(workflow.jobs.admin.strategy).toBeUndefined();
 		expect(
@@ -446,7 +449,7 @@ describe('release completeness gate', () => {
 	});
 
 	test('the cli job matrix and CLI_BINARIES stay in lockstep', () => {
-		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'gates.yml'), 'utf8')) as {
+		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'builds.yml'), 'utf8')) as {
 			jobs: { cli: { strategy: { matrix: { include: Array<{ asset: string }> } } } };
 		};
 		const matrixAssets = workflow.jobs.cli.strategy.matrix.include.map((entry) => entry.asset);
@@ -458,7 +461,7 @@ describe('release completeness gate', () => {
 	});
 
 	test('both CLI release artifacts are smoked on their native Linux runners', () => {
-		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'gates.yml'), 'utf8')) as {
+		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'builds.yml'), 'utf8')) as {
 			jobs: {
 				cli: {
 					strategy: { matrix: { include: Array<{ os: string; asset: string }> } };

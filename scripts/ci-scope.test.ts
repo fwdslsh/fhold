@@ -61,6 +61,7 @@ test('CI validation and published runtime scope are independent', () => {
 	for (const file of [
 		'.github/workflows/ci.yml',
 		'.github/workflows/gates.yml',
+		'.github/workflows/builds.yml',
 		'.github/workflows/release.yml',
 		'scripts/ci-scope.mjs',
 		'scripts/smoke-assistant-ci.mjs',
@@ -331,7 +332,7 @@ test('changed Admin inputs run the Admin Chromium renderer suite in every scope'
 	expect(workflow('ci').jobs.gates.with?.admin).toBe("${{ needs.scope.outputs.admin == 'true' }}");
 });
 test('pull requests build AIO on amd64; release candidates build every image on both architectures', () => {
-	const yaml = workflow('gates');
+	const yaml = workflow('builds');
 	expect(yaml.jobs.images.strategy?.matrix.platform).toBe(
 		`\${{ fromJSON(inputs.candidate && '["linux/amd64","linux/arm64"]' || '["linux/amd64"]') }}`
 	);
@@ -350,12 +351,12 @@ test('pull requests build AIO on amd64; release candidates build every image on 
 	expect(pick([])).toEqual([]);
 });
 test('filtered image matrix does not reintroduce omitted images through include entries', () => {
-	const yaml = workflow('gates');
+	const yaml = workflow('builds');
 	expect(yaml.jobs.images.strategy?.matrix.image).toBe('${{ fromJSON(inputs.images) }}');
 	expect(yaml.jobs.images.strategy?.matrix.include).toBeUndefined();
-	expect(workflow('ci').jobs.gates.with?.images).toBe('${{ needs.scope.outputs.pr_images }}');
+	expect(workflow('ci').jobs.builds.with?.images).toBe('${{ needs.scope.outputs.pr_images }}');
 	// Publication uses validated stamped scope, not an unchecked PR path filter.
-	expect(workflow('release').jobs.gates.with?.images).toBe('${{ needs.validate.outputs.images }}');
+	expect(workflow('release').jobs.builds.with?.images).toBe('${{ needs.validate.outputs.images }}');
 	const steps = yaml.jobs.images.steps ?? [];
 	expect(steps.find((step) => step.run?.includes('smoke-assistant-ci.mjs'))?.if).toBe(
 		"matrix.image == 'assistant' || matrix.image == 'assistant-slim'"

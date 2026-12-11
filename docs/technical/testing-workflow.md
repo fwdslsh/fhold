@@ -24,7 +24,7 @@ bash -n $(git ls-files '*.sh')
 
 The `stack quality` job in [`gates.yml`](../../.github/workflows/gates.yml) is the
 authoritative list of source checks; run each of its commands before pushing.
-The shared `.github/workflows/gates.yml` retains check/test/lint, artifact builds,
+The shared `gates.yml` (tests) and `builds.yml` retain check/test/lint, artifact builds,
 all-profile Compose validation, native architecture image builds, vulnerability
 gates and startup/security smoke. GitHub is the canonical CI host; record actual
 workflow results before claiming a candidate passed GitHub gates.
