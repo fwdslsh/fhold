@@ -64,18 +64,18 @@ RUN bun install --frozen-lockfile --production --linker hoisted --filter @fhold/
 
 # Both native harnesses install the same immutable upstream marketplace.
 # Retain the release's bundled CLI: local marketplaces do not install dependencies.
-ADD --checksum=sha256:762d6e99b24859496d067f96773d8047a11c66ff782289ad14b85494c3a6fb41 \
-    https://codeload.github.com/itlackey/akm-plugins/tar.gz/53ab2e7dd93fad5a4be18ef13884b2a2214f8135 /tmp/akm-claude.tar.gz
+ADD --checksum=sha256:41869c26c59f95b495243bf8dd76e79af3a4de0928af9efa72e761f6f1e950a3 \
+    https://codeload.github.com/itlackey/akm-plugins/tar.gz/ed00b8f651daf46e54f1ead153f6e79ef10cfc61 /tmp/akm-claude.tar.gz
 RUN mkdir -p /akm-marketplace/claude \
-    && plugin_root=akm-plugins-53ab2e7dd93fad5a4be18ef13884b2a2214f8135/claude \
+    && plugin_root=akm-plugins-ed00b8f651daf46e54f1ead153f6e79ef10cfc61/claude \
     && tar -xzf /tmp/akm-claude.tar.gz -C /akm-marketplace/claude --strip-components=2 \
       "$plugin_root/.claude-plugin" "$plugin_root/.codex-plugin" "$plugin_root/commands" "$plugin_root/hooks" \
       "$plugin_root/shared" "$plugin_root/skills" "$plugin_root/package.json" "$plugin_root/README.md" \
       "$plugin_root/bun.lock" "$plugin_root/node_modules" \
     && tar -xzf /tmp/akm-claude.tar.gz -C /akm-marketplace --strip-components=1 \
-      akm-plugins-53ab2e7dd93fad5a4be18ef13884b2a2214f8135/.agents/plugins/marketplace.json \
-      akm-plugins-53ab2e7dd93fad5a4be18ef13884b2a2214f8135/.claude-plugin/marketplace.json \
-      akm-plugins-53ab2e7dd93fad5a4be18ef13884b2a2214f8135/LICENSE
+      akm-plugins-ed00b8f651daf46e54f1ead153f6e79ef10cfc61/.agents/plugins/marketplace.json \
+      akm-plugins-ed00b8f651daf46e54f1ead153f6e79ef10cfc61/.claude-plugin/marketplace.json \
+      akm-plugins-ed00b8f651daf46e54f1ead153f6e79ef10cfc61/LICENSE
 # The published Codex catalog selects a Git source. This image distributes the
 # same verified files locally, using Codex's native local marketplace source.
 RUN bun -e 'const file = "/akm-marketplace/.agents/plugins/marketplace.json"; const catalog = await Bun.file(file).json(); const plugin = catalog.plugins.find(p => p.name === "akm"); if (!plugin) throw new Error("AKM marketplace entry missing"); plugin.source = {source: "local", path: "./claude"}; await Bun.write(file, JSON.stringify(catalog, null, 2) + "\n");'

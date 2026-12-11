@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.1206-beta — release hygiene, Admin design fixes and AKM 0.10.261204-beta.2
+## 0.4.1206-beta — release hygiene, Admin design fixes and stable AKM 0.10.261204
 
 Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,
 Portal and the Claude Desktop extension. Removing the root `css-what` override
@@ -72,8 +72,8 @@ redacted cause. Admin allows one window per profile, runs an install chosen
 during the startup refresh once the refresh finishes, and builds its Linux
 updater for AppImage only.
 
-AKM: update to beta AKM CLI/Web 0.10.261204-beta.2 and AKM plugins
-0.10.261208-beta. `akm curate` now returns each result's description, path and
+AKM: update to stable AKM CLI/Web 0.10.261204 and AKM plugins
+0.10.261209. `akm curate` now returns each result's description, path and
 score without `--detail agent`, and the plugins stop passing `--detail` to
 `akm show`. AKM no longer depends on `node-html-parser`, so the root `css-what`
 override added in 0.4.1205-beta is removed; nothing in the workspace installs
