@@ -303,11 +303,14 @@ jobs:
       - name: Install locked workspace for native history verification
         if: matrix.image == 'assistant' || matrix.image == 'assistant-slim'
         run: bun install --frozen-lockfile
-      - name: Verify all native Assistant suites in three isolated lanes
+      - name: Verify native Assistant suites in three isolated lanes
         if: matrix.image == 'assistant' || matrix.image == 'assistant-slim'
         env:
           FH_CI_LOG_DIR: ${{ runner.temp }}/assistant-smokes
-        run: node scripts/smoke-assistant-ci.mjs fhold/${{ matrix.image }}:ci
+          # Slim runs only its edition-specific suites when AIO in the same run
+          # covers the shared code with the full profile.
+          PROFILE: ${{ matrix.image == 'assistant-slim' && contains(fromJSON(inputs.images), 'assistant') && '--edition' || '' }}
+        run: node scripts/smoke-assistant-ci.mjs fhold/${{ matrix.image }}:ci $PROFILE
       - name: Retain Assistant suite logs and timings
         if: always() && (matrix.image == 'assistant' || matrix.image == 'assistant-slim')
         uses: actions/upload-artifact@v7.0.2

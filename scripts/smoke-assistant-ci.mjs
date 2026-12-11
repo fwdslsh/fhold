@@ -107,7 +107,7 @@ export async function runLanes(lanes, { directory, signal, env = process.env } =
 }
 
 export function assistantLanes(image, nativeImage, profile = 'release') {
-	if (!['release', 'endurance'].includes(profile))
+	if (!['release', 'edition', 'endurance'].includes(profile))
 		throw new Error('Unknown Assistant test profile');
 	const suite = (name, command, env) => ({ name, command, env });
 	const recovery = { FH_RECOVERY_TEST_IMAGE: image };
@@ -135,6 +135,30 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 	}
 	const smoke = (phase) =>
 		suite(`startup-${phase}`, ['bash', 'scripts/smoke-image.sh', image, 'assistant', phase]);
+	const providers = suite(
+		'providers-guardian-scheduler',
+		['bun', 'test', 'scripts/provider-settings-native.test.ts'],
+		{
+			FH_NATIVE_PROVIDER_TESTS: '1',
+			FH_NATIVE_PROVIDER_CLI: resolve('packages/cli/dist/fhold-cli'),
+			FH_NATIVE_PROVIDER_IMAGE: nativeImage
+		}
+	);
+	if (profile === 'edition') {
+		// A second edition of the same build differs only in its harnesses,
+		// baked assets and the startup paths that select them. Keep the suites
+		// that exercise those; the full release profile on AIO covers the
+		// shared recovery, upgrade, management and keep-alive code.
+		return [
+			[
+				smoke('runtime'),
+				suite('workload', ['node', 'scripts/smoke-workload-environment.mjs', image]),
+				suite('native-policy', ['node', 'scripts/smoke-managed-policy.mjs', image])
+			],
+			[smoke('cache'), smoke('activity'), providers],
+			[smoke('lifecycle')]
+		];
+	}
 	// Keep dependent upgrade cases after their source pull. Other suites own
 	// separate homes/containers; no mutable native harness state crosses lanes.
 	return [
@@ -164,15 +188,7 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 		],
 		[
 			smoke('lifecycle'),
-			suite(
-				'providers-guardian-scheduler',
-				['bun', 'test', 'scripts/provider-settings-native.test.ts'],
-				{
-					FH_NATIVE_PROVIDER_TESTS: '1',
-					FH_NATIVE_PROVIDER_CLI: resolve('packages/cli/dist/fhold-cli'),
-					FH_NATIVE_PROVIDER_IMAGE: nativeImage
-				}
-			),
+			providers,
 			suite('upgrade-source', ['docker', 'pull', source]),
 			suite('upgrade-empty', ['node', 'scripts/smoke-recovery.mjs'], {
 				...recovery,
@@ -200,7 +216,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 		assistantLanes(
 			image,
 			nativeImage,
-			process.argv.includes('--endurance') ? 'endurance' : 'release'
+			process.argv.includes('--endurance')
+				? 'endurance'
+				: process.argv.includes('--edition')
+					? 'edition'
+					: 'release'
 		),
 		{
 			directory: process.env.FH_CI_LOG_DIR || resolve('test-results/assistant-smokes'),

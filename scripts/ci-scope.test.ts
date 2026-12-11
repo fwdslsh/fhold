@@ -395,6 +395,13 @@ test('filtered image matrix does not reintroduce omitted images through include 
 	expect(steps.find((step) => step.run?.includes('smoke-assistant-ci.mjs'))?.if).toBe(
 		"matrix.image == 'assistant' || matrix.image == 'assistant-slim'"
 	);
+	// Only Slim narrows its suites, and only when AIO runs the full set beside it.
+	expect(
+		(steps.find((step) => step.run?.includes('smoke-assistant-ci.mjs')) as { env?: Record<string, string> })
+			?.env?.PROFILE
+	).toBe(
+		"${{ matrix.image == 'assistant-slim' && contains(fromJSON(inputs.images), 'assistant') && '--edition' || '' }}"
+	);
 	expect(steps.find((step) => step.name === 'Run image startup and security smoke')?.if).toBe(
 		"matrix.image != 'assistant' && matrix.image != 'assistant-slim'"
 	);

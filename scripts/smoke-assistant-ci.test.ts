@@ -136,6 +136,39 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 	expect(
 		suites.find((item) => item.name === 'checkpoint-package')?.env.FH_CHECKPOINT_PACKAGE_IMAGE
 	).toBe('native-image');
+	// A second edition keeps the suites with edition-specific paths; the rest
+	// test shared code that the full profile on AIO covers in the same run.
+	const editionLanes = assistantLanes('fixture-image', 'native-image', 'edition');
+	expect(editionLanes.length).toBeLessThanOrEqual(3);
+	const edition = editionLanes.flat().map((item) => item.name);
+	expect([...edition].sort()).toEqual([
+		'native-policy',
+		'providers-guardian-scheduler',
+		'startup-activity',
+		'startup-cache',
+		'startup-lifecycle',
+		'startup-runtime',
+		'workload'
+	]);
+	expect(
+		suites
+			.map((item) => item.name)
+			.filter((name) => !edition.includes(name))
+			.sort()
+	).toEqual([
+		'blob-recovery',
+		'checkpoint-package',
+		'directory-recovery',
+		'keepalive',
+		'native-management',
+		'upgrade-empty',
+		'upgrade-source',
+		'upgrade-surviving'
+	]);
+	for (const name of edition)
+		expect(editionLanes.flat().find((item) => item.name === name)).toEqual(
+			suites.find((item) => item.name === name)
+		);
 	const enduranceLanes = assistantLanes('fixture-image', 'native-image', 'endurance');
 	expect(enduranceLanes).toHaveLength(2);
 	const endurance = enduranceLanes.flat();
