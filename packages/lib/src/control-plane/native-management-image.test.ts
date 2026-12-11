@@ -34,6 +34,10 @@ it.skipIf(!process.env.FH_NATIVE_MANAGEMENT_IMAGE)(
 				'--rm',
 				'--name',
 				name,
+				// Run as the host owner, as the stack does (FH_UID/FH_GID), so the
+				// owner-only secret stays readable when the host uid is not 1000.
+				'--user',
+				`${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
 				'--cap-drop=ALL',
 				'--security-opt=no-new-privileges',
 				'--publish',
