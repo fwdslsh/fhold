@@ -393,8 +393,8 @@ must be explicitly updated before these settings can be saved.
 
 On a host without directory browsing, enter an already mounted backup path
 inside the container; choosing a path does not create a mount. On ACA, use an
-Azure Files volume. **Inspect saved coverage** loads the shared settings after
-an explicit agent connection; a local Docker configuration is not required.
+Azure Files volume. **Inspect saved coverage** loads the shared settings
+from the agent; a local Docker configuration is not required.
 Unavailable offline actions explain why beside their buttons. Start restores
 ACA's accepted backup before native writers run; an offline Job cannot restore
 another replica's writable layer. Existing locations, credentials, checkpoint

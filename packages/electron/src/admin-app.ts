@@ -167,8 +167,7 @@ function showOwnedDialog<Options, Result>(
 const NO_INPUT_OPERATION_NAMES = [
 	'host.deployment.inspect',
 	'host.deployment.discard',
-	'agent.providers',
-	'agent.assistantPassword'
+	'agent.providers'
 ] as const satisfies readonly AdminOperation[];
 // Compile-time proof that each allowlisted operation is parsed or takes no input.
 type UnparsedOperation = Exclude<

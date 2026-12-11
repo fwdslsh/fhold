@@ -446,7 +446,7 @@ export function azureProvisioning(
 					...saved,
 					state: 'completed',
 					step: 'deployed',
-					message: `Assistant deployed. Temporary job ${names.job} remains (${azureFailure(error).cause}); review its cleanup in Azure. Connect explicitly to verify native readiness.`
+					message: `Assistant deployed. Temporary job ${names.job} remains (${azureFailure(error).cause}); review its cleanup in Azure. Open AI model to check that it responds.`
 				});
 			}
 			return save({
@@ -454,7 +454,7 @@ export function azureProvisioning(
 				state: 'completed',
 				step: 'deployed',
 				message:
-					'Assistant deployed. Connect explicitly for native account setup and readiness; deployment success does not prove provider or worker sign-in.'
+					'Assistant deployed. Open AI model to sign in and check that it responds.'
 			});
 		}
 		return saved;

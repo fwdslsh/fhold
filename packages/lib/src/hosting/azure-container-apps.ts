@@ -10,6 +10,7 @@ import {
 	azureDeploymentOperations,
 	azureObject,
 	azureEnvironment,
+	azurePasswordSecret,
 	selectedAzureContainer
 } from './azure-deployment.js';
 import { azureProvisioning } from './azure-provisioning.js';
@@ -450,62 +451,23 @@ export function azureContainerAppsProvider(
 				inspect,
 				applicationBindings() {
 					const native = httpsAgentBindings({
-						inspectHost: inspect,
 						readinessTimeoutMs: 600_000,
 						recoveryEnvironment: async () =>
 							azureRecoveryInspectionEnvironment(await (await management()).get(ref.resourceId)),
 						async resolveAccess() {
-							const sdk = await management(),
-								document = await sdk.get(ref.resourceId),
-								properties = azureObject(document.properties);
-							const container = selectedAzureContainer(document),
-								env = azureEnvironment(container);
+							const sdk = await management();
+							const document = await sdk.get(ref.resourceId);
+							const properties = azureObject(document.properties);
 							const ingress = azureObject(azureObject(properties.configuration).ingress);
 							if (typeof ingress.fqdn !== 'string' || !/^[a-z\d.-]+$/i.test(ingress.fqdn))
 								throw new Error(
 									'Configure a reachable native HTTPS endpoint; fhold will not publish private ingress.'
 								);
-							const passwordEnvironment = (Array.isArray(container.env) ? container.env : [])
-								.map(azureObject)
-								.find((item) => item.name === 'OPENCODE_SERVER_PASSWORD');
-							let secretName =
-								typeof passwordEnvironment?.secretRef === 'string'
-									? passwordEnvironment.secretRef
-									: undefined;
-							const passwordPath = env.OPENCODE_SERVER_PASSWORD_FILE;
-							if (passwordPath && Array.isArray(container.volumeMounts))
-								for (const raw of container.volumeMounts) {
-									const mount = azureObject(raw);
-									if (
-										typeof mount.mountPath !== 'string' ||
-										!passwordPath.startsWith(`${mount.mountPath}/`)
-									)
-										continue;
-									const template = azureObject(properties.template);
-									const volume = (Array.isArray(template.volumes) ? template.volumes : [])
-										.map(azureObject)
-										.find(
-											(item) => item.name === mount.volumeName && item.storageType === 'Secret'
-										);
-									const secret = (Array.isArray(volume?.secrets) ? volume.secrets : [])
-										.map(azureObject)
-										.find(
-											(item) => item.path === passwordPath.slice(String(mount.mountPath).length + 1)
-										);
-									if (typeof secret?.secretRef === 'string') secretName = secret.secretRef;
-								}
-							let password: string | undefined;
-							if (secretName)
-								try {
-									password = await sdk.secret(name, secretName);
-								} catch {
-									/* Native credential entry remains available when ARM secret access is denied. */
-								}
-							return {
-								endpoint: `https://${ingress.fqdn}`,
-								username: env.OPENCODE_SERVER_USERNAME ?? 'opencode',
-								password
-							};
+							const secretName = azurePasswordSecret(document);
+							const password = secretName && (await sdk.secret(name, secretName));
+							if (!password)
+								throw new Error('Could not find the secret this Azure app uses for its OpenCode password.');
+							return { endpoint: `https://${ingress.fqdn}`, password };
 						}
 					});
 					const recovery = azureRecovery(
@@ -518,10 +480,7 @@ export function azureContainerAppsProvider(
 					return {
 						...native,
 						data: recovery.data,
-						async inspectApplication() {
-							const observed = await native.inspectApplication!();
-							return { ...observed, data: { recovery: recovery.observation() } };
-						}
+						inspectApplication: async () => ({ data: { recovery: recovery.observation() } })
 					};
 				},
 				async logs(options = {}) {

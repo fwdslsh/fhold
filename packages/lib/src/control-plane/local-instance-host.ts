@@ -1,7 +1,7 @@
 import { createFholdState } from './foundation.js';
 import { classifyInstall, requireInstall } from './state.js';
 import { defaultStackConfig, readStackConfig } from './stack-config.js';
-import { restartStatus } from './runtime-revision.js';
+import { restartStatus } from './restart-status.js';
 import { buildComposeOptions } from './compose.js';
 import {
 	composeLogs,

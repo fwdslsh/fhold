@@ -48,13 +48,6 @@ function fixture() {
 		ref,
 		host,
 		agent: {
-			connect: supportedOperation(
-				async () => {
-					throw Error('Public link should not acquire native access');
-				},
-				undefined,
-				{ requiresPassword: true }
-			)
 		} as never,
 		apps: {} as never,
 		data: {} as never,
@@ -68,17 +61,20 @@ function fixture() {
 			},
 			deployment: {
 				state: 'known',
-				value: { warnings: [], clientUrl: 'https://agent.example.com' },
+				value: { warnings: [] },
 				observedAt: new Date().toISOString()
 			},
 			services: { state: 'known', value: [], observedAt: new Date().toISOString() },
 			operations: {},
 			pendingChanges: { state: 'not-inspected', reason: 'none' },
-			agent: {} as never,
 			apps: {
 				config: { state: 'not-inspected', reason: 'not used' },
 				status: { state: 'not-inspected', reason: 'not used' },
-				connections: { state: 'not-inspected', reason: 'not used' }
+				connections: {
+					state: 'known',
+					value: { opencode: { url: 'https://agent.example.com' } },
+					observedAt: new Date().toISOString()
+				}
 			},
 			data: {}
 		})
@@ -186,10 +182,6 @@ test('hosted update resume requires confirmation, saved changes, and no new upda
 
 test('hosted setup verifies the native agent without changing deployment or claiming readiness on failure', async () => {
 	const f = fixture();
-	f.session.agent.connect = supportedOperation(async (input) => {
-		f.calls.push(['connect', input]);
-		return { endpoint: 'https://agent.example.test', username: 'native' };
-	});
 	f.session.agent.readiness = supportedOperation(async (input) => {
 		f.calls.push(['readiness', input]);
 		return { ok: false as const, error: 'Native account needs sign-in.' };
@@ -197,7 +189,6 @@ test('hosted setup verifies the native agent without changing deployment or clai
 	await expect(f.run(['setup'])).rejects.toThrow('Native account needs sign-in.');
 	expect(f.output).toEqual([]);
 	expect(f.calls).toEqual([
-		['connect', {}],
 		['readiness', {}]
 	]);
 	f.calls.length = 0;
@@ -216,7 +207,6 @@ test('hosted setup verifies the native agent without changing deployment or clai
 	});
 	await f.run(['setup', '--provider', 'native-provider', '--model', 'native-model']);
 	expect(f.calls).toEqual([
-		['connect', {}],
 		['readiness', { provider: 'native-provider', model: 'native-model' }],
 		['select', { provider: 'native-provider', model: 'native-model' }]
 	]);

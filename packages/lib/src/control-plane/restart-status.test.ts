@@ -19,7 +19,7 @@ import {
 	savePortalTokens,
 	saveStackIntent
 } from './operations.js';
-import { recordAppliedRuntime, restartStatus, runtimeRevision } from './runtime-revision.js';
+import { clearRestartRequired, restartStatus } from './restart-status.js';
 import { activateComposeCommand, deactivateComposeCommand } from './activation.js';
 import { buildComposeOptions } from './compose.js';
 import { composeConfigJson } from './docker.js';
@@ -34,7 +34,7 @@ afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 async function fixture() {
-	const root = mkdtempSync(join(tmpdir(), 'fhold-runtime-revision-'));
+	const root = mkdtempSync(join(tmpdir(), 'fhold-restart-status-'));
 	roots.push(root);
 	const home = join(root, 'home');
 	await installHome({ homeDir: home, automaticPorts: false });
@@ -46,86 +46,50 @@ function config(home: string) {
 	return result.config;
 }
 
-test('status is read-only; a first saved change remains pending across repeated reads and homes', async () => {
+test('a saved setting stays pending in its own home until it is applied', async () => {
 	const { home } = await fixture();
 	const other = await fixture();
 	expect(restartStatus(home)).toEqual({ required: false });
-	expect(existsSync(join(home, 'state/applied-runtime.json'))).toBe(false);
 	const baseline = config(home);
+	saveStackIntent(home, structuredClone(baseline), baseline);
+	expect(restartStatus(home)).toEqual({ required: false });
 	const changed = structuredClone(baseline);
 	changed.assistant.timezone = 'Europe/London';
 	saveStackIntent(home, changed, baseline);
-	for (let i = 0; i < 3; i++) expect(restartStatus(home)).toEqual({ required: true });
+	expect(restartStatus(home)).toEqual({ required: true });
 	expect(restartStatus(other.home)).toEqual({ required: false });
-	expect(statSync(join(home, 'state/applied-runtime.json')).mode & 0o777).toBe(0o600);
-	saveStackIntent(home, baseline, changed);
+	clearRestartRequired(home);
 	expect(restartStatus(home)).toEqual({ required: false });
 });
 
-test('native policy files and enabled portal tokens require apply, but live auth and agent content do not', async () => {
+test('a different fhold version and edited files never report pending settings', async () => {
 	const { home } = await fixture();
-	recordAppliedRuntime(home, runtimeRevision(home));
-	const original = config(home);
-	saveStackIntent(home, original, original);
+	// Versions before this flag left a digest here that other versions could not match.
+	writeFileSync(
+		join(home, 'state/applied-runtime.json'),
+		JSON.stringify({ version: 1, revision: '0'.repeat(64) })
+	);
+	rmSync(join(home, 'system/codex/config.toml'));
+	writeFileSync(join(home, 'config/akm/config.json'), '{}');
+	expect(restartStatus(home)).toEqual({ required: false });
+});
+
+test('only portal tokens in use need a restart; access changes do not', async () => {
+	const { home } = await fixture();
 	markInstalled(home);
 	createCredential(home, { username: 'reader', policy: 'read' });
 	rotateCredential(home, 'reader');
-	writeFileSync(
-		join(home, 'knowledge/secrets/auth.json'),
-		'{"test":{"type":"api","key":"not-real"}}'
-	);
-	writeFileSync(join(home, 'workspace/note.txt'), 'ongoing work');
 	savePortalTokens(home, { portal: 'discord', botToken: 'disabled-test-token' });
 	expect(restartStatus(home)).toEqual({ required: false });
-	for (const path of [
-		'system/codex/config.toml'
-	]) {
-		writeFileSync(join(home, path), 'changed system policy\n');
-		expect(restartStatus(home)).toEqual({ required: true });
-		recordAppliedRuntime(home, runtimeRevision(home));
-	}
 	const baseline = config(home);
 	const enabled = structuredClone(baseline);
 	enabled.gateway.enabled = true;
 	enabled.portals.discord.enabled = true;
 	enabled.portals.discord.access.users = ['123456789012345678'];
 	saveStackIntent(home, enabled, baseline);
-	recordAppliedRuntime(home, runtimeRevision(home));
+	clearRestartRequired(home);
 	savePortalTokens(home, { portal: 'discord', botToken: 'replacement-test-token' });
 	expect(restartStatus(home)).toEqual({ required: true });
-	expect(readFileSync(join(home, 'state/applied-runtime.json'), 'utf8')).not.toContain(
-		'test-token'
-	);
-});
-
-test('native preferences accept ordinary atomic saves without restart; changing the selected filename needs activation', async () => {
-	const { home } = await fixture();
-	const path = join(home, 'config/assistant/opencode.json');
-	recordAppliedRuntime(home, runtimeRevision(home));
-	// OpenCode watches the settings directory; both editing styles are supported.
-	writeFileSync(path, '{"model":"native/model","provider":{"native":{"models":{"model":{}}}}}\n');
-	expect(restartStatus(home)).toEqual({ required: false });
-	const contents = readFileSync(path, 'utf8');
-	writeFileAtomic(path, contents);
-	expect(restartStatus(home)).toEqual({ required: false });
-	recordAppliedRuntime(home, runtimeRevision(home));
-	writeFileSync(join(home, 'config/assistant/opencode.jsonc'), '// preferred native file\n{}\n');
-	expect(restartStatus(home)).toEqual({ required: true });
-});
-
-test('unreferenced old config policies never create pending runtime changes', async () => {
-	const { home } = await fixture();
-	recordAppliedRuntime(home, runtimeRevision(home));
-	for (const path of [
-		'config/opencode/opencode.json',
-		'config/codex/config.toml',
-		'config/codex/requirements.toml',
-		'config/claude/managed-settings.json'
-	]) {
-		mkdirSync(dirname(join(home, path)), { recursive: true });
-		writeFileSync(join(home, path), 'inert old operator policy');
-		expect(restartStatus(home)).toEqual({ required: false });
-	}
 });
 
 test('a failed apply or stop does not clear pending settings; successful recreation does', async () => {
@@ -152,10 +116,6 @@ else if (args[0] === 'compose' && args.includes('up')) {
  writeFileSync(${JSON.stringify(calls)}, JSON.stringify(args));
  const mode = readFileSync(${JSON.stringify(mode)}, 'utf8');
  if (mode === 'fail') process.exit(1);
- const akmPath = ${JSON.stringify(join(home, 'config/akm/config.json'))};
- const akm = JSON.parse(readFileSync(akmPath, 'utf8'));
- if (mode === 'akm-edit') { akm.scheduler.enabled.push('late-edit'); writeFileSync(akmPath, JSON.stringify(akm)); }
- if (mode === 'edit') writeFileSync(${JSON.stringify(join(home, 'system/codex/config.toml'))}, 'approval_policy = "on-request"\\n');
 }
 `,
 		{ mode: 0o700 }
@@ -189,20 +149,12 @@ else if (args[0] === 'compose' && args.includes('up')) {
 	expect(restartStatus(home).required).toBe(true);
 	writeFileSync(mode, 'pass');
 	writeFileSync(akmPath, JSON.stringify(oldAkm));
-	const revision = await activateComposeCommand(state, ['up', '-d', '--force-recreate', '--wait'], {
-		deferAppliedReceipt: true
+	await activateComposeCommand(state, ['up', '-d', '--force-recreate', '--wait'], {
+		keepRestartRequired: true
 	});
 	expect(restartStatus(home).required).toBe(true);
-	recordAppliedRuntime(home, revision);
+	clearRestartRequired(home);
 	expect(restartStatus(home)).toEqual({ required: false });
-	writeFileSync(akmPath, JSON.stringify(oldAkm));
-	writeFileSync(mode, 'akm-edit');
-	await activateComposeCommand(state, ['up', '-d', '--force-recreate', '--wait']);
-	expect(restartStatus(home).required).toBe(true);
-	writeFileSync(mode, 'edit');
-	writeFileSync(akmPath, JSON.stringify(oldAkm));
-	await activateComposeCommand(state, ['up', '-d', '--force-recreate', '--wait']);
-	expect(restartStatus(home).required).toBe(true);
 });
 
 test('restart accepts older Compose and operator customizations without a policy veto or managed-file upgrade', async () => {
@@ -247,50 +199,4 @@ else process.exit(1);
 	expect(readFileSync(overlay, 'utf8')).toBe(custom);
 	expect(readFileSync(join(home, 'state/stack.json'))).toEqual(before);
 	expect(readFileSync(join(home, 'workspace/note.txt'), 'utf8')).toBe('preserve user work');
-});
-
-test('fingerprints native engine settings without normalizing or rewriting them', async () => {
-	const { home } = await fixture();
-	const path = join(home, 'config/akm/config.json');
-	const baseline = runtimeRevision(home);
-	const original = JSON.stringify({
-		engines: { custom: { kind: 'agent', platform: 'opencode' } },
-		defaults: { engine: 'custom' }
-	});
-	writeFileSync(path, original);
-	expect(runtimeRevision(home)).not.toBe(baseline);
-	expect(readFileSync(path, 'utf8')).toBe(original);
-	writeFileSync(path, '{invalid optional scheduler config');
-	expect(() => runtimeRevision(home)).not.toThrow();
-});
-
-test('native AKM formatting and key ordering do not require restart or inspection writes', async () => {
-	const { home } = await fixture();
-	const path = join(home, 'config/akm/config.json');
-	const original = JSON.parse(readFileSync(path, 'utf8'));
-	recordAppliedRuntime(home, runtimeRevision(home));
-	const reformatted = JSON.stringify(
-		original,
-		(_key, value) =>
-			value && typeof value === 'object' && !Array.isArray(value)
-				? Object.fromEntries(Object.entries(value).reverse())
-				: value,
-		2
-	);
-	writeFileSync(path, reformatted);
-	expect(restartStatus(home)).toEqual({ required: false });
-	expect(readFileSync(path, 'utf8')).toBe(reformatted);
-	original.usage.report = !original.usage.report;
-	writeFileSync(path, JSON.stringify(original));
-	expect(restartStatus(home).required).toBe(true);
-});
-
-test('invalid restart evidence is not silently treated as applied', async () => {
-	const { home } = await fixture();
-	writeFileSync(join(home, 'state/applied-runtime.json'), '{bad');
-	expect(restartStatus(home).required).toBe(true);
-	expect(restartStatus(home).error).toContain('could not be verified');
-	// Invalid derived evidence must not prevent live credential revocation/rotation.
-	createCredential(home, { username: 'reader', policy: 'read' });
-	expect(restartStatus(home).required).toBe(true);
 });

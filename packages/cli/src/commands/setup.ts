@@ -1,5 +1,4 @@
 import { defineCommand } from 'citty';
-import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import {
 	createFholdState,
@@ -27,38 +26,21 @@ export async function completeSessionSetup(
 		options: {
 			provider: { type: 'string' },
 			method: { type: 'string' },
-			model: { type: 'string' },
-			'password-file': { type: 'string' }
+			model: { type: 'string' }
 		}
 	});
-	const passwordFile = values['password-file'];
-	let password: string | undefined;
-	if (passwordFile) {
-		password = readFileSync(passwordFile === '-' ? 0 : passwordFile, 'utf8').replace(
-			/[\r\n]+$/,
-			''
-		);
-		if (!password || /[\r\n]/.test(password))
-			throw new Error('Native password input must contain one nonempty line.');
-	}
-	await invokeOperation(session.agent.connect, password ? { password } : {});
 	const request = {
 		...(values.provider ? { provider: values.provider } : {}),
 		...(values.model ? { model: values.model } : {})
 	};
 	let readiness = await invokeOperation(session.agent.readiness, request);
 	if (!readiness.ok && values.provider) {
-		if (passwordFile === '-')
-			throw new Error(
-				`Provider readiness failed: ${readiness.error}. Use provider login with a private password file so native sign-in can continue.`
-			);
 		await runSessionProviderCommand(
 			session,
 			[
 				'login',
 				values.provider,
-				...(values.method ? ['--method', values.method] : []),
-				...(passwordFile ? ['--password-file', passwordFile] : [])
+				...(values.method ? ['--method', values.method] : [])
 			],
 			write
 		);

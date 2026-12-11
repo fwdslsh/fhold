@@ -66,9 +66,8 @@ function accountEvidence(provider) {
 }
 
 export function renderProviderAvailability() {
-	const connected = state.currentSnapshot?.agent?.access?.state === 'known';
 	const capability = instanceCapability('agent.providers');
-	const accessible = connected && capability.supported;
+	const accessible = capability.supported;
 	const ready =
 		accessible &&
 		state.providersLoaded &&
@@ -85,42 +84,33 @@ export function renderProviderAvailability() {
 		'add-provider-service',
 		state.providerEditor?.suspended ? 'Resume provider connection setup' : 'Add provider connection'
 	);
-	const connect = !connected && instanceCapability('agent.connect').supported;
 	const unavailableReason =
 		!capability.reason || capability.reason === 'This operation is not available for this instance.'
 			? 'This host cannot manage AI settings.'
 			: capability.reason;
-	hide('provider-connect-agent', !connect);
 	hide('provider-retry-load', !accessible || Boolean(state.providerLoadPromise));
 	if (byId('provider-retry-load')) byId('provider-retry-load').disabled = state.operationInFlight;
 	if (ready) return;
 	text(
 		'provider-access-title',
-		connect
-			? 'Connect to your assistant'
-			: !connected || !capability.supported
-				? 'AI settings unavailable'
-				: state.providerLoadPromise
-					? 'Loading AI settings…'
-					: state.providerLoadError || state.providerInventoryUnavailable
-						? 'Could not load AI settings'
-						: 'Loading AI settings…'
+		!accessible
+			? 'AI settings unavailable'
+			: !state.providerLoadPromise &&
+				  (state.providerLoadError || state.providerInventoryUnavailable)
+				? 'Could not load AI settings'
+				: 'Loading AI settings…'
 	);
 	text(
 		'provider-access-message',
-		!connected
-			? connect
-				? 'Connect to manage its model. This may wake an idle assistant.'
-				: unavailableReason
-			: !capability.supported
-				? unavailableReason
-				: state.providerLoadPromise
-					? ''
-					: state.providerLoadError ||
-						(state.providerInventoryUnavailable
-							? state.providerConfigurationIssue ||
-								'OpenCode did not return its model settings. Try again.'
-							: '')
+		!accessible
+			? unavailableReason
+			: state.providerLoadPromise
+				? ''
+				: state.providerLoadError ||
+					(state.providerInventoryUnavailable
+						? state.providerConfigurationIssue ||
+							'OpenCode did not return its model settings. Try again.'
+						: '')
 	);
 	const failed =
 		!state.providerLoadPromise && (state.providerLoadError || state.providerInventoryUnavailable);
@@ -688,10 +678,7 @@ export function renderProviders(settings) {
 
 export async function loadProviders(withNotice = true, force = false) {
 	ensureInstance();
-	if (
-		!instanceCapability('agent.providers').supported ||
-		state.currentSnapshot?.agent?.access?.state !== 'known'
-	) {
+	if (!instanceCapability('agent.providers').supported) {
 		renderProviderAvailability();
 		return;
 	}
@@ -910,7 +897,6 @@ export function openProviderEditor(kind = 'add', id = '', options = {}) {
 	ensureInstance();
 	if (
 		!instanceCapability('agent.providers').supported ||
-		state.currentSnapshot?.agent?.access?.state !== 'known' ||
 		!state.providersLoaded ||
 		state.providerInventoryUnavailable ||
 		state.providerLoadError

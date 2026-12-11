@@ -132,7 +132,6 @@ export function selectedLogOptions() {
 
 export function renderPlatformAccess(snapshot) {
 	const deployment = instancePresentation(snapshot).deployment;
-	const access = known(snapshot.agent?.access);
 	for (const id of ['overview-opencode-link', 'direct-url', 'assistant-url-detail']) {
 		const link = byId(id);
 		link.hidden = !deployment.clientUrl;
@@ -141,9 +140,8 @@ export function renderPlatformAccess(snapshot) {
 	}
 	setText(
 		'opencode-connection-help',
-		deployment.guidance?.client || 'Connect explicitly before managing native agent settings.'
+		deployment.guidance?.client || ''
 	);
-	setText('direct-username', access?.username || 'Not reported');
 	for (const id of [
 		'mcp-connection-status',
 		'discord-connection-status',

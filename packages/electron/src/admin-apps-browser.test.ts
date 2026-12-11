@@ -22,7 +22,7 @@ import {openDetail} from './navigation.js';
 const known=value=>({state:'known',value:structuredClone(value),observedAt:'2026-12-04T00:00:00Z'});
 const ready={support:'supported',availability:{state:'ready'}};
 const config=${JSON.stringify(config)};
-const operations=Object.fromEntries(['agent.connect','docker.saveConfig','apps.portal.saveToken','apps.portal.mapUser','apps.credentials.create','apps.credentials.updatePolicy','apps.credentials.revealKey','host.restart'].map(name=>[name,ready]));
+const operations=Object.fromEntries(['docker.saveConfig','apps.portal.saveToken','apps.portal.mapUser','apps.credentials.create','apps.credentials.updatePolicy','apps.credentials.revealKey','host.restart'].map(name=>[name,ready]));
 const secrets={discord:{discord_bot_token:true},slack:{slack_bot_token:true,slack_app_token:true}};
 const qa=window.qa={ready:false,services:[{name:'assistant',state:'running',health:'healthy',running:true}],config,saves:[],calls:[],confirmations:[],state,open:openDetail,operations,secrets,failed:false};
 const snapshot=()=>({identity:{ref:{kind:'local-docker',homeDir:'/synthetic-apps'},name:'Sample assistant',location:'/synthetic-apps'},lifecycle:known('ready'),deployment:known({warnings:[]}),services:qa.servicesUnavailable?{state:'unavailable',reason:'Synthetic inventory unavailable'}:known(qa.services),operations,pendingChanges:known({pending:false}),agent:{access:{state:'not-inspected',reason:'Synthetic test'}},apps:{config:known({credentials:config.credentials,portalMappings:Object.fromEntries(['discord','slack'].map(portal=>[portal,{default:config.portals[portal].credential,users:{}}])),portalSecrets:secrets}),connections:known({mcp:{url:'http://127.0.0.1:8787/mcp'}}),status:known({})},docker:{homeDir:'/synthetic-apps',configPath:'/synthetic-apps/state/stack.json',config:structuredClone(config)}});
@@ -64,31 +64,21 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			});
 		};
 		const summary = page.locator('#discord-connection [data-app-summary]');
-		// Shared form geometry: utilities do not touch fields; nested sections
+		// Shared form geometry: nested sections
 		// keep their parent's gutter on desktop and phones.
 		for (const width of [1280, 390]) {
 			await page.setViewportSize({ width, height: 900 });
 			await open('opencode-connection');
 			const layout = await page.evaluate(() => {
-				const field = document.querySelector('#direct-password')!;
-				const utility = document.querySelector('#load-direct-password')!;
-				const copy = document.querySelector('[data-copy-field="direct-username"]')!;
-				const copyPassword = document.querySelector('#copy-direct-password')!;
 				return {
-					gap: utility.getBoundingClientRect().top - field.getBoundingClientRect().bottom,
-					fieldLeft: field.getBoundingClientRect().left,
-					copyStyle: [copy, copyPassword].map((button) => {
-						const style = getComputedStyle(button);
-						return [style.fontSize, style.color, style.borderColor, style.backgroundColor];
-					}),
+					left: document
+						.querySelector('#opencode-connection .task-title')!
+						.getBoundingClientRect().left,
 					formTopMargin: getComputedStyle(
 						document.querySelector('#opencode-network-form > .field-grid')!
 					).marginTop
 				};
 			});
-			expect(layout.gap).toBeGreaterThanOrEqual(8);
-			expect(layout.gap).toBeLessThanOrEqual(16);
-			expect(layout.copyStyle[0]).toEqual(layout.copyStyle[1]);
 			expect(layout.formTopMargin).toBe('0px');
 			expect(await page.locator('#opencode-network-form').isVisible()).toBe(false);
 			await page.locator('[data-detail-target="opencode-network-page"]').click();
@@ -96,7 +86,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			const networkLeft = await page
 				.locator('#assistant-bind')
 				.evaluate((el) => el.getBoundingClientRect().left);
-			expect(Math.abs(networkLeft - layout.fieldLeft)).toBeLessThan(1);
+			expect(Math.abs(networkLeft - layout.left)).toBeLessThan(1);
 		}
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.locator('[data-view="connections"]:visible').first().click();
@@ -338,11 +328,11 @@ import {openDetail} from './navigation.js';
 const known=value=>({state:'known',value:structuredClone(value),observedAt:'2026-12-10T00:00:00Z'});
 const ready={support:'supported',availability:{state:'ready'}};
 const config=${JSON.stringify(config)};
-const operations=Object.fromEntries(['agent.connect','agent.assistantPassword','docker.saveConfig','data.knowledgeUi','apps.credentials.create','apps.credentials.updatePolicy','apps.credentials.revealKey'].map(name=>[name,ready]));
+const operations=Object.fromEntries(['docker.saveConfig','data.knowledgeUi','apps.credentials.create','apps.credentials.updatePolicy','apps.credentials.revealKey'].map(name=>[name,ready]));
 const qa=window.qa={ready:false,state,open:openDetail,operations,copied:[],saves:[],failKnowledge:true};
 const snapshot=()=>({identity:{ref:{kind:'local-docker',homeDir:'/synthetic-apps'},name:'Sample assistant',location:'/synthetic-apps'},lifecycle:known('ready'),deployment:known({warnings:[]}),services:known([{name:'assistant',state:'running',health:'healthy',running:true}]),operations,pendingChanges:known({pending:false}),agent:{access:known({endpoint:'http://127.0.0.1:3810',username:'owner'})},apps:{config:known({credentials:config.credentials,portalMappings:Object.fromEntries(['discord','slack'].map(portal=>[portal,{default:config.portals[portal].credential,users:{}}])),portalSecrets:{discord:{},slack:{}}}),connections:known({opencode:{url:'http://127.0.0.1:3810'},mcp:{url:'http://127.0.0.1:8787/mcp'}}),status:known({})},docker:{homeDir:'/synthetic-apps',configPath:'/synthetic-apps/state/stack.json',config:structuredClone(config)}});
 qa.refresh=()=>render(snapshot());
-state.api={snapshot:async()=>snapshot(),copyText:async text=>{qa.copied.push(text);},operation:async name=>name==='agent.assistantPassword'?{password:'synthetic-password'}:undefined,saveConfig:async input=>{qa.saves.push(structuredClone(input));return snapshot();},confirmRestart:async()=>false,openKnowledge:async()=>{if(qa.failKnowledge)throw Error('Synthetic knowledge failure');}};
+state.api={snapshot:async()=>snapshot(),copyText:async text=>{qa.copied.push(text);},operation:async ()=>undefined,saveConfig:async input=>{qa.saves.push(structuredClone(input));return snapshot();},confirmRestart:async()=>false,openKnowledge:async()=>{if(qa.failKnowledge)throw Error('Synthetic knowledge failure');}};
 bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());showView('connections');qa.ready=true;
 `;
 	const renderer = await launchAdminRenderer(script);
@@ -375,40 +365,17 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());sho
 
 		// A2: each OpenCode notice appears beside the control that caused it.
 		await page.locator('[data-detail-target="opencode-connection"]').click();
-		await page.locator('[data-copy-field="direct-username"]').click();
+		await page.locator('[data-copy-field="direct-url"]').click();
 		await idle();
-		expect(await page.evaluate(() => (window as any).qa.copied)).toEqual(['owner']);
-		const copied = await besideTrigger('[data-copy-field="direct-username"]');
+		expect(await page.evaluate(() => (window as any).qa.copied)).toEqual(['http://127.0.0.1:3810']);
+		const copied = await besideTrigger('[data-copy-field="direct-url"]');
 		expect(copied.text).toBe('Copied.');
 		expect(copied.sameArea).toBe(true);
 		expect(copied.distance).toBeGreaterThanOrEqual(0);
 		expect(copied.distance).toBeLessThanOrEqual(48);
 
-		// One button serves the password: Load it masked, then Show or Hide it.
-		expect(await page.locator('#show-direct-password').count()).toBe(0);
-		const password = page.locator('#direct-password');
-		const loader = page.locator('#load-direct-password');
-		expect(await loader.innerText()).toBe('Load');
-		await loader.click();
-		await idle();
-		expect(await password.inputValue()).toBe('synthetic-password');
-		expect(await password.getAttribute('type')).toBe('password');
-		expect(await loader.innerText()).toBe('Show');
-		const loaded = await besideTrigger('#load-direct-password');
-		expect(loaded.text).toBe('OpenCode password loaded and kept masked.');
-		expect(loaded.sameArea).toBe(true);
-		expect(loaded.distance).toBeGreaterThanOrEqual(0);
-		expect(loaded.distance).toBeLessThanOrEqual(48);
-		await loader.click();
-		expect(await password.getAttribute('type')).toBe('text');
-		expect(await loader.innerText()).toBe('Hide');
-		expect(await loader.getAttribute('aria-label')).toBe('Hide password');
-		expect(await visibleNotices()).not.toContain('OpenCode password loaded and kept masked.');
-		await loader.click();
-		expect(await password.getAttribute('type')).toBe('password');
-
 		// A finished notice does not follow the user to another page.
-		await page.locator('[data-copy-field="direct-username"]').click();
+		await page.locator('[data-copy-field="direct-url"]').click();
 		await idle();
 		expect(await visibleNotices()).toContain('Copied.');
 		await page.locator('[data-detail-target="opencode-network-page"]').click();
@@ -453,7 +420,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());sho
 			);
 		}
 
-		// K1: the failed status sits under the header, inside the page gutter, as an error.
+		// K1: the failed status sits inside the page gutter, as an error.
 		for (const width of [1280, 900]) {
 			await page.setViewportSize({ width, height: width === 1280 ? 800 : 640 });
 			await page.locator('[data-view="knowledge"]:visible').first().click();
@@ -463,27 +430,23 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());sho
 				return {
 					role: document.querySelector('#knowledge-status')!.getAttribute('role'),
 					error: document.querySelector('#knowledge-message')!.className,
-					titleLeft: Math.round(box('#view-title').left),
 					messageLeft: Math.round(box('#knowledge-message').left),
 					retryLeft: Math.round(box('#knowledge-retry').left),
 					workspaceLeft: Math.round(box('#workspace').left),
-					underHeader: box('#knowledge-status').top >= box('#instance-page-header').bottom,
 					insideRight: box('#knowledge-status').right < innerWidth
 				};
 			});
 			expect(shell.role).toBe('alert');
 			expect(shell.error).toBe('error-note');
-			expect(shell.messageLeft).toBe(shell.titleLeft);
-			expect(shell.retryLeft).toBe(shell.titleLeft);
-			expect(shell.titleLeft - shell.workspaceLeft).toBeGreaterThanOrEqual(16);
-			expect(shell.underHeader).toBe(true);
+			expect(shell.messageLeft).toBe(shell.retryLeft);
+			expect(shell.messageLeft - shell.workspaceLeft).toBeGreaterThanOrEqual(16);
 			expect(shell.insideRight).toBe(true);
 			expect(await page.locator('#knowledge-message').innerText()).toBe(
 				'Synthetic knowledge failure'
 			);
 			await page.locator('[data-view="connections"]:visible').first().click();
 		}
-		// K1: the unavailable note sits under the header too, like Codex and Keep-alive.
+		// K1: the unavailable note replaces the knowledge page.
 		await page.evaluate(() => {
 			const qa = (window as any).qa;
 			qa.operations['data.knowledgeUi'] = {
@@ -493,24 +456,9 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());sho
 			qa.refresh();
 		});
 		await page.locator('[data-view="knowledge"]:visible').first().click();
-		const unavailable = await page.evaluate(() => {
-			const note = document.querySelector('#knowledge-fields-unavailable')!;
-			const header = document.querySelector('#instance-page-header')!;
-			return {
-				text: note.textContent,
-				inHeader: header.contains(note),
-				underHeader: note.getBoundingClientRect().top >= header.getBoundingClientRect().bottom,
-				left: Math.round(note.getBoundingClientRect().left),
-				titleLeft: Math.round(document.querySelector('#view-title')!.getBoundingClientRect().left)
-			};
-		});
-		expect(unavailable).toEqual({
-			text: 'This host cannot open knowledge.',
-			inHeader: false,
-			underHeader: true,
-			left: unavailable.titleLeft,
-			titleLeft: unavailable.titleLeft
-		});
+		expect(await page.locator('#knowledge-fields-unavailable').innerText()).toBe(
+			'This host cannot open knowledge.'
+		);
 		expect(errors).toEqual([]);
 	} finally {
 		await renderer.close();

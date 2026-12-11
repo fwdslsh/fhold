@@ -237,21 +237,16 @@ export function renderConnectionLinks(snapshot) {
 		details.error ||
 			opencode?.note ||
 			snapshot.apps?.connections?.reason ||
-			'Connect to inspect this native agent.'
-	);
-	setText(
-		'direct-username',
-		opencode?.username || known(snapshot.agent?.access)?.username || 'Not reported'
+			''
 	);
 	setText('claude-url', claude?.url || 'Not connected');
 	setText('mcp-url', mcp?.url || 'Not connected');
-	setText('claude-extension-help', claude?.note || 'Connect to inspect this client link.');
+	setText('claude-extension-help', claude?.note || '');
 	const extensionLink = byId('claude-extension-download');
 	extensionLink.setAttribute('href', claude?.extension || 'about:blank');
 	extensionLink.hidden = !claude?.extension;
 	for (const id of [
 		'direct-url',
-		'direct-username',
 		'claude-url',
 		'mcp-url',
 		'guardian-health-url-detail'
@@ -268,39 +263,7 @@ export function renderConnectionLinks(snapshot) {
 
 export function renderConnectionDetails(snapshot) {
 	renderConnectionLinks(snapshot);
-	const ready = (name) => {
-		const operation = snapshot.operations?.[name];
-		return operation?.support === 'supported' && operation.availability?.state === 'ready';
-	};
-	byId('direct-password').value = '';
-	byId('direct-password').type = 'password';
-	renderPasswordControl();
-	byId('native-agent-password').value = '';
-	// Only an explicitly connected native agent may be inspected. The field is
-	// intentionally cleared on every render and never enters drafts or recents.
-	byId('native-agent-connect').hidden =
-		(snapshot.agent?.access?.state === 'known' &&
-			!snapshot.operations?.['agent.connect']?.input?.requiresPassword &&
-			!snapshot.operations?.['agent.connect']?.input?.acceptsPassword) ||
-		!ready('agent.connect');
-	setText(
-		'connect-native-agent',
-		snapshot.agent?.access?.state === 'known' ? 'Reconnect to agent' : 'Connect to agent'
-	);
-	byId('native-agent-password-field').hidden =
-		snapshot.operations?.['agent.connect']?.input?.requiresPassword !== true &&
-		snapshot.operations?.['agent.connect']?.input?.acceptsPassword !== true;
-	for (const id of ['load-direct-password', 'copy-direct-password'])
-		byId(id).disabled = state.operationInFlight || !ready('agent.assistantPassword');
 	updateGuardianGuide();
-}
-
-// One button for the password field: Load it masked, then Show or Hide it.
-function renderPasswordControl() {
-	const field = byId('direct-password');
-	const label = !field.value ? 'Load' : field.type === 'password' ? 'Show' : 'Hide';
-	setText('load-direct-password', label);
-	byId('load-direct-password').setAttribute('aria-label', `${label} password`);
 }
 
 // A saved URL survives stopping the runtime. Keep the Overview action tied
@@ -346,53 +309,6 @@ export function renderNetworkDetails(snapshot) {
 	byId('guardian-api-status').hidden = !byId('guardian-api-status').textContent;
 }
 
-async function connectNativeAgent() {
-	const target = JSON.stringify(state.currentSnapshot?.identity?.ref);
-	const password = byId('native-agent-password').value;
-	byId('native-agent-password').value = '';
-	try {
-		const connected = await operation(
-			'Connecting to agent',
-			() => state.api.operation('agent.connect', { ...(password ? { password } : {}) }),
-			'Agent connected for this Admin session.'
-		);
-		if (JSON.stringify(state.currentSnapshot?.identity?.ref) !== target) return undefined;
-		if (connected) {
-			const { resetProviderState } = await import('./providers.js');
-			if (JSON.stringify(state.currentSnapshot?.identity?.ref) !== target) return undefined;
-			resetProviderState();
-			await import('./snapshot.js').then(({ refresh }) => refresh());
-		} else if (state.currentSnapshot?.operations?.['agent.connect']?.input?.acceptsPassword) {
-			showConnectionApp('opencode');
-			byId('native-agent-connect').hidden = false;
-			byId('native-agent-password-field').hidden = false;
-			byId('native-agent-password').focus();
-		}
-		return JSON.stringify(state.currentSnapshot?.identity?.ref) === target ? connected : undefined;
-	} finally {
-		byId('native-agent-password').value = '';
-	}
-}
-
-export async function loadDirectPassword(copyOnly) {
-	const verb = copyOnly ? 'copy' : 'load';
-	if (
-		!window.confirm(
-			`${verb === 'copy' ? 'Copy' : 'Load'} the trusted OpenCode password? It provides full access to this assistant.`
-		)
-	)
-		return;
-	const result = await operation(
-		`${copyOnly ? 'Copying' : 'Loading'} OpenCode password`,
-		async () => {
-			const value = await state.api.operation('agent.assistantPassword');
-			if (copyOnly) await state.api.copyText(value.password);
-			return value;
-		},
-		copyOnly ? 'OpenCode password copied.' : 'OpenCode password loaded and kept masked.'
-	);
-	if (result && !copyOnly) byId('direct-password').value = result.password;
-}
 
 export function bindConnectionsEvents() {
 	for (const portal of ['discord', 'slack'])
@@ -423,42 +339,11 @@ export function bindConnectionsEvents() {
 			});
 		});
 
-	byId('connect-native-agent').addEventListener('click', () => connectNativeAgent());
-	byId('provider-connect-agent').addEventListener('click', () => {
-		if (state.currentSnapshot?.operations?.['agent.connect']?.input?.requiresPassword) {
-			showConnectionApp('opencode');
-			byId('native-agent-password').focus();
-		} else return connectNativeAgent();
-	});
 	for (const id of ['overview-opencode-link', 'direct-url', 'assistant-url-detail']) {
 		byId(id).addEventListener('click', async (event) => {
 			event.preventDefault();
 			if (state.operationInFlight) return;
-			const browser = state.currentSnapshot?.operations?.['agent.browserLink'];
-			if (
-				browser?.availability?.state !== 'ready' &&
-				state.currentSnapshot?.operations?.['agent.connect']?.input?.requiresPassword
-			) {
-				showConnectionApp('opencode');
-				byId('native-agent-password').focus();
-				notice('Enter the OpenCode password to connect, then choose Open OpenCode.');
-				return;
-			}
-			let opened = false;
-			await operation(
-				'Opening OpenCode',
-				async () => {
-					await state.api.openOpenCode();
-					opened = true;
-				},
-				'OpenCode opened.'
-			);
-			if (!opened && state.currentSnapshot?.operations?.['agent.connect']?.input?.acceptsPassword) {
-				showConnectionApp('opencode');
-				byId('native-agent-connect').hidden = false;
-				byId('native-agent-password-field').hidden = false;
-				byId('native-agent-password').focus();
-			}
+			await operation('Opening OpenCode', () => state.api.openOpenCode(), 'OpenCode opened.');
 		});
 	}
 
@@ -577,17 +462,6 @@ export function bindConnectionsEvents() {
 			await operation('Copying value', () => state.api.copyText(value), 'Copied.');
 		});
 	}
-
-	byId('load-direct-password').addEventListener('click', async () => {
-		const field = byId('direct-password');
-		if (field.value) {
-			field.type = field.type === 'password' ? 'text' : 'password';
-			notice('', 'success', { statusTarget: byId('load-direct-password') });
-		} else await loadDirectPassword(false);
-		renderPasswordControl();
-	});
-
-	byId('copy-direct-password').addEventListener('click', () => void loadDirectPassword(true));
 
 	for (const button of all('[data-copy-client-key]')) {
 		button.addEventListener('click', () => {

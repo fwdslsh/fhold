@@ -41,8 +41,6 @@ const snapshot = {
 	services: known([{ name: 'assistant', state: 'running', health: 'healthy', running: true }]),
 	operations: {
 		'agent.providers': { support: 'supported', availability: { state: 'ready' } },
-		'agent.connect': { support: 'supported', availability: { state: 'ready' } },
-		'agent.assistantPassword': { support: 'supported', availability: { state: 'ready' } },
 		'agent.remote': { support: 'supported', availability: { state: 'ready' } },
 		'agent.codexRecall': { support: 'supported', availability: { state: 'ready' } },
 		'host.start': { support: 'supported', availability: { state: 'ready' } },
@@ -277,7 +275,6 @@ it('renders Overview status and transient results at their owners', async () => 
 		`import('./ui.js').then(({notice})=>notice('', 'success', {statusTarget:document.querySelector('#restart-stack')}))`
 	);
 	expect(await evaluate('location.pathname')).toBe('/');
-	expect(await evaluate("document.querySelector('#direct-password').value")).toBe('');
 	expect(await evaluate("document.querySelector('#overview-name').textContent")).toBe('Overview');
 	expect(await evaluate("document.querySelector('#overview-home')")).toBeNull();
 	expect(await evaluate("document.querySelector('#overview-location')")).toBeNull();
@@ -495,12 +492,9 @@ it('keeps component drafts and System backup navigation in the actual renderer',
 			expect(
 				await evaluate("document.querySelector('#active-assistant-name').checkVisibility()")
 			).toBe(true);
-			expect(await evaluate("document.querySelector('#view-title').textContent")).toBe(
-				'Knowledge'
-			);
-			expect(await evaluate("document.querySelector('#view-description').textContent")).toBe(
-				'Browse and manage your assistant’s knowledge with AKM.'
-			);
+			expect(
+				await evaluate("document.querySelector('#instance-page-header').checkVisibility()")
+			).toBe(false);
 		}
 		for (const width of [320, 360, 375, 414, 480, 640, 768, 1024, 1280, 1440]) {
 			await page.setViewportSize({ width, height: 900 });
@@ -1181,7 +1175,7 @@ it('uses the same screens for every hosting connection', async () => {
 			lifecycle:{state:'known',observedAt:'2026-10-22T00:00:00.000Z',value:'deployed'},
 			deployment:{state:'known',observedAt:'2026-10-22T00:00:00.000Z',value:{providerLabel:'Azure Container Apps · experimental',state:'Scaled to zero',clientUrl:'https://agent.example.com',containers:[{name:'assistant',image:'fwdslsh/fhold-assistant:${FH_RUNTIME_VERSION}'}],logSources:[{type:'system',label:'Platform'},{type:'console',label:'Agent console'}],warnings:[]}},
 			services:{state:'known',observedAt:'2026-10-22T00:00:00.000Z',value:[]},
-			operations:{'host.start':{support:'supported',availability:{state:'ready'}},'host.stop':{support:'supported',availability:{state:'ready'}},'host.restart':{support:'unsupported',reason:'Ordered replacement uses deployment tooling.'},'host.logs':{support:'supported',availability:{state:'ready'}},'agent.providers':{support:'unsupported',reason:'Connect to the agent first.'},'agent.connect':{support:'unsupported',reason:'Use the deployment address.'},'agent.remote':{support:'unsupported',reason:'Connect to the agent first.'},'data.backup':{support:'unsupported',reason:'No local instance folder.'},'data.restoreData':{support:'unsupported',reason:'No local instance folder.'},'data.restoreInstance':{support:'unsupported',reason:'No local instance folder.'},'host.deployment.update':{support:'unsupported',reason:'Managed by the deployment platform.'}},
+			operations:{'host.start':{support:'supported',availability:{state:'ready'}},'host.stop':{support:'supported',availability:{state:'ready'}},'host.restart':{support:'unsupported',reason:'Ordered replacement uses deployment tooling.'},'host.logs':{support:'supported',availability:{state:'ready'}},'agent.providers':{support:'unsupported',reason:'Connect to the agent first.'},'agent.remote':{support:'unsupported',reason:'Connect to the agent first.'},'data.backup':{support:'unsupported',reason:'No local instance folder.'},'data.restoreData':{support:'unsupported',reason:'No local instance folder.'},'data.restoreInstance':{support:'unsupported',reason:'No local instance folder.'},'host.deployment.update':{support:'unsupported',reason:'Managed by the deployment platform.'}},
 			pendingChanges:{state:'known',observedAt:'2026-10-22T00:00:00.000Z',value:{pending:false}},
 			agent:{access:{state:'not-inspected',reason:'Connect explicitly.'},account:{state:'not-inspected',reason:'Connect explicitly.'},models:{state:'not-inspected',reason:'Connect explicitly.'},readiness:{state:'not-inspected',reason:'Connect explicitly.'}},
 			apps:{config:{state:'not-inspected',reason:'Not managed through this connection.'},connections:{state:'not-inspected',reason:'Connect explicitly.'},status:{state:'not-inspected',reason:'Not managed through this connection.'}},
@@ -1891,25 +1885,13 @@ it('walks the assistant library and creation controls', async () => {
 	await page.setViewportSize({ width: 1060, height: 900 });
 	await evaluate(`(async()=>{
 		const {state}=await import('./state.js'); const {render}=await import('./snapshot.js');
-		window.cloudAccessQa={...window.overviewQa,identity:{ref:{kind:'azure-container-apps',connectionId:'cloud',resourceId:'/resource/agent'},name:'Cloud assistant',location:'/resource/agent'},docker:undefined,lifecycle:{state:'known',value:'deployed'},agent:{access:{state:'not-inspected',reason:'Connect explicitly'}},operations:{...window.overviewQa.operations,'agent.connect':{support:'supported',availability:{state:'ready'},input:{acceptsPassword:true,requiresPassword:false}}}};
+		window.cloudAccessQa={...window.overviewQa,identity:{ref:{kind:'azure-container-apps',connectionId:'cloud',resourceId:'/resource/agent'},name:'Cloud assistant',location:'/resource/agent'},docker:undefined,lifecycle:{state:'known',value:'deployed'},agent:{access:{state:'not-inspected',reason:'Not used yet'}}};
 		state.api.snapshot=async()=>window.cloudAccessQa;
-		window.qaOps['agent.connect']=async input=>{window.cloudInstallQa.connections.push(input);if(!input.password)throw Error('Azure secret access is unavailable. Enter the native OpenCode password.');return {endpoint:'https://private.example.test',username:'custom-user'};};
 		state.awaitingSetupFinish=true; render(window.cloudAccessQa);
 	})()`);
-	await click('#provider-connect-agent');
-	expect(await evaluate("document.querySelector('#native-agent-password-field').hidden")).toBe(
-		false
-	);
-	await value('#native-agent-password', 'synthetic-private-password');
-	await click('#connect-native-agent');
-	expect(await evaluate("document.querySelector('#native-agent-password').value")).toBe('');
 	expect(await evaluate("import('./state.js').then(({state})=>state.awaitingSetupFinish)")).toBe(
 		true
 	);
-	expect(await evaluate('window.cloudInstallQa.connections')).toEqual([
-		{},
-		{ password: 'synthetic-private-password' }
-	]);
 	await capture('instances-cloud-connected-awaiting-verification.png');
 	await evaluate(`(async()=>{
 		const {state}=await import('./state.js'); const {render}=await import('./snapshot.js');

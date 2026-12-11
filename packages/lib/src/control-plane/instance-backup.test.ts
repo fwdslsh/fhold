@@ -25,7 +25,7 @@ import { acquireStackLock, releaseStackLock } from './lock.js';
 import { readEnvFile, writeFileAtomic } from './foundation.js';
 import { classifyInstall, markInstalled } from './state.js';
 import { readStackConfig } from './stack-config.js';
-import { restartStatus } from './runtime-revision.js';
+import { restartStatus } from './restart-status.js';
 
 const roots: string[] = [];
 const previousDocker = process.env.FH_DOCKER_BIN;

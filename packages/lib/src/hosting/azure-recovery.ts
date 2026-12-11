@@ -464,7 +464,7 @@ export function azureRecovery(
 				: {
 						state: 'not-inspected' as const,
 						reason:
-							'Connect and inspect recovery coverage to read the native selection and saved settings.'
+							'Inspect recovery coverage to read the native selection and saved settings.'
 					}
 	};
 }

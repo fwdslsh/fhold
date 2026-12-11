@@ -39,15 +39,8 @@ function fixture() {
 	return { session, observed, inspections: () => inspections };
 }
 
-test('a public link prints without native sign-in, waking, or a session lifetime', async () => {
+test('a public link prints without a session lifetime', async () => {
 	const f = fixture();
-	f.session.agent.connect = supportedOperation(
-		async () => {
-			throw Error('must not acquire native access');
-		},
-		undefined,
-		{ requiresPassword: true }
-	);
 	const output: string[] = [];
 	await runSessionConnectCommand(
 		f.session,
@@ -61,15 +54,9 @@ test('a public link prints without native sign-in, waking, or a session lifetime
 	expect(f.inspections()).toBe(1);
 });
 
-test('explicit route acquisition retains the composed session and uses observed connection details', async () => {
+test('an address that lives only as long as the session stays open', async () => {
 	const f = fixture();
-	delete f.observed.clientUrl;
-	let acquired = false,
-		waited = false;
-	f.session.agent.connect = supportedOperation(async () => {
-		acquired = true;
-		return { endpoint: 'http://127.0.0.1:40001', sessionBound: true };
-	});
+	let waited = false;
 	const inspect = f.session.inspect.bind(f.session);
 	f.session.inspect = async () => ({
 		...(await inspect()),
@@ -79,115 +66,33 @@ test('explicit route acquisition retains the composed session and uses observed 
 			connections: {
 				state: 'known',
 				observedAt: '2026-10-22T00:00:00Z',
-				value: acquired
-					? {
-							opencode: {
-								url: 'http://127.0.0.1:40001',
-								username: 'custom-user',
-								note: 'native route'
-							}
-						}
-					: {}
+				value: {
+					mcp: { url: 'http://127.0.0.1:40003/mcp', sessionBound: true, note: 'native route' }
+				}
 			}
 		}
 	});
 	const output: string[] = [];
 	await runSessionConnectCommand(
 		f.session,
-		['opencode', '--json'],
+		['--json'],
 		(text) => output.push(text),
 		async () => {
 			waited = true;
 		}
 	);
-	expect(acquired).toBe(true);
 	expect(waited).toBe(true);
-	expect(JSON.parse(output[0]!)).toMatchObject({
-		url: 'http://127.0.0.1:40001',
-		username: 'custom-user'
-	});
+	const printed = JSON.parse(output[0]!);
+	expect(printed.url).toBe('http://127.0.0.1:40003/mcp');
+	expect(printed.note).toContain('Keep this command running');
+	expect(printed).not.toHaveProperty('sessionBound');
 });
 
-test('an already public passwordless link does not acquire a native route either', async () => {
+test('a missing MCP connection points to the one that exists', async () => {
 	const f = fixture();
-	f.session.agent.connect = supportedOperation(async () => {
-		throw Error('must not acquire');
-	});
-	await runSessionConnectCommand(
-		f.session,
-		['opencode', '--json'],
-		() => {},
-		async () => {
-			throw Error('must not retain');
-		}
-	);
-	expect(f.inspections()).toBe(1);
-});
-
-test('native connection results remain usable before optional public-link observations refresh', async () => {
-	const f = fixture();
-	delete f.observed.clientUrl;
-	f.session.agent.connect = supportedOperation(async () => ({
-		endpoint: 'http://127.0.0.1:40002',
-		username: 'native-user'
-	}));
-	const output: string[] = [];
-	await runSessionConnectCommand(f.session, ['opencode', '--json'], (text) => output.push(text));
-	expect(JSON.parse(output[0]!)).toMatchObject({
-		url: 'http://127.0.0.1:40002',
-		username: 'native-user'
-	});
-});
-
-test('default connection remains MCP even before optional public links have been observed', async () => {
-	const f = fixture();
-	let acquired = false;
-	f.session.agent.connect = supportedOperation(
-		async () => {
-			acquired = true;
-			return { endpoint: 'http://127.0.0.1:40002' };
-		},
-		undefined,
-		{ acquireClients: ['opencode', 'mcp', 'claude'] }
-	);
-	const inspect = f.session.inspect.bind(f.session);
-	f.session.inspect = async () => {
-		const snapshot = await inspect();
-		if (acquired)
-			return {
-				...snapshot,
-				apps: {
-					...snapshot.apps,
-					connections: {
-						state: 'known',
-						observedAt: '2026-10-23T00:00:00Z',
-						value: { mcp: { url: 'http://127.0.0.1:40003/mcp', note: 'synthetic route' } }
-					}
-				}
-			};
-		return snapshot;
-	};
-	const output: string[] = [];
-	await runSessionConnectCommand(f.session, [], (value) => output.push(value));
-	expect(acquired).toBe(true);
-	expect(output[0]).toBe('mcp: http://127.0.0.1:40003/mcp');
-});
-
-test('unsupported MCP connection gives route guidance before requesting a native password', async () => {
-	const f = fixture();
-	let acquired = false;
-	f.session.agent.connect = supportedOperation(
-		async () => {
-			acquired = true;
-			throw new Error('Enter this agent native password');
-		},
-		undefined,
-		{ requiresPassword: true, acquireClients: ['opencode'] }
-	);
 	await expect(runSessionConnectCommand(f.session, ['mcp'], () => {})).rejects.toThrow(
-		'Use connect opencode'
+		'run connect opencode'
 	);
-	expect(acquired).toBe(false);
 });
 
 test('shared archive operations receive caller paths and confirmation only in context', async () => {

@@ -98,9 +98,9 @@ const COMMAND_USAGE: Readonly<Record<string, string>> = {
 		'fhold console [--revision <name> --replica <name> --container <name>] (select --connection and --name)',
 	install: 'fhold install [--no-start] [--config <stack.json>]',
 	setup:
-		'fhold setup [--provider <id>] [--method <index|label>] [--claude-remote] [--codex-remote] (hosted native setup: [--model <id>] [--password-file <private-file|->])',
+		'fhold setup [--provider <id>] [--method <index|label>] [--claude-remote] [--codex-remote] (hosted native setup: [--model <id>])',
 	provider:
-		'fhold provider list | login <provider> [--method <index|label>] | key <provider> --key-file <path|-> | logout <provider> | test [provider] [--model <id>] (hosted: [--password-file <private-file|->])',
+		'fhold provider list | login <provider> [--method <index|label>] | key <provider> --key-file <path|-> | logout <provider> | test [provider] [--model <id>]',
 	backup:
 		'fhold backup --to <empty-directory> (--full --confirm-stopped | --portable [--include-provider-auth] [--include-user-env] [--include-portal-maps] [--include-oauth]) (Assistant checkpoints: recovery export)',
 	recovery:

@@ -20,7 +20,7 @@ import { exportHistory, restoreHistory } from '../packages/lib/src/control-plane
 import { createBackup } from '../packages/lib/src/control-plane/backup.js';
 import { applyRestore } from '../packages/lib/src/control-plane/restore.js';
 import { runDocker } from '../packages/lib/src/control-plane/docker.js';
-import { recordAppliedRuntime, restartStatus, runtimeRevision } from '../packages/lib/src/control-plane/runtime-revision.js';
+import { requireRestart, restartStatus } from '../packages/lib/src/control-plane/restart-status.js';
 
 const image = process.env.FH_NATIVE_TEST_IMAGE;
 const oldImage = process.env.FH_HISTORY_SOURCE_IMAGE;
@@ -335,9 +335,7 @@ describe.skipIf(!image)('native v2 offline transfer (real image, no model usage)
 			}
 			const preserved = ['workspace/operator-note.txt', 'knowledge/operator-note.md', 'config/assistant/persona.md'];
 			for (const path of preserved) writeFileSync(join(source, path), `Operator-owned ${path}\n`);
-			recordAppliedRuntime(source, runtimeRevision(source));
-			writeFileSync(join(source, 'system/codex/config.toml'), 'approval_policy = "on-request"\n');
-			const pendingReceipt = digest(join(source, 'state/applied-runtime.json'));
+			requireRestart(source);
 			const preservedHashes = preserved.map((path) => digest(join(source, path)));
 			writeFileSync(join(root, 'seed.json'), JSON.stringify(fixture));
 			const result = await runDocker([
@@ -395,7 +393,6 @@ describe.skipIf(!image)('native v2 offline transfer (real image, no model usage)
 			const summary = targetSession.messages.find((message: { type: string; summary?: unknown }) => message.type === 'compaction' && JSON.stringify(message.summary).includes(summaryText));
 			expect(summary).toBeDefined();
 			expect(preserved.map((path) => digest(join(source, path)))).toEqual(preservedHashes);
-			expect(digest(join(source, 'state/applied-runtime.json'))).toBe(pendingReceipt);
 			expect(restartStatus(source).required).toBe(true);
 			expect(digest(join(runtime(source), 'opencode/opencode.db'))).toBe(before);
 		},

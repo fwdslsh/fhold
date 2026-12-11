@@ -88,8 +88,8 @@ It also supplies selected access routes, such as an SSH forwarding lease or an
 existing authenticated HTTPS endpoint. Opening a management session is read-only;
 access routes are acquired lazily when needed.
 
-`StackConfig`, Compose paths, image auditing, local locks and applied-runtime
-receipts stay with the Docker host implementation. On SSH these functions still
+`StackConfig`, Compose paths, image auditing, local locks and restart status
+stay with the Docker host implementation. On SSH these functions still
 execute on the owning host through the exact locally bundled private management executable. ACA never receives
 a fake home, synthetic StackConfig or a copy of Docker intent.
 

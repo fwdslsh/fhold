@@ -2038,12 +2038,13 @@ body[data-active-view="provider"]
 	> :is(h2, .detail-back, .section-heading) {
 	display: none;
 }
-/* The embedded UI fills the view; its notes keep the page gutter of the header. */
+/* The embedded UI fills the view; its notes keep the page gutter. */
 #knowledge-fields,
 #knowledge-status {
 	margin-inline: var(--page-gutter);
 }
 #knowledge-status:not([hidden]) {
+	margin-block: var(--page-gutter);
 	display: grid;
 	justify-items: start;
 	gap: var(--space-md);
@@ -2060,9 +2061,6 @@ body[data-active-view="knowledge"] .workspace {
 	flex-direction: column;
 	min-height: 0;
 	padding-bottom: 0;
-}
-body[data-active-view="knowledge"] #instance-page-header {
-	flex-shrink: 0;
 }
 body[data-active-view="knowledge"] #main-content {
 	display: flex;

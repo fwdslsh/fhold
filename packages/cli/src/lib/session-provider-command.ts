@@ -33,7 +33,6 @@ export async function runSessionProviderCommand(
 		allowPositionals: true,
 		strict: true,
 		options: {
-			'password-file': { type: 'string' },
 			...(command === 'key' ? { 'key-file': { type: 'string' as const } } : {}),
 			...(command === 'login' ? { method: { type: 'string' as const } } : {}),
 			...(command === 'test' ? { model: { type: 'string' as const } } : {}),
@@ -41,8 +40,6 @@ export async function runSessionProviderCommand(
 		}
 	});
 	const provider = positionals[0];
-	const passwordFile =
-		typeof values['password-file'] === 'string' ? values['password-file'] : undefined;
 	const keyFile = typeof values['key-file'] === 'string' ? values['key-file'] : undefined;
 	const method = typeof values.method === 'string' ? values.method : undefined;
 	const model = typeof values.model === 'string' ? values.model : undefined;
@@ -53,14 +50,6 @@ export async function runSessionProviderCommand(
 	if (command === 'test' && model && !provider)
 		throw new Error('Choose a provider for this model test.');
 	if (command === 'key' && !keyFile) throw new Error('Read the key with --key-file <path|->.');
-	if (passwordFile === '-' && keyFile === '-')
-		throw new Error('Password and API key cannot both consume stdin. Use a private file for one.');
-	const connect = session.agent.connect;
-	if (connect?.support === 'supported' && connect.input?.requiresPassword && !passwordFile)
-		throw new Error(
-			'This connection needs the native OpenCode password. Use --password-file <private-file|->. It is used only in this session, not saved in host connections.'
-		);
-	await invoke(session.agent.connect, passwordFile ? { password: privateInput(passwordFile) } : {});
 	if (command === 'list') {
 		write(JSON.stringify(await invoke(session.agent.providers, undefined), null, 2));
 	} else if (command === 'key') {

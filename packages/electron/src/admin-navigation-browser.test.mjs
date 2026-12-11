@@ -57,7 +57,6 @@ bindUiEvents();bindInstanceEvents();bindAdminSettingsEvents();bindBackupEvents()
 		await page.evaluate(async () => {
 			const { renderOverview } = await import('./overview.js');
 			const value = structuredClone(window.qa.snapshot);
-			value.agent.access = { state: 'known', value: {} };
 			value.services = {
 				state: 'known',
 				value: [

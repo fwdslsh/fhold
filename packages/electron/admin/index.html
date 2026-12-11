@@ -501,7 +501,6 @@
                 <h2 id="provider-access-title">Loading model settings…</h2>
                 <p id="provider-access-message" class="help-text" hidden></p>
                 <div class="button-row compact">
-                  <button id="provider-connect-agent" class="primary" type="button" hidden>Connect</button>
                   <button id="provider-retry-load" class="secondary" type="button" hidden>Try again</button>
                 </div>
               </div>
@@ -670,22 +669,6 @@
                 </div>
 				  <p id="opencode-connection-help" class="help-text" role="status"></p>
                 </div>
-                <p id="opencode-fields-unavailable" class="capability-note" hidden></p>
-                <fieldset id="opencode-fields" class="capability-fields" data-instance-feature="agent.connect" aria-describedby="opencode-fields-unavailable" aria-label="OpenCode sign-in">
-                <div class="form-stack" data-action-feedback>
-                <dl class="connection-values">
-                  <div><dt>Username</dt><dd><code id="direct-username">Not reported</code><button type="button" data-copy-field="direct-username" class="icon-button" aria-label="Copy username" title="Copy username"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></dd></div>
-                </dl>
-                </div>
-                <div class="form-stack" data-action-feedback>
-                <label class="field" for="direct-password"><span>Password</span><span class="input-action"><input id="direct-password" type="password" readonly autocomplete="off" placeholder="Load when needed" /><button id="copy-direct-password" type="button" class="icon-button" aria-label="Copy password" title="Copy password"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></span></label>
-                <div class="button-row"><button id="load-direct-password" class="secondary" type="button" aria-label="Load password">Load</button></div>
-                </div>
-                <div id="native-agent-connect" class="form-stack" data-action-feedback hidden>
-                  <label id="native-agent-password-field" class="field" for="native-agent-password"><span>OpenCode password</span><input id="native-agent-password" type="password" autocomplete="new-password" placeholder="Use existing credential" /><small>Kept in this Admin session only. Leave blank to use the existing credential.</small></label>
-                  <div class="button-row compact"><button id="connect-native-agent" class="secondary" type="button">Connect to OpenCode</button></div>
-                </div>
-                </fieldset>
                 </div>
                 <section id="opencode-network-page" class="editor-page" data-detail-page data-title="Network access" data-description="" data-task-capability="docker.saveConfig" hidden>
                   <h2 tabindex="-1" class="task-title">Network access</h2>

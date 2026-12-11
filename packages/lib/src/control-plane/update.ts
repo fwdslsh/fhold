@@ -12,7 +12,7 @@ import { activateComposeCommand, assertRecoveryImage } from './activation.js';
 import { FH_RELEASE_VERSION, FH_IMAGE_VERSIONS } from './release.js';
 import { parseStackConfig, writeStackConfig } from './stack-config.js';
 import { assertSafePortablePath, nativePreferencesFile } from './provider-files.js';
-import { recordAppliedRuntime, rememberRuntimeBeforeChange } from './runtime-revision.js';
+import { clearRestartRequired, requireRestart } from './restart-status.js';
 import { readInstallation, writeInstallation } from './instance-backup.js';
 
 /** Ordinary managed-file update, not native-data rollback or a migration engine. */
@@ -84,7 +84,7 @@ export async function updateHome(options: { homeDir?: string; start: boolean; pu
 				if (existsSync(source)) writeFileAtomic(join(checkpoint, 'before', path), readFileSync(source), 0o600);
 			}
 			phase = 'applying-assets'; record();
-			rememberRuntimeBeforeChange(state.homeDir);
+			requireRestart(state.homeDir);
 			const seeded = await applyHomeSeed(state.homeDir, candidateConfig.assistant.edition);
 			evidence = { ...evidence, managedAssetWarnings: seeded.warnings };
 			writeStackConfig(state.homeDir, candidateConfig);
@@ -92,7 +92,7 @@ export async function updateHome(options: { homeDir?: string; start: boolean; pu
 			ensureRuntime(state);
 			if (options.start) {
 				phase = 'activating'; record();
-				const revision = await activateComposeCommand(state, ['up', '-d', '--pull', 'never', '--force-recreate', '--remove-orphans', '--wait'], { lock, deferAppliedReceipt: true });
+				await activateComposeCommand(state, ['up', '-d', '--pull', 'never', '--force-recreate', '--remove-orphans', '--wait'], { lock, keepRestartRequired: true });
 				phase = 'verifying-images'; record();
 				const ps = await composePs(buildComposeOptions(state));
 				const ids = ps.ok ? parseComposePsRows(ps.stdout).filter((row) => row.state === 'running' && row.id).map((row) => row.id) : [];
@@ -113,7 +113,7 @@ export async function updateHome(options: { homeDir?: string; start: boolean; pu
 					return matches.length === 0 || matches.some((row) => row.imageId !== selected.imageId);
 				})) throw new Error('Running containers do not match the preflight-selected image identities');
 				evidence = { ...evidence, runningContainersUpgraded: true, runningImages: rows };
-				recordAppliedRuntime(state.homeDir, revision);
+				clearRestartRequired(state.homeDir);
 			}
 			writeInstallation(state.homeDir, { product: 'fhold', homeDir: state.homeDir, release: FH_RELEASE_VERSION, managedImages: Object.fromEntries(Object.entries(candidateConfig.deployment.images).filter(([component, tag]) => tag === FH_IMAGE_VERSIONS[component as keyof typeof FH_IMAGE_VERSIONS] && Object.hasOwn(managedImages, component))) });
 			phase = options.start ? 'completed' : 'files-refreshed-not-activated'; record();

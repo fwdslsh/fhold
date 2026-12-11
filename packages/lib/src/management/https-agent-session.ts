@@ -1,5 +1,3 @@
-import type { HostingSnapshot } from '../hosting/types.js';
-import { listProviderSettings, type ProviderSettings } from '../control-plane/provider-settings.js';
 import {
 	createHttpsNativeAgentService,
 	httpsNativeAgentAccess,
@@ -13,47 +11,32 @@ import { AgentServices } from './agent-services.js';
 import {
 	supportedOperation,
 	unsupportedOperation,
-	type AgentObservations,
 	type AgentOperations,
-	type Observation,
 	type RequestContext
 } from './contracts.js';
 import type { Operation } from './contracts.js';
 
 type Options = {
-	inspectHost(): Promise<HostingSnapshot>;
 	fetch?: typeof fetch;
 	webSocket?: NativePtyOptions['webSocket'];
-	resolveAccess?(): Promise<{ endpoint: string; username: string; password?: string }>;
+	resolveAccess(): Promise<{ endpoint: string; password: string }>;
 	readinessTimeoutMs?: number;
 	recoveryEnvironment?(): Promise<Record<string, string>>;
 };
-type ConnectionState =
-	| { state: 'idle' }
-	| { state: 'closed' }
-	| { state: 'connecting'; route: AbortController }
-	| {
-			state: 'connected';
-			service: NativeAgentService;
-			management: ReturnType<typeof createNativeManagement>;
-			route: AbortController;
-			runtime: string;
-	  };
-
-/** Native HTTP capabilities over an explicitly acquired, private session route. */
+/** Native HTTP capabilities using the deployment's own password, read on first use. */
 export function httpsAgentBindings(options: Options): Pick<
 	InstanceSessionBindings,
-	'agent' | 'inspectApplication' | 'close' | 'busy'
+	'agent' | 'close' | 'busy'
 > & {
 	recoveryStatus: Operation<void, Record<string, unknown>>;
 	recoveryInspect: Operation<void, string>;
 } {
-	let connection: ConnectionState = { state: 'idle' };
+	const lifetime = new AbortController();
+	let opened:
+		| { service: NativeAgentService; management: ReturnType<typeof createNativeManagement> }
+		| undefined;
 	const services = new AgentServices({
-		async bind(context, writing) {
-			await bound(context, writing);
-			return assertCurrent(context).management.settings;
-		}
+		bind: async (context) => (await connect(context)).management.settings
 	});
 	let remote:
 		| {
@@ -62,281 +45,52 @@ export function httpsAgentBindings(options: Options): Pick<
 				progress: RemoteProgress;
 		  }
 		| undefined;
-	let access: AgentObservations['access'] = {
-		state: 'not-inspected',
-		reason: 'Connect to the agent with its native OpenCode password.'
-	};
-	let models: AgentObservations['models'] = {
-		state: 'not-inspected',
-		reason: 'Connect to inspect the active model.'
-	};
-	let account: AgentObservations['account'] = {
-		state: 'not-inspected',
-		reason: 'Connect to inspect saved AI accounts.'
-	};
-	let readiness: AgentObservations['readiness'] = {
-		state: 'not-inspected',
-		reason: 'Run an explicit model test.'
-	};
-	function clearConnection(
-		reason: string,
-		phase: 'connecting' | 'unavailable' = 'unavailable'
-	): void {
-		remote?.startup?.abort();
-		if (connection.state === 'connected') void connection.management.close();
-		if (connection.state === 'connected' || connection.state === 'connecting')
-			connection.route.abort();
-		connection = { state: 'idle' };
-		services.reset();
-		remote = undefined;
-		access =
-			phase === 'connecting'
-				? { state: 'not-inspected', reason }
-				: { state: 'unavailable', reason };
-		account = {
-			state: 'not-inspected',
-			reason:
-				phase === 'connecting'
-					? 'Refresh saved AI accounts after connecting.'
-					: 'Reconnect to inspect the current native accounts.'
-		};
-		models = {
-			state: 'not-inspected',
-			reason:
-				phase === 'connecting'
-					? 'Refresh the active model after connecting.'
-					: 'Reconnect to inspect the current model.'
-		};
-		readiness = {
-			state: 'not-inspected',
-			reason: 'Run a requested test against the current runtime.'
-		};
-	}
-	function isClosed(): boolean {
-		return connection.state === 'closed';
-	}
-
-	function known<T>(value: T): Observation<T> {
-		return { state: 'known', value, observedAt: new Date().toISOString() };
-	}
-	function assertCurrent(
-		context: RequestContext
-	): Extract<ConnectionState, { state: 'connected' }> {
-		context.signal?.throwIfAborted();
-		if (connection.state !== 'connected')
-			throw new Error('Connect to this agent before managing its AI accounts.');
-		return connection;
-	}
-	function runtime(snapshot: HostingSnapshot, writing: boolean): string {
-		const revisions = snapshot.revisions?.filter((item) => item.active) ?? [];
-		if (revisions.length !== 1 || !revisions[0])
-			throw new Error('Select a deployment with one active agent revision before connecting.');
-		if (writing && revisions[0].replicas !== 1)
-			throw new Error(
-				'A single running agent replica must be identifiable before changing native accounts. Inspect the deployment and reconnect.'
-			);
-		return revisions[0].name;
-	}
-	async function bound(context: RequestContext, writing = true): Promise<NativeAgentService> {
-		const selected = assertCurrent(context);
-		const observed = await options.inspectHost();
-		context.signal?.throwIfAborted();
-		if (connection !== selected) throw new Error('This agent connection was closed or replaced.');
-		let observedRuntime: string;
-		try {
-			observedRuntime = runtime(observed, false);
-		} catch {
-			observedRuntime = '';
+	async function connect(context: RequestContext) {
+		lifetime.signal.throwIfAborted();
+		if (!opened) {
+			const access = await options.resolveAccess();
+			lifetime.signal.throwIfAborted();
+			const http = { fetch: options.fetch, signal: lifetime.signal };
+			const service = createHttpsNativeAgentService({ ...access, ...http });
+			opened ??= {
+				service,
+				management: createNativeManagement(httpsNativeAgentAccess(access), service, {
+					...http,
+					webSocket: options.webSocket
+				})
+			};
 		}
-		if (observedRuntime !== selected.runtime) {
-			clearConnection('The agent runtime changed. Reconnect to its current runtime.');
-			throw new Error(
-				'This agent runtime changed during the connection. Reconnect before continuing native setup.'
-			);
-		}
-		if (writing) runtime(observed, true);
-		return selected.service;
-	}
-	function connected<I, O>(run: (input: I, context: RequestContext) => Promise<O>) {
-		return supportedOperation(run, () =>
-			connection.state === 'connected'
-				? { state: 'ready' }
-				: {
-						state: 'unavailable',
-						reason: 'Connect to the agent with its native OpenCode password first.'
-					}
-		);
-	}
-	/** Account and model observations follow every provider settings result. */
-	function observe(settings: ProviderSettings): ProviderSettings {
-		if (settings.inventoryUnavailable) return settings;
-		models = known(settings.currentModel ?? {});
-		account = known({ signedIn: settings.providers.some((item) => item.authenticated) });
-		return settings;
-	}
-	async function providers(context: RequestContext): Promise<ProviderSettings> {
-		const selected = await bound(context, false);
-		const [inventory, config] = await Promise.all([
-			selected.listProviders({ signal: context.signal }),
-			selected.readConfig({ signal: context.signal })
-		]);
-		if (connection.state !== 'connected' || connection.service !== selected)
-			throw new Error('The agent connection was closed.');
-		const model =
-			typeof config.model === 'object' && config.model !== null
-				? (config.model as Record<string, unknown>)
-				: undefined;
-		let selectedModel: ProviderSettings['currentModel'];
-		if (typeof config.model === 'string') {
-			const separator = config.model.indexOf('/');
-			if (separator > 0 && separator < config.model.length - 1)
-				selectedModel = {
-					provider: config.model.slice(0, separator),
-					model: config.model.slice(separator + 1)
-				};
-		} else if (typeof model?.providerID === 'string' && typeof model.model === 'string') {
-			selectedModel = { provider: model.providerID, model: model.model };
-		}
-		const fallback = {
-			providers: inventory,
-			...(selectedModel ? { currentModel: selectedModel } : {})
-		};
-		observe(fallback);
-		try {
-			// Reuse this bound connection; a second bind could clear it and the
-			// fallback below would then report a stale inventory as current.
-			return await listProviderSettings(assertCurrent(context).management.settings, {
-				signal: context.signal
-			});
-		} catch {
-			context.signal?.throwIfAborted();
-			return fallback;
-		}
-	}
-	async function management(context: RequestContext, writing = true) {
-		await bound(context, writing);
-		return assertCurrent(context).management;
-	}
-	/** Fail rather than report a result from a connection replaced mid-operation. */
-	function sameConnection<I, O>(
-		run: (input: I, context: RequestContext) => Promise<O>
-	): (input: I, context: RequestContext) => Promise<O> {
-		return async (input, context) => {
-			const selected = assertCurrent(context);
-			const result = await run(input, context);
-			if (connection === selected) return result;
-			// Drop any attempt or verification recorded against the replaced route.
-			services.reset();
-			throw new Error('The agent connection was closed.');
-		};
+		// An idle app scales to zero; the first request wakes it.
+		await opened.service.waitForReady({
+			timeoutMs: options.readinessTimeoutMs ?? 300_000,
+			signal: context.signal
+		});
+		return opened;
 	}
 	const agent: Partial<AgentOperations> = {
-		browserLink: connected(async (_input, context) =>
-			(await bound(context, false)).browserLink({ signal: context.signal })
+		browserLink: supportedOperation(async (_input, context) =>
+			(await connect(context)).service.browserLink({ signal: context.signal })
 		),
-		connect: supportedOperation(
-			async (input, context) => {
-				if (isClosed())
-					throw new Error('This instance session is closed. Open the instance again.');
-				context.signal?.throwIfAborted();
-				const snapshot = await options.inspectHost();
-				if (isClosed())
-					throw new Error('This instance session is closed. Open the instance again.');
-				context.signal?.throwIfAborted();
-				const selected = runtime(snapshot, false);
-				const resolved = options.resolveAccess
-					? await options.resolveAccess()
-					: { endpoint: snapshot.clientUrl, username: 'opencode' };
-				context.signal?.throwIfAborted();
-				if (isClosed())
-					throw new Error('This instance session is closed. Open the instance again.');
-				if (!resolved.endpoint)
-					throw new Error('No reachable native OpenCode HTTPS address is configured.');
-				const password = input.password || ('password' in resolved ? resolved.password : undefined);
-				if (!password)
-					throw new Error(
-						'Enter this agent’s native OpenCode password. Azure sign-in is a separate credential.'
-					);
-				clearConnection('Connecting to the selected native agent.', 'connecting');
-				const pendingRoute = new AbortController();
-				connection = { state: 'connecting', route: pendingRoute };
-				const pending = createHttpsNativeAgentService({
-					endpoint: resolved.endpoint,
-					username: resolved.username,
-					password,
-					signal: pendingRoute.signal,
-					fetch: options.fetch
-				});
-				try {
-					await pending.waitForReady({
-						timeoutMs: options.readinessTimeoutMs ?? 300_000,
-						signal: context.signal
-					});
-				} catch (error) {
-					if (connection.state === 'connecting' && connection.route === pendingRoute) {
-						clearConnection(
-							'Native OpenCode connection could not be established. Check its address and password.'
-						);
-					}
-					throw error;
-				}
-				if (connection.state !== 'connecting' || connection.route !== pendingRoute)
-					throw new Error('This agent connection was closed or replaced.');
-				connection = {
-					state: 'connected',
-					service: pending,
-					management: createNativeManagement(
-						httpsNativeAgentAccess({
-							endpoint: resolved.endpoint,
-							username: resolved.username,
-							password
-						}),
-						pending,
-						{ fetch: options.fetch, webSocket: options.webSocket, signal: pendingRoute.signal }
-					),
-					route: pendingRoute,
-					runtime: selected
-				};
-				access = known({ endpoint: resolved.endpoint, username: resolved.username });
-				return { endpoint: resolved.endpoint, username: resolved.username };
-			},
-			undefined,
-			{
-				requiresPassword: !options.resolveAccess,
-				acceptsPassword: true,
-				acquireClients: ['opencode']
-			}
+		providers: supportedOperation((_input, context) => services.providers(context)),
+		modelInventory: supportedOperation(
+			async (_input, context) => (await services.providers(context)).providers
 		),
-		providers: connected(async (_input, context) => providers(context)),
-		modelInventory: connected(async (_input, context) => (await providers(context)).providers),
-		setKey: connected(sameConnection((input, context) => services.setKey(input, context))),
-		removeProvider: connected(
-			sameConnection(async (input, context) => observe(await services.remove(input, context)))
-		),
-		oauthStart: connected(sameConnection((input, context) => services.oauthStart(input, context))),
-		oauthFinish: connected(
-			sameConnection((input, context) => services.oauthFinish(input, context))
-		),
-		readiness: connected(async (input, context) => {
-			const result = await sameConnection(services.readiness.bind(services))(input, context);
-			readiness = known({ ready: result.ok, ...(!result.ok ? { detail: result.error } : {}) });
-			return result;
-		}),
-		selectModel: connected(
-			sameConnection(async (input, context) => observe(await services.use(input, context)))
-		),
-		saveEndpoint: connected(
-			sameConnection(async (input, context) => observe(await services.endpoint(input, context)))
-		),
-		discoverModels: connected(sameConnection((input, context) => services.models(input, context))),
-		remote: connected(async (input, context) => {
+		setKey: supportedOperation((input, context) => services.setKey(input, context)),
+		removeProvider: supportedOperation((input, context) => services.remove(input, context)),
+		oauthStart: supportedOperation((input, context) => services.oauthStart(input, context)),
+		oauthFinish: supportedOperation((input, context) => services.oauthFinish(input, context)),
+		readiness: supportedOperation((input, context) => services.readiness(input, context)),
+		selectModel: supportedOperation((input, context) => services.use(input, context)),
+		saveEndpoint: supportedOperation((input, context) => services.endpoint(input, context)),
+		discoverModels: supportedOperation((input, context) => services.models(input, context)),
+		remote: supportedOperation(async (input, context) => {
 			if (!['claude', 'codex'].includes(input.tool)) throw new Error('Choose claude or codex.');
 			if (input.action === 'disable')
 				throw new Error(
 					'Change native worker startup in deployment settings and apply it explicitly. Cancelling sign-in never changes startup intent.'
 				);
 			if (input.action === 'connection') {
-				const selected = await management(context, false);
+				const selected = (await connect(context)).management;
 				const settings = await selected.remoteSettings();
 				if (!settings[input.tool])
 					throw new Error('Enable the worker in deployment settings first.');
@@ -355,7 +109,6 @@ export function httpsAgentBindings(options: Options): Pick<
 					remote.startup?.abort();
 					await remote.session?.cancel();
 				} else if (input.action === 'input') {
-					await management(context, false);
 					if (
 						input.input === undefined ||
 						input.input.length > 2_048 ||
@@ -373,7 +126,7 @@ export function httpsAgentBindings(options: Options): Pick<
 				throw new Error('Confirm trusted native access; it bypasses Guardian.');
 			if (remote?.progress.running)
 				throw new Error('Finish or cancel the existing native setup first.');
-			const selected = await management(context);
+			const selected = (await connect(context)).management;
 			const settings = await selected.remoteSettings();
 			const sandbox = input.sandbox ?? settings.sandbox;
 			if (!['read-only', 'workspace-write', 'danger-full-access'].includes(sandbox))
@@ -462,22 +215,20 @@ export function httpsAgentBindings(options: Options): Pick<
 	};
 	return {
 		agent,
-		recoveryStatus: connected(async (_input, context) =>
-			(await management(context)).recoveryStatus()
+		recoveryStatus: supportedOperation(async (_input, context) =>
+			(await connect(context)).management.recoveryStatus()
 		),
 		recoveryInspect: options.recoveryEnvironment
-			? connected(async (_input, context) =>
-					(await management(context)).recoveryInspect(await options.recoveryEnvironment!())
+			? supportedOperation(async (_input, context) =>
+					(await connect(context)).management.recoveryInspect(await options.recoveryEnvironment!())
 				)
 			: unsupportedOperation(
 					'Native coverage inspection requires the selected deployment’s recovery configuration.'
 				),
 		busy: () => remote?.progress.running === true,
-		inspectApplication: async () => ({ agent: { access, account, models, readiness } }),
 		async close() {
-			clearConnection('The native agent connection is closed.');
 			services.close();
-			connection = { state: 'closed' };
+			lifetime.abort(new Error('This instance session is closed. Open the instance again.'));
 		}
 	};
 }

@@ -1,4 +1,4 @@
-import type { RestartStatus } from '../control-plane/runtime-revision.js';
+import type { RestartStatus } from '../control-plane/restart-status.js';
 import type { StackConfig } from '../control-plane/stack-config.js';
 import type { GuardianPolicy } from '../control-plane/stack-config.js';
 import type { BackupManifest } from '../control-plane/backup.js';
@@ -87,18 +87,10 @@ export type RequestContext = {
 };
 
 export type AppClient = 'opencode' | 'mcp' | 'claude';
-export type OperationInputMetadata = {
-	acceptsPassword?: boolean;
-	requiresPassword?: boolean;
-	/** Client routes this explicit connection operation can acquire. */
-	acquireClients?: readonly AppClient[];
-};
-
 export type Operation<Input, Output> =
 	| { support: 'unsupported'; reason: string }
 	| {
 			support: 'supported';
-			input?: OperationInputMetadata;
 			readonly effect?: HostingActionEffect;
 			availability(): Availability;
 			invoke(input: Input, context: RequestContext): Promise<Output>;
@@ -109,7 +101,6 @@ export type OperationDescription =
 	| {
 			support: 'supported';
 			availability: Availability;
-			input?: OperationInputMetadata;
 			effect?: HostingActionEffect;
 	  };
 
@@ -148,13 +139,6 @@ export type DockerInstanceSubview = {
 /** Installation is distinct from deployment status and native-agent readiness. */
 export type InstanceLifecycle = 'not-installed' | 'setup-incomplete' | 'ready' | 'deployed';
 
-export type AgentObservations = {
-	access: Observation<{ endpoint: string; username?: string }>;
-	account: Observation<{ signedIn: boolean }>;
-	models: Observation<{ provider?: string; model?: string }>;
-	readiness: Observation<{ ready: boolean; detail?: string }>;
-};
-
 export type AppConfiguration = {
 	credentials: Record<string, { policy: GuardianPolicy }>;
 	portalMappings: Record<string, { default: string; users: Record<string, string> }>;
@@ -171,6 +155,8 @@ export type AppConnection = {
 	username?: string;
 	credential?: string;
 	extension?: string;
+	/** The address works only while this session is open. */
+	sessionBound?: true;
 	note: string;
 };
 export type AppConnections = {
@@ -195,7 +181,6 @@ export type InstanceSnapshot = {
 	services: Observation<ServiceInventory>;
 	operations: Record<string, OperationDescription>;
 	pendingChanges: Observation<{ pending: boolean; detail?: string }>;
-	agent: AgentObservations;
 	apps: AppObservations;
 	data: DataObservations;
 	docker?: DockerInstanceSubview;
@@ -236,13 +221,8 @@ export type LifecycleOutcome =
 
 /** Stage-one slots are intentionally narrow; later services fill them one at a time. */
 export type AgentOperations = {
-	/** Acquire a native one-use link on the selected browser-reachable route. */
+	/** A native one-use sign-in link. */
 	browserLink: Operation<void, { url: string }>;
-	/** `sessionBound` means the returned endpoint depends on this open session. */
-	connect: Operation<
-		{ password?: string },
-		{ endpoint: string; username?: string; sessionBound?: true }
-	>;
 	providers: Operation<void, ProviderSettings>;
 	setKey: Operation<{ provider: string; key: string }, void>;
 	saveEndpoint: Operation<ProviderEndpointInput, ProviderSettings>;
@@ -377,7 +357,6 @@ export type InstanceOperations = {
 
 /** One passive, target-bound read of optional application state. */
 export type ApplicationObservations = {
-	agent: Partial<AgentObservations>;
 	apps: AppObservations;
 	data: DataObservations;
 	lifecycle: Observation<InstanceLifecycle>;
@@ -415,8 +394,7 @@ export function operationDescription<Input, Output>(
 	return {
 		support: 'supported',
 		availability: operation.availability(),
-		...(operation.effect ? { effect: operation.effect } : {}),
-		...(operation.input ? { input: operation.input } : {})
+		...(operation.effect ? { effect: operation.effect } : {})
 	};
 }
 
@@ -438,8 +416,7 @@ export function unsupportedOperation<Input, Output>(reason: string): Operation<I
 
 export function supportedOperation<Input, Output>(
 	invoke: (input: Input, context: RequestContext) => Promise<Output>,
-	availability: () => Availability = () => ({ state: 'ready' }),
-	input?: OperationInputMetadata
+	availability: () => Availability = () => ({ state: 'ready' })
 ): Extract<Operation<Input, Output>, { support: 'supported' }> {
-	return { support: 'supported', availability, invoke, ...(input ? { input } : {}) };
+	return { support: 'supported', availability, invoke };
 }

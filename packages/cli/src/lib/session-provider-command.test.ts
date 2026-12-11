@@ -13,8 +13,6 @@ import { runSessionProviderCommand } from './session-provider-command.js';
 
 function fixture() {
 	const root = mkdtempSync(join(tmpdir(), 'fhold-provider-command-'));
-	const password = join(root, 'password');
-	writeFileSync(password, 'synthetic-native-password\n', { mode: 0o600 });
 	const key = join(root, 'key');
 	writeFileSync(key, 'synthetic-provider-key\n', { mode: 0o600 });
 	const calls: unknown[] = [],
@@ -33,14 +31,6 @@ function fixture() {
 		warnings: []
 	});
 	const agent: Partial<AgentOperations> = {
-		connect: supportedOperation(
-			async (input) => {
-				calls.push(['connect', input]);
-				return { endpoint: 'https://agent.example.test' };
-			},
-			undefined,
-			{ requiresPassword: true }
-		),
 		providers: supportedOperation(async () => ({
 			providers: [
 				{
@@ -87,7 +77,6 @@ function fixture() {
 	});
 	return {
 		session,
-		password,
 		key,
 		calls,
 		output,
@@ -100,16 +89,13 @@ function fixture() {
 			)
 	};
 }
-test('native account commands require explicit access and never print private inputs', async () => {
+test('native account commands never print private inputs', async () => {
 	const f = fixture();
 	f.session.inspect = async () => {
 		throw new Error('A caller must not need a status warm-up.');
 	};
-	await expect(f.run(['list'])).rejects.toThrow('--password-file');
-	expect(f.calls).toEqual([]);
-	await f.run(['key', 'example', '--password-file', f.password, '--key-file', f.key]);
+	await f.run(['key', 'example', '--key-file', f.key]);
 	expect(f.calls).toEqual([
-		['connect', { password: 'synthetic-native-password' }],
 		['key', { provider: 'example', key: 'synthetic-provider-key' }]
 	]);
 	expect(f.output.join('\n')).not.toContain('synthetic-');
@@ -117,8 +103,8 @@ test('native account commands require explicit access and never print private in
 });
 test('OAuth stays in one selected session and preserves the whole code', async () => {
 	const f = fixture();
-	await f.run(['login', 'example', '--password-file', f.password]);
-	expect(f.calls.slice(1)).toEqual([
+	await f.run(['login', 'example']);
+	expect(f.calls).toEqual([
 		['start', { provider: 'example', method: 2 }],
 		['finish', { provider: 'example', method: 2, code: 'code#state' }]
 	]);
@@ -128,10 +114,10 @@ test('OAuth stays in one selected session and preserves the whole code', async (
 test('a sign-in method can be chosen by its index or its label', async () => {
 	for (const method of ['2', 'Sign in']) {
 		const f = fixture();
-		await f.run(['login', 'example', '--method', method, '--password-file', f.password]);
-		expect(f.calls[1]).toEqual(['start', { provider: 'example', method: 2 }]);
+		await f.run(['login', 'example', '--method', method]);
+		expect(f.calls[0]).toEqual(['start', { provider: 'example', method: 2 }]);
 		await expect(
-			f.run(['login', 'example', '--method', 'missing', '--password-file', f.password])
+			f.run(['login', 'example', '--method', 'missing'])
 		).rejects.toThrow('--method <index|label>');
 		await f.session.close();
 	}
@@ -141,8 +127,7 @@ test('invalid inputs do not wake or mutate the selected agent', async () => {
 	for (const args of [
 		['list', 'unexpected'],
 		['key', 'example'],
-		['test', '--model', 'missing-provider'],
-		['key', 'example', '--password-file', '-', '--key-file', '-']
+		['test', '--model', 'missing-provider']
 	])
 		await expect(f.run(args)).rejects.toThrow();
 	expect(f.calls).toEqual([]);

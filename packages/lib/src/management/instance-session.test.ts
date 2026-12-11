@@ -245,8 +245,27 @@ test('failed service inspection is unavailable, not a known empty service invent
 	});
 });
 
-test('passive inspection does not invoke an agent operation', async () => {
-	let connected = 0;
+test('a cloud address is reported as an ordinary OpenCode connection', async () => {
+	const session = composeInstanceSession({
+		ref,
+		inspectHost: async () => ({ ...hosting, clientUrl: 'https://agent.example' }),
+		host: {
+			inspect: supportedOperation(async () => hosting),
+			start: unsupportedOperation('No lifecycle.'),
+			stop: unsupportedOperation('No lifecycle.'),
+			restart: unsupportedOperation('No lifecycle.'),
+			logs: supportedOperation(async () => ''),
+			console: unsupportedOperation('No console.')
+		}
+	});
+	expect((await session.inspect()).apps.connections).toMatchObject({
+		state: 'known',
+		value: { opencode: { url: 'https://agent.example', username: 'opencode' } }
+	});
+});
+
+test('status does not invoke an agent operation', async () => {
+	let invoked = 0;
 	const session = composeInstanceSession({
 		ref,
 		inspectHost: async () => hosting,
@@ -259,21 +278,20 @@ test('passive inspection does not invoke an agent operation', async () => {
 			console: unsupportedOperation('No console.')
 		},
 		agent: {
-			connect: supportedOperation(async () => {
-				connected += 1;
-				return { endpoint: 'https://agent.example' };
+			browserLink: supportedOperation(async () => {
+				invoked += 1;
+				return { url: 'https://agent.example' };
 			})
 		}
 	});
 	await session.inspect();
-	expect(connected).toBe(0);
-	await session.agent.connect.invoke({}, {});
-	expect(connected).toBe(1);
+	expect(invoked).toBe(0);
+	await session.agent.browserLink.invoke(undefined, {});
+	expect(invoked).toBe(1);
 });
 
-test('published addresses are not acquired access and SSH links retain only an explicit private forward', async () => {
-	let origin = 'http://127.0.0.1:4096';
-	let calls = 0;
+test('client links follow the current addresses without private values', async () => {
+	let origin = 'http://127.0.0.1:54321';
 	const managed = (url: string): ManagedSnapshot => ({
 		phase: 'ready',
 		homeDir: '/synthetic/home',
@@ -302,41 +320,23 @@ test('published addresses are not acquired access and SSH links retain only an e
 		}
 	});
 	const manager: InstanceManagement = {
-		call: async () => {
-			calls++;
-			return managed('http://127.0.0.1:54321') as never;
-		},
+		call: async () => managed(origin) as never,
 		busy: () => false,
 		close: async () => {}
 	};
-	const bindings = rpcManagementBindings(manager, {
-		passiveSnapshot: async () => managed(origin),
-		acquireSnapshot: async () => {
-			calls++;
-			return managed('http://127.0.0.1:54321');
-		}
-	});
+	const bindings = rpcManagementBindings(manager);
 	const inspect = bindings.inspectApplication!;
-	expect((await inspect()).agent.access).toMatchObject({ state: 'not-inspected' });
-	expect((await inspect()).apps.connections).toMatchObject({ state: 'not-inspected' });
-	expect(calls).toBe(0);
-	const connect = bindings.agent!.connect!;
-	if (connect.support !== 'supported') throw new Error('fixture');
-	await connect.invoke({}, {});
 	const snapshot = await inspect();
-	expect(snapshot.agent.access).toMatchObject({
-		state: 'known',
-		value: { endpoint: 'http://127.0.0.1:54321' }
-	});
 	expect(snapshot.apps.connections).toMatchObject({
 		state: 'known',
 		value: { mcp: { url: 'http://127.0.0.1:54321/mcp' } }
 	});
 	expect(JSON.stringify(snapshot.apps.connections)).not.toContain('must-not-leak');
 	expect(JSON.stringify(snapshot.apps.connections)).not.toContain('/private/');
-	origin = 'http://127.0.0.1:4097';
-	expect((await inspect()).agent.access).toMatchObject({ state: 'not-inspected' });
-	expect(calls).toBe(1);
+	origin = '';
+	expect((await inspect()).apps.connections).toMatchObject({
+		value: { mcp: { url: '/mcp' } }
+	});
 	await bindings.close!();
 });
 

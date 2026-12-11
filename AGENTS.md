@@ -86,8 +86,8 @@ running processes, mocked tests and source scans are not live readiness.
   or isolated work, out of Assistant, and never add fhold policy inside it.
 - Compose host, agent, app and data ports in `hosting/provider.ts`. CLI/Admin use
   normalized observations and named typed operations; feature views must not
-  branch on host names, fake a cloud StackConfig, acquire access on passive
-  inspection or turn temporary setup cancellation into deployment changes.
+  branch on host names, fake a cloud StackConfig, ask users to connect before
+  using an assistant, wake an idle one for a status check or turn temporary setup cancellation into deployment changes.
 - Host-specific deployment/qualification and external vendor installers are not
   product runtime features. Keep generic transports, runtime contracts, product
   tests and reusable image smokes here.

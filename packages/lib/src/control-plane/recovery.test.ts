@@ -19,7 +19,7 @@ import {
 	recoveryStopGrace
 } from './recovery-config.js';
 import { installHome } from './install.js';
-import { recordAppliedRuntime, restartStatus, runtimeRevision } from './runtime-revision.js';
+import { clearRestartRequired, restartStatus } from './restart-status.js';
 import {
 	recoverySnapshot,
 	runRecoveryOperation,
@@ -108,23 +108,10 @@ describe('managed runtime recovery', () => {
 		const old = JSON.parse(readFileSync(path, 'utf8'));
 		delete old.recovery;
 		writeFileSync(path, JSON.stringify(old));
-		const baseline = runtimeRevision(home);
-		recordAppliedRuntime(home, baseline);
 		const before = readFileSync(path);
 		expect(recoverySnapshot(home).settings.enabled).toBe(false);
 		expect(restartStatus(home).required).toBe(false);
 		expect(readFileSync(path)).toEqual(before);
-		old.recovery = {
-			...recoverySnapshot(home).settings,
-			instanceId: 'different-off-default',
-			intervalSeconds: 90
-		};
-		writeFileSync(path, JSON.stringify(old));
-		expect(runtimeRevision(home)).toBe(baseline);
-		old.recovery.enabled = true;
-		old.recovery.destination = 'azblob://account123/private/agent';
-		writeFileSync(path, JSON.stringify(old));
-		expect(runtimeRevision(home)).not.toBe(baseline);
 	});
 	it('requires the native mixed-storage recovery capability only when recovery is enabled', async () => {
 		const { root } = await fixture();
@@ -192,7 +179,7 @@ describe('managed runtime recovery', () => {
 	});
 	it('saves additive coverage only, derives exact mounts/inputs and retains persistent restart state', async () => {
 		const { home, root } = await fixture();
-		recordAppliedRuntime(home, runtimeRevision(home));
+		clearRestartRequired(home);
 		const current = recoverySnapshot(home);
 		const selection = {
 			version: 1,
@@ -274,7 +261,7 @@ describe('managed runtime recovery', () => {
 			selection: current.selection,
 			baselineDigest: current.digest
 		});
-		recordAppliedRuntime(home, runtimeRevision(home));
+		clearRestartRequired(home);
 		const secret =
 			'DefaultEndpointsProtocol=https;AccountName=account123;AccountKey=synthetic-secret-not-live;EndpointSuffix=core.windows.net';
 		saveRecoveryCredential(home, secret);

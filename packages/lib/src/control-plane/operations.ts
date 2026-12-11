@@ -30,7 +30,7 @@ import {
 } from './portal-credential-store.js';
 import { assertSafePortablePath } from './provider-files.js';
 import { applyHomeSeedSync, preflightHomeSeed } from './seed.js';
-import { rememberRuntimeBeforeChange } from './runtime-revision.js';
+import { requireRestart } from './restart-status.js';
 
 /** All mutations read latest intent only after exclusion is acquired. */
 export function mutateStack<T>(homeDir: string, action: (config: StackConfig) => T): T {
@@ -39,7 +39,6 @@ export function mutateStack<T>(homeDir: string, action: (config: StackConfig) =>
 	return withStackLock(state.dataDir, () => {
 		const result = readStackConfig(state.homeDir);
 		if (!result.ok) throw new Error(result.error);
-		rememberRuntimeBeforeChange(state.homeDir);
 		return action(result.config);
 	});
 }
@@ -168,6 +167,7 @@ export function saveStackIntent(
 		const saved = writeStackConfig(homeDir, config);
 		if (editionChanged) applyHomeSeedSync(homeDir, saved.assistant.edition, true);
 		ensureRuntime(createFholdState(homeDir));
+		if (JSON.stringify(saved) !== JSON.stringify(current)) requireRestart(homeDir);
 		return saved;
 	});
 }
@@ -212,7 +212,7 @@ export function savePortalTokens(
 	const appToken = value.appToken === undefined ? undefined : normalizePortalSecret(value.appToken);
 	if (botToken === undefined && appToken === undefined)
 		throw new Error('At least one portal token is required');
-	return mutateStack(homeDir, () => {
+	return mutateStack(homeDir, (config) => {
 		const paths: string[] = [];
 		// Validate every destination before the first secret write, including all
 		// parent components and dangling symlink leaves.
@@ -238,6 +238,7 @@ export function savePortalTokens(
 			);
 		if (appToken !== undefined)
 			paths.push(writePortalSecret(homeDir, portal, 'slack_app_token', appToken));
+		if (config.portals[portal].enabled) requireRestart(homeDir);
 		return paths;
 	});
 }

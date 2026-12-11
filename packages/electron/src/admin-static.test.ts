@@ -224,7 +224,6 @@ import {
 	instancePresentation,
 	renderInstanceCapabilities,
 	renderInstanceDetails,
-	renderPlatformAccess,
 	selectedLogOptions
 // @ts-expect-error: untyped JavaScript module.
 } from '../admin/instance-presentation.js';
@@ -539,7 +538,6 @@ function normalizedSnapshot({
 			'host.logs': supported(),
 			'host.console': supported(),
 			'agent.providers': supported(),
-			'agent.connect': unsupported(),
 			'agent.remote': supported(),
 			'agent.codexRecall': supported(),
 			'apps.credentials.create': supported(),
@@ -668,44 +666,6 @@ afterEach(() => {
 });
 
 describe('Admin static security boundary', () => {
-	it('offers a private password fallback when automatic credential resolution is unavailable and preserves Connect setup', async () => {
-		const snapshot = normalizedSnapshot({
-			ref: { kind: 'azure-container-apps', connectionId: 'cloud', resourceId: '/resource/agent' },
-			lifecycle: 'deployed',
-			services: []
-		});
-		snapshot.operations['agent.connect'] = {
-			...supported(),
-			input: { acceptsPassword: true, requiresPassword: false }
-		};
-		state.currentSnapshot = snapshot;
-		state.awaitingSetupFinish = true;
-		const inputs: unknown[] = [];
-		state.api = {
-			snapshot: async () => snapshot,
-			operation: operations({
-				'agent.connect': async (input: { password?: string }) => {
-					inputs.push(input);
-					expect(control('native-agent-password').value).toBe('');
-					if (!input.password)
-						throw new Error('Azure cannot read this native secret. Enter the OpenCode password.');
-					return { endpoint: 'https://private.example.test', username: 'custom-user' };
-				}
-			})
-		};
-		renderConnectionDetails(snapshot);
-		bindConnectionsEvents();
-		expect(control('native-agent-password-field').hidden).toBe(false);
-		await control('provider-connect-agent').listeners.get('click')?.({});
-		expect(control('native-agent-password').focused).toBe(true);
-		expect(control('native-agent-connect').hidden).toBe(false);
-		control('native-agent-password').value = 'private-test-password';
-		await control('connect-native-agent').listeners.get('click')?.({});
-		expect(inputs).toEqual([{}, { password: 'private-test-password' }]);
-		expect(control('native-agent-password').value).toBe('');
-		expect(state.awaitingSetupFinish).toBe(true);
-		expect(state.currentView).toBe('provider');
-	});
 	function cloudSetup() {
 		state.installConnection = { id: 'cloud', kind: 'azure-container-apps', label: 'Cloud' };
 		state.installOptions = {
@@ -925,17 +885,7 @@ describe('Admin static security boundary', () => {
 			})
 		);
 	});
-	it('uses the observed native username and only unwraps known observations', () => {
-		const snapshot = normalizedSnapshot({
-			ref: { kind: 'ssh-docker', connectionId: 'remote', remoteHome: '/agent' },
-			lifecycle: 'deployed'
-		});
-		renderPlatformAccess({
-			...snapshot,
-			agent: { ...snapshot.agent, access: known({ username: 'sam@example.test' }) }
-		});
-		expect(control('direct-username').textContent).toBe('sam@example.test');
-		expect(html).toContain('id="direct-username">Not reported</code>');
+	it('only unwraps known observations', () => {
 		expect(observationValue(known('known value'))).toBe('known value');
 		expect(observationValue({ state: 'unavailable', reason: 'Offline' })).toBeUndefined();
 	});
@@ -1021,29 +971,6 @@ describe('Admin static security boundary', () => {
 			await control(id).listeners.get('click')?.({ preventDefault() {} });
 		}
 		expect(opened).toBe(3);
-		expect(control('direct-password').value).toBe('');
-	});
-	it('takes an unconnected HTTPS agent to native sign-in instead of opening an unauthenticated browser', async () => {
-		state.currentSnapshot = normalizedSnapshot({
-			lifecycle: 'deployed',
-			operations: {
-				'agent.connect': { ...supported(), input: { requiresPassword: true } },
-				'agent.browserLink': {
-					support: 'supported',
-					availability: { state: 'unavailable', reason: 'Connect first.' }
-				}
-			}
-		});
-		let opened = false;
-		state.api = {
-			openOpenCode: async () => {
-				opened = true;
-			}
-		};
-		bindConnectionsEvents();
-		await control('overview-opencode-link').listeners.get('click')?.({ preventDefault() {} });
-		expect(opened).toBe(false);
-		expect(control('notice-message').textContent).toContain('Enter the OpenCode password');
 	});
 	it('keeps remote status failures in the selected remote view, with no local fallback', async () => {
 		state.currentSnapshot = normalizedSnapshot({
@@ -1090,7 +1017,6 @@ describe('Admin static security boundary', () => {
 		expect(control('log-revision').value).toBe('two');
 		expect(control('log-container').value).toBe('assistant');
 		expect(control('deployment-revisions').textContent).toContain('unknown replica(s)');
-		expect(control('provider-access-title').textContent).toBe('AI settings unavailable');
 		expect(control('instance-client-guidance').textContent).toBe(
 			'Explicit open may wake the agent'
 		);
@@ -1099,7 +1025,6 @@ describe('Admin static security boundary', () => {
 		const config = defaultStackConfig();
 		const snapshot = normalizedSnapshot({ config });
 		state.currentSnapshot = snapshot;
-		snapshot.agent.access = known({ endpoint: 'http://127.0.0.1' });
 		state.providersLoaded = true;
 		renderInstanceCapabilities(snapshot);
 		renderProviderAvailability();
@@ -1112,7 +1037,6 @@ describe('Admin static security boundary', () => {
 			lifecycle: 'deployed',
 			operations: { 'agent.providers': supported() }
 		});
-		managed.agent.access = known({ endpoint: 'https://agent.example' });
 		state.currentSnapshot = managed;
 		renderInstanceCapabilities(managed);
 		renderProviderAvailability();
@@ -1895,7 +1819,6 @@ describe('Admin static security boundary', () => {
 
 	it('keeps account selection explicit and hides a redundant single sign-in method', () => {
 		state.currentSnapshot = normalizedSnapshot();
-		state.currentSnapshot.agent.access = known({ endpoint: 'http://127.0.0.1' });
 		renderProviders({
 			providers: [
 				{
@@ -1938,7 +1861,6 @@ describe('Admin static security boundary', () => {
 
 	it('preserves setup verification while discovering the newly installed assistant’s model', async () => {
 		state.currentSnapshot = normalizedSnapshot({ lifecycle: 'deployed' });
-		state.currentSnapshot.agent.access = known({ endpoint: 'http://127.0.0.1' });
 		state.awaitingSetupFinish = true;
 		state.providerHome = undefined;
 		state.api = {
@@ -1966,7 +1888,6 @@ describe('Admin static security boundary', () => {
 
 	it('reports provider transport failures as actionable guidance without raw JSON', async () => {
 		state.currentSnapshot = normalizedSnapshot();
-		state.currentSnapshot.agent.access = known({ endpoint: 'http://127.0.0.1' });
 		state.api = {
 			operation: operations({
 				'agent.providers': async () => {
@@ -2310,7 +2231,6 @@ describe('Admin static security boundary', () => {
 			'discord-bot-token',
 			'slack-bot-token',
 			'slack-app-token',
-			'direct-password',
 			'remote-answer',
 			'runtime-recovery-connection-string'
 		]) {
@@ -3155,14 +3075,13 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('runtime-status-detail').hidden).toBe(true);
 		expect(control('notice-message').textContent).toBe('Unsaved setting needs attention');
 	});
-	it('updates status without overwriting app drafts, configuration baseline, transient passwords or explicit hook review', async () => {
+	it('updates status without overwriting app drafts, configuration baseline or explicit hook review', async () => {
 		const snapshot = runtimeSnapshot();
 		render(snapshot);
 		state.currentSnapshot = snapshot;
 		state.currentConfig = snapshot.docker!.config;
 		state.dirtyForms.add('opencode-network-form');
 		control('assistant-port').value = '3910';
-		control('direct-password').value = 'transient-password';
 		control('codex-recall-status').textContent = 'Managed · ready';
 		state.api = {
 			snapshot: async () => ({
@@ -3176,7 +3095,6 @@ describe('Admin instance picker and automatic status', () => {
 		};
 		await refreshVisibleStatus();
 		expect(control('assistant-port').value).toBe('3910');
-		expect(control('direct-password').value).toBe('transient-password');
 		expect(control('codex-recall-status').textContent).toBe('Managed · ready');
 		expect(state.currentConfig).toBe(snapshot.docker!.config);
 		expect(control('runtime-pending-note').hidden).toBe(false);
@@ -3253,10 +3171,9 @@ describe('Admin instance picker and automatic status', () => {
 		expect(calls).toBe(2);
 		expect(state.snapshotPromise).toBeUndefined();
 	});
-	it('discovers providers after an externally started Assistant becomes healthy without needing Refresh', async () => {
+	it('does not contact the agent from automatic status checks', async () => {
 		const snapshot = runtimeSnapshot();
 		state.currentSnapshot = { ...snapshot, lifecycle: known('setup-incomplete') };
-		render(state.currentSnapshot);
 		let discoveries = 0;
 		state.api = {
 			snapshot: async () => ({
@@ -4435,7 +4352,6 @@ describe('Admin renderer behavior', () => {
 
 	it('treats failed readiness and thrown errors as persistent accessible failures', async () => {
 		state.currentSnapshot = normalizedSnapshot();
-		state.currentSnapshot.agent.access = known({ endpoint: 'http://127.0.0.1' });
 		renderProviders({
 			providers: [
 				{
@@ -4472,6 +4388,7 @@ describe('Admin renderer behavior', () => {
 		const ready = new Control();
 		selector('.setup-only', setup);
 		selector('.ready-only', ready);
+		state.api = { operation: operations({ 'agent.providers': async () => ({ providers: [] }) }) };
 		renderPhase('not-installed');
 		expect(control('install-section').hidden).toBe(false);
 		expect(control('app-shell').hidden).toBe(true);

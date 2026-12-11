@@ -8,10 +8,8 @@ import type {
 } from './types.js';
 import {
 	operationDescription,
-	invokeOperation,
 	supportedOperation,
 	unsupportedOperation,
-	type AgentObservations,
 	type AgentOperations,
 	type ApplicationObservations,
 	type AppConnections,
@@ -29,12 +27,6 @@ import {
 } from './contracts.js';
 export type { ApplicationObservations, InstanceSessionBindings } from './contracts.js';
 
-const NOT_INSPECTED_AGENT: AgentObservations = {
-	access: { state: 'not-inspected', reason: 'Connect to inspect native agent access.' },
-	account: { state: 'not-inspected', reason: 'Connect to inspect native account state.' },
-	models: { state: 'not-inspected', reason: 'Connect to inspect native models.' },
-	readiness: { state: 'not-inspected', reason: 'Run a requested readiness test.' }
-};
 const NOT_INSPECTED_DATA: DataObservations = {
 	recovery: {
 		state: 'not-inspected',
@@ -49,7 +41,7 @@ const NOT_INSPECTED_APPS: AppObservations = {
 	},
 	connections: {
 		state: 'not-inspected',
-		reason: 'Connect to inspect reachable client links.'
+		reason: 'Client links are not reported for this instance.'
 	},
 	status: {
 		state: 'not-inspected',
@@ -57,14 +49,6 @@ const NOT_INSPECTED_APPS: AppObservations = {
 	}
 };
 
-function unavailableAgent(): Partial<AgentObservations> {
-	return {
-		access: { state: 'unavailable', reason: 'Native agent access could not be inspected.' },
-		account: { state: 'unavailable', reason: 'Native account state could not be inspected.' },
-		models: { state: 'unavailable', reason: 'Native models could not be inspected.' },
-		readiness: { state: 'unavailable', reason: 'Native readiness could not be inspected.' }
-	};
-}
 function unavailableApps(): AppObservations {
 	return {
 		config: { state: 'unavailable', reason: 'App configuration could not be inspected.' },
@@ -146,13 +130,12 @@ function optionalObservation<T>(value: T | undefined, reason: string): Observati
 
 /**
  * Composes existing host operations with independently optional app services.
- * Calling inspect never opens an agent route; explicit agent operations own that.
+ * Calling inspect never contacts an agent; agent operations own that.
  */
 export function composeInstanceSession(bindings: InstanceSessionBindings): ComposedInstanceSession {
 	const agentUnavailable = 'Native agent access is not configured for this instance.';
 	const agent: AgentOperations = {
 		browserLink: bindings.agent?.browserLink ?? unsupportedOperation(agentUnavailable),
-		connect: bindings.agent?.connect ?? unsupportedOperation(agentUnavailable),
 		providers: bindings.agent?.providers ?? unsupportedOperation(agentUnavailable),
 		setKey: bindings.agent?.setKey ?? unsupportedOperation(agentUnavailable),
 		saveEndpoint: bindings.agent?.saveEndpoint ?? unsupportedOperation(agentUnavailable),
@@ -226,10 +209,20 @@ export function composeInstanceSession(bindings: InstanceSessionBindings): Compo
 				applicationFailure = error;
 			}
 			const unavailable = applicationFailure !== undefined;
-			const inspectedAgent = unavailable ? unavailableAgent() : (application.agent ?? {});
 			const inspectedApps = unavailable
 				? unavailableApps()
-				: (application.apps ?? NOT_INSPECTED_APPS);
+				: (application.apps ?? {
+						...NOT_INSPECTED_APPS,
+						...(host.clientUrl
+							? {
+									connections: {
+										state: 'known' as const,
+										value: { opencode: { url: host.clientUrl, username: 'opencode', note: '' } },
+										observedAt
+									}
+								}
+							: {})
+					});
 			const inspectedData = unavailable
 				? unavailableData()
 				: (application.data ?? NOT_INSPECTED_DATA);
@@ -264,7 +257,6 @@ export function composeInstanceSession(bindings: InstanceSessionBindings): Compo
 						: undefined,
 					'No deployment-change observation is available for this provider.'
 				),
-				agent: { ...NOT_INSPECTED_AGENT, ...inspectedAgent },
 				apps: inspectedApps,
 				data: inspectedData,
 				...(docker ? { docker } : {})
@@ -280,30 +272,12 @@ export function composeInstanceSession(bindings: InstanceSessionBindings): Compo
  * the same handler table; SSH carries `{operation, input, context}` over stdin.
  */
 export function rpcManagementBindings(
-	manager: InstanceManagement,
-	options: {
-		passiveSnapshot?: () => Promise<ManagedSnapshot>;
-		acquireSnapshot?: () => Promise<ManagedSnapshot>;
-	} = {}
+	manager: InstanceManagement
 ): Pick<
 	InstanceSessionBindings,
 	'agent' | 'apps' | 'data' | 'docker' | 'inspectApplication' | 'busy' | 'close'
 > {
-	let acquired: AppConnections | undefined;
 	const lifetime = new AbortController();
-	// An acquired route belongs to the source addresses from which it was
-	// created. If a later passive observation changes them, drop the route.
-	let acquiredSource: string | undefined;
-	function sourceFingerprint(value: ManagedSnapshot): string {
-		return JSON.stringify(
-			(['opencode', 'mcp', 'claude'] as const).map((name) => {
-				const details = value.connectionDetails?.[name];
-				return details
-					? [name, details.url, details.username, details.credential, details.extension]
-					: [name];
-			})
-		);
-	}
 	function publicConnections(value: ManagedSnapshot): AppConnections {
 		const result: AppConnections = {};
 		for (const name of ['opencode', 'mcp', 'claude'] as const) {
@@ -314,7 +288,8 @@ export function rpcManagementBindings(
 					note: details.note,
 					...(details.username ? { username: details.username } : {}),
 					...(details.credential ? { credential: details.credential } : {}),
-					...(details.extension ? { extension: details.extension } : {})
+					...(details.extension ? { extension: details.extension } : {}),
+					...(details.sessionBound ? { sessionBound: details.sessionBound } : {})
 				};
 		}
 		if (value.connectionError) result.error = value.connectionError;
@@ -329,18 +304,20 @@ export function rpcManagementBindings(
 		});
 	}
 	async function snapshot(): Promise<ManagedSnapshot> {
-		return options.passiveSnapshot ? options.passiveSnapshot() : manager.call('snapshot');
+		return manager.call('snapshot');
 	}
 	const agent: AgentOperations = {
 		browserLink: supportedOperation(async (_input, context) => {
 			lifetime.signal.throwIfAborted();
-			// Reuse the route acquisition that owns SSH forwards. Never put the
-			// password in a browser URL or a public snapshot.
-			const route = await invokeOperation(agent.connect, {}, context);
+			// Never put the password in a browser URL or a public snapshot.
+			const value = await snapshot();
+			const route = value.connectionDetails?.opencode;
+			if (!route?.url)
+				throw new Error(value.connectionError || 'Start this instance before opening OpenCode.');
 			lifetime.signal.throwIfAborted();
 			const service = createNativeAgentService(
 				{
-					endpoint: route.endpoint,
+					endpoint: route.url,
 					authorization: async () => {
 						const { password } = await manager.call('agent.assistantPassword');
 						return `Basic ${Buffer.from(`${route.username || 'opencode'}:${password}`).toString('base64')}`;
@@ -350,28 +327,6 @@ export function rpcManagementBindings(
 			);
 			return service.browserLink({ signal: context.signal });
 		}),
-		connect: supportedOperation(
-			async () => {
-				// This is the explicit route-acquisition action. SSH may now create a
-				// loopback forward; passive inspection intentionally never does.
-				const source = await snapshot();
-				const value = await (options.acquireSnapshot?.() ?? Promise.resolve(source));
-				const details = value.connectionDetails?.opencode;
-				if (!details?.url)
-					throw new Error(
-						value.connectionError || 'Start this instance before connecting to OpenCode.'
-					);
-				acquired = publicConnections(value);
-				acquiredSource = sourceFingerprint(source);
-				return {
-					endpoint: details.url,
-					...(details.username ? { username: details.username } : {}),
-					...(options.acquireSnapshot ? { sessionBound: true as const } : {})
-				};
-			},
-			undefined,
-			options.acquireSnapshot ? { acquireClients: ['opencode', 'mcp', 'claude'] } : undefined
-		),
 		providers: operation('agent.providers'),
 		setKey: operation('agent.setKey'),
 		saveEndpoint: operation('agent.saveEndpoint'),
@@ -432,11 +387,7 @@ export function rpcManagementBindings(
 		},
 		inspectApplication: async () => {
 			const value = await snapshot();
-			// Describe whether the acquired route still matches; a query never
-			// disposes or changes connection resources owned by connect/close.
-			const currentRoute = acquiredSource === sourceFingerprint(value) ? acquired : undefined;
-			const connections =
-				currentRoute ?? (options.passiveSnapshot ? undefined : publicConnections(value));
+			const connections = publicConnections(value);
 			const observedAt = new Date().toISOString();
 			const lifecycle: InstanceLifecycle =
 				value.phase === 'not_installed'
@@ -445,25 +396,8 @@ export function rpcManagementBindings(
 						? 'setup-incomplete'
 						: 'ready';
 			return {
-				agent: {
-					access: currentRoute?.opencode?.url
-						? {
-								state: 'known',
-								value: {
-									endpoint: currentRoute.opencode.url,
-									username: currentRoute.opencode.username
-								},
-								observedAt
-							}
-						: { state: 'not-inspected', reason: 'Connect to acquire a native agent route.' }
-				},
 				apps: {
-					connections: connections
-						? { state: 'known', value: connections, observedAt }
-						: {
-								state: 'not-inspected',
-								reason: 'Connect to acquire client links on this computer.'
-							},
+					connections: { state: 'known', value: connections, observedAt },
 					config: {
 						state: 'known',
 						value: {
@@ -509,8 +443,6 @@ export function rpcManagementBindings(
 		busy: () => manager.busy(),
 		close: () => {
 			lifetime.abort();
-			acquired = undefined;
-			acquiredSource = undefined;
 			return manager.close();
 		}
 	};

@@ -179,8 +179,9 @@ CLI and Admin consume one composed instance session with separately typed host,
 agent, app and data operations. Ordinary pages do not branch on hosting provider
 names; individual unavailable operations retain their place and explanation.
 Docker intent is an optional host-owned subview, never a synthetic cloud home.
-Passive status does not acquire forwards or contact/wake an idle native agent.
-Explicit native access and temporary sign-in belong to the selected session;
+Local and remote instances behave the same: nothing asks the user to connect.
+Agent operations reach the agent on first use; status does not wake an idle one.
+Native access and temporary sign-in belong to the selected session;
 closing it releases those resources, never stops a deployment or changes worker
 startup intent. Native model verification remains successful if optional host
 installation completion fails, with the partial result reported separately.
@@ -193,8 +194,8 @@ Host capability negotiation belongs to the adapter, not a caller's preliminary
 status read. A direct operation negotiates its methods/features before dispatch;
 unknown optional capabilities do not become false upgrade requirements. Shared
 native transport and Docker host primitives sit below hosting and management.
-CLI `connect` defaults to MCP consistently and uses advertised route metadata to
-explain an OpenCode-only connection before requesting native credentials.
+CLI `connect` defaults to MCP consistently and explains an OpenCode-only
+connection.
 Native host authentication stays with SSH/Azure. A fixed SSH command receives
 typed JSON and uses the exact bundled content-addressed executable. Discovery reads
 managed Compose labels and bounded root/child/home candidates. Helper preparation
@@ -290,9 +291,8 @@ rename their persisted project identity. Each home has stable independent projec
 intent and saved concrete ports.
 Admin separates saving configuration from applying it. Container-disrupting
 actions require explicit confirmation, with postponement as the default. A
-private, per-home applied-runtime digest records known startup inputs, not
-credentials or agent data. Read-only snapshots report pending changes across
-Admin restarts and instance switches. Only successful healthy activation clears
+per-home flag records that a saved setting is waiting for a restart. It survives
+Admin restarts and instance switches. Files edited by hand do not set it. Only successful healthy activation clears
 the pending state; updates also verify their selected image identities first.
 The existing lifecycle lock and Compose path own application. No background
 service, automatic restart or second configuration store is introduced.
@@ -356,8 +356,7 @@ and the browser session cookie. The long-lived password stays in the management
 process, not the URL, renderer or clipboard. Local Docker and SSH use the selected
 instance's existing credential and route; SSH keeps its existing session-scoped
 forward. HTTPS-hosted agents resolve the selected deployment's native credential
-on explicit access when Azure permissions allow; otherwise they accept private
-native password entry. An unavoidable ARM secret collection stays private to the
+on first use, which needs permission to read the app's secrets. An unavoidable ARM secret collection stays private to the
 management process and only the selected reference is used. Azure login itself
 is not OpenCode login.
 Passive inspection never creates a pairing code. No proxy, new ingress, runtime
@@ -366,7 +365,7 @@ patch, auth bypass or deployment restart is needed.
 Guarded apps present inline Chat only, Read files and Full access choices;
 granting Full access requires explicit confirmation. Normal bot setup hides
 fhold keys entirely and preserves its assigned identity without a credential
-picker. Claude Desktop/MCP explicitly create a connection before showing
+picker. Claude Desktop/MCP create a key before showing
 the key-copy step needed by the external app. The Saved app connections page
 in the App connections group of Apps offers compact permission editing with real Manage
 buttons, not key cards, accounts or a policy matrix. Existing registry IDs, values, defaults and

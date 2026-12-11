@@ -1,5 +1,5 @@
 import { readinessResult } from './model.js';
-import { renderReadiness } from './providers.js';
+import { loadProviders, renderReadiness } from './providers.js';
 import { renderRuntimeControls } from './runtime.js';
 import { refresh, render } from './snapshot.js';
 import { managedFormIds, state, viewMeta } from './state.js';
@@ -359,7 +359,7 @@ export function showView(name, options = {}) {
 	}
 	const meta = viewMeta[name];
 	const overview = name === 'overview' && ready;
-	byId('instance-page-header').hidden = overview;
+	byId('instance-page-header').hidden = overview || name === 'knowledge';
 	if (overview) {
 		setText('overview-name', 'Overview');
 	}
@@ -387,6 +387,7 @@ export function showView(name, options = {}) {
 	// browser or repeatedly retry a failed launch.
 	if (enteringKnowledge && instanceCapability('data.knowledgeUi').supported)
 		void openKnowledgeTask();
+	if (name === 'provider' && lifecycle !== 'not-installed') void loadProviders(false);
 }
 
 async function openKnowledgeTask() {

@@ -23,6 +23,7 @@ import {
 } from './recovery-config.js';
 import { readStackConfig, writeStackConfig } from './stack-config.js';
 import { mutateStack } from './operations.js';
+import { requireRestart } from './restart-status.js';
 import { ensureRuntime, requireInstall } from './state.js';
 import { buildComposeCliArgs, buildComposeOptions } from './compose.js';
 import {
@@ -98,6 +99,7 @@ export function saveRecoverySettings(
 		config.recovery = settings;
 		writeStackConfig(homeDir, config);
 		ensureRuntime(createFholdState(homeDir));
+		requireRestart(homeDir);
 		return recoverySnapshot(homeDir);
 	});
 }
@@ -110,13 +112,14 @@ export function saveRecoveryCredential(homeDir: string, value: unknown): void {
 		/[\r\n\0]/.test(value.trim())
 	)
 		throw new Error('Enter a single-line standard Blob connection string (at most 16 KiB).');
-	mutateStack(homeDir, () => {
+	mutateStack(homeDir, (config) => {
 		assertSafePortablePath(homeDir, 'state/secrets/fhold_recovery_connection_string', true);
 		writeFileAtomic(
 			stateSecretFile(homeDir, 'fhold_recovery_connection_string'),
 			`${value.trim()}\n`,
 			0o600
 		);
+		if (config.recovery.enabled) requireRestart(homeDir);
 	});
 }
 

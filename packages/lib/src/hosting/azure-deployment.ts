@@ -53,6 +53,24 @@ export function azureEnvironment(container: Record<string, unknown>): Record<str
 			.map((item) => [item.name, item.value])
 	);
 }
+/** The secret this app's own settings give the assistant image as its OpenCode password. */
+export function azurePasswordSecret(document: Record<string, unknown>): string | undefined {
+	const objects = (value: unknown) => (Array.isArray(value) ? value.map(azureObject) : []);
+	const container = selectedAzureContainer(document);
+	const inline = objects(container.env).find((item) => item.name === 'OPENCODE_SERVER_PASSWORD');
+	if (inline) return inline.secretRef as string | undefined;
+	const file = azureEnvironment(container).OPENCODE_SERVER_PASSWORD_FILE;
+	const mount = objects(container.volumeMounts).find((item) =>
+		file?.startsWith(`${item.mountPath}/`)
+	);
+	if (!file || !mount) return;
+	const path = file.slice(String(mount.mountPath).length + 1);
+	const volumes = objects(azureObject(azureObject(document.properties).template).volumes);
+	const secrets = objects(
+		volumes.find((item) => item.name === mount.volumeName && item.storageType === 'Secret')?.secrets
+	);
+	return secrets.find((item) => item.path === path)?.secretRef as string | undefined;
+}
 /** Build a merge patch from the freshly read complete native properties, not inventory DTOs. */
 export function azureDeploymentPatch(
 	document: Record<string, unknown>,

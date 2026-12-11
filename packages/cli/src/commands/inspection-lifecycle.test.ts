@@ -19,9 +19,8 @@ import {
 	writeStackConfig
 } from '@fhold/lib';
 import {
-	recordAppliedRuntime,
-	runtimeRevision
-} from '../../../lib/src/control-plane/runtime-revision.js';
+	requireRestart
+} from '../../../lib/src/control-plane/restart-status.js';
 
 const roots: string[] = [];
 const repository = join(import.meta.dir, '../../../..');
@@ -48,13 +47,13 @@ async function fixture(port = 4096) {
 	roots.push(root);
 	const home = join(root, 'home');
 	await installHome({ homeDir: home, name: 'task-lifecycle-test', automaticPorts: true });
-	recordAppliedRuntime(home, runtimeRevision(home));
 	const config = readStackConfig(home);
 	if (!config.ok) throw new Error(config.error);
 	config.config.assistant.timezone = 'Pacific/Honolulu';
 	config.config.gateway.enabled = true;
 	config.config.portals.slack.enabled = true;
 	writeStackConfig(home, config.config);
+	requireRestart(home);
 	const staged = join(home, 'knowledge/imported-tasks');
 	mkdirSync(staged, { recursive: true });
 	writeFileSync(join(staged, 'sample.yml'), 'version: 4\nrun: echo sample\n');

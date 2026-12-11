@@ -59,7 +59,7 @@ Dependency-graph tests enforce the directory directions and reject runtime cycle
 | Application workflows | Coordinate multiple owners, confirmation, pending activation, request lifetime and partial results. |
 | Transport | Native SSH framing/forwarding/transfers or explicit authenticated HTTPS, without interpreting business policy. |
 
-Docker homes, StackConfig, local locks, Compose and applied-runtime receipts stay
+Docker homes, StackConfig, local locks, Compose and restart status stay
 with their owning Docker implementation. SSH executes the same services on the
 remote machine through the exact locally bundled private management executable. ACA has a resource locator and
 platform observations; it receives no synthetic home or Compose configuration.
@@ -103,7 +103,7 @@ their position in the common Overview, AI model, Apps and System pages.
 
 Passive inspection observes the hosting platform and already known facts. It
 does not contact OpenCode ingress, acquire a native setup process or wake an
-idle replica. Explicit agent access owns requests, native auth attempts and
+idle replica. Agent operations own requests, native auth attempts and
 temporary transports. Switching targets discards late results and browser events.
 A submitted mutation stays bound to its original target; a lost response does
 not authorize replay. Switching instances is blocked during unfinished guided
@@ -115,9 +115,8 @@ separate. A platform's accepted Stop request does not establish a released
 recovery owner. Configured image intent, observed running images and the
 managing tool's bundled update cohort have distinct provenance.
 
-Public client links live in a redacted app observation, not in acquired native
-access. Seeing a published URL never authorizes an automatic provider read or SSH
-forward. A user can explicitly open OpenCode in one click to acquire that route.
+Public client links live in a redacted app observation. An SSH instance's links
+are forwarded to this computer, so they work like a local instance's.
 Standalone app-policy edits are typed app operations; the UI does not need a
 Docker configuration just to change a credential's permissions.
 
@@ -127,8 +126,8 @@ Docker configuration just to change a credential's permissions.
 contains the native OpenCode HTTP client. It takes a selected endpoint and a
 private authorization source; it does not derive a Docker home. Existing
 host-backed functions resolve native credentials on the owning local/SSH host.
-Explicit HTTPS connections use a private session credential and do not copy it
-into recents or instance metadata.
+HTTPS agents connect on first use with the deployment's own native credential. It
+is never requested from the user or copied into recents or instance metadata.
 
 OpenCode's general preference changes are still native watched JSONC edits.
 [`control-plane/provider-files.ts`](../../packages/lib/src/control-plane/provider-files.ts)
@@ -150,14 +149,12 @@ one handler table keyed by the named operations (`agent.setKey`,
 `data.recovery.save`, …); SSH carries each call as one `{operation, input,
 context}` JSON line over stdin. Unknown IPC and SSH JSON is parsed into typed
 inputs before entering use cases, and confirmation travels only in the request
-context. Passive snapshot calls do not acquire forwarding resources; explicit
-connection does. SSH management code and managed Skeleton are content-bound to
+context. SSH management code and managed Skeleton are content-bound to
 the local distribution, so the helper always implements every operation; there
 is no method or feature negotiation and operator-installed remote CLIs are not
 part of this path.
-Connection metadata describes the client routes that explicit acquisition can
-provide. CLI `connect` defaults to MCP consistently; an OpenCode-only route gives
-`connect opencode` guidance before requesting native credentials.
+CLI `connect` defaults to MCP consistently; an OpenCode-only instance gives
+`connect opencode` guidance.
 
 ACA authentication uses the workstation Azure CLI; native management SDKs own ARM
 deployments and resumable operations. Stop completion precedes update/Start to

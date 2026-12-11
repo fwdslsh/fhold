@@ -10,7 +10,6 @@ import {
 	updatePortalTokenFields
 } from './connections.js';
 import {
-	loadProviders,
 	renderReadiness,
 	resetProviderState,
 	renderProviderAvailability
@@ -103,13 +102,6 @@ export function render(snapshot, options = {}) {
 	renderMappings(snapshot);
 	renderConnectionKeys(snapshot);
 	renderPortalSecrets(snapshot);
-	const agentConnected = snapshot.agent?.access?.state === 'known';
-	if (
-		agentConnected &&
-		instanceCapability('agent.providers', snapshot).supported &&
-		!state.providersLoaded
-	)
-		queueMicrotask(() => void loadProviders(false));
 	renderNetworkDetails(snapshot);
 	renderRecovery(snapshot);
 	updateRecoveryFields();

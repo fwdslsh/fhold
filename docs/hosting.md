@@ -323,7 +323,7 @@ fhold --connection cloud --name <app-name> update --confirm \
   --container assistant --image <exact-image-reference>
 fhold --connection cloud --name <app-name> update --resume --confirm
 fhold --connection cloud --name <app-name> setup \
-  --password-file /private/opencode-password --provider <provider-id> --model <model-id>
+  --provider <provider-id> --model <model-id>
 ```
 
 Update/apply follows the shared deployment operation and ordered replacement
@@ -347,38 +347,32 @@ the reason next to their controls. Native preferences, remote-worker controls an
 recovery settings use qualified native routes where available. Unsupported app
 setup and import/export do not imply those runtime features are disabled.
 Use OpenCode or deployment tools where indicated. System holds recent logs
-and deployment details for every connection. Status checks and browsing these
-pages do not contact or wake an idle agent.
+and deployment details for every connection. Status checks do not wake an idle
+agent; opening AI model can.
 
-### Explicit native agent access
+### Native agent access
 
-AI model has a **Connect to agent** action. For HTTPS ingress, enter the
-existing native OpenCode password if automatic resolution is unavailable. A denied
-secret read leaves a manual password fallback; it does not require broadening
-your Azure permissions. This is separate from Azure sign-in and is
-kept only for the selected session, not in saved hosts, recents or backups.
-Connecting is explicit and can wake an idle replica. Closing Admin or switching
-instances discards the credential and pending native auth attempt, not the agent.
+Local, SSH and cloud instances work the same way: there is no connect step. For
+a cloud instance, opening **AI model** can wake an idle replica. Its OpenCode
+password is read from whichever Azure secret the app itself is set up to use.
 
-Once connected, native AI-account inventory, API-key sign-in, supported browser
-OAuth and a real no-tool model test use the same agent operations as Docker
-hosts. A model test is an explicit provider request and can incur provider usage.
-HTTPS account writes and tests require one identifiable active running runtime;
-runtime replacement requires reconnecting rather than reusing an old OAuth code.
+Native AI-account inventory, API-key sign-in, supported browser OAuth and a real
+no-tool model test use the same agent operations everywhere. A model test is an
+explicit provider request and can incur provider usage.
+If the app restarts, start an unfinished sign-in again.
 
 The CLI supports the shared native operations without putting secrets in command arguments:
 
 ```bash
-fhold --connection cloud --name <app-name> provider list --password-file /private/opencode-password
+fhold --connection cloud --name <app-name> provider list
 fhold --connection cloud --name <app-name> provider key <provider-id> \
-  --password-file /private/opencode-password --key-file /private/provider-key
+  --key-file /private/provider-key
 fhold --connection cloud --name <app-name> provider login <provider-id> \
-  --password-file /private/opencode-password --method <native-method-index>
+  --method <native-method-index>
 fhold --connection cloud --name <app-name> provider test <provider-id> \
-  --password-file /private/opencode-password --model <model-id>
+  --model <model-id>
 ```
 
-`--password-file -` reads stdin; do not use stdin for both password and API key.
 Code-based OAuth requires an interactive terminal and keeps the original native
 attempt alive in that command. Providers with extra sign-in fields can use Admin
 or OpenCode. These commands close their session when finished. They do not

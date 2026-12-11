@@ -6,7 +6,7 @@ import { assistantImage, ASSISTANT_EDITIONS } from './assistant-editions.js';
 import { installHome } from './install.js';
 import { readStackConfig, stackConfigEnv } from './stack-config.js';
 import { saveStackIntent } from './operations.js';
-import { restartStatus, recordAppliedRuntime, runtimeRevision } from './runtime-revision.js';
+import { clearRestartRequired, restartStatus } from './restart-status.js';
 
 const homes: string[] = [];
 
@@ -54,7 +54,7 @@ test('edition transitions reconcile skills and restart intent while preserving n
 	}
 	const policy = join(home, 'system/codex/config.toml');
 	writeFileSync(policy, '# explicit operator policy\n');
-	recordAppliedRuntime(home, runtimeRevision(home));
+	clearRestartRequired(home);
 	const slim = structuredClone(original); slim.assistant.edition = 'slim';
 	saveStackIntent(home, slim, original);
 	expect(restartStatus(home).required).toBe(true);

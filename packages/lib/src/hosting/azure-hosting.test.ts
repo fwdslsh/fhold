@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HostingPreferencesStore } from './preferences.js';
-import type { AzureManagement } from './azure-client.js';
+import { azurePasswordSecret } from './azure-deployment.js';
 import {
 	azureContainerAppsProvider,
 	azureRecoveryInspectionEnvironment
@@ -373,3 +373,30 @@ test('native ScaledToZero is recognized, while absent replica counts remain unkn
 		(await azureContainerAppsProvider(connection, zeroRun).open(ref).inspect()).platformState
 	).toBe('Scaled to zero');
 });
+
+for (const [label, container, volumes] of [
+	['environment', { env: [{ name: 'OPENCODE_SERVER_PASSWORD', secretRef: 'custom-name' }] }, []],
+	[
+		'mounted file',
+		{
+			env: [{ name: 'OPENCODE_SERVER_PASSWORD_FILE', value: '/run/secrets/password' }],
+			volumeMounts: [{ volumeName: 'auth', mountPath: '/run/secrets' }]
+		},
+		[
+			{
+				name: 'auth',
+				storageType: 'Secret',
+				secrets: [{ secretRef: 'custom-name', path: 'password' }]
+			}
+		]
+	]
+] as const)
+	test(`the OpenCode password comes from the secret the app uses, by ${label}`, () => {
+		expect(
+			azurePasswordSecret({
+				properties: {
+					template: { containers: [{ name: 'assistant', ...container }], volumes }
+				}
+			})
+		).toBe('custom-name');
+	});

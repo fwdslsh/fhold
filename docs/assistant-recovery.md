@@ -116,8 +116,8 @@ are read on the selected host. Existing confirmation and stopped-writer checks
 still apply to whole-instance and checkpoint operations.
 
 For ACA, changes are staged locally for the exact resource and applied through
-the common pending-change confirmation. Native coverage/status inspection requires
-an explicit agent connection. **Start** restores the app's checkpoint before its
+the common pending-change confirmation. Native coverage/status inspection contacts
+the agent. **Start** restores the app's checkpoint before its
 writers run. A separate Job cannot restore the app's ephemeral writable layer,
 so the offline **Validate / restore** action remains unavailable for ACA. Fresh
 installation initializes its new namespace using a finite same-image Job;

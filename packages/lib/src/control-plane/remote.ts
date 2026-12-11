@@ -19,7 +19,7 @@ import {
 	type StackConfig
 } from './stack-config.js';
 import { ensureRuntime, requireInstall } from './state.js';
-import { rememberRuntimeBeforeChange } from './runtime-revision.js';
+import { requireRestart } from './restart-status.js';
 import { mutateStack } from './operations.js';
 
 export type RemoteTool = 'claude' | 'codex';
@@ -107,6 +107,7 @@ export async function disableRemote(state: FholdState, value: unknown): Promise<
 	mutateStack(state.homeDir, (config) => {
 		config.assistant[tool === 'codex' ? 'codexRemote' : 'claudeRemote'] = false;
 		writeStackConfig(state.homeDir, config);
+		requireRestart(state.homeDir);
 	});
 }
 
@@ -255,7 +256,7 @@ export async function beginRemoteEnable(
 					throw new Error('Setup cancelled. Existing remote startup settings were not changed.');
 				const current = readStackConfig(state.homeDir);
 				if (!current.ok) throw new Error(current.error);
-				rememberRuntimeBeforeChange(state.homeDir);
+				requireRestart(state.homeDir);
 				current.config.assistant[field] = true;
 				if (tool === 'codex') current.config.assistant.codexSandbox = sandbox;
 				writeStackConfig(state.homeDir, current.config);

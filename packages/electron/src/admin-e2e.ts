@@ -870,19 +870,6 @@ async function connectProviderUi(
 	return readiness;
 }
 
-async function connectFixtureAgent(window: BrowserWindow): Promise<void> {
-	await window.webContents.executeJavaScript(`(() => {
-		document.querySelector('[data-view=provider]').click();
-		if (!document.querySelector('#provider-connect-agent').hidden)
-			document.querySelector('#provider-connect-agent').click();
-	})()`);
-	await waitForRenderer(
-		window,
-		"document.body.dataset.busy !== 'true' && (await import('./state.js')).state.currentSnapshot.agent?.access?.state === 'known'",
-		'explicit native agent connection'
-	);
-}
-
 async function verifyKnowledgeBrowser(window: BrowserWindow): Promise<WebContentsView> {
 	const deadline = Date.now() + 30_000;
 	let embedded: WebContentsView | undefined;
@@ -1423,11 +1410,6 @@ async function run(): Promise<Record<string, unknown>> {
 		}
 		const assistantScreenshot = await capture(window, outputDir, '02-provider-required.png');
 		await assertRenderedFloor(window, 'provider setup');
-		// Management inspection no longer acquires native agent access implicitly.
-		// Follow the same explicit connection action as an operator.
-		await window.webContents.executeJavaScript(
-			"document.querySelector('#provider-connect-agent').click()"
-		);
 
 		const sourceFixture = join(homeDir, '..', 'restore-source-fixture');
 		const restoreFixture = join(homeDir, '..', 'restore-backup-fixture');
@@ -1438,7 +1420,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await waitForRenderer(
 			window,
 			"(await import('./state.js')).state.providersLoaded && !(await import('./state.js')).state.providerLoadPromise && document.body.dataset.busy !== 'true'",
-			'provider discovery after explicitly connecting to the agent',
+			'provider discovery',
 			240_000
 		);
 		await window.webContents.executeJavaScript(
@@ -2053,7 +2035,6 @@ async function run(): Promise<Record<string, unknown>> {
 		await window.webContents.executeJavaScript("document.querySelector('#dismiss-notice').click()");
 		const agentSettingsScreenshot = await capture(window, outputDir, '04i-agent-settings.png');
 
-		await connectFixtureAgent(window);
 		await window.webContents.executeJavaScript(
 			"document.querySelector('[data-view=connections]').click(); document.querySelector('[data-detail-target=opencode-connection]').click()"
 		);
@@ -2061,18 +2042,8 @@ async function run(): Promise<Record<string, unknown>> {
 			window,
 			`document.querySelector('#view-connections')?.hidden === false &&
 					document.querySelector('#opencode-connection')?.checkVisibility() === true &&
-					document.querySelector('#direct-url')?.textContent.startsWith('http://') &&
-					document.querySelector('#direct-username')?.textContent === 'opencode'`,
+					document.querySelector('#direct-url')?.textContent.startsWith('http://')`,
 			'the complete OpenCode connection recipe'
-		);
-		await window.webContents.executeJavaScript(`(() => {
-			window.confirm = () => true;
-			document.querySelector('#load-direct-password').click();
-		})()`);
-		await waitForRenderer(
-			window,
-			"document.querySelector('#direct-password')?.value.length >= 32",
-			'the explicit OpenCode password reveal'
 		);
 		await window.webContents.executeJavaScript(
 			"document.querySelector('[data-view=connections]').click(); document.querySelector('[data-detail-target=claude-desktop-page]').click(); document.querySelector('#claude-credential').value=''; document.querySelector('#claude-credential').dispatchEvent(new Event('change',{bubbles:true}))"
@@ -2277,7 +2248,6 @@ async function run(): Promise<Record<string, unknown>> {
 			'the Guardian to become healthy'
 		);
 		progress('Guardian is healthy');
-		await connectFixtureAgent(window);
 		assert(
 			await window.webContents.executeJavaScript(`
 			document.querySelector('#mcp-url')?.textContent === 'http://127.0.0.1:${guardianPort}/mcp' &&

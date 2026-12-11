@@ -29,7 +29,6 @@ export type OperationInputMap = {
 	'host.logs': OperationInputOf<HostOperations['logs']>;
 	'host.restart': OperationInputOf<HostOperations['restart']>;
 	'host.console': OperationInputOf<HostOperations['console']>;
-	'agent.connect': OperationInputOf<AgentOperations['connect']>;
 	'agent.setKey': OperationInputOf<AgentOperations['setKey']>;
 	'agent.saveEndpoint': OperationInputOf<AgentOperations['saveEndpoint']>;
 	'agent.discoverModels': OperationInputOf<AgentOperations['discoverModels']>;
@@ -183,14 +182,6 @@ const parsers: OperationInputParsers = {
 	},
 	'host.console': (value) =>
 		value === undefined ? undefined : target(input(value, 'host.console')!),
-	'agent.connect': (value) => {
-		if (value === undefined) return {};
-		const password = optionalText(
-			input(value, 'agent.connect')!.password,
-			'Invalid native agent password.'
-		);
-		return password === undefined ? {} : { password };
-	},
 	'agent.setKey': (value) => {
 		const source = input(value, 'agent.setKey');
 		return {

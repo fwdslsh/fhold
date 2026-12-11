@@ -5,6 +5,7 @@ import {
 	isPortalName,
 	portalSecretConfigured,
 	savePortalTokens,
+	requireRestart,
 	saveStackIntent,
 	writeStackConfig,
 	mutateStack,
@@ -147,6 +148,7 @@ function connectionToggle(homeDir: string, enabled: boolean) {
     config.portals[portal].enabled = enabled;
     if (enabled) config.gateway.enabled = true;
     writeStackConfig(homeDir, config);
+    requireRestart(homeDir);
    });
    if (args.apply !== false) await runRestartAction(homeDir);
   }

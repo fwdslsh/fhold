@@ -16,6 +16,7 @@ export type ConnectionDetails = {
 	credentialKeyFile?: string;
 	credentialKey?: string;
 	extension?: string;
+	sessionBound?: true;
 	note: string;
 };
 

@@ -155,10 +155,7 @@ export function sshDockerProvider(
 				},
 				applicationBindings(options) {
 					manager ??= new SshInstanceManagement(connection, ref.remoteHome, { ...options, helper });
-					return rpcManagementBindings(manager, {
-						passiveSnapshot: () => manager!.inspectPassive(),
-						acquireSnapshot: () => manager!.acquireForward()
-					});
+					return rpcManagementBindings(manager);
 				},
 				async operate(action, confirmed, options) {
 					if (options?.revision !== undefined)

@@ -176,6 +176,6 @@ export {
 	changeCodexRecall,
 	type CodexRecallReview
 } from './control-plane/codex-recall.js';
-export { restartStatus } from './control-plane/runtime-revision.js';
+export { requireRestart, restartStatus } from './control-plane/restart-status.js';
 
 export { deactivateComposeCommand } from './control-plane/activation.js';

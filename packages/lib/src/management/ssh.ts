@@ -208,6 +208,7 @@ export class SshInstanceManagement implements InstanceManagement {
 		value?: unknown,
 		context?: RequestContext
 	): Promise<unknown> {
+		if (operation === 'snapshot') return this.snapshot();
 		if (operation === 'data.knowledgeUi') {
 			this.knowledgePort ??= availablePort().catch((error) => {
 				this.knowledgePort = undefined;
@@ -347,11 +348,8 @@ export class SshInstanceManagement implements InstanceManagement {
 		}
 		return this.request(operation, value, context);
 	}
-	/**
-	 * Acquire a browser route deliberately. Status reads remain transport-only:
-	 * creating a forward is observable local resource ownership, not inspection.
-	 */
-	async acquireForward(): Promise<ManagedSnapshot> {
+	/** The owning host's snapshot, with its links forwarded to this computer. */
+	private async snapshot(): Promise<ManagedSnapshot> {
 		const snapshot = await this.rpc('snapshot');
 		if (snapshot.connectionDetails) {
 			this.tunnel ??= new SshTunnel(this.connection);
@@ -371,6 +369,8 @@ export class SshInstanceManagement implements InstanceManagement {
 				for (const [index, app] of apps.entries())
 					snapshot.connectionDetails[app].url =
 						`http://127.0.0.1:${ports[index]}${app === 'mcp' ? '/mcp' : ''}`;
+				for (const details of Object.values(snapshot.connectionDetails))
+					details.sessionBound = true;
 				snapshot.connectionDetails.claude.url = snapshot.connectionDetails.mcp.url;
 				snapshot.connectionDetails.opencode.note = `Connected through ${this.connection.label}. Keep Admin open while using this browser connection.`;
 			} catch (error) {
@@ -383,13 +383,6 @@ export class SshInstanceManagement implements InstanceManagement {
 			}
 		}
 		return snapshot;
-	}
-	/**
-	 * Passive status for composed snapshots. Unlike `call('snapshot')`, this
-	 * deliberately does not acquire a loopback browser forward.
-	 */
-	async inspectPassive(): Promise<ManagedSnapshot> {
-		return this.rpc('snapshot');
 	}
 	busy(): boolean {
 		return this.nativeSetup;

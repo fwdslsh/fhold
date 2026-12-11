@@ -1,4 +1,4 @@
-import type { RestartStatus } from '../control-plane/runtime-revision.js';
+import type { RestartStatus } from '../control-plane/restart-status.js';
 import type { StackConfig } from '../control-plane/stack-config.js';
 import type { RecoverySettings, RecoverySelection } from './recovery.js';
 

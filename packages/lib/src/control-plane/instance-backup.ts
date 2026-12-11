@@ -30,7 +30,7 @@ import {
 } from './foundation.js';
 import { withStackLock } from './lock.js';
 import { assertSafePortablePath } from './provider-files.js';
-import { recordRuntimeActivation, runtimeRevision } from './runtime-revision.js';
+import { requireRestart } from './restart-status.js';
 import { readStackConfig } from './stack-config.js';
 import { requireInstall } from './state.js';
 
@@ -628,11 +628,11 @@ export async function restoreInstance(
 				updates.FH_RECOVERY_DIRECTORY = join(home, relative(manifest.sourceHome, recoveryDirectory));
 			writeFileAtomic(envPath, mergeEnvContent(oldEnv, updates), 0o600);
 			writeInstallation(home, { ...readInstallation(home, manifest.sourceHome), homeDir: home });
-			recordRuntimeActivation(home, runtimeRevision(home));
+			requireRestart(home);
 			await stopped(manifest.projectName, home);
 			writeFileAtomic(
 				join(home, 'state/instance-restore-receipts', `${plan.digest}.json`),
-				`${JSON.stringify({ ...plan, product: 'fhold', phase: 'complete', changedMetadata: ['state/stack.env', 'state/installation.json', 'state/applied-runtime.json'], containersStarted: false }, null, 2)}\n`,
+				`${JSON.stringify({ ...plan, product: 'fhold', phase: 'complete', changedMetadata: ['state/stack.env', 'state/installation.json', 'state/restart-required'], containersStarted: false }, null, 2)}\n`,
 				0o600
 			);
 			rmSync(marker);

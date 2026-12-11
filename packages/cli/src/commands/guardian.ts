@@ -1,5 +1,5 @@
 import { defineCommand } from 'citty';
-import { mutateStack, writeStackConfig } from '@fhold/lib';
+import { mutateStack, requireRestart, writeStackConfig } from '@fhold/lib';
 import { guardianConfig } from './config.js';
 import { runRestartAction } from './lifecycle.js';
 
@@ -12,6 +12,7 @@ function toggle(homeDir: string, enabled: boolean) {
 				if (!enabled && (config.portals.discord.enabled || config.portals.slack.enabled)) throw new Error('Disable portals before disabling Guardian.');
 				config.gateway.enabled = enabled;
 				writeStackConfig(homeDir, config);
+				requireRestart(homeDir);
 			});
 			if (args.apply !== false) await runRestartAction(homeDir);
 		}

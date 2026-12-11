@@ -8,7 +8,6 @@ import {
 	loadProviders,
 	openProviderEditor,
 	renderProviders,
-	renderProviderAvailability,
 	resetProviderState,
 	verifyProvider
 // @ts-expect-error: untyped JavaScript module.
@@ -784,7 +783,7 @@ describe('AI model page states and navigation', () => {
 		expect(state.activeOAuth).toBeNull();
 		expect(control('provider-details-actions').hidden).toBe(false);
 	});
-	it('distinguishes a known empty inventory from unavailable and disconnected settings', () => {
+	it('distinguishes a known empty inventory from unavailable settings', () => {
 		renderProviders({ providers: [] });
 		expect(control('provider-fields').hidden).toBe(false);
 		expect(control('provider-default-model').textContent).toBe('No model selected');
@@ -797,22 +796,6 @@ describe('AI model page states and navigation', () => {
 		expect(control('provider-agent-access').hidden).toBe(false);
 		expect(control('provider-access-message').hidden).toBe(false);
 		expect(control('provider-retry-load').hidden).toBe(false);
-		state.currentSnapshot.agent.access = { state: 'not-inspected' };
-		state.currentSnapshot.operations['agent.connect'] = {
-			support: 'supported',
-			availability: { state: 'ready' }
-		};
-		renderProviderAvailability();
-		expect(control('provider-fields').hidden).toBe(true);
-		expect(control('provider-connect-agent').hidden).toBe(false);
-		expect(control('provider-retry-load').hidden).toBe(true);
-		expect(control('provider-access-message').textContent).toContain('wake');
-		state.currentSnapshot.operations['agent.connect'] = {
-			support: 'unsupported',
-			reason: 'No agent connection'
-		};
-		renderProviderAvailability();
-		expect(control('provider-connect-agent').hidden).toBe(true);
 	});
 	it('preserves the editor and pending sign-in through failed inventory reads and explicit retry', async () => {
 		openProviderEditor('edit', 'current-service');

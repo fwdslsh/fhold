@@ -27,8 +27,7 @@ export class AgentServices {
 
 	constructor(
 		private readonly options: {
-			/** Resolve the current route; `writing` asks for a target safe to change. */
-			bind(context: RequestContext, writing: boolean): Promise<NativeProviderSettingsPort>;
+			bind(context: RequestContext): Promise<NativeProviderSettingsPort>;
 			openUrl?(url: string): void;
 			completeSetup?(readiness: Extract<AssistantReadiness, { ok: true }>): Promise<void>;
 		}
@@ -42,9 +41,9 @@ export class AgentServices {
 			? AbortSignal.any([context.signal, this.lifetime.signal])
 			: this.lifetime.signal;
 	}
-	private async target(context: RequestContext, writing = true) {
+	private async target(context: RequestContext) {
 		this.requireOpen();
-		const target = await this.options.bind(context, writing);
+		const target = await this.options.bind(context);
 		this.requireOpen();
 		return target;
 	}
@@ -59,7 +58,7 @@ export class AgentServices {
 		}
 	}
 	async providers(context: RequestContext = {}) {
-		return listProviderSettings(await this.target(context, false), { signal: this.signal(context) });
+		return listProviderSettings(await this.target(context), { signal: this.signal(context) });
 	}
 	async setKey(input: AgentInput<'setKey'>, context: RequestContext = {}): Promise<void> {
 		this.verifiedModel = undefined;
@@ -159,16 +158,12 @@ export class AgentServices {
 		}
 		return readiness;
 	}
-	/** Forget a sign-in attempt and model test that belonged to a replaced route. */
-	reset(): void {
-		this.pendingOAuth = undefined;
-		this.verifiedModel = undefined;
-	}
 	close(): void {
 		// OpenCode has no native OAuth cancellation API. Discard only this local
 		// attempt reference; its provider-side attempt expires independently.
 		this.closed = true;
 		this.lifetime.abort();
-		this.reset();
+		this.pendingOAuth = undefined;
+		this.verifiedModel = undefined;
 	}
 }

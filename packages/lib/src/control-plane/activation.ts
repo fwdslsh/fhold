@@ -4,12 +4,7 @@ import type { FholdState } from './foundation.js';
 import { withStackLock, type StackLock } from './lock.js';
 import { ensureRuntime } from './state.js';
 import { readStackConfig } from './stack-config.js';
-import {
-	recordAppliedRuntime,
-	recordRuntimeActivation,
-	restartStatus,
-	runtimeRevision
-} from './runtime-revision.js';
+import { clearRestartRequired, requireRestart, restartStatus } from './restart-status.js';
 
 /** Recovery capability protects actual checkpoint semantics, not task policy. */
 export async function assertRecoveryImage(resolved: unknown, prepareMissing?: () => Promise<void>): Promise<void> {
@@ -26,8 +21,8 @@ export async function assertRecoveryImage(resolved: unknown, prepareMissing?: ()
 export async function activateComposeCommand(
 	state: FholdState,
 	composeArgs: string[],
-	options: { lock?: StackLock | null; deferAppliedReceipt?: boolean } = {}
-): Promise<string> {
+	options: { lock?: StackLock | null; keepRestartRequired?: boolean } = {}
+): Promise<void> {
 	const run = async () => {
 		const read = readStackConfig(state.homeDir);
 		if (!read.ok) throw new Error(read.error);
@@ -42,7 +37,6 @@ export async function activateComposeCommand(
 			if (!pullPolicies.length) selectedArgs.push('--pull', 'never');
 		}
 		ensureRuntime(state);
-		const revision = runtimeRevision(state.homeDir);
 		// Compose does not detect changed bind-mounted file contents. A pending
 		// configuration therefore needs recreation, not merely `docker restart`.
 		if (selectedArgs[0] === 'up' && restartStatus(state.homeDir).required) {
@@ -61,13 +55,12 @@ export async function activateComposeCommand(
 				? () => runComposeStreaming([...buildComposeCliArgs(state), 'pull', 'assistant'], { envFiles: composeOptions.envFiles })
 				: undefined);
 		}
-		if (selectedArgs[0] === 'up') recordRuntimeActivation(state.homeDir, revision);
+		if (selectedArgs[0] === 'up') requireRestart(state.homeDir);
 		await runComposeStreaming([...buildComposeCliArgs(state), ...selectedArgs], {
 			envFiles: composeOptions.envFiles
 		});
-		if (selectedArgs[0] === 'up' && selectedArgs.includes('--wait') && !options.deferAppliedReceipt)
-			recordAppliedRuntime(state.homeDir, revision);
-		return revision;
+		if (selectedArgs[0] === 'up' && selectedArgs.includes('--wait') && !options.keepRestartRequired)
+			clearRestartRequired(state.homeDir);
 	};
 	return options.lock ? run() : withStackLock(state.dataDir, run);
 }

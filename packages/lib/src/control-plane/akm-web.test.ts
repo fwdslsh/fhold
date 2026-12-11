@@ -8,7 +8,6 @@ import { installHome } from './install.js';
 import { createFholdState } from './foundation.js';
 import { buildComposeOptions } from './compose.js';
 import { KnowledgeUi } from '../management/knowledge-ui.js';
-import { runtimeRevision } from './runtime-revision.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -97,13 +96,11 @@ test('web publication accounts for Guardian activated by a portal', () => {
 	expect(parseStackConfig(config).ok).toBe(false);
 });
 
-test('secret rotation changes restart inputs while snapshots contain settings only', async () => {
+test('saved settings never contain the web secret', async () => {
 	const home = await fixture();
 	const config = defaultStackConfig(home);
 	config.assistant.web = settings;
 	writeStackConfig(home, config);
-	const before = runtimeRevision(home);
 	writeFileSync(akmWebSecretFile(home), `${'b'.repeat(64)}\n`, { mode: 0o600 });
-	expect(runtimeRevision(home)).not.toBe(before);
 	expect(readFileSync(join(home, 'state/stack.json'), 'utf8')).not.toContain('b'.repeat(64));
 });

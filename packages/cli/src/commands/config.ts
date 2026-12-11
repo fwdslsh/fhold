@@ -4,6 +4,7 @@ import {
 	parseStackConfig,
 	isAssistantEdition,
 	mutateStack,
+	requireRestart,
 	saveStackIntent,
 	OAUTH_ALGORITHMS,
 	readOAuthConfig,
@@ -224,7 +225,9 @@ const oauth = (homeDir: string) => defineCommand({
 		}
 		const written = mutateStack(homeDir, () => {
 			if (JSON.stringify(readOAuthConfig(homeDir)) !== JSON.stringify(existing)) throw new Error('OAuth settings changed since read. Review the current settings before saving.');
-			return writeOAuthConfig(homeDir, next);
+			const saved = writeOAuthConfig(homeDir, next);
+			requireRestart(homeDir);
+			return saved;
 		});
 		console.log(JSON.stringify(written, null, 2));
 		if (args.apply !== false) await runRestartAction(homeDir);
