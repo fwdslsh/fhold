@@ -18,9 +18,11 @@ import {
 	classifyInstall,
 	createFholdState,
 	ensureRuntime,
-	markInstalled
+	markInstalled,
+	requireInstall
 } from './state.js';
 import { installHome } from './install.js';
+import { FH_RELEASE_VERSION } from './release.js';
 import { readStackConfig } from './stack-config.js';
 import { nativePreferencesFile } from './provider-files.js';
 
@@ -132,6 +134,39 @@ describe('fhold clean install boundary', () => {
 		);
 		expect(existsSync(join(home, 'system', 'stack', 'stack.compose.yml'))).toBe(false);
 		expect(readFileSync(join(home, 'state', 'stack.env'), 'utf8')).toContain('gateway');
+	});
+
+	it('says why it cannot open a home', async () => {
+		const home = mkdtempSync(join(tmpdir(), 'fhold-reason-'));
+		roots.push(home);
+		writeFileSync(join(home, 'keep.txt'), 'operator data\n');
+		expect(() => requireInstall(home)).toThrow('not an fhold install. For a new install, choose an empty folder');
+
+		rmSync(join(home, 'keep.txt'));
+		await installHome({ homeDir: home, automaticPorts: false });
+		expect(() => requireInstall(home)).not.toThrow();
+		const file = join(home, 'state/stack.json');
+		const config = JSON.parse(readFileSync(file, 'utf8'));
+		config.assistant.fromTheFuture = true;
+		writeFileSync(file, JSON.stringify(config));
+		const current = readStackConfig(home);
+		if (current.ok) throw new Error('expected an invalid stack config');
+		const reason = `Cannot open the fhold home at ${home}: ${current.error}`;
+		expect(() => requireInstall(home)).toThrow(reason);
+
+		const receipt = join(home, 'state/installation.json');
+		const installation = JSON.parse(readFileSync(receipt, 'utf8'));
+		for (const [release, newer] of [['0.4.101', false], [FH_RELEASE_VERSION, false], ['0.4.1299-beta', true], ['0.5.101', true], ['unknown', false]] as const) {
+			writeFileSync(receipt, JSON.stringify({ ...installation, release }));
+			expect(() => requireInstall(home)).toThrow(newer
+				? `last updated by fhold ${release}, but this tool is ${FH_RELEASE_VERSION}. Update the fhold CLI`
+				: reason);
+		}
+		rmSync(receipt);
+		expect(() => requireInstall(home)).toThrow(reason);
+
+		writeFileSync(join(home, 'data/.instance-restore.json'), '{}');
+		expect(() => requireInstall(home)).toThrow('a restore into it did not finish');
 	});
 
 	it('materializes an empty home as a fresh setup without deleting operator data', async () => {

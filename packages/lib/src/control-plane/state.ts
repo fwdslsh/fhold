@@ -15,11 +15,13 @@ import {
 	type FholdState
 } from './foundation.js';
 import { ensureCredentialKeys } from './credential-store.js';
+import { readInstallation } from './instance-backup.js';
 import { ensureOAuthFiles } from './oauth-store.js';
 import { syncPortalCredentialBundles } from './portal-credential-store.js';
 import { ensureStackConfig, readStackConfig } from './stack-config.js';
 import { assertSafePortablePath, nativePreferencesFile } from './provider-files.js';
 import { recoveryDirectory } from './recovery-config.js';
+import { FH_RELEASE_VERSION } from './release.js';
 
 const PRIVATE_FILE_MODE = 0o600;
 
@@ -36,29 +38,54 @@ export function readStackEnv(homeDir: string): Record<string, string> {
 	return readEnvFile(stackEnvFile(homeDir));
 }
 
-export function classifyInstall(homeDir = resolveFholdHome()): InstallState {
-	if (!existsSync(homeDir)) return 'not_installed';
-	if (!lstatSync(homeDir).isDirectory()) return 'incompatible_home';
+function inspectHome(homeDir: string): { state: InstallState; reason?: string } {
+	const incompatible = (reason: string) => ({ state: 'incompatible_home' as const, reason });
+	if (!existsSync(homeDir)) return { state: 'not_installed' };
+	if (!lstatSync(homeDir).isDirectory()) return incompatible('it is not a folder.');
 	// A failed/interrupted whole-instance import must never admit native writers.
-	if (lstatSync(join(homeDir, 'data/.instance-restore.json'), { throwIfNoEntry: false })) return 'incompatible_home';
-	const hasManagedStack = existsSync(managedComposeFile(homeDir));
-	if (!hasManagedStack)
-		return readdirSync(homeDir).length === 0 ? 'not_installed' : 'incompatible_home';
-	if (!existsSync(stackConfigFile(homeDir)) || !readStackConfig(homeDir).ok) return 'incompatible_home';
+	if (lstatSync(join(homeDir, 'data/.instance-restore.json'), { throwIfNoEntry: false }))
+		return incompatible('a restore into it did not finish.');
+	if (!existsSync(managedComposeFile(homeDir)))
+		return readdirSync(homeDir).length === 0
+			? { state: 'not_installed' }
+			: incompatible('it contains files that are not an fhold install. For a new install, choose an empty folder with --name.');
+	const config = readStackConfig(homeDir);
+	if (!config.ok) return incompatible(config.error);
 	try {
-		return readStackEnv(homeDir).FH_SETUP_COMPLETE === 'true' ? 'installed' : 'setup_incomplete';
-	} catch { return 'incompatible_home'; }
+		return { state: readStackEnv(homeDir).FH_SETUP_COMPLETE === 'true' ? 'installed' : 'setup_incomplete' };
+	} catch (error) {
+		return incompatible(error instanceof Error ? error.message : String(error));
+	}
+}
+
+export function classifyInstall(homeDir = resolveFholdHome()): InstallState {
+	return inspectHome(homeDir).state;
+}
+
+/** The release that last updated this home, when it is newer than this build. */
+function newerRelease(homeDir: string): string | undefined {
+	let release: string | undefined;
+	try { release = readInstallation(homeDir).release; } catch { return undefined; }
+	const version = (value: string) => /^(\d+)\.(\d+)\.(\d+)(?:-|$)/.exec(value)?.slice(1).map(Number);
+	const theirs = version(String(release));
+	const ours = version(FH_RELEASE_VERSION);
+	if (!theirs || !ours) return undefined;
+	const differs = theirs.findIndex((part, index) => part !== ours[index]);
+	return differs >= 0 && theirs[differs]! > ours[differs]! ? release : undefined;
 }
 
 export function requireInstall(homeDir = resolveFholdHome()): void {
-	const state = classifyInstall(homeDir);
+	const { state, reason } = inspectHome(homeDir);
 	if (state === 'not_installed') {
 		throw new Error(`fhold is not installed at ${homeDir}. Run \`fhold install\` first.`);
 	}
 	if (state === 'incompatible_home') {
-		throw new Error(
-			`Refusing incompatible fhold home at ${homeDir}. Choose an empty FH_HOME for a new installation.`
-		);
+		const release = newerRelease(homeDir);
+		if (release)
+			throw new Error(
+				`The fhold install at ${homeDir} was last updated by fhold ${release}, but this tool is ${FH_RELEASE_VERSION}. Update the fhold CLI, then try again.`
+			);
+		throw new Error(`Cannot open the fhold home at ${homeDir}: ${reason}`);
 	}
 }
 

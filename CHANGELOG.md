@@ -80,6 +80,8 @@ in AKM's config unless you have set them.
 - Startup gives AKM's migration 10 minutes instead of one and shows its notes on
   converted tasks, and a missing system file no longer stops startup.
 - Admin no longer reports saved settings as waiting to be applied when none are.
+- fhold says why it cannot open an install, such as a CLI older than the install, instead
+  of always suggesting an empty folder.
 - A fresh or restored instance is searchable without running `akm index` by hand.
 
 ### Versions
