@@ -75,11 +75,10 @@ log and timing; failures wait for the other lanes and make the job fail. Cancell
 terminates the process groups; GitHub disposes the isolated runner and its Docker
 fixtures. Failed/cancelled jobs never qualify a release. Local runs should use a
 disposable Docker host if interruption could prevent suite cleanup.
-Extended unload/disable observation windows and historical import fixtures run in
-the weekly/manual endurance workflow against published images, without builds,
-using two lanes.
-Use `--endurance` with the lane runner to exercise them locally. Run these cases
-for relevant behavior changes; they do not automatically block unrelated releases.
+Keep-alive, Blob recovery, the startup lifecycle smoke, extended unload/disable
+windows and historical import fixtures are not run in CI. Run them locally for
+relevant behavior changes; use `--endurance` with the lane runner for the extended
+and historical cases.
 
 ## Download a PR's Admin for manual testing
 

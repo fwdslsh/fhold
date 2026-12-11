@@ -327,13 +327,11 @@ cache remains available as a fallback. Cache hits are build acceleration, never
 qualification evidence. Measure successful end-to-end runs before claiming a
 release-time improvement.
 
-Release Assistant tests retain native harness/security, browser, core keep-alive,
-provider/scheduler, directory/blob recovery and upgrade checks. Extended idle/unload
-and historical import cases run in `assistant-endurance.yml` by manual
-dispatch against a published image, on native x64/ARM64, without building an image.
-Run these cases before merging changes to their behavior; unrelated dependency
-releases do not wait for the weekly job. Failures still need investigation, not
-silent suppression. Logs/timings remain downloadable artifacts.
+Release Assistant tests retain native harness/security, browser,
+provider/scheduler, directory recovery and upgrade checks. Keep-alive, Blob
+recovery, the startup lifecycle smoke and the extended idle/unload and historical
+import cases are not run in CI; run them locally before merging changes to their
+behavior. Failures still need investigation, not silent suppression. Logs/timings remain downloadable artifacts.
 
 Published bytes/tags must not be overwritten. Matching retries are no-write;
 differing content requires a new version. Stable uses `latest`; alpha/beta/rc

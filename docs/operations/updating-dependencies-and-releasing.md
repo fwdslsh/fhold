@@ -319,13 +319,10 @@ their existing local image path; only trusted candidate jobs stage registry
 images. Partial component CI cannot qualify a full release.
 Caches only accelerate builds and never substitute for qualified artifacts.
 
-Essential native security/browser, scheduler/provider, core keep-alive and recovery/
-upgrade checks remain release gates. Extended idle/unload and historical import
-cases run by manual dispatch of `assistant-endurance.yml`, testing published
-images on both native architectures without rebuilding. Run affected endurance
-cases during development when changing those behaviors. To investigate a released
-image, dispatch that workflow with its immutable version tag; unrelated releases
-do not wait for scheduled endurance work.
+Essential native security/browser, scheduler/provider and directory recovery/
+upgrade checks remain release gates. Keep-alive, Blob recovery, the startup
+lifecycle smoke and the extended idle/unload and historical import cases are not
+run in CI; run the affected ones locally when changing those behaviors.
 
 Release Assistant suites use three bounded lanes, including independent cache,
 runtime, activity and lifecycle fixtures. The Codex activity observer retains its

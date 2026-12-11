@@ -238,13 +238,12 @@ manifests/attestations without rebuilding or downloading/re-uploading image arch
 A release dry run may write candidate tags and caches, but must not create release
 tags/downloads or move public channels. Candidate tags do not consume release counters.
 
-Keep native architecture, security, browser, scheduler/provider and recovery/upgrade
-checks in the release gates. Release Assistant verification uses three bounded
-lanes with independent cache/runtime/activity/lifecycle fixtures. Extended idle/unload and
-historical import cases run in two endurance lanes weekly/manually against
-published images without rebuilding. Run affected endurance cases during
-development when changing their behavior. They are not automatic blockers for
-unrelated dependency releases. Do not add timing claims without measurements.
+Keep native architecture, security, browser, scheduler/provider and directory
+recovery/upgrade checks in the release gates. Release Assistant verification uses
+three bounded lanes with independent fixtures. Keep-alive, Blob recovery, the
+startup lifecycle smoke and the `--endurance` cases are not run in CI; run the
+affected ones by hand when changing their behavior. Do not add timing claims
+without measurements.
 
 Use AKM curate/show before inventing a workflow or unfamiliar configuration;
 record useful feedback. Use strict TypeScript, Web/Node/Bun built-ins and the
