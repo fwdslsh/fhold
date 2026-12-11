@@ -133,11 +133,11 @@ jobs:
       - id: registry
         name: Select trusted registry writes
         env:
-          TRUSTED: ${{ inputs.candidate && github.repository == 'fwdslsh/fhold' && github.event_name == 'workflow_dispatch' }}
+          TRUSTED: ${{ inputs.candidate && github.repository == 'fwdslsh/fhold' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
         run: |
           echo "trusted=$TRUSTED" >> "$GITHUB_OUTPUT"
           if [ "${{ inputs.candidate }}" = true ] && [ "$TRUSTED" != true ]; then
-            echo 'Registry candidates require a release dispatch' >&2
+            echo 'Registry candidates require a release dispatch from main' >&2
             exit 1
           fi
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0

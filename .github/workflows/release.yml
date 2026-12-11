@@ -65,10 +65,8 @@ jobs:
           if (process.env.DRY_RUN !== 'true' && process.env.FH_PUBLICATION_CONFIGURED !== 'true') {
             throw new Error('Public publication is unconfigured and deferred');
           }
-          if (process.env.DRY_RUN !== 'true' &&
-              process.env.RELEASE_REF !== 'refs/heads/main' &&
-              !process.env.RELEASE_REF.startsWith('refs/heads/release/')) {
-            throw new Error('Live releases require main/release/*');
+          if (process.env.RELEASE_REF !== 'refs/heads/main') {
+            throw new Error('Releases and dry runs require main');
           }
           const release = JSON.parse(readFileSync('.github/release-manifest.json', 'utf8'));
           const scope = (process.env.SCOPE || 'auto') === 'auto' ? inferReleaseScope(version) : process.env.SCOPE;
