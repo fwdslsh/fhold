@@ -20,7 +20,7 @@ test('interrupted native asset seeding never publishes a partial cache file and 
 		.replaceAll('/assistant-defaults/akm-cache', assets);
 	const script = join(root, 'seed.sh');
 	writeFileSync(script, `set -eu\n${helper}\nprepare_akm_assets\n`);
-	const run = (limited = false) => Bun.spawnSync(['bash', '-c', limited ? 'ulimit -f 2; bash "$1"' : 'bash "$1"', 'fixture', script], {
+	const run = (limited = false) => Bun.spawnSync(['bash', '-c', limited ? 'trap "" XFSZ; ulimit -f 2; bash "$1"' : 'bash "$1"', 'fixture', script], {
 		env: { ...process.env, AKM_CACHE_DIR: cache }, stdout: 'pipe', stderr: 'pipe'
 	});
 	expect(run(true).exitCode).not.toBe(0);

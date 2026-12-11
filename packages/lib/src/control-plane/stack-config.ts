@@ -369,7 +369,9 @@ export function parseStackConfig(value: unknown): StackConfigReadResult {
 			'timezone',
 			'codexRemote',
 			'codexSandbox',
-			'claudeRemote'
+			'claudeRemote',
+			// Every 0.4.1002 install has this retired key; it is ignored and dropped on the next save.
+			'automaticMemory'
 		]) ||
 		!hasOnlyKeys(gateway, ['enabled', 'bindAddress', 'port']) ||
 		!hasOnlyKeys(portals, ['discord', 'slack']) ||

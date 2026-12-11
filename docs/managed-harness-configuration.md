@@ -32,10 +32,10 @@ writable and are not converted or overwritten.
 Normal user/project settings and hooks need no custom policy mount.
 Plugin redaction is configured in native `config/akm/config.json` under
 `plugins.redact.pii` and `plugins.redact.highEntropy`. New homes are seeded with
-both set to `true`, and 0.4.1107-beta through 0.4.1110-beta filled them into
-older homes at startup. fhold no longer changes these keys: AKM's plugins treat a
-missing key as off, so a home that skipped those releases should set both
-explicitly. Image/Compose defaults no longer use the retired `AKM_REDACT_*`
+both set to `true`. AKM's plugins treat a missing key as off, so startup sets a
+missing key to `true` through AKM's config command, after migration and before
+writers start. Explicit values, including `false`, stay as they are. If the key
+cannot be saved, the Assistant starts with a warning. Image/Compose defaults no longer use the retired `AKM_REDACT_*`
 variables.
 
 For an explicit system-level policy, operators can supply native files through

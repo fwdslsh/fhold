@@ -8,7 +8,8 @@ import {
 	localAuthorization,
 	localNativeAgent,
 	openInstanceSession,
-	readStackConfig
+	readStackConfig,
+	requireInstall
 } from '@fhold/lib';
 
 import cliPackage from '../package.json' with { type: 'json' };
@@ -36,11 +37,7 @@ async function autoRun(homeDir: string): Promise<void> {
 		await bootstrapInstall(homeDir, { start: true });
 		return;
 	}
-	if (installState === 'incompatible_home') {
-		throw new Error(
-			`Refusing incompatible fhold home at ${homeDir}. Use --name with a new directory name or an empty absolute path.`
-		);
-	}
+	requireInstall(homeDir);
 	if (installState === 'setup_incomplete') {
 		const { completeSetup } = await import('./commands/setup.js');
 		await completeSetup({ homeDir });

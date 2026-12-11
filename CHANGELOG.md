@@ -1,5 +1,95 @@
 # Changelog
 
+## 0.4.1208 — second stable release
+
+Stable release of every component: Linux CLI and Admin, AIO and Slim Assistant,
+Guardian, Portal and the Claude Desktop extension. It collects everything since
+the last stable releases, 0.4.1001 and 0.4.1002. Publishing it does not upgrade
+an existing instance.
+
+### Before you upgrade from 0.4.1001 or 0.4.1002
+
+Back up the instance first. Then check these, in this order:
+
+- **Automatic memory turns back on if you had turned it off.**
+  `assistant.automaticMemory` in `stack.json` is now ignored. Run
+  `akm setup --learning off` in the Assistant to keep it off.
+- **Keep-alive is now off by default,** even with `FH_KEEPALIVE_URL` set. Choose a
+  mode in **System → Keep-alive** or set `FH_KEEPALIVE_MODE`; `aggressive` matches
+  the old behavior. Without it, a host that scales to zero, such as Azure
+  Container Apps, can stop the Assistant in the middle of a task.
+- **Scheduled scripts may need changes.** The first start converts AKM version 4
+  task files to version 5, where a command:
+  - no longer gets `AKM_BUNDLE_DIR`, nor most other environment variables. Use
+    `/stash` for the main bundle, and list any other variable the script needs
+    under `inherit:` in its task file;
+  - runs in `sh` even if the task said `shell: bash`. Wrap it in `bash -c '…'`.
+
+  The Assistant's health warnings name the converted tasks until its next start.
+  AKM also runs every schedule from one `akm task dispatch` row, so a script that
+  lists tasks with `akm task sync --dry-run` now sees only `dispatch`; use
+  `akm config get scheduler.enabled`.
+- **Some homes need provider sign-in again:** those without an OpenCode database.
+  The old `knowledge/secrets/auth.json` is no longer read.
+
+Redaction of personal data and high-entropy tokens in AKM's plugin logs and memory
+stays on: startup turns on `plugins.redact.pii` and `plugins.redact.highEntropy`
+in AKM's config unless you have set them.
+
+### Other breaking changes
+
+- **CLI output:** local `status`, `logs`, `connect`, `provider`, `backup`,
+  `restore` and `recovery export|preview|import` print JSON.
+- **CLI options:** `backup --to` needs `--portable` or `--full`.
+  `restore --from <checkpoint>` is now `recovery preview` and `recovery import`.
+  `task history` needs a task id. `remote pair` is for Codex only; Claude's link
+  is in `remote logs claude`. `--password-file` and `config assistant --memory`
+  are gone.
+- **Settings:** `FH_OPENCODE_ENV_MAP` is removed. A recovery include file must
+  declare `"version": 1`.
+- **Guardian:** the `fhold.catalog.get` tool, canned prompts and duplicate
+  resources are removed. Usernames `constructor` and `prototype` are rejected.
+
+### New
+
+- **Admin:** a searchable library of assistants across local, SSH and Azure hosts,
+  which connects to each one by itself; task pages with breadcrumbs; consistent
+  editors; and AKM's own web interface embedded under Knowledge.
+- **Slim Assistant:** an edition without Claude Code and Codex, beside AIO.
+- **Backup and recovery:** checkpoint packages to export and import, and
+  checkpoints staged locally before copying, which allows Azure Files. New Azure
+  installs use a backup share; Blob recovery still works but is deprecated.
+- **Keep-alive modes:** `off`, `confirmed`, `aggressive` and `always`.
+- **AKM Web hosting:** optional, with `fhold config web`.
+- **Credential keyring:** an encrypted OS keyring in the Assistant.
+- **Private task credentials:** experimental and off by default; see
+  [credential custody](docs/credential-custody.md).
+- **Browser origins:** `FH_OPENCODE_CORS` lets a web UI on another origin use the
+  Assistant's OpenCode API.
+- **Doctor:** `fhold doctor` reports AKM's health, scheduled tasks and migrations.
+
+### Fixed
+
+- Task, provider, sign-in and pairing commands no longer recreate containers or
+  apply pending settings.
+- Keep-alive no longer loses track of running work after a workspace starts.
+- Guardian's limit on concurrent requests covers whole streamed runs, and two runs
+  can no longer start on one session.
+- Portal: one Discord or Slack user's failed request no longer interrupts others.
+- Two stack operations can no longer run at once.
+- Startup gives AKM's migration 10 minutes instead of one and shows its notes on
+  converted tasks, and a missing system file no longer stops startup.
+- Admin no longer reports saved settings as waiting to be applied when none are.
+- fhold says why it cannot open an install, such as a CLI older than the install, instead
+  of always suggesting an empty folder.
+- A fresh or restored instance is searchable without running `akm index` by hand.
+
+### Versions
+
+AKM 0.10.261204 with plugins 0.10.261209, OpenCode 2.2.6, Claude Code 2.1.337,
+Codex 0.175.0 and Node 26.15.0. Reviewed security exceptions are listed in the
+[release runbook](docs/operations/release.md#current-advisory-exceptions).
+
 ## 0.4.1207-beta — assistants connect by themselves, and a simpler release build
 
 Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,

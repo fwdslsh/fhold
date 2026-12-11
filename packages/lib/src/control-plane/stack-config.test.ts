@@ -152,12 +152,62 @@ describe('StackConfig', () => {
 			assistant: { bindAddress: '127.0.0.1', port: 3810 }
 		});
 		expect(existing.ok && existing.config.assistant).toMatchObject({ timezone: hostTimezone() });
-		expect(
-			parseStackConfig({
-				...config,
-				assistant: { bindAddress: '127.0.0.1', port: 3810, automaticMemory: false }
-			})
-		).toEqual({ ok: false, error: 'stack config contains unsupported settings' });
+	});
+
+	it('loads the stack.json that stable 0.4.1002 wrote', () => {
+		// Verbatim from a 0.4.1002 `fhold install`, apart from the project name and timezone.
+		const config = JSON.parse(`{
+			"product": "fhold",
+			"version": 1,
+			"deployment": {
+				"projectName": "fhold-example",
+				"imageNamespace": "fwdslsh",
+				"images": { "assistant": "0.4.1001", "guardian": "0.4.1001", "portal": "0.4.1001" }
+			},
+			"assistant": {
+				"bindAddress": "127.0.0.1",
+				"port": 45609,
+				"timezone": "UTC",
+				"automaticMemory": true,
+				"codexRemote": true,
+				"codexSandbox": "workspace-write",
+				"claudeRemote": true
+			},
+			"recovery": {
+				"enabled": false,
+				"destination": "",
+				"instanceId": "fhold-example",
+				"intervalSeconds": 60,
+				"maxUnsavedSeconds": 300,
+				"operationTimeoutSeconds": 120,
+				"akmIndexCapture": false,
+				"akmIndexRestore": false,
+				"authentication": "connection-string",
+				"clientId": ""
+			},
+			"gateway": { "enabled": false, "bindAddress": "127.0.0.1", "port": 46719 },
+			"credentials": {
+				"owner": { "id": "owner", "policy": "full" },
+				"discord": { "id": "discord", "policy": "chat" },
+				"slack": { "id": "slack", "policy": "chat" }
+			},
+			"portals": {
+				"discord": {
+					"enabled": false,
+					"credential": "discord",
+					"access": { "guilds": [], "roles": [], "users": [], "blockedUsers": [] }
+				},
+				"slack": {
+					"enabled": false,
+					"credential": "slack",
+					"access": { "channels": [], "users": [], "blockedUsers": [] }
+				}
+			}
+		}`);
+		const result = parseStackConfig(config);
+		if (!result.ok) throw new Error(result.error);
+		const { automaticMemory: _, ...assistant } = config.assistant;
+		expect(result.config).toEqual({ ...config, assistant });
 	});
 
 	it('rejects invalid versions, binds, credentials, and portal references', () => {

@@ -472,6 +472,17 @@ if migration_notes=$(jq -r '
 ' "$RUNTIME_DIR/akm-migration.json" 2>/dev/null) && [ -n "$migration_notes" ]; then
   mark_degraded akm-migration-notes "AKM converted scheduled tasks that may need changes by hand. $migration_notes"
 fi
+# 0.4.1001 turned plugin redaction on with retired image variables, and AKM's own
+# default is off. Fill only absent keys; AKM redacts on a config it cannot read.
+if ! (
+  config_file=$(env "${writer_env[@]}" akm config path) || exit 1
+  redact=$(jq -c '
+    ((.plugins // {}).redact // {}) as $set | select($set | has("pii") and has("highEntropy") | not) | {pii: true, highEntropy: true} + $set
+  ' "$config_file") || exit 0
+  [ -z "$redact" ] || env "${writer_env[@]}" timeout --kill-after=5s 30s akm config set plugins.redact "$redact" --silent
+) >"$RUNTIME_DIR/akm-redaction.log" 2>&1; then
+  mark_degraded akm-redaction 'AKM plugin redaction could not be turned on, so plugin logs and memory may hold personal data or tokens. Check AKM config permissions and private akm-redaction.log, then restart.'
+fi
 if ! refresh_native_plugins >"$RUNTIME_DIR/native-plugins.log" 2>&1; then
   mark_degraded native-plugins 'Built-in native plugin refresh needs attention. Inspect native plugin lists and private startup diagnostics; account state and hook consent remain unchanged.'
 fi

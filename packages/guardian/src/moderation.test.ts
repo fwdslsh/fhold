@@ -25,7 +25,8 @@ describe('Guardian moderator model', () => {
 		for (const text of [
 			'{ "$schema": "x" }',
 			'{ "model": "no-provider" }',
-			'{ invalid'
+			'{ invalid',
+			'{ "model": "opencode/big-pickle" }'
 		])
 			expect(moderatorModel(config(text))).toBeUndefined();
 		expect(moderatorModel('/nonexistent/opencode.json')).toBeUndefined();

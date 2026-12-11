@@ -91,7 +91,7 @@ test('unknown schema leaves managed and user files unchanged before any checkpoi
 	const config = JSON.parse(readFileSync(path, 'utf8'));
 	config.version = 999;
 	writeFileSync(path, JSON.stringify(config));
-	await expect(updateHome({ homeDir: home, start: false })).rejects.toThrow('incompatible');
+	await expect(updateHome({ homeDir: home, start: false })).rejects.toThrow('version');
 	expect(readFileSync(managed, 'utf8')).toBe('prior release sentinel');
 	expect(JSON.parse(readFileSync(path, 'utf8')).version).toBe(999);
 	expect(existsSync(join(home, 'state/update-receipts'))).toBe(false);
