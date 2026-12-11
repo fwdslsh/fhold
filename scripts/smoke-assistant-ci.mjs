@@ -169,11 +169,7 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 			smoke('runtime'),
 			suite('workload', ['node', 'scripts/smoke-workload-environment.mjs', image]),
 			suite('native-policy', ['node', 'scripts/smoke-managed-policy.mjs', image]),
-			suite('directory-recovery', ['node', 'scripts/smoke-recovery.mjs'], recovery)
-		],
-		[
 			smoke('cache'),
-			smoke('activity'),
 			suite(
 				'native-management',
 				['bun', 'test', 'packages/lib/src/control-plane/native-management-image.test.ts'],
@@ -188,7 +184,9 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 				}
 			)
 		],
+		[smoke('activity')],
 		[
+			suite('directory-recovery', ['node', 'scripts/smoke-recovery.mjs'], recovery),
 			providers,
 			suite('upgrade-source', ['docker', 'pull', source]),
 			suite('upgrade-empty', ['node', 'scripts/smoke-recovery.mjs'], {

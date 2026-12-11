@@ -251,8 +251,8 @@ test('tooling workflow skips image gates and publication without skipping artifa
 	).toContain('scripts/management-architecture.test.ts');
 	expect(release.jobs.images?.if).toBe("needs.validate.outputs.images != '[]'");
 	expect(release.jobs.release?.if).toContain("needs.images.result == 'skipped' && needs.validate.outputs.images == '[]'");
-	expect(gates.jobs.cli?.if).toBe('inputs.candidate');
-	expect(gates.jobs.admin?.if).toBe('inputs.candidate');
+	expect(gates.jobs.cli?.if).toBe("inputs.candidate && inputs.part != 'images'");
+	expect(gates.jobs.admin?.if).toBe("inputs.candidate && inputs.part != 'images'");
 	expect(release.jobs.gates?.if).toBeUndefined();
 	expect(
 		release.jobs.release?.steps?.find(

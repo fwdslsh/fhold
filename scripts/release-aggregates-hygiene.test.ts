@@ -487,7 +487,7 @@ describe('release completeness gate', () => {
 	test('release assembly downloads this run\'s tested files and creates checksums', () => {
 		const release = readFileSync(join(WORKFLOWS, 'release.yml'), 'utf8');
 		expect(release).toContain('pattern: release-*');
-		expect(release).toContain('pattern: digest-${{ matrix.image }}-*');
+		expect(release).toContain('pattern: digest-${{ matrix.image }}-{amd64,arm64}');
 		expect(release).toContain('sha256sum -- * > checksums-sha256.txt');
 		expect(release).toContain('node scripts/validate-release-assets.mjs --write-manifest');
 	});

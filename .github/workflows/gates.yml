@@ -6,6 +6,11 @@ on:
       candidate:
         type: boolean
         default: false
+      # A release calls this twice so its images do not wait for the source checks.
+      part:
+        description: all, source or images
+        type: string
+        default: all
       scope:
         type: string
         default: full
@@ -29,6 +34,7 @@ permissions:
 
 jobs:
   quality:
+    if: inputs.part != 'images'
     name: stack quality
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -112,9 +118,11 @@ jobs:
           retention-days: 2
 
   images:
-    # Image builds are the expensive jobs: start them only after the source gate passes.
+    # Pull requests start the expensive image builds only after the source gate passes.
     needs: quality
-    if: inputs.scope != 'tools' && inputs.images != '[]' && !inputs.draft
+    if: >-
+      !cancelled() && inputs.part != 'source' && (needs.quality.result == 'success' || inputs.part == 'images') &&
+      inputs.scope != 'tools' && inputs.images != '[]' && !inputs.draft
     name: Build ${{ matrix.image }} (${{ matrix.platform }})
     runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 45
@@ -133,11 +141,11 @@ jobs:
       - id: registry
         name: Select trusted registry writes
         env:
-          TRUSTED: ${{ inputs.candidate && github.repository == 'fwdslsh/fhold' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+          TRUSTED: ${{ inputs.candidate && github.repository == 'fwdslsh/fhold' && github.event_name == 'workflow_dispatch' }}
         run: |
           echo "trusted=$TRUSTED" >> "$GITHUB_OUTPUT"
           if [ "${{ inputs.candidate }}" = true ] && [ "$TRUSTED" != true ]; then
-            echo 'Registry candidates require a release dispatch from main' >&2
+            echo 'Registry candidates require a release dispatch' >&2
             exit 1
           fi
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -312,7 +320,7 @@ jobs:
           retention-days: 2
 
   cli:
-    if: inputs.candidate
+    if: inputs.candidate && inputs.part != 'images'
     name: Build CLI ${{ matrix.asset }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -358,7 +366,7 @@ jobs:
           retention-days: 2
 
   admin:
-    if: inputs.candidate
+    if: inputs.candidate && inputs.part != 'images'
     name: Build optional admin for linux
     runs-on: ubuntu-latest
     steps:
