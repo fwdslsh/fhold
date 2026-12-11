@@ -235,7 +235,7 @@ tags/downloads or move public channels. Candidate tags do not consume release co
 
 Keep native architecture, security, browser, scheduler/provider and directory
 recovery/upgrade checks in the release gates. Release Assistant verification uses
-three bounded lanes with independent fixtures. Keep-alive, Blob recovery, the
+three bounded lanes with independent fixtures. Keep-alive and its activity checks, Blob recovery, the
 startup lifecycle smoke and the `--endurance` cases are not run in CI; run the
 affected ones by hand when changing their behavior. Do not add timing claims
 without measurements.

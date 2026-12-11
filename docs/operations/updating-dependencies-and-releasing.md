@@ -265,7 +265,7 @@ dispatch `admin-desktop-native.yml` by hand. Releases are Linux-only, so that
 is the only Windows/macOS installer check.
 
 Essential native security/browser, scheduler/provider and directory recovery/
-upgrade checks remain release gates. Keep-alive, Blob recovery, the startup
+upgrade checks remain release gates. Keep-alive and its activity checks, Blob recovery, the startup
 lifecycle smoke and the extended idle/unload and historical import cases are not
 run in CI; run the affected ones locally when changing those behaviors.
 Record measured job timings rather than promising a fixed release duration.

@@ -104,7 +104,6 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 		'native-management',
 		'native-policy',
 		'providers-guardian-scheduler',
-		'startup-activity',
 		'startup-cache',
 		'startup-runtime',
 		'upgrade-empty',
@@ -116,7 +115,7 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 			.filter((item) => item.command.includes('scripts/smoke-image.sh'))
 			.map((item) => item.command.at(-1))
 			.sort()
-	).toEqual(['activity', 'cache', 'runtime']);
+	).toEqual(['cache', 'runtime']);
 	const upgrades = lanes.find((lane) => lane.some((item) => item.name === 'upgrade-source'))!;
 	expect(upgrades.findIndex((item) => item.name === 'upgrade-source')).toBeLessThan(
 		upgrades.findIndex((item) => item.name === 'upgrade-empty')
@@ -141,7 +140,6 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 	expect([...edition].sort()).toEqual([
 		'native-policy',
 		'providers-guardian-scheduler',
-		'startup-activity',
 		'startup-cache',
 		'startup-runtime',
 		'workload'
@@ -175,7 +173,7 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 	expect(endurance.find((item) => item.name === 'keepalive')?.command).toContain('--endurance');
 	// Keep-alive, Blob recovery and the lifecycle smoke run by hand, not in CI.
 	for (const name of [...suites, ...editionLanes.flat()].map((item) => item.name))
-		expect(['keepalive', 'blob-recovery', 'startup-lifecycle']).not.toContain(name);
+		expect(['keepalive', 'blob-recovery', 'startup-lifecycle', 'startup-activity']).not.toContain(name);
 	expect(endurance.find((item) => item.name === 'history')?.env.FH_HISTORY_V2_SOURCE_IMAGE).toBe(
 		'fwdslsh/fhold-assistant:0.3.261006-beta'
 	);

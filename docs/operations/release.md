@@ -294,7 +294,7 @@ candidates; GitHub Actions cache remains their fallback. Measure successful
 end-to-end runs before claiming a release-time improvement.
 
 Release Assistant tests retain native harness/security, browser,
-provider/scheduler, directory recovery and upgrade checks. Keep-alive, Blob
+provider/scheduler, directory recovery and upgrade checks. Keep-alive and its activity checks, Blob
 recovery, the startup lifecycle smoke and the extended idle/unload and historical
 import cases are not run in CI; run them locally before merging changes to their
 behavior. Failures still need investigation, not silent suppression. Logs/timings remain downloadable artifacts.

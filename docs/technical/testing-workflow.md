@@ -61,18 +61,15 @@ alongside them. Publication requires every selected job to pass. Release runs
 share a registry build cache and push each image only after its tests pass.
 
 Assistant release verification uses three bounded lanes with separate disposable
-fixtures. Cache, runtime, activity and lifecycle smoke cases can run independently;
-the unchanged Codex activity observer has its own fixture rather than extending
-the runtime suite. The default full startup smoke still runs all four phases. Security
-and native harness coverage remains required, with additional small explicit-on
-and explicit-off startup assertions. Keepalive and quiet-work observation periods
-are unchanged for the core checks. The remaining workload, policy, provider/Guardian/scheduler,
-directory/Blob recovery and both upgrade cases remain required. Each suite gets a
+fixtures. CI runs the cache and runtime smoke phases plus the workload, policy,
+provider/Guardian/scheduler, directory recovery, native management, checkpoint
+and both upgrade suites. The default full startup smoke, run by hand, still runs
+all four phases. Security and native harness coverage remains required. Each suite gets a
 log and timing; failures wait for the other lanes and make the job fail. Cancellation
 terminates the process groups; GitHub disposes the isolated runner and its Docker
 fixtures. Failed/cancelled jobs never qualify a release. Local runs should use a
 disposable Docker host if interruption could prevent suite cleanup.
-Keep-alive, Blob recovery, the startup lifecycle smoke, extended unload/disable
+Keep-alive and its activity checks, Blob recovery, the startup lifecycle smoke, extended unload/disable
 windows and historical import fixtures are not run in CI. Run them locally for
 relevant behavior changes; use `--endurance` with the lane runner for the extended
 and historical cases.

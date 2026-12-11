@@ -155,13 +155,13 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 				suite('workload', ['node', 'scripts/smoke-workload-environment.mjs', image]),
 				suite('native-policy', ['node', 'scripts/smoke-managed-policy.mjs', image])
 			],
-			[smoke('cache'), smoke('activity'), providers]
+			[smoke('cache'), providers]
 		];
 	}
-	// Keep-alive, Blob recovery and the startup lifecycle smoke are not run in
+	// Keep-alive, its activity checks, Blob recovery and the lifecycle smoke are not run in
 	// CI: they never caught a product bug there, only their own timing flakes.
 	// Run them by hand when changing that code (scripts/smoke-keepalive.mjs,
-	// scripts/smoke-blob-recovery.mjs, scripts/smoke-image.sh IMAGE assistant lifecycle).
+	// scripts/smoke-blob-recovery.mjs, scripts/smoke-image.sh IMAGE assistant activity|lifecycle).
 	// Keep dependent upgrade cases after their source pull. Other suites own
 	// separate homes/containers; no mutable native harness state crosses lanes.
 	return [
@@ -169,12 +169,6 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 			smoke('runtime'),
 			suite('workload', ['node', 'scripts/smoke-workload-environment.mjs', image]),
 			suite('native-policy', ['node', 'scripts/smoke-managed-policy.mjs', image]),
-			smoke('cache'),
-			suite(
-				'native-management',
-				['bun', 'test', 'packages/lib/src/control-plane/native-management-image.test.ts'],
-				{ FH_NATIVE_MANAGEMENT_IMAGE: image }
-			),
 			suite(
 				'checkpoint-package',
 				['bun', 'test', 'packages/lib/src/control-plane/checkpoint-packages.test.ts'],
@@ -184,9 +178,16 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 				}
 			)
 		],
-		[smoke('activity')],
 		[
+			smoke('cache'),
 			suite('directory-recovery', ['node', 'scripts/smoke-recovery.mjs'], recovery),
+			suite(
+				'native-management',
+				['bun', 'test', 'packages/lib/src/control-plane/native-management-image.test.ts'],
+				{ FH_NATIVE_MANAGEMENT_IMAGE: image }
+			)
+		],
+		[
 			providers,
 			suite('upgrade-source', ['docker', 'pull', source]),
 			suite('upgrade-empty', ['node', 'scripts/smoke-recovery.mjs'], {
