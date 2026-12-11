@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { runtimeImpact } from './ci-scope.mjs';
 import { componentManifests, inferReleaseScope, releaseImages } from './release-scope.mjs';
-import { candidateKinds } from './release-candidate.mjs';
 
 const root = join(import.meta.dir, '..');
 const release = JSON.parse(readFileSync(join(root, '.github/release-manifest.json'), 'utf8'));
@@ -16,8 +15,6 @@ test('scopes reject ambiguous selections and retain only the requested native ar
   for (const scope of ['', 'assistant,assistant', 'assistant,unknown', 'tools,portal'])
     expect(() => releaseImages(scope)).toThrow();
   expect(releaseImages('portal,assistant')).toEqual(['assistant', 'portal']);
-  expect(candidateKinds('assistant')).toEqual(candidateKinds('full').filter((kind: string) =>
-    !/guardian|portal|mcpb/.test(kind)));
 });
 
 test('Assistant stamping preserves published Guardian, Portal and extension versions; missing defaults fail before writes', () => {

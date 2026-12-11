@@ -198,13 +198,13 @@ defined once in `docs/operations/release.md`; follow it rather than restating it
 Before final candidate qualification, identify the required checks and the eligible
 evidence that satisfies each. Separate development regression, final candidate
 qualification and publication integrity checks; satisfy each requirement once.
-Reuse successful eligible evidence unless relevant inputs changed or a concrete
+Do not repeat a passed check unless relevant inputs changed or a concrete
 failure requires another run. Preserve owner-approved coverage exclusions; do
 not invent extra release blockers. After the bounded published-artifact checklist
 passes, finish and report immediately. Optional investigation does not delay
 release closeout or become a new acceptance gate.
 
-Verify locally before every push. Each push to a PR or `release/*` branch starts
+Verify locally before every push. Each push to a PR starts
 a full CI run and cancels the one in progress, so never push to find out whether
 CI passes. Run every command of the `stack quality` job in
 `.github/workflows/gates.yml` locally, with the `packageManager` Bun and a real
@@ -213,29 +213,24 @@ Node binary, and read each exit status; push only when all pass. That includes
 read the whole log, fix every failure, and rerun the full local gate (an early
 failure hides later steps). Push one verified batch, not one push per fix. To
 push to a draft PR, wait until the push's run has started before marking it
-ready, or that run skips the image builds. Before pushing a `release/*` branch,
-also run the scope check as that push runs it (`GITHUB_EVENT_NAME=push
-GITHUB_REF=refs/heads/release/<version> BASE_SHA=0000000000000000000000000000000000000000 HEAD_SHA=HEAD bun scripts/ci-scope.mjs`):
-it refuses a stamped scope that omits a changed component, and a root
-`overrides` or lockfile metadata change counts for every component.
+ready, or that run skips the image builds. The release run's validate step
+refuses a stamped scope that omits a changed component; a root `overrides` or
+lockfile metadata change counts for every component.
 
 Docs and website-only changes use the documentation workflow rather than the
 full container matrix. Lockfile-only changes also skip product CI. Keep this
 separation when editing CI; runtime Markdown skills/prompts still require affected
 image checks. Draft PRs run source checks, deferring image builds and native desktop
 packaging until ready. Finish intended changes before that transition. For an
-authorized release, stamp once, push the final SHA to `release/*` first, then use
-that same SHA for the PR so it can await/reuse canonical candidate evidence.
+authorized release, stamp once, merge, then dispatch `release.yml` from `main`.
 
 Image jobs start only after source quality passes; final binary jobs run
-alongside them. Publication still requires all selected jobs to pass. Only trusted canonical `release/*` pushes and
-dispatches from `main` or `release/*` write shared registry build caches or stage
-candidate images. PR/fork jobs may read the cache but must not receive registry
-write credentials. Native tests must match the locally exported OCI graph/rootfs.
-After native checks, stage that exact graph under a unique SHA/run/attempt/arch
-tag and retain the digest-bound descriptor/receipt in GitHub. Promote its exact
-manifests/attestations without rebuilding or downloading/re-uploading image archives.
-A release dry run may write candidate tags and caches, but must not create release
+alongside them. Only release dispatches write shared registry build caches or
+push candidate images; PR/fork jobs may read the cache but must not receive
+registry write credentials. A release image job pushes its loaded image only
+after its scans and smoke tests pass, checks the pushed digest equals the tested
+image, and the release tags those exact digests without rebuilding. A release
+dry run may write candidate tags and caches, but must not create release
 tags/downloads or move public channels. Candidate tags do not consume release counters.
 
 Keep native architecture, security, browser, scheduler/provider and directory

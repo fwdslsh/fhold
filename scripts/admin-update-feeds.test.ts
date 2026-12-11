@@ -63,7 +63,7 @@ test('release publishing includes and verifies feeds but PR previews never publi
 		readFileSync(new URL('../.github/workflows/gates.yml', import.meta.url), 'utf8')
 	);
 	expect(
-		gates.jobs.admin.steps.some((step: { run?: string }) => step.run?.includes('latest-linux*.yml'))
+		gates.jobs.admin.steps.some((step: { with?: { path?: string } }) => step.with?.path?.includes('latest-linux*.yml'))
 	).toBe(true);
 	expect(
 		workflow.jobs.release.steps.filter((step: { run?: string }) =>
@@ -71,7 +71,7 @@ test('release publishing includes and verifies feeds but PR previews never publi
 		)
 	).toHaveLength(2);
 	const preview = Bun.YAML.parse(
-		readFileSync(new URL('../.github/workflows/pr-admin.yml', import.meta.url), 'utf8')
+		readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
 	);
 	expect(
 		preview.jobs.appimage.steps.find(

@@ -83,12 +83,10 @@ with its pinned release tag. Missing tags and omitted changed components fail
 before builds/publication. A full release uses the default `SCOPE=full` stamping.
 
 Draft PRs run source checks but defer image builds, Linux AppImages and native
-desktop packaging until ready. For an authorized release, push the final stamped
-SHA to `release/*` **before** updating/readying the PR at that same SHA, so PR checks
-can wait for and reuse the canonical candidate. An ordinary PR branch can reuse
-that evidence too; its current base must already be in the candidate's ancestry.
+desktop packaging until ready. For an authorized release, stamp once, merge, then
+dispatch the release from `main`.
 
-Unpublished local builds, nonpublishing dry runs and candidate receipts do not
+Unpublished local builds, nonpublishing dry runs and candidate tags do not
 consume a version or monthly counter. They can change under the same provisional
 version. Keep evidence by SHA/digest and regenerate local checksums/manifests
 after a rebuild; older evidence never qualifies changed content. A local
@@ -260,72 +258,40 @@ use tar 7; npm 12.2.3 still bundles tar 7.
 
 ## Public release gates
 
-The GitHub CI/release workflows reuse `gates.yml` and only build Linux
-targets. Release validation reuses a successful canonical `release/*` push CI run for the
-exact SHA and scope only while it is less than 24 hours old. It verifies
-the successful quality job, all eight native image jobs and final native CLI/Admin
-artifact jobs for a full release, plus the complete immutable candidate artifact set.
-Scoped releases require both native architectures for each selected image, plus
-the complete CLI/Admin artifacts. A partial matrix cannot qualify a full release.
-Same-repository PRs reuse that exact-head candidate for native checks and
-Linux Admin packaging only when their current base is already in the head.
-Base retargets and divergent bases retain PR merge-result validation. Product CI
-runs on PRs and `release/*` pushes, not on `main` pushes after merge. Direct pushes
-to `main` also do not run product CI; use a PR for pre-merge checks. Publication
-still requires exact-SHA candidate qualification, including for a new merge SHA.
-Image jobs start only after source quality passes; final binary jobs run alongside
-them. Publication requires all selected jobs to pass. Successful image jobs alone do not prove source quality.
-Tooling reuse needs explicit tooling-test evidence,
-or a complete full candidate with successful Admin renderer evidence.
-Partial image matrices, skipped docs/lock-only CI and PR runs cannot qualify a
-full release. Exact-commit CI in progress is awaited instead of duplicated;
-lookup failure stops publication. Absent or invalid candidate evidence runs the
-shared gates in candidate mode. Candidate images include the final version,
-revision, SBOM and provenance. Native checks run the loaded image. Once they
-pass, trusted candidate jobs push that tested image to the component's Docker Hub
-repository under a unique SHA/run/attempt/architecture tag, then read the pushed
-graph back and bind its digests and rootfs to the tested image. Staging never
-moves public version or stable/beta channel tags. GitHub retains the image
-descriptor and sealed receipt.
-Final CLI/Admin startup checks run before their actual files are retained.
-Publication selects exact run/attempt artifact IDs, verifies receipts/hashes and
-the staged digest-addressed index, then uses Buildx to compose the release index
-from unchanged manifests/attestations. It signs that index and uploads the
-qualified final binaries. It does not rebuild images or application artifacts or
-download/re-upload complete candidate image archives.
+Pull requests and releases run the same `gates.yml` and only build Linux
+targets. Product CI runs on pull requests only: `ci.yml` has one scope job that
+selects the source checks, the amd64 image builds, the Linux Admin AppImage
+preview and, when the Electron app changes, the Windows/macOS installer check
+(`admin-desktop-native.yml`, which anyone can also run by hand). Pushes to
+`main` run no product CI.
 
-A run completed with GitHub's **Re-run failed jobs** can be reused. Each gate job
-names its artifact after the attempt that built it, and jobs that had already
-succeeded are not run again, so such a run holds artifacts from several
-attempts. Selection takes the newest artifact of each kind up to the run's final
-attempt, and only when the job listed as successful in that attempt built it:
-the artifact must have been created during that job's execution. Each receipt is
-then verified against the run, commit, version, file hashes and the attempt that
-sealed it. Nothing is renamed, relabelled or overwritten, and an artifact whose
-receipt names another attempt is refused. The run must still conclude
-successfully with every selected job successful, so a failed or cancelled
-re-run qualifies nothing. The selection step's summary lists the attempt,
-artifact ID and digest of every artifact used.
-Checksum, feed, signature and download verification remain publication checks.
-A separate dry run is optional. Stamp once before final candidate qualification;
-changed stamped bytes require new evidence, while successful eligible checks are
-reused. Preserve owner-approved coverage exclusions and close the release as soon
-as the bounded public-artifact checklist passes, without adding optional probes.
-Read-only CI also runs in contributor forks. Release publishing requires
-the exact repository/origin and stamped versions, and refuses live publication
-unless explicitly configured. The workflows retain immutable image/tag
-retry and upload checksum checks. Source hosting is canonical on GitHub; binary
-and image publication is a separate operation. Registry ownership and publishing
-credentials must be configured before live publication. Verify signing, real
-artifacts and download instructions for every release. The CLI delivers a standalone Linux
-executable, not an npm bootstrap package.
+A release is one `release.yml` dispatch from `main` for a stamped version:
 
-Trusted canonical release pushes and dispatches from `main` or `release/*` share a Docker Hub
-BuildKit cache per component/native architecture across release branches. PR and
-fork builds cannot write registry caches or stage candidates; GitHub Actions
-cache remains available as a fallback. Cache hits are build acceleration, never
-qualification evidence. Measure successful end-to-end runs before claiming a
-release-time improvement.
+1. **validate** checks the version, scope and stamped manifests.
+2. **gates** run the source checks, then build every selected image on both
+   native architectures. Each image job scans and smoke-tests the loaded image
+   and, only after those pass, pushes that exact image to a
+   `candidate-<run>-<attempt>-<arch>` tag, checks that the pushed digest equals
+   the tested image's, and uploads the digest. CLI, Admin and extension jobs
+   smoke their files and upload them as `release-*` artifacts. Candidate runs
+   stop the other image jobs when one fails.
+3. **images** combine the two tested architecture digests under the version
+   tag with Buildx (refusing an existing version tag) and sign it with cosign.
+4. **release** downloads this run's `release-*` files, writes checksums and the
+   asset manifest, moves the channel tag, publishes the GitHub release as a
+   draft, verifies the uploaded files and then makes it public.
+
+Nothing is reused from earlier runs. If a job fails, fix the cause and use
+GitHub's **Re-run failed jobs**; jobs that passed keep their outputs. A dry run
+builds, tests and pushes candidate tags but publishes no version tag, channel or
+release. Release publishing requires the exact repository/origin and stamped
+versions, and refuses live publication unless explicitly configured. The CLI is
+a standalone Linux executable, not an npm bootstrap package.
+
+Release dispatches share a Docker Hub BuildKit cache per component and native
+architecture. Pull request and fork builds cannot write registry caches or push
+candidates; GitHub Actions cache remains their fallback. Measure successful
+end-to-end runs before claiming a release-time improvement.
 
 Release Assistant tests retain native harness/security, browser,
 provider/scheduler, directory recovery and upgrade checks. Keep-alive, Blob

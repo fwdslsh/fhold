@@ -64,7 +64,7 @@ jobs:
           bun run lib:test
           bun run cli:test
           bun run --cwd packages/electron test
-          bun test scripts/bump-release.test.ts scripts/set-version.test.ts scripts/tooling-release.test.ts scripts/ci-scope.test.ts scripts/release-scope.test.ts scripts/smoke-assistant-ci.test.ts scripts/release-aggregates-hygiene.test.ts scripts/packaged-assets.test.ts scripts/admin-update-feeds.test.ts scripts/release-qualification.test.ts scripts/release-candidate.test.ts scripts/management-architecture.test.ts
+          bun test scripts/bump-release.test.ts scripts/set-version.test.ts scripts/tooling-release.test.ts scripts/ci-scope.test.ts scripts/release-scope.test.ts scripts/smoke-assistant-ci.test.ts scripts/release-aggregates-hygiene.test.ts scripts/packaged-assets.test.ts scripts/admin-update-feeds.test.ts scripts/management-architecture.test.ts
       - name: Lint
         run: bun run lint
       - name: Build the standalone CLI
@@ -102,20 +102,12 @@ jobs:
         # Exact reviewed exceptions are listed in docs/operations/release.md#current-advisory-exceptions.
         run: bun run audit
 
-      - name: Retain the qualified extension candidate
-        if: inputs.candidate && inputs.scope == 'full'
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          mkdir -p "${RUNNER_TEMP}/extension-candidate"
-          extension_version=$(node -p 'require("./packages/claude-desktop/package.json").version')
-          cp "packages/claude-desktop/artifacts/fhold-claude-desktop-${extension_version}.mcpb" "${RUNNER_TEMP}/extension-candidate/"
-          bun scripts/release-candidate.mjs seal "${RUNNER_TEMP}/extension-candidate" mcpb
-      - uses: actions/upload-artifact@v7.0.2
+      - name: Keep the tested extension for the release
+        uses: actions/upload-artifact@v7.0.2
         if: inputs.candidate && inputs.scope == 'full'
         with:
-          name: candidate-${{ github.run_attempt }}-mcpb
-          path: ${{ runner.temp }}/extension-candidate
+          name: release-mcpb
+          path: packages/claude-desktop/artifacts/*.mcpb
           if-no-files-found: error
           retention-days: 2
 
@@ -141,11 +133,11 @@ jobs:
       - id: registry
         name: Select trusted registry writes
         env:
-          TRUSTED: ${{ inputs.candidate && github.repository == 'fwdslsh/fhold' && ((github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/')) || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')))) }}
+          TRUSTED: ${{ inputs.candidate && github.repository == 'fwdslsh/fhold' && github.event_name == 'workflow_dispatch' }}
         run: |
           echo "trusted=$TRUSTED" >> "$GITHUB_OUTPUT"
           if [ "${{ inputs.candidate }}" = true ] && [ "$TRUSTED" != true ]; then
-            echo 'Registry candidates require a trusted release push or dispatch' >&2
+            echo 'Registry candidates require a release dispatch' >&2
             exit 1
           fi
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -162,16 +154,6 @@ jobs:
             linux/arm64) test "$(uname -m)" = aarch64 ;;
             *) exit 1 ;;
           esac
-      - id: candidate
-        name: Name the registry candidate this job pushes
-        if: inputs.candidate
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          COMPONENT: ${{ matrix.image }}
-          PLATFORM: ${{ matrix.platform }}
-        run: |
-          mkdir -p "${RUNNER_TEMP}/candidate"
-          echo "tag=$(node scripts/release-candidate.mjs tag "${COMPONENT}" "${PLATFORM#linux/}")" >> "$GITHUB_OUTPUT"
       - name: Enable the upstream attestation-capable image store for candidates
         if: inputs.candidate
         uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6 # v5.7.0
@@ -305,31 +287,28 @@ jobs:
           path: ${{ runner.temp }}/assistant-smokes
           if-no-files-found: warn
           retention-days: 7
-      - name: Push the tested image and bind its registry graph to it
+      - name: Push the tested image
         if: inputs.candidate
         env:
-          VERSION: ${{ steps.version.outputs.version }}
           COMPONENT: ${{ matrix.image }}
           PLATFORM: ${{ matrix.platform }}
-          TAG: ${{ steps.candidate.outputs.tag }}
         run: |
-          docker tag "fhold/${COMPONENT}:ci" "${TAG}"
-          docker push --quiet "${TAG}"
-          node scripts/release-candidate.mjs image "${RUNNER_TEMP}/candidate" "${COMPONENT}" "${PLATFORM}"
-      - name: Seal the successfully qualified image candidate
-        if: inputs.candidate
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          COMPONENT: ${{ matrix.image }}
-          PLATFORM: ${{ matrix.platform }}
-        run: node scripts/release-candidate.mjs seal "${RUNNER_TEMP}/candidate" "image-${COMPONENT}-${PLATFORM#linux/}"
+          set -euo pipefail
+          arch="${PLATFORM#linux/}"
+          tag="fwdslsh/fhold-${COMPONENT}:candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${arch}"
+          docker tag "fhold/${COMPONENT}:ci" "$tag"
+          docker push --quiet "$tag"
+          pushed="$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -r .digest)"
+          # The pushed index must be the exact image the suites tested.
+          test "$pushed" = "$(docker image inspect "fhold/${COMPONENT}:ci" --format '{{.Id}}')"
+          mkdir -p "${RUNNER_TEMP}/digest"
+          echo "fwdslsh/fhold-${COMPONENT}@${pushed}" > "${RUNNER_TEMP}/digest/${COMPONENT}-${arch}"
       - uses: actions/upload-artifact@v7.0.2
         if: inputs.candidate
         with:
-          name: candidate-${{ github.run_attempt }}-image-${{ matrix.image }}-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}
-          path: ${{ runner.temp }}/candidate
+          name: digest-${{ matrix.image }}-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}
+          path: ${{ runner.temp }}/digest
           if-no-files-found: error
-          compression-level: 0
           retention-days: 2
 
   cli:
@@ -371,19 +350,11 @@ jobs:
           "./packages/cli/dist/${ASSET}" --help
       - name: Execute the native management helper and verify its embedded Skeleton
         run: node scripts/smoke-management-helper.mjs
-      - name: Seal the qualified CLI candidate
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          ASSET: ${{ matrix.asset }}
-        run: |
-          mkdir -p "${RUNNER_TEMP}/cli-candidate"
-          cp "packages/cli/dist/${ASSET}" "${RUNNER_TEMP}/cli-candidate/"
-          bun scripts/release-candidate.mjs seal "${RUNNER_TEMP}/cli-candidate" "cli-${ASSET#fhold-cli-linux-}"
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: candidate-${{ github.run_attempt }}-cli-${{ matrix.asset == 'fhold-cli-linux-x64' && 'x64' || 'arm64' }}
+          name: release-${{ matrix.asset }}
           if-no-files-found: error
-          path: ${{ runner.temp }}/cli-candidate
+          path: packages/cli/dist/${{ matrix.asset }}
           retention-days: 2
 
   admin:
@@ -403,16 +374,11 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: node scripts/smoke-admin-artifact.mjs
-      - name: Seal the qualified Admin candidate
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          mkdir -p "${RUNNER_TEMP}/admin-candidate"
-          cp packages/electron/dist/packages/*.AppImage packages/electron/dist/packages/latest-linux*.yml "${RUNNER_TEMP}/admin-candidate/"
-          bun scripts/release-candidate.mjs seal "${RUNNER_TEMP}/admin-candidate" admin
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: candidate-${{ github.run_attempt }}-admin
+          name: release-admin
           if-no-files-found: error
-          path: ${{ runner.temp }}/admin-candidate
+          path: |
+            packages/electron/dist/packages/*.AppImage
+            packages/electron/dist/packages/latest-linux*.yml
           retention-days: 2

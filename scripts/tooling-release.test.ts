@@ -22,7 +22,6 @@ test('tooling changes do not require container qualification', () => {
 				'packages/lib/src/hosting/ssh-docker.ts',
 				'packages/electron/admin/hosting.js',
 				'packages/cli/src/commands/hosting.ts',
-				'.github/workflows/pr-admin.yml',
 				'.github/workflows/admin-desktop-native.yml',
 				'scripts/validate-admin-update-feeds.mjs',
 				'scripts/admin-update-feeds.test.ts',
@@ -250,13 +249,11 @@ test('tooling workflow skips image gates and publication without skipping artifa
 	expect(
 		gates.jobs.quality?.steps?.find((step) => step.name === 'Check and test tooling')?.run
 	).toContain('scripts/management-architecture.test.ts');
-	const qualified =
-		"always() && needs.validate.result == 'success' && (needs.gates.result == 'success' || (needs.gates.result == 'skipped' && needs.validate.outputs.qualified == 'true'))";
-	expect(release.jobs.candidates?.if).toBe(qualified);
-	expect(release.jobs.images?.if).toBe("${{ !cancelled() && needs.validate.result == 'success' && needs.candidates.result == 'success' && needs.validate.outputs.images != '[]' }}");
+	expect(release.jobs.images?.if).toBe("needs.validate.outputs.images != '[]'");
+	expect(release.jobs.release?.if).toContain("needs.images.result == 'skipped' && needs.validate.outputs.images == '[]'");
 	expect(gates.jobs.cli?.if).toBe('inputs.candidate');
 	expect(gates.jobs.admin?.if).toBe('inputs.candidate');
-	expect(release.jobs.gates?.if).toBe("needs.validate.outputs.qualified != 'true'");
+	expect(release.jobs.gates?.if).toBeUndefined();
 	expect(
 		release.jobs.release?.steps?.find(
 			(step) => step.name === 'Write manifest and validate the complete release'

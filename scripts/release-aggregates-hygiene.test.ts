@@ -172,16 +172,9 @@ describe('release workflows', () => {
 			jobs: { gates: { if?: string; uses: string; secrets?: unknown } };
 		};
 		expect(ci.permissions).toEqual({ contents: 'read', actions: 'read' });
-		expect(ci.jobs.gates.if).toBe(
-			"needs.scope.outputs.scope != 'none' && needs.scope.outputs.reused != 'true'"
-		);
-		const secrets = ci.jobs.gates.secrets as Record<string, string>;
-		expect(Object.keys(secrets).sort()).toEqual(['DOCKERHUB_TOKEN', 'DOCKERHUB_USERNAME']);
-		for (const expression of Object.values(secrets)) {
-			expect(expression).toContain("github.repository == 'fwdslsh/fhold'");
-			expect(expression).toContain("github.event_name == 'push'");
-			expect(expression).toContain("startsWith(github.ref, 'refs/heads/release/')");
-		}
+		expect(ci.jobs.gates.if).toBe("needs.scope.outputs.scope != 'none'");
+		// Pull requests never receive registry credentials.
+		expect(ci.jobs.gates.secrets).toBeUndefined();
 		expect(ci.jobs.gates.uses).toBe('./.github/workflows/gates.yml');
 	});
 
@@ -210,8 +203,8 @@ describe('release workflows', () => {
 		}
 	});
 
-	test('affected main-target PRs get an independent, unprivileged, smoke-tested Admin download', () => {
-		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'pr-admin.yml'), 'utf8')) as {
+	test('affected main-target PRs get an unprivileged, smoke-tested Admin download', () => {
+		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'ci.yml'), 'utf8')) as {
 			on: Record<
 				string,
 				{ branches: string[]; types: string[]; paths?: string[]; 'paths-ignore'?: string[] }
@@ -232,15 +225,14 @@ describe('release workflows', () => {
 			>;
 		};
 		expect(Object.keys(workflow.on)).toEqual(['pull_request']);
-		expect(workflow.on.pull_request.branches).toEqual(['main']);
 		for (const event of ['opened', 'synchronize', 'reopened', 'edited'])
 			expect(workflow.on.pull_request.types).toContain(event);
-		expect(workflow.on.pull_request.paths).toBeUndefined();
-		expect(workflow.on.pull_request['paths-ignore']).toBeUndefined();
+		// Docs-only PRs skip ci.yml; the scope job also reports admin=false for them.
 		expect(workflow.permissions).toEqual({ contents: 'read', actions: 'read' });
-		expect(workflow.concurrency.group).toContain('github.event.number');
+		expect(workflow.concurrency.group).toContain('github.ref');
 		expect(workflow.concurrency['cancel-in-progress']).toBe(true);
-		expect(Object.keys(workflow.jobs)).toEqual(['scope', 'appimage']);
+		// One scope job decides the gates, the AppImage and the desktop installers.
+		expect(Object.keys(workflow.jobs)).toEqual(['scope', 'gates', 'appimage', 'desktop']);
 		const job = workflow.jobs.appimage;
 		expect(job.needs).toBe('scope');
 		const checkout = job.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
@@ -265,7 +257,7 @@ describe('release workflows', () => {
 		expect(preview?.run).toContain(
 			'fhold-admin-pr-${PR_NUMBER}-${PR_HEAD_SHA:0:12}-x86_64-linux.AppImage'
 		);
-		const source = readFileSync(join(WORKFLOWS, 'pr-admin.yml'), 'utf8');
+		const source = readFileSync(join(WORKFLOWS, 'ci.yml'), 'utf8');
 		expect(source).toContain('steps.upload.outputs.artifact-url');
 		expect(source).toContain('GITHUB_STEP_SUMMARY');
 		expect(source).not.toContain('secrets.');
@@ -412,12 +404,12 @@ describe('release completeness gate', () => {
 		);
 		expect(auditIndex).toBeLessThan(
 			steps.findIndex(
-				(step: { name?: string }) => step.name === 'Retain the qualified extension candidate'
+				(step: { name?: string }) => step.name === 'Keep the tested extension for the release'
 			)
 		);
 		expect(steps[auditIndex]['continue-on-error']).not.toBe(true);
 		expect(steps[auditIndex].if).toBeUndefined();
-		// release-qualification.test.ts asserts that image builds wait for this gate.
+		expect(gates.jobs.images.needs).toBe('quality');
 	});
 
 	test('the builder declares the optional Admin product', () => {
@@ -492,22 +484,21 @@ describe('release completeness gate', () => {
 		expect(smoke?.run).toContain('"./packages/cli/dist/${ASSET}" --help');
 	});
 
-	test('release assembly downloads immutable candidate IDs and creates checksums', () => {
+	test('release assembly downloads this run\'s tested files and creates checksums', () => {
 		const release = readFileSync(join(WORKFLOWS, 'release.yml'), 'utf8');
-		expect(release).toContain('artifact-ids: ${{ needs.candidates.outputs.assets_ids }}');
-		expect(release).toContain('digest-mismatch: error');
-		expect(release).not.toContain('pattern: fhold-*');
+		expect(release).toContain('pattern: release-*');
+		expect(release).toContain('pattern: digest-${{ matrix.image }}-*');
 		expect(release).toContain('sha256sum -- * > checksums-sha256.txt');
 		expect(release).toContain('node scripts/validate-release-assets.mjs --write-manifest');
 	});
 
-	test('the MCPB candidate is retained only after successful source qualification', () => {
+	test('the MCPB is kept for the release only after the source gate passes', () => {
 		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'release.yml'), 'utf8')) as {
 			jobs: {
 				release: { needs: string[] };
 			};
 		};
-		expect(workflow.jobs.release.needs).toContain('candidates');
+		expect(workflow.jobs.release.needs).toContain('gates');
 		const gates = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'gates.yml'), 'utf8'));
 		expect(
 			gates.jobs.quality.steps.some(
@@ -516,7 +507,7 @@ describe('release completeness gate', () => {
 		).toBe(true);
 		expect(
 			gates.jobs.quality.steps.find(
-				(step: { name?: string }) => step.name === 'Retain the qualified extension candidate'
+				(step: { name?: string }) => step.name === 'Keep the tested extension for the release'
 			).if
 		).toBe("inputs.candidate && inputs.scope == 'full'");
 	});
@@ -544,7 +535,7 @@ describe('release completeness gate', () => {
 		expect(publish?.env).toEqual({
 			SCOPE: '${{ needs.validate.outputs.scope }}',
 			GH_TOKEN: '${{ github.token }}',
-			RELEASE_SHA: '${{ needs.validate.outputs.source_sha }}',
+			RELEASE_SHA: '${{ github.sha }}',
 			VERSION: '${{ needs.validate.outputs.version }}',
 			PRERELEASE: '${{ needs.validate.outputs.prerelease }}'
 		});

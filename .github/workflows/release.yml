@@ -7,12 +7,8 @@ on:
         description: 'Stamped publication version X.Y.MMNN (for example 0.4.1001-beta)'
         required: true
         type: string
-      candidate_sha:
-        description: 'Optional full SHA of an already-qualified candidate; never rebuilds if supplied'
-        required: false
-        type: string
       dry_run:
-        description: 'Validate without release tags/downloads; may stage candidates and registry caches'
+        description: 'Build and test, push candidate tags, but publish no version, channel or release'
         required: false
         type: boolean
         default: true
@@ -33,29 +29,13 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     outputs:
-      source_sha: ${{ steps.source.outputs.sha }}
       version: ${{ steps.version.outputs.version }}
       prerelease: ${{ steps.version.outputs.prerelease }}
       channel: ${{ steps.version.outputs.channel }}
       scope: ${{ steps.version.outputs.scope }}
       images: ${{ steps.version.outputs.images }}
-      qualified: ${{ steps.qualification.outputs.reused }}
-      candidate_run: ${{ steps.qualification.outputs.run_id }}
-      candidate_attempt: ${{ steps.qualification.outputs.attempt }}
     steps:
-      - id: source
-        name: Select the immutable publication source
-        env:
-          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
-        run: |
-          source_sha="${CANDIDATE_SHA:-$GITHUB_SHA}"
-          [[ "$source_sha" =~ ^[a-f0-9]{40}$ ]] || { echo 'Expected a full candidate commit SHA' >&2; exit 1; }
-          echo "sha=$source_sha" >> "$GITHUB_OUTPUT"
-          echo "Publication source: $source_sha; workflow revision: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ steps.source.outputs.sha }}
-          fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
@@ -102,24 +82,8 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\nscope=${scope}\nimages=${JSON.stringify(images)}\nprerelease=${parsed.pre !== null}\nchannel=${parsed.pre ?? 'latest'}\n`);
           NODE
 
-      - id: qualification
-        name: Reuse successful CI for this exact commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SCOPE: ${{ steps.version.outputs.scope }}
-          RELEASE_SOURCE_SHA: ${{ steps.source.outputs.sha }}
-        # These existing helpers use GITHUB_SHA as the artifact identity. Bind
-        # only the child command to its checked-out source; the workflow keeps
-        # its real revision and may be newer after a publication-only repair.
-        run: GITHUB_SHA="$RELEASE_SOURCE_SHA" bun scripts/release-qualification.mjs
-      - name: Require retained qualification for an explicitly selected source
-        if: inputs.candidate_sha != '' && steps.qualification.outputs.reused != 'true'
-        run: |
-          echo 'The selected source has no eligible qualified artifacts; no rebuild was started.' >&2
-          exit 1
 
   gates:
-    if: needs.validate.outputs.qualified != 'true'
     needs: validate
     uses: ./.github/workflows/gates.yml
     secrets:
@@ -130,116 +94,81 @@ jobs:
       images: ${{ needs.validate.outputs.images }}
       candidate: true
 
-  candidates:
-    if: always() && needs.validate.result == 'success' && (needs.gates.result == 'success' || (needs.gates.result == 'skipped' && needs.validate.outputs.qualified == 'true'))
-    needs: [validate, gates]
-    runs-on: ubuntu-latest
-    outputs:
-      run_id: ${{ needs.validate.outputs.candidate_run || github.run_id }}
-      attempt: ${{ needs.validate.outputs.candidate_attempt || github.run_attempt }}
-      assistant_ids: ${{ steps.select.outputs.assistant_ids }}
-      assistant-slim_ids: ${{ steps.select.outputs.assistant-slim_ids }}
-      guardian_ids: ${{ steps.select.outputs.guardian_ids }}
-      portal_ids: ${{ steps.select.outputs.portal_ids }}
-      assets_ids: ${{ steps.select.outputs.assets_ids }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ needs.validate.outputs.source_sha }}
-      - id: select
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SCOPE: ${{ needs.validate.outputs.scope }}
-          CANDIDATE_RUN_ID: ${{ needs.validate.outputs.candidate_run || github.run_id }}
-          CANDIDATE_ATTEMPT: ${{ needs.validate.outputs.candidate_attempt || github.run_attempt }}
-        run: node scripts/release-qualification.mjs --select-artifacts
-
   images:
-    if: >-
-      ${{ !cancelled() && needs.validate.result == 'success' && needs.candidates.result == 'success' &&
-      needs.validate.outputs.images != '[]' }}
+    if: needs.validate.outputs.images != '[]'
     name: Publish ${{ matrix.image }} image
-    needs: [validate, candidates]
+    needs: [validate, gates]
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
       id-token: write
     strategy:
-      fail-fast: false
       matrix:
         image: ${{ fromJSON(needs.validate.outputs.images) }}
     steps:
-      # Publication tools may need repair after qualification. Execute the
-      # reviewed workflow revision; receipts and image identity still use source_sha.
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ github.sha }}
+      # Each architecture job pushed its image only after its tests passed.
       - uses: actions/download-artifact@v8.0.2
         with:
-          artifact-ids: ${{ needs.candidates.outputs[format('{0}_ids', matrix.image)] }}
-          github-token: ${{ github.token }}
-          run-id: ${{ needs.candidates.outputs.run_id }}
-          path: candidate
-          digest-mismatch: error
+          pattern: digest-${{ matrix.image }}-*
+          path: digests
+          merge-multiple: true
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: inputs.dry_run != true
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - id: promote
-        name: Promote the exact native-tested OCI images
+      - id: publish
+        name: Tag both tested architectures with the version
         env:
-          VERSION: ${{ needs.validate.outputs.version }}
-          COMPONENT: ${{ matrix.image }}
-          CANDIDATE_RUN_ID: ${{ needs.candidates.outputs.run_id }}
-          CANDIDATE_ATTEMPT: ${{ needs.candidates.outputs.attempt }}
+          TARGET: fwdslsh/fhold-${{ matrix.image }}:${{ needs.validate.outputs.version }}
           DRY_RUN: ${{ inputs.dry_run }}
-          RELEASE_SOURCE_SHA: ${{ needs.validate.outputs.source_sha }}
-        run: GITHUB_SHA="$RELEASE_SOURCE_SHA" node scripts/release-candidate.mjs promote candidate "${COMPONENT}"
+        run: |
+          set -euo pipefail
+          mapfile -t sources < <(cat digests/*)
+          test "${#sources[@]}" = 2
+          if [ "$DRY_RUN" = true ]; then
+            docker buildx imagetools create --dry-run "${sources[@]}" > /dev/null
+            exit 0
+          fi
+          # Published versions are immutable.
+          if docker buildx imagetools inspect "$TARGET" > /dev/null 2>&1; then
+            echo "$TARGET already exists" >&2
+            exit 1
+          fi
+          docker buildx imagetools create --tag "$TARGET" "${sources[@]}"
+          echo "digest=$(docker buildx imagetools inspect "$TARGET" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_OUTPUT"
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: inputs.dry_run != true
         with:
           cosign-release: v3.1.4
-      - name: Sign the immutable manifest
+      - name: Sign the version manifest
         if: inputs.dry_run != true
         env:
           COMPONENT: ${{ matrix.image }}
-          DIGEST: ${{ steps.promote.outputs.digest }}
+          DIGEST: ${{ steps.publish.outputs.digest }}
         run: cosign sign --yes "fwdslsh/fhold-${COMPONENT}@${DIGEST}"
 
   release:
     if: >-
-      always() && needs.validate.result == 'success' && needs.candidates.result == 'success' &&
-      (needs.images.result == 'success' || (needs.images.result == 'skipped' && needs.validate.outputs.scope == 'tools'))
-    needs: [validate, candidates, images]
+      always() && needs.gates.result == 'success' &&
+      (needs.images.result == 'success' || (needs.images.result == 'skipped' && needs.validate.outputs.images == '[]'))
+    needs: [validate, gates, images]
     runs-on: ubuntu-latest
     permissions:
       contents: write
       actions: read
     steps:
       - uses: actions/checkout@v7.0.1
-        with:
-          ref: ${{ needs.validate.outputs.source_sha }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
+      # The tested CLI, Admin and extension files from this run's gates.
       - uses: actions/download-artifact@v8.0.2
         with:
-          artifact-ids: ${{ needs.candidates.outputs.assets_ids }}
-          github-token: ${{ github.token }}
-          run-id: ${{ needs.candidates.outputs.run_id }}
-          path: candidate
-          digest-mismatch: error
-      - name: Verify and assemble the exact final artifact bytes
-        env:
-          VERSION: ${{ needs.validate.outputs.version }}
-          SCOPE: ${{ needs.validate.outputs.scope }}
-          CANDIDATE_RUN_ID: ${{ needs.candidates.outputs.run_id }}
-          CANDIDATE_ATTEMPT: ${{ needs.candidates.outputs.attempt }}
-          RELEASE_SOURCE_SHA: ${{ needs.validate.outputs.source_sha }}
-        run: GITHUB_SHA="$RELEASE_SOURCE_SHA" node scripts/release-candidate.mjs assemble candidate dist
+          pattern: release-*
+          path: dist
+          merge-multiple: true
       - name: Create checksums
         run: |
           cd dist
@@ -279,7 +208,7 @@ jobs:
         if: inputs.dry_run != true
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ needs.validate.outputs.source_sha }}
+          RELEASE_SHA: ${{ github.sha }}
           VERSION: ${{ needs.validate.outputs.version }}
           PRERELEASE: ${{ needs.validate.outputs.prerelease }}
           SCOPE: ${{ needs.validate.outputs.scope }}

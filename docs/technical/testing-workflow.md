@@ -49,19 +49,16 @@ because its image smoke executes them.
 Mixed lock changes use the dependency graph, including workspace, peer, optional
 and integrity edges; runtime changes select affected consumers. CI validation scope is
 separate from publication scope: editing orchestration exercises the native gates
-without requiring publication of unchanged container bytes. Shared native-pipeline
-changes require all eight image jobs, even when the stamped publication scope is
-Assistant-only or tools. A full release still
-requires all eight native image jobs on its exact final SHA. Partial or skipped CI
-cannot qualify it; the release workflow runs missing full qualification itself.
+without requiring publication of unchanged container bytes. A pull request that
+changes the shared native pipeline builds every image on amd64. A release builds
+and tests every image it publishes on both native architectures in its own run.
 Scoped releases require the two native jobs for each selected image and prove
 unselected source/dependency inputs match their published release tags. Draft PRs
 run source checks while deferring image builds and desktop packaging until ready.
 
 Image jobs start only after source quality passes; final binary jobs run
-alongside them. Publication requires every selected job to pass. Trusted candidates reuse a shared registry
-build cache and stage tested images by digest. Neither a cache hit nor a staged
-image substitutes for complete candidate qualification.
+alongside them. Publication requires every selected job to pass. Release runs
+share a registry build cache and push each image only after its tests pass.
 
 Assistant release verification uses three bounded lanes with separate disposable
 fixtures. Cache, runtime, activity and lifecycle smoke cases can run independently;

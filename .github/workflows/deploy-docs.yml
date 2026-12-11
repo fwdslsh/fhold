@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
     paths: ["docs/**", "website/**", "package.json", "bun.lock", ".github/workflows/deploy-docs.yml"]
+  # Pull requests build the site only when it changes; main still rebuilds on dependency changes.
   pull_request:
-    paths: ["docs/**", "website/**", "package.json", "bun.lock", ".github/workflows/deploy-docs.yml"]
+    paths: ["docs/**", "website/**", ".github/workflows/deploy-docs.yml"]
   workflow_dispatch:
 
 permissions:

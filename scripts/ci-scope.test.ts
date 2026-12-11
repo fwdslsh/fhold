@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { changeScope, validationPlan, releaseValidationPlan, runtimeImpact } from './ci-scope.mjs';
+import { changeScope, validationPlan, runtimeImpact } from './ci-scope.mjs';
 
 test('root audit policy changes retain runtime bytes without waiving qualification', () => {
 	const before = { version: '0.4.1201-beta', scripts: { audit: 'bun audit' }, packageManager: 'bun@1.4.5' };
@@ -11,7 +11,6 @@ test('root audit policy changes retain runtime bytes without waiving qualificati
 	const impact = (value: unknown) => runtimeImpact(['package.json'], () => JSON.stringify(before), () => JSON.stringify(value));
 	expect(impact(after)).toEqual([]);
 	expect(changeScope(['package.json'], () => JSON.stringify(before), () => JSON.stringify(after))).toBe('tools');
-	expect(releaseValidationPlan('assistant', ['.github/trivy-ignore.yaml']).scope).toBe('full');
 	for (const value of [
 		{ ...after, packageManager: 'bun@2.0.0' },
 		{ ...after, scripts: { ...after.scripts, postinstall: 'node new-installer.js' } },
@@ -50,25 +49,7 @@ test('Compose service changes retain unrelated published components', () => {
 	expect(runtimeImpact([file], () => source, () => source.replaceAll('0.4.1109-beta', '0.4.1110-beta'))).toEqual([]);
 });
 test('container README changes do not change shipped runtime inputs', () => {
-	expect(validationPlan(['containers/guardian/README.md'], () => '', () => '')).toEqual({ scope: 'none', images: [], admin: false });
-});
-test('release stamps never reduce validation of changes to shared native gates', () => {
-	for (const scope of ['assistant', 'tools', 'full'])
-		expect(releaseValidationPlan(scope, ['.github/workflows/gates.yml'])).toEqual({
-			scope: 'full',
-			images: all,
-			admin: true
-		});
-	expect(releaseValidationPlan('assistant', ['containers/assistant/tools/package.json'])).toEqual({
-		scope: 'assistant',
-		images: ['assistant', 'assistant-slim'],
-		admin: true
-	});
-	expect(releaseValidationPlan('tools', ['packages/cli/src/main.ts'])).toEqual({
-		scope: 'tools',
-		images: [],
-		admin: true
-	});
+	expect(validationPlan(['containers/guardian/README.md'], () => '', () => '')).toMatchObject({ scope: 'none', images: [], admin: false });
 });
 const plan = (files: string[]) =>
 	validationPlan(
@@ -95,7 +76,7 @@ test('CI validation and published runtime scope are independent', () => {
 		expect(plan([file]).images).toEqual(all);
 	}
 	expect(plan(['package.json']).images).toEqual(all);
-	expect(plan(['packages/electron/admin/app.js'])).toEqual({
+	expect(plan(['packages/electron/admin/app.js'])).toMatchObject({
 		scope: 'tools',
 		images: [],
 		admin: true
@@ -103,7 +84,7 @@ test('CI validation and published runtime scope are independent', () => {
 });
 test('docs and lock-only policy cannot suppress runtime Markdown or unknown input checks', () => {
 	for (const files of [['docs/guide.md'], ['bun.lock'], ['bun.lock', 'website/index.html']])
-		expect(plan(files)).toEqual({ scope: 'none', images: [], admin: false });
+		expect(plan(files)).toMatchObject({ scope: 'none', images: [], admin: false });
 	for (const files of [[], ['new-build-input'], ['bun.lock', 'containers/assistant/Dockerfile']])
 		expect(plan(files).images).toEqual(all);
 	for (const file of [
@@ -113,9 +94,9 @@ test('docs and lock-only policy cannot suppress runtime Markdown or unknown inpu
 		expect(plan([file]).images).toEqual(['assistant', 'assistant-slim']);
 	// The credential-custody image smoke executes this guide and its overlay.
 	for (const file of ['docs/credential-custody.md', 'docs/examples/credential-custody.compose.yml']) {
-		expect(plan([file])).toEqual({ scope: 'full', images: ['assistant', 'assistant-slim'], admin: false });
+		expect(plan([file])).toMatchObject({ scope: 'full', images: ['assistant', 'assistant-slim'], admin: false });
 		// GitHub applies path filters in order: a later positive pattern re-includes.
-		for (const event of ['pull_request', 'push']) {
+		for (const event of ['pull_request']) {
 			const paths = workflow('ci').on[event]?.paths ?? [];
 			expect(paths.indexOf(file)).toBeGreaterThan(paths.indexOf('!docs/**'));
 			expect(paths.indexOf('!docs/**')).toBeGreaterThan(0);
@@ -136,7 +117,7 @@ test('Admin qualification includes shared code, embedded Skeleton, helpers and i
 	expect(plan(['packages/portal/src/adapter.ts']).admin).toBe(false);
 });
 test('component-owned sources select their images and unknown inputs retain all', () => {
-	expect(plan(['packages/portal/src/slack.ts', 'docs/portals/slack.md'])).toEqual({
+	expect(plan(['packages/portal/src/slack.ts', 'docs/portals/slack.md'])).toMatchObject({
 		scope: 'full',
 		images: ['portal'],
 		admin: false
@@ -268,7 +249,7 @@ test('PR merge-base, deletions, renames and missing bases select conservative re
 		const renamed = commit();
 		expect(inspect(deleted, renamed).images).toEqual(all);
 		for (const missing of ['', '0'.repeat(40), 'missing-ref'])
-			expect(inspect(missing, head)).toEqual({ scope: 'full', images: all, admin: true });
+			expect(inspect(missing, head)).toMatchObject({ scope: 'full', images: all, admin: true });
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
@@ -298,18 +279,10 @@ type Workflow = {
 const workflow = (name: string) =>
 	Bun.YAML.parse(readFileSync(`.github/workflows/${name}.yml`, 'utf8')) as Workflow;
 test('native desktop waits for ready PRs and remains manually dispatchable', () => {
-	const yaml = workflow('admin-desktop-native');
-	expect(yaml.on.pull_request.types).toEqual([
-		'opened',
-		'synchronize',
-		'reopened',
-		'ready_for_review',
-		'edited'
-	]);
-	expect(Object.hasOwn(yaml.on, 'workflow_dispatch')).toBe(true);
-	expect(yaml.jobs.desktop.if).toContain('!github.event.pull_request.draft');
+	expect(Object.hasOwn(workflow('admin-desktop-native').on, 'workflow_dispatch')).toBe(true);
+	expect(workflow('ci').jobs.desktop.if).toContain('!github.event.pull_request.draft');
 });
-test('product CI runs before merge and for release candidates, never on a main push', () => {
+test('product CI runs before merge, never on a push', () => {
 	const yaml = workflow('ci');
 	expect(yaml.on.pull_request.types).toEqual([
 		'opened',
@@ -318,12 +291,12 @@ test('product CI runs before merge and for release candidates, never on a main p
 		'ready_for_review',
 		'edited'
 	]);
-	expect(yaml.on.push.branches).toEqual(['release/**']);
+	expect(yaml.on.push).toBeUndefined();
 	// Publication without reusable evidence still runs the shared full gate.
 	expect(workflow('release').jobs.gates.with?.candidate).toBe(true);
 });
 test('base retarget runs scope checks; title/body edits neither build nor cancel real checks', () => {
-	for (const name of ['ci', 'pr-admin', 'admin-desktop-native']) {
+	for (const name of ['ci']) {
 		const yaml = workflow(name);
 		expect(yaml.on.pull_request.types).toContain('edited');
 		expect(yaml.jobs.scope.if).toBe(
@@ -340,23 +313,17 @@ test('base retarget runs scope checks; title/body edits neither build nor cancel
 		);
 		expect(yaml.jobs.scope.steps?.some((step) => step.with?.['fetch-depth'] === 0)).toBe(true);
 	}
-	for (const [name, job] of [
-		['pr-admin', 'appimage'],
-		['admin-desktop-native', 'desktop']
-	]) {
-		expect(workflow(name).jobs[job].needs).toBe('scope');
-		expect(workflow(name).jobs[job].if).toContain("needs.scope.outputs.admin == 'true'");
-		expect(workflow(name).jobs[job].if).toContain('!github.event.pull_request.draft');
-		expect(workflow(name).jobs[job].name).toContain(
-			"github.event.action == 'edited' && !github.event.changes.base && 'Ignored text edit"
-		);
+	const ci = workflow('ci');
+	for (const [job, flag] of [['appimage', 'admin'], ['desktop', 'desktop']]) {
+		expect(ci.jobs[job].needs).toBe('scope');
+		expect(ci.jobs[job].if).toContain(`needs.scope.outputs.${flag} == 'true'`);
+		expect(ci.jobs[job].if).toContain('!github.event.pull_request.draft');
 	}
-	expect(workflow('pr-admin').jobs.appimage.name).toBe(
-		"${{ github.event.action == 'edited' && !github.event.changes.base && 'Ignored text edit (AppImage)' || (needs.scope.outputs.reused == 'true' && 'Qualified candidate Admin reused' || 'Download Linux AppImage (x86_64)') }}"
-	);
-	expect(workflow('admin-desktop-native').jobs.desktop.name).toBe(
-		"${{ github.event.action == 'edited' && !github.event.changes.base && 'Ignored text edit (desktop)' || format('{0} installer and desktop integration', matrix.platform) }}"
-	);
+	expect(ci.jobs.desktop.uses).toBe('./.github/workflows/admin-desktop-native.yml');
+	expect(Object.keys(workflow('admin-desktop-native').on)).toEqual(['workflow_call', 'workflow_dispatch']);
+	// Releases are Linux-only; Windows/macOS installers are checked when Electron changes.
+	expect(plan(['packages/electron/admin/hosting.js']).desktop).toBe(true);
+	expect(plan(['packages/lib/src/hosting/ssh-docker.ts']).desktop).toBe(false);
 });
 test('changed Admin inputs run the Admin Chromium renderer suite in every scope', () => {
 	const step = workflow('gates').jobs.quality.steps?.find((item) => item.name === 'Qualify the Admin renderer in Chromium');
@@ -386,9 +353,7 @@ test('filtered image matrix does not reintroduce omitted images through include 
 	const yaml = workflow('gates');
 	expect(yaml.jobs.images.strategy?.matrix.image).toBe('${{ fromJSON(inputs.images) }}');
 	expect(yaml.jobs.images.strategy?.matrix.include).toBeUndefined();
-	expect(workflow('ci').jobs.gates.with?.images).toBe(
-		"${{ github.event_name == 'pull_request' && needs.scope.outputs.pr_images || needs.scope.outputs.images }}"
-	);
+	expect(workflow('ci').jobs.gates.with?.images).toBe('${{ needs.scope.outputs.pr_images }}');
 	// Publication uses validated stamped scope, not an unchecked PR path filter.
 	expect(workflow('release').jobs.gates.with?.images).toBe('${{ needs.validate.outputs.images }}');
 	const steps = yaml.jobs.images.steps ?? [];

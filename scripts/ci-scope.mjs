@@ -167,7 +167,6 @@ export function changeScope(files, readBefore, readAfter) {
 		if (
 			[
 				'.github/workflows/ci.yml',
-				'.github/workflows/pr-admin.yml',
 				'.github/workflows/admin-desktop-native.yml',
 				'.github/workflows/gates.yml',
 				'.github/workflows/release.yml',
@@ -197,7 +196,7 @@ export function validationPlan(files, readBefore, readAfter) {
 	// Explicit repository policy: docs/site/lock-only changes use docs checks.
 	// A runtime release still compares all inputs to its published runtime tag.
 	if (files.length && files.every((path) => documentation(path) || path === 'bun.lock'))
-		return { scope: 'none', images: [], admin: false };
+		return { scope: 'none', images: [], admin: false, desktop: false };
 	const nativeCiChanged = files.some((path) => NATIVE_CI_INPUTS.has(path));
 	const scope =
 		!files.length || nativeCiChanged || files.includes('package.json')
@@ -217,7 +216,6 @@ export function validationPlan(files, readBefore, readAfter) {
 					'package.json',
 					'bun.lock',
 					'.github/release-manifest.json',
-					'.github/workflows/pr-admin.yml',
 					'.github/workflows/admin-desktop-native.yml',
 					'scripts/smoke-admin-artifact.mjs',
 					'scripts/ci-scope.mjs'
@@ -232,7 +230,19 @@ export function validationPlan(files, readBefore, readAfter) {
 	// Portal source and Dockerfile belong only to Portal. No other image imports them.
 	// Manifests, lock changes, shared inputs and unknown files retain all images.
 	const images = !files.length || nativeCiChanged ? ALL_IMAGES : runtimeImpact(files, readBefore, readAfter).filter((name) => imageComponents.includes(name));
-	return { scope, images: scope === 'tools' ? [] : imageVariants(images), admin };
+	// Releases are Linux-only; the Windows/macOS installer check runs when the
+	// Electron app or its packaging check changes, or by hand.
+	const desktop =
+		!files.length ||
+		files.some((path) => {
+			if (['.github/workflows/admin-desktop-native.yml', 'scripts/smoke-admin-artifact.mjs'].includes(path)) return true;
+			if (!path.startsWith('packages/electron/')) return false;
+			try {
+				if (path.endsWith('package.json') && withoutVersion(readBefore(path)) === withoutVersion(readAfter(path))) return false;
+			} catch { /* An unreadable manifest keeps the check. */ }
+			return true;
+		});
+	return { scope, images: scope === 'tools' ? [] : imageVariants(images), admin, desktop };
 }
 
 export function gitInputs(base, head, mergeBase = false) {
@@ -345,37 +355,20 @@ export function gitValidationPlan(base, head = 'HEAD', mergeBase = false) {
 		return validationPlan(...gitInputs(base, head, mergeBase));
 	} catch (error) {
 		console.error(`Cannot prove a reduced CI scope: ${error.message}; running all checks`);
-		return { scope: 'full', images: imageVariants(ALL_IMAGES), admin: true };
+		return { scope: 'full', images: imageVariants(ALL_IMAGES), admin: true, desktop: true };
 	}
 }
 
-export function releaseValidationPlan(scope, files) {
-	// A release stamp selects publication scope, but cannot waive validation
-	// of changes to the shared image pipeline itself.
-	return files.some((path) => NATIVE_CI_INPUTS.has(path))
-		? { scope: 'full', images: imageVariants(ALL_IMAGES), admin: true }
-		: { scope, images: imageVariants(releaseImages(scope)), admin: true };
-}
-
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	let plan = gitValidationPlan(
+	const plan = gitValidationPlan(
 		process.env.BASE_SHA,
 		process.env.HEAD_SHA || 'HEAD',
 		process.env.GITHUB_EVENT_NAME === 'pull_request'
 	);
-	if (process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF?.startsWith('refs/heads/release/')) {
-		const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
-		const scope = inferReleaseScope(version);
-		assertRetainedComponents(scope, version);
-		let files;
-		try { [files] = gitInputs('origin/main', process.env.HEAD_SHA || 'HEAD'); }
-		catch { files = [...NATIVE_CI_INPUTS]; } // No trustworthy base: qualify every image.
-		plan = releaseValidationPlan(scope, files);
-	}
 	console.log(JSON.stringify(plan));
 	if (process.env.GITHUB_OUTPUT)
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
-			`scope=${plan.scope}\nimages=${JSON.stringify(plan.images)}\nadmin=${plan.admin}\n`
+			`scope=${plan.scope}\nimages=${JSON.stringify(plan.images)}\nadmin=${plan.admin}\ndesktop=${plan.desktop}\n`
 		);
 }

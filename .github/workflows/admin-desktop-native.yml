@@ -1,43 +1,16 @@
 name: Native Admin desktop checks
 
 on:
+  # Pull requests call this from ci.yml when Electron changes; anyone can run it by hand.
+  workflow_call:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
-    # Draft pushes run source checks; native packaging starts when ready.
-    types: [opened, synchronize, reopened, ready_for_review, edited]
 
 permissions:
   contents: read
 
-concurrency:
-  group: native-admin-${{ github.event.number || github.ref }}-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || 'checks' }}
-  cancel-in-progress: true
-
 jobs:
-  scope:
-    name: ${{ github.event.action == 'edited' && !github.event.changes.base && 'Ignored text edit' || 'scope' }}
-    if: github.event.action != 'edited' || github.event.changes.base != null
-    runs-on: ubuntu-latest
-    outputs:
-      admin: ${{ steps.scope.outputs.admin }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.5
-      - id: scope
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.sha }}
-        run: bun scripts/ci-scope.mjs
   desktop:
-    needs: scope
-    if: needs.scope.outputs.admin == 'true' && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft)
-    name: ${{ github.event.action == 'edited' && !github.event.changes.base && 'Ignored text edit (desktop)' || format('{0} installer and desktop integration', matrix.platform) }}
+    name: ${{ matrix.platform }} installer and desktop integration
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     strategy:

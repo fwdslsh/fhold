@@ -16,20 +16,6 @@ on:
       - '!README.md'
       - '!bun.lock'
       - '!.github/workflows/deploy-docs.yml'
-  push:
-    # PRs supply pre-merge checks; merging must not start another image matrix.
-    # Release candidates still need canonical push evidence for publication.
-    branches:
-      - 'release/**'
-    paths:
-      - '**'
-      - '!docs/**'
-      - 'docs/credential-custody.md'
-      - 'docs/examples/credential-custody.compose.yml'
-      - '!website/**'
-      - '!README.md'
-      - '!bun.lock'
-      - '!.github/workflows/deploy-docs.yml'
 
 permissions:
   contents: read
@@ -50,19 +36,19 @@ jobs:
       images: ${{ steps.scope.outputs.images }}
       admin: ${{ steps.scope.outputs.admin }}
       pr_images: ${{ steps.pr.outputs.images }}
-      reused: ${{ steps.candidate.outputs.reused }}
+      desktop: ${{ steps.scope.outputs.desktop }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha }}
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
       - id: scope
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bun scripts/ci-scope.mjs
       - id: pr
         name: Select the pull request image matrix
@@ -71,24 +57,85 @@ jobs:
         # AIO is Slim plus the native harnesses, so a pull request builds AIO alone.
         # Release candidates still build every edition (and both architectures).
         run: echo "images=$(jq -c 'if index("assistant") then map(select(. != "assistant-slim")) else . end' <<<"$IMAGES")" >> "$GITHUB_OUTPUT"
-      - id: candidate
-        name: Reuse a qualified release candidate for its exact PR head
-        if: github.event_name == 'pull_request' && steps.scope.outputs.scope != 'none'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SCOPE: ${{ steps.scope.outputs.scope }}
-        run: bun scripts/release-qualification.mjs --pull-request
   # CI and release call the same reusable stack gate.
   gates:
     needs: scope
-    if: needs.scope.outputs.scope != 'none' && needs.scope.outputs.reused != 'true'
+    if: needs.scope.outputs.scope != 'none'
     uses: ./.github/workflows/gates.yml
-    secrets:
-      DOCKERHUB_USERNAME: ${{ github.repository == 'fwdslsh/fhold' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') && secrets.DOCKERHUB_USERNAME || '' }}
-      DOCKERHUB_TOKEN: ${{ github.repository == 'fwdslsh/fhold' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') && secrets.DOCKERHUB_TOKEN || '' }}
     with:
-      candidate: ${{ github.repository == 'fwdslsh/fhold' && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') }}
       scope: ${{ needs.scope.outputs.scope }}
-      images: ${{ github.event_name == 'pull_request' && needs.scope.outputs.pr_images || needs.scope.outputs.images }}
-      draft: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
+      images: ${{ needs.scope.outputs.pr_images }}
+      draft: ${{ github.event.pull_request.draft }}
       admin: ${{ needs.scope.outputs.admin == 'true' }}
+  appimage:
+    needs: scope
+    if: ${{ !github.event.pull_request.draft && needs.scope.outputs.admin == 'true' }}
+    name: Download Linux AppImage (x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - name: Build the PR's Admin
+        run: bun run --cwd packages/electron build:linux-x64 --config.extraMetadata.fholdPreview=true
+      - name: Smoke the packaged Admin
+        run: |
+          VERSION="$(node -p 'require("./packages/electron/package.json").version')" \
+            node scripts/smoke-admin-artifact.mjs
+      - name: Identify the preview
+        id: preview
+        env:
+          PR_NUMBER: ${{ github.event.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          version="$(node -p 'require("./packages/electron/package.json").version')"
+          file="fhold-admin-pr-${PR_NUMBER}-${PR_HEAD_SHA:0:12}-x86_64-linux.AppImage"
+          path="packages/electron/dist/packages/${file}"
+          mv "packages/electron/dist/packages/fhold-admin-${version}-x86_64-linux.AppImage" "${path}"
+          printf 'file=%s\npath=%s\n' "${file}" "${path}" >> "$GITHUB_OUTPUT"
+      - name: Upload downloadable AppImage
+        id: upload
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          path: ${{ steps.preview.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Show the download link
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          PREVIEW_FILE: ${{ steps.preview.outputs.file }}
+          PR_NUMBER: ${{ github.event.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## Test this PR's Admin
+
+          [Download the Linux x86_64 AppImage](${ARTIFACT_URL})
+
+          Built from PR #${PR_NUMBER}, commit \`${PR_HEAD_SHA}\`.
+          Sign in to GitHub to download. Available for 14 days; no archive extraction needed.
+
+          After downloading:
+
+          \`\`\`sh
+          chmod +x ${PREVIEW_FILE}
+          ./${PREVIEW_FILE}
+          \`\`\`
+
+          This is an unreleased PR preview. Packaged startup was checked; this is not
+          full release qualification. The app still uses the published container images
+          by default; this workflow does not publish releases or container images.
+          EOF
+
+  # Releases are Linux-only, so this is the Windows/macOS installer check.
+  desktop:
+    needs: scope
+    if: ${{ !github.event.pull_request.draft && needs.scope.outputs.desktop == 'true' }}
+    uses: ./.github/workflows/admin-desktop-native.yml

@@ -219,21 +219,18 @@ Select the images whose source or resolved dependencies changed, as described in
 
 Pull requests build only amd64, and only AIO when both Assistant editions are in
 scope: AIO is Slim plus the native harnesses. Slim and every ARM64 image are
-built, scanned and smoked only by the release candidate (`release/*` push or
-release dispatch), which publication requires anyway, so an edition- or
-ARM64-only failure appears there first. Image jobs start only after `stack
-quality` (tests, lint and `bun run audit`) passes, so run `bun run audit` with
-the other local checks before pushing.
+built, scanned and smoked only by the release run, so an edition- or ARM64-only
+failure appears there first. Image jobs start only after `stack quality` (tests,
+lint and `bun run audit`) passes, so run `bun run audit` with the other local
+checks before pushing.
 
 Keep the PR draft while iterating. Source checks run, but image builds and desktop
 packaging wait until ready. Chromium/system-library installation has its own
 Docker cache boundary based on the locked Playwright packages; changing AKM alone
-does not invalidate it. Trusted canonical release pushes and release workflow
-dispatches from `main` or `release/*` write a shared Docker Hub build cache per
-image and native architecture,
-so a new release branch can reuse layers from previous releases. PR and fork builds
-do not write registry caches or stage candidates; their GitHub Actions cache remains
-a fallback. Caches accelerate builds and never replace final checks.
+does not invalidate it. Release dispatches write a shared Docker Hub build cache
+per image and native architecture, so a release can reuse layers from previous
+releases. PR and fork builds do not write registry caches or push candidates;
+their GitHub Actions cache remains a fallback.
 
 Choose an unused version under the [version policy](release.md#release-version-format),
 checking public tags, releases and images for used counters:
@@ -256,102 +253,33 @@ candidate build: it rebuilds embedded/staged assets and runs the affected gates.
 Provisional versions and immutability follow the
 [candidate and published version contract](release.md#candidate-and-published-version-contract).
 
-Submit the reviewed change through a PR and retain its validation evidence.
-Before qualification, check the repository's allowed merge methods and resolve
-any stacked PRs. Prefer one release PR containing the intended changes. A squash
-merge preserves content but not constituent commit ancestry; do not assume it
-will mark stacked PRs merged. Do not change repository merge settings as a
-routine release step. When publishing retained artifacts from a candidate whose
-SHA differs from the merge commit, verify the merged tree matches the qualified
-candidate and supply its explicit `candidate_sha` to the release workflow.
+Submit the reviewed change through a PR. Prefer one release PR containing the
+intended changes; stamp it once before it is ready, so its checks run once on
+the final content. Merge it to `main` (squash only), then dispatch the release
+from `main`. The release run builds, tests and publishes in one pass; nothing is
+reused from PR runs ([release gates](release.md#public-release-gates)).
 
-Native Windows/macOS desktop checks and Linux AppImage previews wait until the PR
-is ready, then run for affected changes on pushes, reopening and base changes.
-Manual dispatch remains available. Avoid toggling ready/draft just to rerun checks.
-
-Push the stamped candidate to a canonical `release/*` branch and wait for that
-exact commit's GitHub CI to pass. Release validation can reuse this canonical
-push run for 24 hours, checking the SHA, workflow, successful quality job,
-both native jobs for each selected image, final CLI/Admin jobs and complete candidate artifacts.
-Image jobs start after source quality passes; final binary jobs run alongside them. Every required job must
-pass before publication; an image build or staged digest alone is not qualification.
-Tooling
-reuse needs explicit tooling-test evidence, or a complete full candidate with
-the successful Admin renderer check; version-only root stamps commonly select
-that full candidate. Fork/PR runs, different commits, stale runs,
-missing jobs/artifacts or failed checks cannot qualify a release. If exact-commit
-CI is still running, publication waits for it instead of starting duplicate gates.
-An unavailable lookup fails without starting another build. If no eligible
-candidate exists, the release workflow prepares one with the shared gates.
-
-Use one stamped candidate for the release PR and publication. Push its SHA to
-`release/*` first, then update/ready the PR at the same SHA. A
-release-authorized fix should receive its final stamp before final PR qualification;
-do not qualify and merge the fix, then create a version-only PR that repeats the
-entire native matrix. Complete functional validation first, then qualify once.
-A same-repository PR (including an ordinary fix branch) reuses its successful exact-head candidate instead of
-starting another native matrix or Linux AppImage preview. This requires that the
-PR's current base commit is already in its head; a changed base, base retarget,
-fork, failed candidate or missing artifacts retains normal PR validation. Native
-Windows/macOS previews remain separate because Linux release packaging does not
-cover them. Product CI does not run again after merging to `main`. Direct `main`
-pushes also do not trigger product CI; use a PR for pre-merge checks. Publication
-of a different merge SHA still requires its own exact-SHA candidate qualification.
-
-Candidate mode builds the image with the final version, revision, SBOM and
-provenance and loads it for the native tests. Nothing is pushed until those tests
-pass. The trusted candidate job then pushes the tested image to the component's
-Docker Hub repository under a unique SHA/run/attempt/architecture tag, reads the
-pushed graph back and checks its digests and rootfs against the tested image.
-Staging does not publish a release tag or move a stable/beta channel. GitHub
-retains only the image descriptor and sealed receipt for each staged image, plus
-the actual final CLI/Admin/MCPB files.
-
-Publication downloads immutable artifact IDs from the selected run/attempt and
-verifies receipts and hashes. After **Re-run failed jobs** those artifacts span
-attempts; each is taken from the attempt whose successful job built it and its
-receipt is verified against that attempt
-([release gates](release.md#public-release-gates)). It validates the staged index by digest and uses
-Buildx to compose the final multi-architecture index from those exact manifests
-and attestations, then signs it. It does not download and re-upload image archives.
-The retained binaries are uploaded without rebuilding. Ordinary PR checks keep
-their existing local image path; only trusted candidate jobs stage registry
-images. Partial component CI cannot qualify a full release.
-Caches only accelerate builds and never substitute for qualified artifacts.
+The Linux AppImage preview waits until the PR is ready. The Windows/macOS
+installer check runs on ready PRs that change the Electron app, and anyone can
+dispatch `admin-desktop-native.yml` by hand. Releases are Linux-only, so that
+is the only Windows/macOS installer check.
 
 Essential native security/browser, scheduler/provider and directory recovery/
 upgrade checks remain release gates. Keep-alive, Blob recovery, the startup
 lifecycle smoke and the extended idle/unload and historical import cases are not
 run in CI; run the affected ones locally when changing those behaviors.
+Record measured job timings rather than promising a fixed release duration.
 
-Release Assistant suites use three bounded lanes, including independent cache,
-runtime, activity and lifecycle fixtures. The Codex activity observer retains its
-existing checks in its own fixture. Source/image overlap, shared caching and registry
-promotion reduce repeated work; actual savings depend on cache hits, runner load
-and the affected components. Record measured job timings rather than promising a
-fixed release duration.
-
-Keep development regression, final candidate qualification and publication
-integrity checks distinct. Reuse eligible successful evidence unless relevant
-inputs changed or a concrete failure requires a rerun; preserve owner-approved
-coverage exclusions. Once the published-artifact checklist below passes, finish
-and report. Optional diagnostics do not add blockers or prolong release closeout.
-
-A separate dry run is optional when artifact inspection is needed. It does not
-publish release tags, channel aliases or downloads, but trusted candidate builds
-can write shared registry caches and stage candidate images:
+A dry run is optional. It builds, tests and pushes candidate tags but publishes
+no version tag, channel alias or download:
 
 ```sh
-gh workflow run release.yml --repo fwdslsh/fhold --ref release/your-candidate \
+gh workflow run release.yml --repo fwdslsh/fhold --ref main \
   -f version="$VERSION" -f scope="$SCOPE" -f dry_run=true
 gh run list --repo fwdslsh/fhold --workflow release.yml --limit 5
 ```
 
-Inspect the chosen release run: both native architectures for selected images,
-CLI/AppImages, the extension when selected, container scans/smokes, checksums and
-the asset manifest must pass. Include the
-rendered/packaged Admin and any live-provider qualification required by
-[the release runbook](release.md). A workflow dispatch is not proof it passed.
+A workflow dispatch is not proof it passed: check the run's jobs.
 
 ## Publish and verify
 
@@ -364,15 +292,8 @@ gh workflow run release.yml --repo fwdslsh/fhold --ref main \
   -f version="$VERSION" -f scope="$SCOPE" -f dry_run=false
 ```
 
-For a publication-only workflow repair, dispatch the reviewed workflow with
-`-f candidate_sha=<full-qualified-SHA>`. This selects the existing source and
-artifacts while retaining the actual workflow revision in the run record. Image
-promotion executes the reviewed workflow revision's publisher so its tooling can
-be repaired independently; receipt, revision, digest and immutable-tag checks
-remain bound to the selected source. Asset assembly uses the selected source. An
-explicit source requires eligible retained qualification and fails instead of
-starting a fallback build. Receipts, OCI labels and the release tag remain bound
-to that source SHA.
+If a release job fails, fix the cause and use **Re-run failed jobs** on that run;
+jobs that passed keep their outputs.
 
 Verify the exact successful run, GitHub release/download inventory, uploaded
 checksums, versioned asset manifest, signed image digests and appropriate channel
