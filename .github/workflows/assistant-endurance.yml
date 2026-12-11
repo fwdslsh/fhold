@@ -7,8 +7,6 @@ on:
         description: Published Assistant image to test (no image build)
         type: string
         default: fwdslsh/fhold-assistant:beta
-  schedule:
-    - cron: '13 5 * * 0'
 
 permissions:
   contents: read

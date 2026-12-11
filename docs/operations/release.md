@@ -329,7 +329,7 @@ release-time improvement.
 
 Release Assistant tests retain native harness/security, browser, core keep-alive,
 provider/scheduler, directory/blob recovery and upgrade checks. Extended idle/unload
-and historical import cases run in `assistant-endurance.yml` weekly or by manual
+and historical import cases run in `assistant-endurance.yml` by manual
 dispatch against a published image, on native x64/ARM64, without building an image.
 Run these cases before merging changes to their behavior; unrelated dependency
 releases do not wait for the weekly job. Failures still need investigation, not

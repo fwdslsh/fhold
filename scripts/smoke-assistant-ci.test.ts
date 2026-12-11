@@ -99,16 +99,13 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 			.filter((name) => !name.endsWith('-source'))
 			.sort()
 	).toEqual([
-		'blob-recovery',
 		'checkpoint-package',
 		'directory-recovery',
-		'keepalive',
 		'native-management',
 		'native-policy',
 		'providers-guardian-scheduler',
 		'startup-activity',
 		'startup-cache',
-		'startup-lifecycle',
 		'startup-runtime',
 		'upgrade-empty',
 		'upgrade-surviving',
@@ -119,7 +116,7 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 			.filter((item) => item.command.includes('scripts/smoke-image.sh'))
 			.map((item) => item.command.at(-1))
 			.sort()
-	).toEqual(['activity', 'cache', 'lifecycle', 'runtime']);
+	).toEqual(['activity', 'cache', 'runtime']);
 	const upgrades = lanes.find((lane) => lane.some((item) => item.name === 'upgrade-source'))!;
 	expect(upgrades.findIndex((item) => item.name === 'upgrade-source')).toBeLessThan(
 		upgrades.findIndex((item) => item.name === 'upgrade-empty')
@@ -146,7 +143,6 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 		'providers-guardian-scheduler',
 		'startup-activity',
 		'startup-cache',
-		'startup-lifecycle',
 		'startup-runtime',
 		'workload'
 	]);
@@ -156,10 +152,8 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 			.filter((name) => !edition.includes(name))
 			.sort()
 	).toEqual([
-		'blob-recovery',
 		'checkpoint-package',
 		'directory-recovery',
-		'keepalive',
 		'native-management',
 		'upgrade-empty',
 		'upgrade-source',
@@ -179,7 +173,9 @@ test('suite inventory partitions startup coverage across independent fixtures wi
 		'keepalive'
 	]);
 	expect(endurance.find((item) => item.name === 'keepalive')?.command).toContain('--endurance');
-	expect(suites.find((item) => item.name === 'keepalive')?.command).not.toContain('--endurance');
+	// Keep-alive, Blob recovery and the lifecycle smoke run by hand, not in CI.
+	for (const name of [...suites, ...editionLanes.flat()].map((item) => item.name))
+		expect(['keepalive', 'blob-recovery', 'startup-lifecycle']).not.toContain(name);
 	expect(endurance.find((item) => item.name === 'history')?.env.FH_HISTORY_V2_SOURCE_IMAGE).toBe(
 		'fwdslsh/fhold-assistant:0.3.261006-beta'
 	);

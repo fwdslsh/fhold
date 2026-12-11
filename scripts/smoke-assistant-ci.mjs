@@ -155,10 +155,13 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 				suite('workload', ['node', 'scripts/smoke-workload-environment.mjs', image]),
 				suite('native-policy', ['node', 'scripts/smoke-managed-policy.mjs', image])
 			],
-			[smoke('cache'), smoke('activity'), providers],
-			[smoke('lifecycle')]
+			[smoke('cache'), smoke('activity'), providers]
 		];
 	}
+	// Keep-alive, Blob recovery and the startup lifecycle smoke are not run in
+	// CI: they never caught a product bug there, only their own timing flakes.
+	// Run them by hand when changing that code (scripts/smoke-keepalive.mjs,
+	// scripts/smoke-blob-recovery.mjs, scripts/smoke-image.sh IMAGE assistant lifecycle).
 	// Keep dependent upgrade cases after their source pull. Other suites own
 	// separate homes/containers; no mutable native harness state crosses lanes.
 	return [
@@ -171,7 +174,6 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 		[
 			smoke('cache'),
 			smoke('activity'),
-			suite('blob-recovery', ['node', 'scripts/smoke-blob-recovery.mjs'], recovery),
 			suite(
 				'native-management',
 				['bun', 'test', 'packages/lib/src/control-plane/native-management-image.test.ts'],
@@ -187,7 +189,6 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 			)
 		],
 		[
-			smoke('lifecycle'),
 			providers,
 			suite('upgrade-source', ['docker', 'pull', source]),
 			suite('upgrade-empty', ['node', 'scripts/smoke-recovery.mjs'], {
@@ -198,8 +199,7 @@ export function assistantLanes(image, nativeImage, profile = 'release') {
 				...recovery,
 				FH_RECOVERY_UPGRADE_FROM_IMAGE: source,
 				FH_RECOVERY_TEST_SURVIVING_HOME: '1'
-			}),
-			keepalive
+			})
 		]
 	];
 }

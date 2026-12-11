@@ -321,7 +321,7 @@ Caches only accelerate builds and never substitute for qualified artifacts.
 
 Essential native security/browser, scheduler/provider, core keep-alive and recovery/
 upgrade checks remain release gates. Extended idle/unload and historical import
-cases run weekly or manually through `assistant-endurance.yml`, testing published
+cases run by manual dispatch of `assistant-endurance.yml`, testing published
 images on both native architectures without rebuilding. Run affected endurance
 cases during development when changing those behaviors. To investigate a released
 image, dispatch that workflow with its immutable version tag; unrelated releases
