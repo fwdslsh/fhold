@@ -1,7 +1,7 @@
 {
   "name": "@fhold/guardian",
   "description": "Minimal MCP security gateway for a hosted fhold agent",
-  "version": "0.4.1207-beta",
+  "version": "0.4.1208",
   "private": true,
   "license": "MIT",
   "type": "module",
