@@ -90,7 +90,8 @@ fi
 test "$1 $2" = 'migrate apply'
 printf 'migrate\\n' >>"$EVENTS"
 if [ "\${FIXTURE_MIGRATE_HANG:-0}" = 1 ]; then trap '' TERM; sleep 10; fi
-printf '{"status":"current"}\\n'
+json='{"status":"current"}'
+printf '%s\\n' "\${FIXTURE_MIGRATE_JSON:-$json}"
 if [ "\${FIXTURE_MIGRATE_EXIT:-0}" != 0 ]; then printf 'private migration detail\\n' >&2; fi
 exit "\${FIXTURE_MIGRATE_EXIT:-0}"`
 	);
@@ -264,6 +265,40 @@ describe('Assistant recovery lifecycle command fixtures', () => {
 		} finally {
 			run.child.kill('SIGTERM');
 			await finished(run.child);
+		}
+	}, 10_000);
+
+	it('shows what AKM says a converted task may need, grouped by note', async () => {
+		const task = (name: string, notes?: string[], status = 'converted') => ({
+			filePath: `/stash/tasks/${name}.yml`, status, notes
+		});
+		const run = fixture({
+			FIXTURE_MIGRATE_JSON: JSON.stringify({
+				status: 'current',
+				taskFilesV5: [task('a', ['clean env']), task('b', ['bash dropped', 'clean env']), task('c'), task('d', ['ignored'], 'skipped')]
+			})
+		});
+		try {
+			await until(() => run.events().includes('native'));
+			expect(readFileSync(join(run.root, 'runtime/degraded-akm-migration-notes'), 'utf8')).toBe(
+				'AKM converted scheduled tasks that may need changes by hand. b.yml: bash dropped a.yml, b.yml: clean env\n'
+			);
+		} finally {
+			run.child.kill('SIGTERM');
+			await finished(run.child);
+		}
+	}, 10_000);
+
+	it('shows no conversion warning when AKM converted nothing or its result is unreadable', async () => {
+		for (const FIXTURE_MIGRATE_JSON of ['{"status":"current"}', 'not json']) {
+			const run = fixture({ FIXTURE_MIGRATE_JSON });
+			try {
+				await until(() => run.events().includes('native'));
+				expect(existsSync(join(run.root, 'runtime/degraded-akm-migration-notes'))).toBe(false);
+			} finally {
+				run.child.kill('SIGTERM');
+				await finished(run.child);
+			}
 		}
 	}, 10_000);
 

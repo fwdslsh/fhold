@@ -464,6 +464,14 @@ if [ "$migration_status" = 124 ] || [ "$migration_status" = 137 ]; then
 elif [ "$migration_status" != 0 ]; then
   mark_degraded akm-migration 'AKM migration needs attention. Run akm migrate status for remaining blockers; native backups and private startup diagnostics are retained.'
 fi
+# AKM reports what a converted task lost only in this one result. One line, with
+# tasks grouped by note: Docker keeps 4 KiB of health output, read line by line.
+if migration_notes=$(jq -r '
+  [.taskFilesV5[]? | select(.status == "converted") | (.filePath | split("/") | last) as $task | .notes[]? | {$task, note: .}]
+  | group_by(.note) | map("\(map(.task) | join(", ")): \(.[0].note)") | join(" ")
+' "$RUNTIME_DIR/akm-migration.json" 2>/dev/null) && [ -n "$migration_notes" ]; then
+  mark_degraded akm-migration-notes "AKM converted scheduled tasks that may need changes by hand. $migration_notes"
+fi
 if ! refresh_native_plugins >"$RUNTIME_DIR/native-plugins.log" 2>&1; then
   mark_degraded native-plugins 'Built-in native plugin refresh needs attention. Inspect native plugin lists and private startup diagnostics; account state and hook consent remain unchanged.'
 fi

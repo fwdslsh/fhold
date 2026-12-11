@@ -121,7 +121,8 @@ and idempotency. A one-time step can copy a large git bundle between mounts, so
 startup allows it 10 minutes; one stopped at that limit is reported as degraded
 and resumes at the next start. A blocked external asset reports degraded migration status
 without stopping an otherwise usable Assistant. The combined native result and
-stderr remain private in the runtime directory. `akm migrate status` reports
+stderr remain private in the runtime directory, except AKM's notes on the tasks it
+converted: those are shown as a warning until the next start. `akm migrate status` reports
 the current state after any manual repairs; the administration skill also
 reports native selected plugin versions.
 AKM reads never build the search index, so after migration startup runs one
