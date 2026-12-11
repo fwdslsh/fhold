@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
@@ -15,7 +15,6 @@ import {
 	type FholdState
 } from './foundation.js';
 import { ensureCredentialKeys } from './credential-store.js';
-import { readInstallation } from './instance-backup.js';
 import { ensureOAuthFiles } from './oauth-store.js';
 import { syncPortalCredentialBundles } from './portal-credential-store.js';
 import { ensureStackConfig, readStackConfig } from './stack-config.js';
@@ -64,10 +63,14 @@ export function classifyInstall(homeDir = resolveFholdHome()): InstallState {
 
 /** The release that last updated this home, when it is newer than this build. */
 function newerRelease(homeDir: string): string | undefined {
-	let release: string | undefined;
-	try { release = readInstallation(homeDir).release; } catch { return undefined; }
+	let release: unknown;
+	try {
+		// instance-backup owns the validated receipt but imports this module.
+		release = JSON.parse(readFileSync(join(homeDir, 'state/installation.json'), 'utf8'))?.release;
+	} catch { return undefined; }
+	if (typeof release !== 'string') return undefined;
 	const version = (value: string) => /^(\d+)\.(\d+)\.(\d+)(?:-|$)/.exec(value)?.slice(1).map(Number);
-	const theirs = version(String(release));
+	const theirs = version(release);
 	const ours = version(FH_RELEASE_VERSION);
 	if (!theirs || !ours) return undefined;
 	const differs = theirs.findIndex((part, index) => part !== ours[index]);
