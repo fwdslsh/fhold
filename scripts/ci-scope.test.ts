@@ -384,35 +384,8 @@ test('pull requests build AIO on amd64; release candidates build every image on 
 });
 test('filtered image matrix does not reintroduce omitted images through include entries', () => {
 	const yaml = workflow('gates');
-	expect(yaml.jobs.images.strategy?.matrix.image).toBe('${{ fromJSON(needs.quality.outputs.images) }}');
+	expect(yaml.jobs.images.strategy?.matrix.image).toBe('${{ fromJSON(inputs.images) }}');
 	expect(yaml.jobs.images.strategy?.matrix.include).toBeUndefined();
-	// AIO runs in its own job after Slim, with the same steps, only when selected.
-	const aio = yaml.jobs.assistant;
-	expect(aio.strategy?.matrix.image as unknown).toEqual(['assistant']);
-	expect(aio.strategy?.matrix.include).toBeUndefined();
-	expect(aio.strategy?.matrix.platform).toBe(yaml.jobs.images.strategy?.matrix.platform);
-	expect(aio.needs as unknown).toEqual(['quality', 'images']);
-	expect(aio.if).toContain("needs.quality.outputs.aio == 'true'");
-	expect(aio.name).toBe(yaml.jobs.images.name);
-	expect(aio.steps).toEqual(yaml.jobs.images.steps);
-	const order = yaml.jobs.quality.steps?.find((step) => step.name?.startsWith('Build AIO after Slim'));
-	const split = (images: string[]) =>
-		Object.fromEntries(
-			Bun.spawnSync(['bash', '-c', (order?.run ?? 'false').replaceAll('>> "$GITHUB_OUTPUT"', '')], {
-				env: { ...process.env, IMAGES: JSON.stringify(images) }
-			})
-				.stdout.toString()
-				.trim()
-				.split('\n')
-				.map((line) => [line.split('=')[0], JSON.parse(line.slice(line.indexOf('=') + 1))])
-		);
-	expect(split(['assistant', 'assistant-slim', 'guardian', 'portal'])).toEqual({
-		images: ['assistant-slim', 'guardian', 'portal'],
-		aio: true
-	});
-	expect(split(['assistant'])).toEqual({ images: [], aio: true });
-	expect(split(['portal'])).toEqual({ images: ['portal'], aio: false });
-	expect(split([])).toEqual({ images: [], aio: false });
 	expect(workflow('ci').jobs.gates.with?.images).toBe(
 		"${{ github.event_name == 'pull_request' && needs.scope.outputs.pr_images || needs.scope.outputs.images }}"
 	);

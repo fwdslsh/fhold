@@ -34,20 +34,11 @@ jobs:
     timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
-      images: ${{ steps.order.outputs.images }}
-      aio: ${{ steps.order.outputs.aio }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
-      - id: order
-        name: Build AIO after Slim so it reuses the shared Assistant layers
-        env:
-          IMAGES: ${{ inputs.images }}
-        run: |
-          echo "images=$(jq -c 'map(select(. != "assistant"))' <<<"$IMAGES")" >> "$GITHUB_OUTPUT"
-          echo "aio=$(jq -c 'index("assistant") != null' <<<"$IMAGES")" >> "$GITHUB_OUTPUT"
       - id: version
         run: |
           version=$(bun -p 'require("./package.json").version')
@@ -130,9 +121,8 @@ jobs:
 
   images:
     # Image builds are the expensive jobs: start them only after the source gate passes.
-    # AIO is built by the assistant job below, after Slim has cached the shared layers.
     needs: quality
-    if: inputs.scope != 'tools' && needs.quality.outputs.images != '[]' && !inputs.draft
+    if: inputs.scope != 'tools' && inputs.images != '[]' && !inputs.draft
     name: Build ${{ matrix.image }} (${{ matrix.platform }})
     runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 45
@@ -141,8 +131,8 @@ jobs:
       matrix:
         # Pull requests build amd64 only; release candidates qualify both architectures.
         platform: ${{ fromJSON(inputs.candidate && '["linux/amd64","linux/arm64"]' || '["linux/amd64"]') }}
-        image: ${{ fromJSON(needs.quality.outputs.images) }}
-    steps: &image-steps
+        image: ${{ fromJSON(inputs.images) }}
+    steps:
       - uses: actions/checkout@v7.0.1
       - id: version
         run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
@@ -224,8 +214,7 @@ jobs:
             'cache-from': [
               `type=registry,ref=fwdslsh/fhold-assistant:buildcache-${process.env.RUNNER_ARCH}`,
               `type=registry,ref=fwdslsh/fhold-assistant-slim:buildcache-${process.env.RUNNER_ARCH}`,
-              `type=gha,scope=fhold-assistant-${process.env.PLATFORM}`,
-              `type=gha,scope=fhold-assistant-slim-${process.env.PLATFORM}`
+              `type=gha,scope=fhold-${image}-${process.env.PLATFORM}`
             ],
             'cache-to': [process.env.CACHE_TO + ',mode=max']
           };
@@ -344,25 +333,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 2
-
-  assistant:
-    # Same steps and job names as above. Waiting for Slim lets AIO import the
-    # shared stages Slim just cached instead of building them a second time;
-    # a failed image gate already fails the candidate, so AIO is not started.
-    needs: [quality, images]
-    if: >-
-      !cancelled() && inputs.scope != 'tools' && !inputs.draft &&
-      needs.quality.result == 'success' && needs.quality.outputs.aio == 'true' &&
-      (needs.images.result == 'success' || needs.images.result == 'skipped')
-    name: Build ${{ matrix.image }} (${{ matrix.platform }})
-    runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: ${{ fromJSON(inputs.candidate && '["linux/amd64","linux/arm64"]' || '["linux/amd64"]') }}
-        image: [assistant]
-    steps: *image-steps
 
   cli:
     if: inputs.candidate
