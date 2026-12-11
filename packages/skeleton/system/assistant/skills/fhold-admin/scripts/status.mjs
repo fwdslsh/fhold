@@ -23,8 +23,7 @@ function migration() {
 		const result = JSON.parse(run(['akm', 'migrate', 'status', '--format', 'json', '-q']).stdout);
 		return {
 			status: result.status ?? 'unavailable',
-			blockedTasks: result.taskFiles?.blocked ?? 0,
-			pendingTasks: result.taskFiles?.changed ?? 0,
+			blockers: result.blockers.length,
 			failedSteps: result.failedSteps?.map((step) => step.step) ?? []
 		};
 	} catch {
