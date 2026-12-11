@@ -130,32 +130,40 @@ describe('release workflows', () => {
 			jobs: {
 				images: {
 					steps: Array<{
+						name?: string;
 						uses?: string;
+						run?: string;
 						env?: Record<string, string>;
 						with?: Record<string, unknown>;
 					}>;
 				};
 			};
 		};
+		// One raw scan; the report stays unfiltered and both gates read that scan.
 		const scans = workflow.jobs.images.steps.filter((step) =>
 			step.uses?.startsWith('aquasecurity/trivy-action@')
 		);
-		expect(scans).toHaveLength(3);
-		for (const step of scans) {
-			expect(step.env?.TRIVY_IGNOREFILE).toBe(
-				step.with?.['exit-code'] === '0' ? undefined : '.github/trivy-ignore.yaml'
-			);
-		}
-		expect(scans[1]?.with).toMatchObject({
-			severity: 'CRITICAL',
-			'ignore-unfixed': false,
-			'exit-code': '1'
+		expect(scans).toHaveLength(1);
+		expect(scans[0]?.env?.TRIVY_IGNOREFILE).toBeUndefined();
+		expect(scans[0]?.with).toMatchObject({
+			severity: 'CRITICAL,HIGH',
+			format: 'json',
+			'exit-code': '0'
 		});
-		expect(scans[2]?.with).toMatchObject({
-			severity: 'HIGH',
-			'ignore-unfixed': true,
-			'exit-code': '1'
-		});
+		const gates = workflow.jobs.images.steps.find((step) =>
+			step.run?.includes('/scan/trivy.json')
+		)?.run ?? '';
+		expect(gates).toContain(`aquasec/trivy:${String(scans[0]?.with?.version).slice(1)} convert`);
+		const lines = gates.split('\n').filter((line) => line.startsWith('trivy '));
+		expect(lines).toEqual([
+			'trivy --format table',
+			'trivy --format table --severity CRITICAL --ignorefile /github/trivy-ignore.yaml --exit-code 1',
+			'trivy --format table --severity HIGH --ignorefile /github/trivy-ignore.yaml --ignore-policy /github/trivy/fixed-only.rego --exit-code 1'
+		]);
+		// The fixed-only policy matches trivy --ignore-unfixed.
+		expect(readFileSync(join(WORKFLOWS, '..', 'trivy', 'fixed-only.rego'), 'utf8')).toContain(
+			'ignore if input.Status != "fixed"'
+		);
 	});
 
 	test('unprivileged CI also runs for contributors in forks', () => {

@@ -127,7 +127,9 @@ jobs:
     runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 45
     strategy:
-      fail-fast: false
+      # One failed image fails a candidate, so stop the rest instead of
+      # spending their minutes; pull requests still report every image.
+      fail-fast: ${{ inputs.candidate }}
       matrix:
         # Pull requests build amd64 only; release candidates qualify both architectures.
         platform: ${{ fromJSON(inputs.candidate && '["linux/amd64","linux/arm64"]' || '["linux/amd64"]') }}
@@ -160,9 +162,16 @@ jobs:
             linux/arm64) test "$(uname -m)" = aarch64 ;;
             *) exit 1 ;;
           esac
-      - name: Prepare candidate export
+      - id: candidate
+        name: Name the registry candidate this job pushes
         if: inputs.candidate
-        run: mkdir -p "${RUNNER_TEMP}/candidate"
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          COMPONENT: ${{ matrix.image }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          mkdir -p "${RUNNER_TEMP}/candidate"
+          echo "tag=$(node scripts/release-candidate.mjs tag "${COMPONENT}" "${PLATFORM#linux/}")" >> "$GITHUB_OUTPUT"
       - name: Enable the upstream attestation-capable image store for candidates
         if: inputs.candidate
         uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6 # v5.7.0
@@ -183,7 +192,6 @@ jobs:
           labels: ${{ inputs.candidate && format('org.opencontainers.image.revision={0}', github.sha) || '' }}
           provenance: ${{ inputs.candidate && 'mode=max' || 'false' }}
           sbom: ${{ inputs.candidate }}
-          outputs: ${{ inputs.candidate && format('type=oci,dest={0}/candidate/image.tar', runner.temp) || '' }}
           cache-from: |
             type=registry,ref=fwdslsh/fhold-${{ matrix.image }}:buildcache-${{ runner.arch }}
             type=gha,scope=fhold-${{ matrix.image }}-${{ matrix.platform }}
@@ -203,7 +211,7 @@ jobs:
             cache="type=registry,ref=fwdslsh/fhold-${IMAGE}:buildcache-${RUNNER_ARCH}"
           fi
           # Bake links the thin edition Dockerfile to one shared build definition.
-          # The exact loaded image and attested OCI graph follow the existing gates.
+          # The suites test this loaded image; a candidate pushes it only after they pass.
           export IMAGE PLATFORM CANDIDATE CACHE_TO="$cache"
           node --input-type=module <<'NODE'
           import { writeFileSync } from 'node:fs';
@@ -220,7 +228,6 @@ jobs:
           };
           const candidate = process.env.CANDIDATE === 'true';
           const output = ['type=docker'];
-          if (candidate) output.push(`type=oci,dest=${process.env.RUNNER_TEMP}/candidate/image.tar`);
           writeFileSync(process.env.RUNNER_TEMP + '/edition-build.json', JSON.stringify({
             target: Object.fromEntries(targets.map(name => [name, {
               ...shared,
@@ -240,19 +247,10 @@ jobs:
           VCS_REF: ${{ github.sha }}
         with:
           source: .
-          # Candidate OCI output is outside the checkout; grant only that directory.
-          allow: fs.write=${{ runner.temp }}/candidate
           files: |
             docker-bake.json
             ${{ runner.temp }}/edition-build.json
           targets: ${{ matrix.image }}
-      - name: Bind the OCI candidate to the tested image
-        if: inputs.candidate
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-          COMPONENT: ${{ matrix.image }}
-          PLATFORM: ${{ matrix.platform }}
-        run: node scripts/release-candidate.mjs image "${RUNNER_TEMP}/candidate" "${COMPONENT}" "${PLATFORM}"
       - name: Assert a non-root runtime user
         env:
           IMAGE: ${{ matrix.image }}
@@ -261,36 +259,24 @@ jobs:
           test -n "${user}"
           test "${user}" != root
           test "${user}" != 0
-      - name: Report all high and critical runtime image advisories
+      - name: Scan the runtime image once for high and critical advisories
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: fhold/${{ matrix.image }}:ci
           version: v0.77.0
           scanners: vuln
           severity: CRITICAL,HIGH
+          format: json
+          output: ${{ runner.temp }}/trivy.json
           exit-code: '0'
-      - name: Reject every critical runtime image advisory
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        env:
-          TRIVY_IGNOREFILE: .github/trivy-ignore.yaml
-        with:
-          image-ref: fhold/${{ matrix.image }}:ci
-          version: v0.77.0
-          scanners: vuln
-          severity: CRITICAL
-          ignore-unfixed: false
-          exit-code: '1'
-      - name: Reject fixable high runtime image advisories
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        env:
-          TRIVY_IGNOREFILE: .github/trivy-ignore.yaml
-        with:
-          image-ref: fhold/${{ matrix.image }}:ci
-          version: v0.77.0
-          scanners: vuln
-          severity: HIGH
-          ignore-unfixed: true
-          exit-code: '1'
+      - name: Report all advisories, then reject critical and fixable high ones
+        # Both gates read the one scan: the reviewed ignore file applies to them,
+        # never to the unfiltered report, and fixed-only.rego matches --ignore-unfixed.
+        run: |
+          trivy() { docker run --rm -v "${RUNNER_TEMP}:/scan" -v "${PWD}/.github:/github:ro" aquasec/trivy:0.77.0 convert "$@" /scan/trivy.json; }
+          trivy --format table
+          trivy --format table --severity CRITICAL --ignorefile /github/trivy-ignore.yaml --exit-code 1
+          trivy --format table --severity HIGH --ignorefile /github/trivy-ignore.yaml --ignore-policy /github/trivy/fixed-only.rego --exit-code 1
       - name: Run image startup and security smoke
         if: matrix.image != 'assistant' && matrix.image != 'assistant-slim'
         env:
@@ -319,15 +305,24 @@ jobs:
           path: ${{ runner.temp }}/assistant-smokes
           if-no-files-found: warn
           retention-days: 7
+      - name: Push the tested image and bind its registry graph to it
+        if: inputs.candidate
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          COMPONENT: ${{ matrix.image }}
+          PLATFORM: ${{ matrix.platform }}
+          TAG: ${{ steps.candidate.outputs.tag }}
+        run: |
+          docker tag "fhold/${COMPONENT}:ci" "${TAG}"
+          docker push --quiet "${TAG}"
+          node scripts/release-candidate.mjs image "${RUNNER_TEMP}/candidate" "${COMPONENT}" "${PLATFORM}"
       - name: Seal the successfully qualified image candidate
         if: inputs.candidate
         env:
           VERSION: ${{ steps.version.outputs.version }}
           COMPONENT: ${{ matrix.image }}
           PLATFORM: ${{ matrix.platform }}
-        run: |
-          node scripts/release-candidate.mjs stage "${RUNNER_TEMP}/candidate" "${COMPONENT}" "${PLATFORM#linux/}"
-          node scripts/release-candidate.mjs seal "${RUNNER_TEMP}/candidate" "image-${COMPONENT}-${PLATFORM#linux/}"
+        run: node scripts/release-candidate.mjs seal "${RUNNER_TEMP}/candidate" "image-${COMPONENT}-${PLATFORM#linux/}"
       - uses: actions/upload-artifact@v7.0.2
         if: inputs.candidate
         with:

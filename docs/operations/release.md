@@ -281,12 +281,12 @@ Partial image matrices, skipped docs/lock-only CI and PR runs cannot qualify a
 full release. Exact-commit CI in progress is awaited instead of duplicated;
 lookup failure stops publication. Absent or invalid candidate evidence runs the
 shared gates in candidate mode. Candidate images include the final version,
-revision, SBOM and provenance. A local OCI export binds the graph/rootfs to the
-native tested image. Once native checks pass, trusted candidate jobs stage that
-graph in the component's Docker Hub repository using a unique SHA/run/attempt/
-architecture tag. Staging never moves public version or stable/beta channel tags.
-After staging is verified, the local OCI archive is removed. GitHub retains the
-image descriptor and sealed receipt, without the image archive.
+revision, SBOM and provenance. Native checks run the loaded image. Once they
+pass, trusted candidate jobs push that tested image to the component's Docker Hub
+repository under a unique SHA/run/attempt/architecture tag, then read the pushed
+graph back and bind its digests and rootfs to the tested image. Staging never
+moves public version or stable/beta channel tags. GitHub retains the image
+descriptor and sealed receipt.
 Final CLI/Admin startup checks run before their actual files are retained.
 Publication selects exact run/attempt artifact IDs, verifies receipts/hashes and
 the staged digest-addressed index, then uses Buildx to compose the release index

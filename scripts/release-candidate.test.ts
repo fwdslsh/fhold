@@ -11,7 +11,7 @@ import {
 	candidateTag,
 	candidateKinds,
 	combinedIndex,
-	inspectOCI,
+	inspectImage,
 	publicationAction,
 	promotionBytes,
 	seal,
@@ -213,13 +213,12 @@ test('receipt rejects changed bytes, extra files, identity drift and symlinks', 
 function ociFixture(
 	options: { wrongSubject?: boolean; omitSbom?: boolean; corrupt?: boolean } = {}
 ) {
-	const directory = temporary();
-	const layout = join(directory, 'layout');
-	mkdirSync(join(layout, 'blobs', 'sha256'), { recursive: true });
+	// An in-memory registry: read(descriptor) serves the bytes stored under its digest.
+	const blobs = new Map<string, string>();
 	const blob = (object: unknown) => {
 		const bytes = JSON.stringify(object),
 			digest = hash(bytes);
-		writeFileSync(join(layout, 'blobs', 'sha256', digest.slice(7)), bytes);
+		blobs.set(digest, bytes);
 		return {
 			mediaType: 'application/vnd.oci.image.manifest.v1+json',
 			digest,
@@ -262,17 +261,21 @@ function ociFixture(
 		},
 		platform: { os: 'unknown', architecture: 'unknown' }
 	};
-	const index = blob({ manifests: [image, attestation] });
-	writeFileSync(join(layout, 'index.json'), JSON.stringify({ manifests: [index] }));
-	if (options.corrupt) writeFileSync(join(layout, 'blobs', 'sha256', config.digest.slice(7)), '{}');
-	const archive = join(directory, 'image.tar');
-	execFileSync('tar', ['-cf', archive, '-C', layout, 'index.json', 'blobs']);
-	return archive;
+	const root = blob({ manifests: [image, attestation] });
+	if (options.corrupt) blobs.set(config.digest, '{}');
+	return {
+		root,
+		read: async (descriptor: { digest: string }) => {
+			const bytes = blobs.get(descriptor.digest);
+			if (bytes === undefined) throw new Error('blob unknown');
+			return bytes;
+		}
+	};
 }
 
-test('OCI verification binds platform, config, rootfs, labels and both attestation subjects', () => {
-	const archive = ociFixture();
-	const info = inspectOCI(archive, 'linux/amd64', identity);
+test('OCI verification binds platform, config, rootfs, labels and both attestation subjects', async () => {
+	const registry = ociFixture();
+	const info = await inspectImage(registry.read, registry.root, 'linux/amd64', identity);
 	for (const Id of [info.index, info.manifest, info.config])
 		expect(() =>
 			assertLoadedImage(info, {
@@ -296,16 +299,21 @@ test('OCI verification binds platform, config, rootfs, labels and both attestati
 				...changed
 			})
 		).toThrow();
-	expect(() => inspectOCI(archive, 'linux/arm64', identity)).toThrow();
-	expect(() => inspectOCI(archive, 'linux/amd64', { ...identity, sha: 'b'.repeat(40) })).toThrow();
-	for (const options of [{ wrongSubject: true }, { omitSbom: true }, { corrupt: true }])
-		expect(() => inspectOCI(ociFixture(options), 'linux/amd64', identity)).toThrow();
+	await expect(inspectImage(registry.read, registry.root, 'linux/arm64', identity)).rejects.toThrow();
+	await expect(
+		inspectImage(registry.read, registry.root, 'linux/amd64', { ...identity, sha: 'b'.repeat(40) })
+	).rejects.toThrow();
+	for (const options of [{ wrongSubject: true }, { omitSbom: true }, { corrupt: true }]) {
+		const changed = ociFixture(options);
+		await expect(inspectImage(changed.read, changed.root, 'linux/amd64', identity)).rejects.toThrow();
+	}
 	expect(() => combinedIndex([info])).toThrow('Both native platforms');
 	expect(combinedIndex([info, { ...info, platform: 'linux/arm64' }]).manifests).toHaveLength(4);
 });
 
-test('registry candidates reject mutable refs, wrong repositories and changed descriptor graphs', () => {
-	const info = inspectOCI(ociFixture(), 'linux/amd64', identity);
+test('registry candidates reject mutable refs, wrong repositories and changed descriptor graphs', async () => {
+	const registry = ociFixture();
+	const info = await inspectImage(registry.read, registry.root, 'linux/amd64', identity);
 	const staged = { ...info, reference: `fwdslsh/fhold-assistant@${info.index}` };
 	const remote = { digest: info.index, manifests: info.descriptors };
 	expect(() => assertRegistryImage(staged, 'assistant', 'amd64', remote)).not.toThrow();
@@ -515,13 +523,15 @@ test('publication only promotes exact candidate IDs; ordinary PR gates do not ex
 	);
 	expect(build.with.load).toBe(true);
 	expect(build.with.push).toBe(false);
-	expect(build.with.outputs).toContain("inputs.candidate && format('type=oci");
+	// The build only loads the image; nothing reaches the registry before the suites pass.
+	expect(build.with.outputs).toBeUndefined();
 	expect(build.with.provenance).toContain("inputs.candidate && 'mode=max'");
 	expect(build.with['cache-from']).toContain('type=registry,ref=fwdslsh/fhold-');
 	expect(build.with['cache-to']).toContain("steps.registry.outputs.trusted == 'true'");
 	const staging = gates.jobs.images.steps.find((step: any) =>
-		step.run?.includes('release-candidate.mjs stage')
+		step.run?.includes('docker push')
 	);
+	expect(staging.run).toContain('release-candidate.mjs image');
 	expect(staging.if).toBe('inputs.candidate');
 	expect(gates.jobs.images.steps.indexOf(staging)).toBeGreaterThan(
 		gates.jobs.images.steps.findIndex((step: any) => step.run?.includes('smoke-assistant-ci.mjs'))

@@ -298,14 +298,14 @@ cover them. Product CI does not run again after merging to `main`. Direct `main`
 pushes also do not trigger product CI; use a PR for pre-merge checks. Publication
 of a different merge SHA still requires its own exact-SHA candidate qualification.
 
-Candidate mode exports an OCI archive locally with the final version, revision,
-SBOM and provenance. Native tests run the image from the same build; its OCI graph
-and rootfs are checked before qualification. After native checks pass, the trusted
-candidate job stages that graph in the component's Docker Hub repository under a
-unique SHA/run/attempt/architecture tag. Staging does not publish a release tag or
-move a stable/beta channel. After staging is verified, the local OCI archive is
-removed. GitHub retains only the image descriptor and sealed receipt for each
-staged image, plus the actual final CLI/Admin/MCPB files.
+Candidate mode builds the image with the final version, revision, SBOM and
+provenance and loads it for the native tests. Nothing is pushed until those tests
+pass. The trusted candidate job then pushes the tested image to the component's
+Docker Hub repository under a unique SHA/run/attempt/architecture tag, reads the
+pushed graph back and checks its digests and rootfs against the tested image.
+Staging does not publish a release tag or move a stable/beta channel. GitHub
+retains only the image descriptor and sealed receipt for each staged image, plus
+the actual final CLI/Admin/MCPB files.
 
 Publication downloads immutable artifact IDs from the selected run/attempt and
 verifies receipts and hashes. After **Re-run failed jobs** those artifacts span

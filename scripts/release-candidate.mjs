@@ -10,17 +10,13 @@ import {
 	mkdirSync,
 	copyFileSync,
 	appendFileSync,
-	unlinkSync,
 	existsSync
 } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { join } from 'node:path';
 import { releaseImages, imageVariants } from './release-scope.mjs';
 
 export const components = imageVariants(['assistant', 'guardian', 'portal']);
 export const architectures = ['amd64', 'arm64'];
-export const copyImage =
-	// Upstream stable container: Skopeo 1.22.3, including CVE-2025-11395 fix.
-	'quay.io/skopeo/stable@sha256:2681eccb8b02c495b013c2669cbf7f41d5c0b0b0e644e7c69bd3ea9bcb20641f';
 const digest = (bytes) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const run = (command, args) =>
@@ -173,25 +169,24 @@ export async function verify(directory, kind, expected = identity()) {
 	return receipt;
 }
 
-export function inspectOCI(archive, platform, expected = identity()) {
-	const read = (path) => run('tar', ['-xOf', archive, path]);
-	const blob = (descriptor) => {
+// Inspect one pushed image index: read(descriptor) returns its raw bytes, and
+// every byte is checked against the digest and size that reference it.
+export async function inspectImage(read, root, platform, expected = identity()) {
+	const blob = async (descriptor) => {
 		assert(/^sha256:[a-f0-9]{64}$/.test(descriptor.digest), 'Invalid OCI digest');
-		const bytes = read(`blobs/sha256/${descriptor.digest.slice(7)}`);
+		const bytes = await read(descriptor);
 		assert.equal(Buffer.byteLength(bytes), descriptor.size);
 		assert.equal(digest(bytes), descriptor.digest, 'OCI descriptor digest mismatch');
 		return JSON.parse(bytes);
 	};
-	const root = JSON.parse(read('index.json'));
-	assert.equal(root.manifests?.length, 1, 'Expected one exported OCI index');
-	const index = blob(root.manifests[0]);
+	const index = await blob(root);
 	const [os, architecture] = platform.split('/');
 	const executable = index.manifests.filter(
 		(entry) => entry.platform?.os === os && entry.platform?.architecture === architecture
 	);
 	assert.equal(executable.length, 1, 'Expected one native platform image');
-	const manifest = blob(executable[0]);
-	const config = blob(manifest.config);
+	const manifest = await blob(executable[0]);
+	const config = await blob(manifest.config);
 	assert.equal(config.os, os);
 	assert.equal(config.architecture, architecture);
 	assert.equal(config.config.Labels['org.opencontainers.image.revision'], expected.sha);
@@ -208,8 +203,8 @@ export function inspectOCI(archive, platform, expected = identity()) {
 	);
 	const predicates = new Set();
 	for (const entry of attestations) {
-		for (const layer of blob(entry).layers) {
-			const statement = blob(layer);
+		for (const layer of (await blob(entry)).layers) {
+			const statement = await blob(layer);
 			assert(
 				statement.subject?.some(
 					(subject) => subject.digest?.sha256 === executable[0].digest.slice(7)
@@ -226,7 +221,7 @@ export function inspectOCI(archive, platform, expected = identity()) {
 	);
 	return {
 		platform,
-		index: root.manifests[0].digest,
+		index: root.digest,
 		manifest: executable[0].digest,
 		descriptors: index.manifests,
 		config: manifest.config.digest,
@@ -250,29 +245,39 @@ export function assertLoadedImage(info, loaded) {
 	assert.deepEqual(loaded.RootFS.Layers, info.diffIDs, 'Tested rootfs differs from candidate');
 }
 
-function skopeo(directory, args, authenticated = false) {
-	const options = [
-		'run',
-		'--rm',
-		'--user',
-		`${process.getuid()}:${process.getgid()}`,
-		'--volume',
-		`${resolve(directory)}:/candidate`
-	];
-	if (authenticated)
-		options.push(
-			'--volume',
-			`${resolve(process.env.DOCKER_CONFIG || join(process.env.HOME, '.docker'))}/config.json:/auth/config.json:ro`
-		);
-	return run('docker', [
-		...options,
-		copyImage,
-		'copy',
-		'--all',
-		'--preserve-digests',
-		...(authenticated ? ['--authfile', '/auth/config.json'] : []),
-		...args
-	]);
+const manifestTypes = [
+	'application/vnd.oci.image.index.v1+json',
+	'application/vnd.oci.image.manifest.v1+json'
+];
+
+// Read a candidate from Docker Hub's registry API, using the runner's login
+// when present so reads do not count against anonymous pull limits.
+async function registryReader(repository) {
+	const config = join(process.env.DOCKER_CONFIG || join(process.env.HOME, '.docker'), 'config.json');
+	const login = existsSync(config) ? json(config).auths?.['https://index.docker.io/v1/']?.auth : undefined;
+	const auth = await fetch(
+		`https://auth.docker.io/token?service=registry.docker.io&scope=repository:${repository}:pull`,
+		login ? { headers: { authorization: `Basic ${login}` } } : {}
+	);
+	assert(auth.ok, `Registry login failed: ${auth.status}`);
+	const { token } = await auth.json();
+	const get = async (path, accept) => {
+		const response = await fetch(`https://registry-1.docker.io/v2/${repository}/${path}`, {
+			headers: { authorization: `Bearer ${token}`, accept: accept.join(', ') }
+		});
+		assert(response.ok, `Registry read failed: ${path}: ${response.status}`);
+		return Buffer.from(await response.arrayBuffer()).toString('utf8');
+	};
+	return {
+		root: async (tag) => {
+			const bytes = await get(`manifests/${tag}`, manifestTypes.slice(0, 1));
+			return { digest: digest(bytes), size: Buffer.byteLength(bytes) };
+		},
+		read: (descriptor) =>
+			manifestTypes.includes(descriptor.mediaType)
+				? get(`manifests/${descriptor.digest}`, [descriptor.mediaType])
+				: get(`blobs/${descriptor.digest}`, ['*/*'])
+	};
 }
 
 export function combinedIndex(images) {
@@ -334,31 +339,16 @@ export function assertRegistryImage(info, component, arch, manifest) {
 	assert.deepEqual(manifest.manifests, info.descriptors, 'Staged descriptors changed');
 }
 
-function stage(directory, component, arch) {
-	const info = json(join(directory, 'image.json'));
-	const target = candidateTag(component, arch);
-	assert.equal(info.platform, `linux/${arch}`);
-	// The image command bound this OCI graph to the locally tested rootfs before
-	// the suites ran. Preserve every digest when staging it in its final repository.
-	assertLoadedImage(
-		info,
-		JSON.parse(run('docker', ['image', 'inspect', `fhold/${component}:ci`]))[0]
-	);
-	let existing = null;
-	try {
-		existing = registryManifest(target);
-	} catch (error) {
-		if (!/manifest unknown|not found/i.test(String(error.stderr))) throw error;
-	}
-	if (publicationAction(existing, info.index) === 'copy')
-		console.log(
-			skopeo(directory, ['oci-archive:/candidate/image.tar', `docker://${target}`], true)
-		);
-	info.reference = `fwdslsh/fhold-${component}@${info.index}`;
+// Bind the candidate buildx pushed to its tag to the image the suites test.
+async function image(directory, component, platform) {
+	const arch = platform.replace(/^linux\//, '');
+	const [repository, tag] = candidateTag(component, arch).split(':');
+	const registry = await registryReader(repository);
+	const info = await inspectImage(registry.read, await registry.root(tag), platform);
+	assertLoadedImage(info, JSON.parse(run('docker', ['image', 'inspect', `fhold/${component}:ci`]))[0]);
+	info.reference = `${repository}@${info.index}`;
 	assertRegistryImage(info, component, arch, registryManifest(info.reference));
 	writeFileSync(join(directory, 'image.json'), `${JSON.stringify(info)}\n`);
-	// Only the small digest-bound receipt crosses the Actions artifact boundary.
-	unlinkSync(join(directory, 'image.tar'));
 }
 
 export function promotionBytes(output, images) {
@@ -448,12 +438,9 @@ if (import.meta.main) {
 	const [command, directory, kind, platform] = process.argv.slice(2);
 	if (command === 'seal') await seal(directory, kind);
 	else if (command === 'verify') await verify(directory, kind);
-	else if (command === 'image') {
-		const info = inspectOCI(join(directory, 'image.tar'), platform);
-		assertLoadedImage(info, JSON.parse(run('docker', ['image', 'inspect', `fhold/${kind}:ci`]))[0]);
-		writeFileSync(join(directory, 'image.json'), `${JSON.stringify(info)}\n`);
-	} else if (command === 'stage') stage(directory, kind, platform);
+	else if (command === 'image') await image(directory, kind, platform);
+	else if (command === 'tag') console.log(candidateTag(directory, kind));
 	else if (command === 'promote') await promote(directory, kind, process.env.DRY_RUN !== 'false');
 	else if (command === 'assemble') await assemble(directory, kind, process.env.SCOPE);
-	else throw new Error('Expected seal, verify, image, stage, promote or assemble');
+	else throw new Error('Expected seal, verify, tag, image, promote or assemble');
 }
