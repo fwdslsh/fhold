@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.1207-beta — assistants connect by themselves, and a simpler release build
+
+Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,
+Portal and the Claude Desktop extension.
+
+Admin and the CLI connect to every assistant by themselves; the Connect step is
+gone. Opening AI model loads the model, which can wake an idle Azure assistant.
+Azure assistants read their OpenCode password from the secret the app itself is
+set up to use, and report their OpenCode address as local and SSH assistants do.
+
+Breaking: the CLI no longer accepts `--password-file`.
+
+Fix Admin saying saved service settings are waiting to be applied when nothing
+is pending. Saving a startup setting records that a restart is needed, and a
+successful start, restart or update clears it.
+
+Admin: remove the OpenCode username and password fields, since Open OpenCode
+signs in by itself, and the redundant header on the Knowledge page. For local
+and SSH assistants, `fhold connect opencode --show-password` still shows the
+password.
+
+Releases: one run builds, tests and publishes. Pull requests no longer hold a
+runner while waiting for other checks.
+
 ## 0.4.1206-beta — release hygiene, Admin design fixes and stable AKM 0.10.261204
 
 Publish every component: Linux CLI and Admin, AIO/Slim Assistant, Guardian,

@@ -229,7 +229,7 @@ describe('inspection and account commands preserve container lifecycle', () => {
 					expect(requests.every((request) => request.startsWith('GET '))).toBe(true);
 				} else {
 					expect(result.exitCode).not.toBe(0);
-					expect(result.stderr).toContain('Start this instance before connecting');
+					expect(result.stderr).toContain('Start this instance before managing its AI services');
 					expect(requests).toEqual([]);
 				}
 				unchanged(f, false);
@@ -254,15 +254,17 @@ describe('inspection and account commands preserve container lifecycle', () => {
 	});
 	it('provider mutations and tests also refuse a stopped runtime without deploying it', async () => {
 		const f = await fixture();
+		const keyFile = join(f.root, 'provider-key');
+		writeFileSync(keyFile, 'synthetic-key', { mode: 0o600 });
 		for (const args of [
-			['provider', 'key', 'sample', '--key-file', join(f.root, 'not-read')],
+			['provider', 'key', 'sample', '--key-file', keyFile],
 			['provider', 'logout', 'sample'],
 			['provider', 'login', 'sample'],
 			['provider', 'test']
 		]) {
 			const result = await run(f, args, 'stopped', false);
 			expect(result.exitCode).not.toBe(0);
-			expect(result.stderr).toContain('Start this instance before connecting');
+			expect(result.stderr).toContain('Start this instance before managing its AI services');
 			unchanged(f, false);
 		}
 	});
