@@ -11,11 +11,6 @@ an existing instance.
 
 Back up the instance first. Then check these, in this order:
 
-- **Redaction turns off unless you set it.** AKM's plugins used to redact
-  personal data and high-entropy tokens from their logs and memory through image
-  settings that are now retired. Before the first start, add this to the top
-  level of `config/akm/config.json`:
-  `"plugins": { "redact": { "pii": true, "highEntropy": true } }`.
 - **Automatic memory turns back on if you had turned it off.**
   `assistant.automaticMemory` in `stack.json` is now ignored. Run
   `akm setup --learning off` in the Assistant to keep it off.
@@ -36,6 +31,10 @@ Back up the instance first. Then check these, in this order:
   `akm config get scheduler.enabled`.
 - **Some homes need provider sign-in again:** those without an OpenCode database.
   The old `knowledge/secrets/auth.json` is no longer read.
+
+Redaction of personal data and high-entropy tokens in AKM's plugin logs and memory
+stays on: startup turns on `plugins.redact.pii` and `plugins.redact.highEntropy`
+in AKM's config unless you have set them.
 
 ### Other breaking changes
 

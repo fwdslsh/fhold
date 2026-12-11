@@ -82,7 +82,16 @@ fi
 	};
 	stub(
 		'akm',
-		`if [ "$1" = index ]; then
+		`if [ "$1 $2" = 'config path' ]; then
+  printf '%s\\n' "$FIXTURE_ROOT/akm.json"
+  exit 0
+fi
+if [ "$1 $2" = 'config set' ]; then
+  test "$3 $5" = 'plugins.redact --silent'
+  printf 'redaction-%s\\n' "$4" >>"$EVENTS"
+  exit "\${FIXTURE_REDACTION_EXIT:-0}"
+fi
+if [ "$1" = index ]; then
   test "$*" = 'index --format json -q'
   printf 'index\\n' >>"$EVENTS"
   exit "\${FIXTURE_INDEX_EXIT:-0}"
@@ -95,6 +104,7 @@ printf '%s\\n' "\${FIXTURE_MIGRATE_JSON:-$json}"
 if [ "\${FIXTURE_MIGRATE_EXIT:-0}" != 0 ]; then printf 'private migration detail\\n' >&2; fi
 exit "\${FIXTURE_MIGRATE_EXIT:-0}"`
 	);
+	writeFileSync(join(root, 'akm.json'), extra.FIXTURE_AKM_CONFIG ?? JSON.stringify({ plugins: { redact: { pii: true, highEntropy: true } } }));
 	stub(
 		'fhold-task',
 		'printf "sync\\nsync-args %s\\n" "$*" >>"$EVENTS"; sleep "${FIXTURE_SYNC_SECONDS:-0}"; exit "${FIXTURE_SYNC_EXIT:-0}"'
@@ -262,6 +272,43 @@ describe('Assistant recovery lifecycle command fixtures', () => {
 			expect(readFileSync(join(run.root, 'runtime/akm-migration.log'), 'utf8')).toContain(
 				'private migration detail'
 			);
+		} finally {
+			run.child.kill('SIGTERM');
+			await finished(run.child);
+		}
+	}, 10_000);
+
+	for (const [config, saved] of [
+		['{}', ['{"pii":true,"highEntropy":true}']],
+		['{"plugins":{"redact":{"pii":false},"curateLimit":9}}', ['{"pii":false,"highEntropy":true}']],
+		['{"plugins":{"redact":{"pii":false,"highEntropy":false}}}', []],
+		['{"plugins":{"redact":"invalid"}}', []],
+		['{invalid', []]
+	] as const) {
+		it(`turns on only redaction settings that are not set: ${config}`, async () => {
+			const run = fixture({ FIXTURE_AKM_CONFIG: config, FH_RECOVERY_URL: 'file:///synthetic' });
+			try {
+				await until(() => run.events().includes('native'));
+				const events = run.events();
+				const set = events.filter((event) => event.startsWith('redaction-'));
+				expect(set).toEqual(saved.map((value) => `redaction-${value}`));
+				for (const event of set) {
+					expect(events.indexOf(event)).toBeGreaterThan(events.indexOf('migrate'));
+					expect(events.indexOf(event)).toBeLessThan(events.indexOf('native'));
+				}
+				expect(existsSync(join(run.root, 'runtime/degraded-akm-redaction'))).toBe(false);
+			} finally {
+				run.child.kill('SIGTERM');
+				await finished(run.child);
+			}
+		}, 10_000);
+	}
+
+	it('warns when redaction cannot be turned on', async () => {
+		const run = fixture({ FIXTURE_AKM_CONFIG: '{}', FIXTURE_REDACTION_EXIT: '1' });
+		try {
+			await until(() => run.events().includes('native'));
+			expect(readFileSync(join(run.root, 'runtime/degraded-akm-redaction'), 'utf8')).toContain('could not be turned on');
 		} finally {
 			run.child.kill('SIGTERM');
 			await finished(run.child);
