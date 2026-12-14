@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Update AKM CLI/Web to 0.10.261206 and the OpenCode, Claude Code and Codex
+plugins to 0.10.261212. This brings safer configuration writes, reliable Git
+bundle synchronization, root-file indexing repairs and additive future state
+migrations. Keep OpenCode pinned at 2.2.6. AKM's existing startup migration
+handles retired index settings and affected indexes; no fhold converter is added.
+
 ## 0.4.1208 — second stable release
 
 Stable release of every component: Linux CLI and Admin, AIO and Slim Assistant,
