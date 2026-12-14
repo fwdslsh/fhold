@@ -20,7 +20,9 @@ The root lockfile was regenerated with Bun 1.4.5 and verified with
 `bun install --frozen-lockfile`. Only the three AKM package resolutions changed.
 OpenCode CLI/client/plugin remain exactly 2.2.6, including the fhold hook
 workspace's plugin dependency. The image's Claude Code, Codex, Node, Bun and
-other tools retain their existing pins. No release version is stamped here.
+other tools retain their existing pins. The stable release is stamped 0.4.1209
+with Assistant scope: Linux CLI/Admin and AIO/Slim advance; Guardian, Portal
+and the extension retain stable 0.4.1208.
 
 ## Integration decisions
 
