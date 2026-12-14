@@ -14,6 +14,7 @@ Claude/Codex builds and harness-specific keep-alive coverage.
 - [Hosting and agent management design](technical/hosting-agent-management-design.md): historical design decisions and operation contracts for the shipped hosting/agent separation.
 - [Management verification](operations/hosting-agent-management-verification.md): checked behavior and explicit ACA transport qualification limits.
 - [MCP and external clients](remote-mcp.md), [Claude Desktop bridge](claude-desktop.md).
+- [Experimental A2A connection](a2a.md): partial development-only inbound support; MCP remains the production path.
 - [Discord](portals/discord-setup.md) and [Slack](portals/slack-setup.md).
 - [Experimental native remote workers](native-remote-access.md).
 - [Built-in harness plugins and keep-alive](harness-plugins.md): AKM, immutable skills, native activity and portable HTTP heartbeats.
