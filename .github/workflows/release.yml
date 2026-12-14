@@ -36,6 +36,9 @@ jobs:
       images: ${{ steps.version.outputs.images }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          # Retained-component proof compares source and lock graphs with published tags.
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
