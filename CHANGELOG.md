@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.1212 — Stable AKM Web and plugin update
+
+- Both Assistant editions include AKM CLI and Web 0.10.261208 and the
+  OpenCode plugin 0.10.261215. AIO also includes the matching Claude Code
+  and Codex plugins. OpenCode stays at 2.2.6.
+- Websites can embed the full AKM Web application through an existing
+  private OpenCode connection. [Web RPC](https://github.com/fwdslsh/fhold/blob/0.4.1212/docs/akm-web.md#experimental-embedding-through-opencode-rpc)
+  remains experimental and off by default. Hosts upgrading from the beta
+  should also update their website to `akm-web@0.10.261208`. Admin and
+  direct Web access require no configuration changes.
+
+Includes Linux x64 and arm64 CLI and Admin downloads plus AIO and Slim
+Assistant images. Guardian remains at 0.4.1210. Portal and the Claude
+Desktop extension remain at 0.4.1208.
+
 ## 0.4.1211-beta — Hosted AKM Web
 
 - A host website can embed the full AKM Web UI in a same-origin iframe.
