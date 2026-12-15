@@ -10,7 +10,7 @@ import { GatewayService } from './gateway-service.js';
 // Optional real pinned-native contract check; no installed account or live model.
 const nativeIt = Bun.env.FH_A2A_NATIVE_BIN ? it : it.skip;
 nativeIt(
-	'native A2A admission, polling and cancellation survive service recreation',
+	'native OpenCode loads the outbound peer; inbound admission, subscription and cancellation survive service recreation',
 	async () => {
 		const root = mkdtempSync('/tmp/fhold-a2a-native-');
 		const work = join(root, 'work');
@@ -49,6 +49,19 @@ nativeIt(
 			config,
 			JSON.stringify({
 				model: 'fixture/model',
+				mcp: {
+					servers: {
+						peer: {
+							type: 'local',
+							command: [
+								process.execPath,
+								join(import.meta.dir, '../../../containers/assistant/tools/a2a-peer.ts'),
+								'https://agent.invalid/a2a',
+								join(root, 'unused-peer-key')
+							]
+						}
+					}
+				},
 				providers: {
 					fixture: {
 						package: '@opencode/ai/providers/openai-compatible',
@@ -103,6 +116,11 @@ nativeIt(
 				return true;
 			});
 			const principal = { id: 'owner', username: 'native-test', policy: 'full' as const };
+			await until(async () =>
+				(await native.mcp.list({ location: { directory: work } })).data.some(
+					(peer) => peer.name === 'peer' && peer.status.status === 'connected'
+				)
+			);
 			const key = 'isolated-native-handle-key'.repeat(3);
 			const card = createA2aCard('https://native.example/a2a');
 			const service = () =>
@@ -142,6 +160,8 @@ nativeIt(
 			);
 			await until(async () => modelRequests === 1);
 			expect((await client.getTask({ id: accepted.id, tenant: '' })).id).toBe(accepted.id);
+			const stream = client.resubscribeTask({ id: accepted.id, tenant: '' });
+			expect((await stream.next()).value?.payload?.$case).toBe('task');
 			const session = (await native.session.list({ directory: work, limit: 1 })).data[0]!;
 			await native.session.update({
 				sessionID: session.id,
@@ -153,6 +173,12 @@ nativeIt(
 				metadata: undefined
 			});
 			expect(canceled.status?.state).toBe(TaskState.TASK_STATE_CANCELED);
+			let last;
+			for await (const event of stream) last = event.payload;
+			expect(last).toMatchObject({
+				$case: 'statusUpdate',
+				value: { status: { state: TaskState.TASK_STATE_CANCELED } }
+			});
 			handler = createA2aAgentHandler(principal, card, { service: service(), handleKey: key });
 			expect((await client.getTask({ id: accepted.id, tenant: '' })).status?.state).toBe(
 				TaskState.TASK_STATE_CANCELED

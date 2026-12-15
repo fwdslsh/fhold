@@ -4,8 +4,10 @@ import { AgentCard } from '@a2a-js/sdk';
 
 import { audit } from './audit.js';
 import { createA2aAgentHandler, createA2aCard } from './a2a-agent.js';
+import { pushTargets } from './a2a-push.js';
 import {
 	authenticateCredential,
+	findCredentialByUsername,
 	loadCredentialRegistry,
 	type AuthenticatedCredential
 } from './credentials.js';
@@ -81,9 +83,15 @@ export function parseAllowedOrigins(value: string): ReadonlySet<string> {
 function defaultDependencies(): GuardianDependencies {
 	const oauth = createGuardianOAuth();
 	let a2aCard: AgentCard | null = null;
+	let callbacks = new Map<string, string>();
 	if (Bun.env.FH_A2A_URL) {
 		try {
-			a2aCard = createA2aCard(Bun.env.FH_A2A_URL);
+			callbacks = pushTargets(Bun.env.FH_A2A_PUSH_URLS ?? '{}');
+		} catch {
+			logger.warn('a2a_push_disabled', { reason: 'invalid FH_A2A_PUSH_URLS' });
+		}
+		try {
+			a2aCard = createA2aCard(Bun.env.FH_A2A_URL, callbacks.size > 0);
 		} catch {
 			logger.warn('a2a_disabled', {
 				reason: 'invalid FH_A2A_URL; expected an HTTPS /a2a endpoint'
@@ -105,9 +113,19 @@ function defaultDependencies(): GuardianDependencies {
 			policy: principal.policy,
 			username: principal.username
 		});
+		const url = callbacks.get(principal.username);
+		const push = url
+			? {
+					url,
+					active: () => {
+						const current = findCredentialByUsername(principal.username);
+						return current?.id === principal.id && current.policy === principal.policy;
+					}
+				}
+			: undefined;
 		const created = {
 			mcp: createMcpAgentHandler(principal, { service }),
-			a2a: a2aCard ? createA2aAgentHandler(principal, a2aCard, { service }) : null
+			a2a: a2aCard ? createA2aAgentHandler(principal, a2aCard, { service, push }) : null
 		};
 		handlers.set(key, created);
 		return created;
@@ -221,10 +239,7 @@ async function boundedRequestBody(request: Request): Promise<Request | null> {
 	});
 }
 
-function onBodyEnd(
-	body: ReadableStream<Uint8Array>,
-	done: () => void
-): ReadableStream<Uint8Array> {
+function onBodyEnd(body: ReadableStream<Uint8Array>, done: () => void): ReadableStream<Uint8Array> {
 	const reader = body.getReader();
 	return new ReadableStream<Uint8Array>({
 		async pull(controller) {

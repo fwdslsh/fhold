@@ -20,7 +20,9 @@ The same `/mcp` endpoint supports modern MCP negotiation and stateless 2025-era
 clients. There is no admin HTTP API, OpenAI/Anthropic compatibility endpoint,
 raw OpenCode proxy, UI pass-through, or voice API. The optional development-only
 [A2A adapter](../a2a.md) shares Guardian's policy boundary and provides bounded
-inbound task operations; it does not replace MCP or imply published-image support.
+inbound task operations, SSE subscriptions and optional per-credential callbacks.
+Outbound peers use an optional local Assistant connector, not a new HTTP route.
+This does not replace MCP or imply published-image support.
 
 ## Authentication and policy
 

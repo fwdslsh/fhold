@@ -1,9 +1,17 @@
 import { createHash } from 'node:crypto';
-import { AgentCard, Message, Part, Role, Task, TaskState } from '@a2a-js/sdk';
+import {
+	AgentCard,
+	Message,
+	Part,
+	Role,
+	type SendMessageRequest,
+	type StreamResponse,
+	Task,
+	TaskState
+} from '@a2a-js/sdk';
 import {
 	ContentTypeNotSupportedError,
 	A2AError,
-	PushNotificationNotSupportedError,
 	RequestMalformedError,
 	TaskNotCancelableError,
 	TaskNotFoundError,
@@ -18,6 +26,7 @@ import {
 } from '@a2a-js/sdk/server';
 
 import metadata from '../package.json';
+import { createPushHandler, type PushOptions } from './a2a-push.js';
 import { readInteractionHandle } from './conversation.js';
 import { readHandleKey, type AuthenticatedCredential } from './credentials.js';
 import { GatewayError, GatewayService, type A2aTask } from './gateway-service.js';
@@ -38,7 +47,7 @@ const REPLY = z
 	})
 	.strict();
 
-export function createA2aCard(url: string): AgentCard {
+export function createA2aCard(url: string, pushNotifications = false): AgentCard {
 	const endpoint = new URL(url);
 	if (
 		endpoint.protocol !== 'https:' ||
@@ -54,12 +63,12 @@ export function createA2aCard(url: string): AgentCard {
 	return AgentCard.fromJSON({
 		name: 'fhold',
 		description:
-			'Guarded agent tasks with polling, task listing, cancellation and explicit question/permission replies. Streaming and push notifications are not supported.',
+			'Guarded agent tasks with streaming, polling, task listing, cancellation and explicit question/permission replies.',
 		version: metadata.version,
 		supportedInterfaces: [
 			{ url: endpoint.href, protocolBinding: 'JSONRPC', protocolVersion: '1.0' }
 		],
-		capabilities: { streaming: false, pushNotifications: false, extendedAgentCard: false },
+		capabilities: { streaming: true, pushNotifications, extendedAgentCard: false },
 		securitySchemes: { bearer: { httpAuthSecurityScheme: { scheme: 'bearer' } } },
 		securityRequirements: [{ schemes: { bearer: [] } }],
 		defaultInputModes: ['text/plain', 'application/json'],
@@ -98,10 +107,6 @@ async function guarded<T>(operation: () => Promise<T>): Promise<T> {
 	}
 }
 
-async function* unsupportedStream(): AsyncGenerator<never> {
-	yield unsupported();
-}
-
 function part(text: string): Part {
 	return {
 		content: { $case: 'text', value: text },
@@ -126,13 +131,21 @@ function output(task: A2aTask): Task {
 	const text =
 		result.status === 'input_required'
 			? 'The agent requires input. Reply to this task with an application/json data part containing interaction and answers or an explicit permission decision.'
-			: (result.error ?? result.text);
+			: result.error
+				? canceled
+					? 'Agent run canceled.'
+					: 'Agent run failed.'
+				: result.text;
 	const message =
 		text || result.interactions?.length
 			? Message.fromJSON({
 					messageId: createHash('sha256')
 						.update(id)
 						.update(text ?? '')
+						// Pending handles are re-sealed on every read. Compare their public content.
+						.update(
+							JSON.stringify(result.interactions?.map(({ handle: _, ...item }) => item) ?? [])
+						)
 						.digest('hex'),
 					role: 'ROLE_AGENT',
 					contextId: context,
@@ -167,10 +180,14 @@ function output(task: A2aTask): Task {
 	};
 }
 
+function terminal(task: A2aTask) {
+	return task.canceled || ['completed', 'failed'].includes(task.result.status);
+}
+
 export function createA2aAgentHandler(
 	principal: AuthenticatedCredential,
 	card: AgentCard,
-	options: { service?: GatewayService; handleKey?: string } = {}
+	options: { service?: GatewayService; handleKey?: string; push?: PushOptions } = {}
 ): (request: Request) => Promise<Response> {
 	const handleKey = options.handleKey ?? readHandleKey();
 	const service =
@@ -180,6 +197,9 @@ export function createA2aAgentHandler(
 			username: principal.username,
 			handleKey
 		});
+
+	const read = (id: string, signal: AbortSignal) => guarded(() => service.getA2aTask(id, signal));
+	const push = createPushHandler(options.push, read, output);
 
 	return async (request) => {
 		if (request.method !== 'POST') {
@@ -199,8 +219,9 @@ export function createA2aAgentHandler(
 			const candidate = (body as Record<string, unknown>).id;
 			if (typeof candidate === 'string' || typeof candidate === 'number') rpcId = candidate;
 		}
-		const signal = request.signal;
-		const get = (id: string) => guarded(() => service.getA2aTask(id, signal));
+		const disconnect = new AbortController();
+		const signal = AbortSignal.any([request.signal, disconnect.signal]);
+		const get = (id: string) => read(id, signal);
 		const finish = async (task: A2aTask, immediately?: boolean) => {
 			while (!immediately && task.result.status === 'running') {
 				await pause(250, undefined, { signal });
@@ -208,92 +229,135 @@ export function createA2aAgentHandler(
 			}
 			return output(task);
 		};
-		const noPush = async (): Promise<never> => {
-			throw new PushNotificationNotSupportedError();
-		};
+		async function submit(params: SendMessageRequest) {
+			const message = params.message;
+			if (
+				!message ||
+				message.role !== Role.ROLE_USER ||
+				!message.messageId ||
+				message.messageId.length > 512
+			) {
+				throw new RequestMalformedError('A user message and messageId are required.');
+			}
+			if (params.tenant || message.referenceTaskIds.length || message.extensions.length)
+				unsupported();
+			if (
+				params.configuration?.acceptedOutputModes.length &&
+				!params.configuration.acceptedOutputModes.includes('text/plain')
+			) {
+				throw new ContentTypeNotSupportedError('Only text/plain output is supported.');
+			}
+			if (message.taskId) {
+				const task = await get(message.taskId);
+				if (message.contextId && message.contextId !== task.context)
+					throw new RequestMalformedError('The contextId does not match this task.');
+				if (terminal(task))
+					throw new UnsupportedOperationError(
+						'Terminal tasks cannot be continued. Start a new task with contextId only.'
+					);
+				if (task.result.status !== 'input_required')
+					throw new RequestMalformedError(
+						'This task is working; poll it or cancel it before submitting more work.'
+					);
+				const content = message.parts[0]?.content;
+				const reply =
+					message.parts.length === 1 && content?.$case === 'data'
+						? REPLY.safeParse(content.value)
+						: undefined;
+				if (!reply?.success)
+					throw new RequestMalformedError(
+						'Input replies require one structured interaction data part.'
+					);
+				const answer = readInteractionHandle(reply.data.interaction, principal.id, handleKey);
+				if (
+					!answer.ok ||
+					!task.result.interactions?.some((item) => {
+						const pending = readInteractionHandle(item.handle, principal.id, handleKey);
+						return (
+							pending.ok &&
+							pending.value.sessionId === answer.value.sessionId &&
+							pending.value.requestId === answer.value.requestId &&
+							pending.value.interaction === answer.value.interaction
+						);
+					})
+				)
+					throw new RequestMalformedError('The interaction is not pending for this task.');
+				await guarded(() => service.respondInteraction(reply.data, signal));
+				return get(task.id);
+			}
+			if (
+				!message.parts.length ||
+				message.parts.some(
+					(item) =>
+						item.content?.$case !== 'text' || (item.mediaType && item.mediaType !== 'text/plain')
+				)
+			) {
+				throw new ContentTypeNotSupportedError('Only text/plain messages are supported.');
+			}
+			const text = message.parts.map((item) => item.content?.value).join('\n');
+			const result = await guarded(() =>
+				service.run(
+					{
+						message: text,
+						title: `A2A ${principal.username} (${principal.policy})`,
+						...(message.contextId ? { session: message.contextId } : {}),
+						waitMs: 0,
+						a2a: true
+					},
+					signal
+				)
+			);
+			return get(result.job);
+		}
+		const send = (params: SendMessageRequest) =>
+			push.withConfig(
+				params.configuration?.taskPushNotificationConfig,
+				params.message?.taskId,
+				() => submit(params)
+			);
+
+		async function* stream(task: A2aTask): AsyncGenerator<StreamResponse> {
+			let current = output(task);
+			yield { payload: { $case: 'task', value: current } };
+			while (!terminal(task)) {
+				await pause(task.result.status === 'input_required' ? 1000 : 250, undefined, { signal });
+				task = await get(task.id);
+				const next = output(task);
+				if (
+					!terminal(task) &&
+					next.status?.state === current.status?.state &&
+					next.status?.message?.messageId === current.status?.message?.messageId &&
+					next.status?.timestamp === current.status?.timestamp
+				)
+					continue;
+				current = next;
+				const ids = { taskId: current.id, contextId: current.contextId, metadata: undefined };
+				for (const artifact of current.artifacts) {
+					yield {
+						payload: {
+							$case: 'artifactUpdate',
+							value: { ...ids, artifact, append: false, lastChunk: true }
+						}
+					};
+				}
+				yield { payload: { $case: 'statusUpdate', value: { ...ids, status: current.status } } };
+			}
+		}
 		const handler: A2ARequestHandler = {
 			getAgentCard: async () => card,
 			getAuthenticatedExtendedAgentCard: async () => unsupported(),
 			async sendMessage(params) {
-				const message = params.message;
-				if (
-					!message ||
-					message.role !== Role.ROLE_USER ||
-					!message.messageId ||
-					message.messageId.length > 512
-				) {
-					throw new RequestMalformedError('A user message and messageId are required.');
-				}
-				if (params.tenant || message.referenceTaskIds.length || message.extensions.length)
-					unsupported();
-				if (params.configuration?.taskPushNotificationConfig) return noPush();
-				if (
-					params.configuration?.acceptedOutputModes.length &&
-					!params.configuration.acceptedOutputModes.includes('text/plain')
-				) {
-					throw new ContentTypeNotSupportedError('Only text/plain output is supported.');
-				}
-				if (message.taskId) {
-					const task = await get(message.taskId);
-					if (message.contextId && message.contextId !== task.context)
-						throw new RequestMalformedError('The contextId does not match this task.');
-					if (task.canceled || ['completed', 'failed'].includes(task.result.status))
-						throw new UnsupportedOperationError(
-							'Terminal tasks cannot be continued. Start a new task with contextId only.'
-						);
-					if (task.result.status !== 'input_required')
-						throw new RequestMalformedError(
-							'This task is working; poll it or cancel it before submitting more work.'
-						);
-					const content = message.parts[0]?.content;
-					const reply =
-						message.parts.length === 1 && content?.$case === 'data'
-							? REPLY.safeParse(content.value)
-							: undefined;
-					if (!reply?.success)
-						throw new RequestMalformedError(
-							'Input replies require one structured interaction data part.'
-						);
-					const answer = readInteractionHandle(reply.data.interaction, principal.id, handleKey);
-					if (
-						!answer.ok ||
-						!task.result.interactions?.some((item) => {
-							const pending = readInteractionHandle(item.handle, principal.id, handleKey);
-							return (
-								pending.ok &&
-								pending.value.sessionId === answer.value.sessionId &&
-								pending.value.requestId === answer.value.requestId &&
-								pending.value.interaction === answer.value.interaction
-							);
-						})
-					)
-						throw new RequestMalformedError('The interaction is not pending for this task.');
-					await guarded(() => service.respondInteraction(reply.data, signal));
-					return finish(await get(task.id), params.configuration?.returnImmediately);
-				}
-				if (
-					!message.parts.length ||
-					message.parts.some(
-						(item) =>
-							item.content?.$case !== 'text' || (item.mediaType && item.mediaType !== 'text/plain')
-					)
-				) {
-					throw new ContentTypeNotSupportedError('Only text/plain messages are supported.');
-				}
-				const text = message.parts.map((item) => item.content?.value).join('\n');
-				const result = await guarded(() =>
-					service.run(
-						{
-							message: text,
-							title: `A2A ${principal.username} (${principal.policy})`,
-							...(message.contextId ? { session: message.contextId } : {}),
-							waitMs: 0,
-							a2a: true
-						},
-						signal
-					)
-				);
-				return finish(await get(result.job), params.configuration?.returnImmediately);
+				return finish(await send(params), params.configuration?.returnImmediately);
+			},
+			async *sendMessageStream(params) {
+				yield* stream(await send(params));
+			},
+			async *resubscribe(params) {
+				if (params.tenant) unsupported();
+				const task = await get(params.id);
+				if (terminal(task))
+					throw new UnsupportedOperationError('Cannot subscribe to a terminal task.');
+				yield* stream(task);
 			},
 			async getTask(params) {
 				if (params.tenant) unsupported();
@@ -302,8 +366,7 @@ export function createA2aAgentHandler(
 			async cancelTask(params) {
 				if (params.tenant) unsupported();
 				const task = await get(params.id);
-				if (task.canceled || ['completed', 'failed'].includes(task.result.status))
-					throw new TaskNotCancelableError();
+				if (terminal(task)) throw new TaskNotCancelableError();
 				try {
 					await service.cancelJob(params.id, signal);
 				} catch (error) {
@@ -379,12 +442,7 @@ export function createA2aAgentHandler(
 							: ''
 				};
 			},
-			sendMessageStream: unsupportedStream,
-			resubscribe: unsupportedStream,
-			createTaskPushNotificationConfig: noPush,
-			getTaskPushNotificationConfig: noPush,
-			listTaskPushNotificationConfigs: noPush,
-			deleteTaskPushNotificationConfig: noPush
+			...push.methods(get)
 		};
 		try {
 			if (request.headers.get('a2a-extensions')) unsupported();
@@ -397,8 +455,40 @@ export function createA2aAgentHandler(
 				})
 			);
 			if (Symbol.asyncIterator in response) {
-				await response.next();
-				unsupported();
+				// Validate admission before starting SSE so ordinary RPC errors stay JSON.
+				const first = await response.next();
+				const encode = (event: unknown) =>
+					new TextEncoder().encode('data: ' + JSON.stringify(event) + '\n\n');
+				const events = new ReadableStream<Uint8Array>({
+					start(controller) {
+						controller.enqueue(encode(first.value));
+					},
+					async pull(controller) {
+						try {
+							const event = await response.next();
+							if (signal.aborted || event.done) controller.close();
+							else controller.enqueue(encode(event.value));
+						} catch (error) {
+							if (!disconnect.signal.aborted) {
+								controller.enqueue(
+									encode({ jsonrpc: '2.0', id: rpcId, error: toJsonRpcError(safeError(error)) })
+								);
+								controller.close();
+							}
+						}
+					},
+					async cancel() {
+						disconnect.abort();
+						await response.return(undefined);
+					}
+				});
+				return new Response(events, {
+					headers: {
+						'content-type': 'text/event-stream',
+						'cache-control': 'no-store',
+						'a2a-version': '1.0'
+					}
+				});
 			}
 			const reply = json(200, response);
 			reply.headers.set('a2a-version', '1.0');

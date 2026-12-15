@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'bun:test';
-import { Message, SendMessageRequest, Task, TaskState } from '@a2a-js/sdk';
+import {
+	Message,
+	SendMessageRequest,
+	Task,
+	TaskState,
+	TaskPushNotificationConfig
+} from '@a2a-js/sdk';
 import { ClientFactory, JsonRpcTransportFactory } from '@a2a-js/sdk/client';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 
 import type { AssistantClient, AssistantMessage, AssistantSession } from './assistant-client.js';
 import { createA2aAgentHandler, createA2aCard } from './a2a-agent.js';
+import { createPeer } from '../../../containers/assistant/tools/a2a-peer.js';
+import { pushTargets, type PushOptions } from './a2a-push.js';
 import type { AuthenticatedCredential } from './credentials.js';
 import { GatewayService } from './gateway-service.js';
 import { createMcpAgentServer } from './mcp-agent.js';
@@ -14,9 +22,10 @@ import { createGuardianHandler } from './server.js';
 const KEY = 'test-handle-key'.repeat(5);
 const alice: AuthenticatedCredential = { id: 'owner', username: 'alice', policy: 'chat' };
 const bob: AuthenticatedCredential = { id: 'discord', username: 'bob', policy: 'chat' };
-const card = createA2aCard('https://agent.example/a2a');
 
-function fixture() {
+function fixture(push?: PushOptions) {
+	const card = createA2aCard('https://agent.example/a2a', !!push);
+	const handlers = new Map<GatewayService, ReturnType<typeof createA2aAgentHandler>>();
 	const sessions = new Map<string, AssistantSession>();
 	const messages = new Map<string, AssistantMessage[]>();
 	const running = new Set<string>();
@@ -175,10 +184,19 @@ function fixture() {
 					: request.headers.get('authorization') === 'Bearer bob'
 						? bob
 						: null,
-		handleA2a: (request, principal) =>
-			createA2aAgentHandler(principal, card, { service: service(principal), handleKey: KEY })(
-				request
-			),
+		handleA2a: (request, principal) => {
+			const gateway = service(principal);
+			let handler = handlers.get(gateway);
+			if (!handler) {
+				handler = createA2aAgentHandler(principal, card, {
+					service: gateway,
+					handleKey: KEY,
+					push: principal.id === alice.id ? push : undefined
+				});
+				handlers.set(gateway, handler);
+			}
+			return handler(request);
+		},
 		handleMcp: async () => Response.json({ mcp: true }),
 		audit: () => {},
 		allowPreAuth: () => true,
@@ -573,7 +591,205 @@ describe('experimental A2A job bridge', () => {
 		await expect(client.getTask({ id: task.id, tenant: '' })).rejects.toThrow('200-message');
 		await expect(client.listTasks(listInput())).rejects.toThrow('200-message');
 	});
-	it('returns explicit protocol errors for unsupported versions and streaming', async () => {
+	it('streams progress and the final artifact to the original caller and subscribers without replay', async () => {
+		const f = fixture();
+		f.mode = 'running';
+		const client = await f.client();
+		const stream = client.sendMessageStream(input());
+		const first = (await stream.next()).value?.payload;
+		if (first?.$case !== 'task') throw new Error('Expected a task snapshot');
+		const params = { tenant: '', id: first.value.id };
+		expect(first.value.status?.state).toBe(TaskState.TASK_STATE_WORKING);
+		await expect((await f.client('bob')).resubscribeTask(params).next()).rejects.toThrow();
+		const resumed = client.resubscribeTask(params);
+		expect((await resumed.next()).value?.payload).toMatchObject({
+			$case: 'task',
+			value: { id: params.id }
+		});
+		const messages = f.messages.get('ses_0')!;
+		messages.push({
+			id: 'partial',
+			role: 'assistant',
+			parentId: messages[0].id,
+			text: 'Writing',
+			files: [],
+			createdAt: Date.now()
+		});
+		for (const reader of [stream, resumed]) {
+			const event = (await reader.next()).value?.payload;
+			expect(event?.$case).toBe('statusUpdate');
+			expect(JSON.stringify(event)).toContain('Writing');
+		}
+		messages.pop();
+		f.complete('ses_0');
+		for (const reader of [stream, resumed]) {
+			expect((await reader.next()).value?.payload).toMatchObject({
+				$case: 'artifactUpdate',
+				value: { taskId: params.id, lastChunk: true }
+			});
+			expect((await reader.next()).value?.payload).toMatchObject({
+				$case: 'statusUpdate',
+				value: { status: { state: TaskState.TASK_STATE_COMPLETED } }
+			});
+			expect((await reader.next()).done).toBe(true);
+		}
+		await expect(client.resubscribeTask(params).next()).rejects.toThrow();
+		expect(f.submissions).toBe(1);
+	});
+	it('disconnects an SSE observer without interrupting its task', async () => {
+		const f = fixture();
+		f.mode = 'running';
+		const response = await f.handle(
+			new Request('https://agent.example/a2a', {
+				method: 'POST',
+				headers: { authorization: 'Bearer alice', 'a2a-version': '1.0' },
+				body: JSON.stringify({
+					jsonrpc: '2.0',
+					id: 1,
+					method: 'SendStreamingMessage',
+					params: SendMessageRequest.toJSON(input())
+				})
+			})
+		);
+		expect(response.headers.get('content-type')).toBe('text/event-stream');
+		const reader = response.body!.getReader();
+		const event = JSON.parse(new TextDecoder().decode((await reader.read()).value).slice(6));
+		await reader.cancel();
+		const task = await (await f.client()).getTask({ tenant: '', id: event.result.task.id });
+		expect(task.status?.state).toBe(TaskState.TASK_STATE_WORKING);
+		f.complete('ses_0');
+	});
+	it('restricts callbacks before submission and supports owned create, list, get and delete', async () => {
+		const url = 'https://notify.example/updates';
+		const targets = pushTargets(JSON.stringify({ alice: url }));
+		expect(targets.get('alice')).toBe(url);
+		for (const invalid of [
+			'http://notify.example',
+			'https://user:pass@example.com',
+			url + '?token=x',
+			url + '#private'
+		]) {
+			expect(() => pushTargets(JSON.stringify({ alice: invalid }))).toThrow();
+		}
+		const f = fixture({
+			url,
+			active: () => true,
+			post: (async (_input, _init) => new Response()) as typeof fetch
+		});
+		f.mode = 'running';
+		const client = await f.client();
+		const submit = input('Private', undefined, undefined, true);
+		const config = TaskPushNotificationConfig.fromJSON({ url: url + '/other', token: 'private' });
+		submit.configuration!.taskPushNotificationConfig = config;
+		await expect(client.sendMessage(submit)).rejects.toThrow();
+		config.url = url;
+		await expect((await f.client('bob')).sendMessage(submit)).rejects.toThrow();
+		await expect((await fixture().client()).sendMessage(submit)).rejects.toThrow();
+		expect(f.submissions).toBe(0);
+		const task = asTask(await client.sendMessage(input('Start', undefined, undefined, true)));
+		const saved = await client.createTaskPushNotificationConfig({ ...config, taskId: task.id });
+		expect(saved.id).toBeTruthy();
+		expect(saved.token).toBe('');
+		const ref = { taskId: task.id, id: saved.id, tenant: '' };
+		expect(await client.getTaskPushNotificationConfig(ref)).toEqual(saved);
+		const list = () =>
+			client.listTaskPushNotificationConfig({
+				tenant: '',
+				taskId: task.id,
+				pageSize: 10,
+				pageToken: ''
+			});
+		expect((await list()).configs).toEqual([saved]);
+		await expect((await f.client('bob')).deleteTaskPushNotificationConfig(ref)).rejects.toThrow();
+		await client.deleteTaskPushNotificationConfig(ref);
+		expect((await list()).configs).toEqual([]);
+		f.complete('ses_0');
+	});
+	it('delivers state snapshots independently of the original request without forwarding login headers', async () => {
+		const url = 'https://notify.example/updates';
+		const sent: Request[] = [];
+		const f = fixture({
+			url,
+			active: () => true,
+			post: (async (input, init) => {
+				sent.push(new Request(input, init));
+				return new Response(null, { status: 204 });
+			}) as typeof fetch
+		});
+		f.mode = 'running';
+		const client = await f.client();
+		const request = input('Start', undefined, undefined, true);
+		request.configuration!.taskPushNotificationConfig = TaskPushNotificationConfig.fromJSON({
+			url,
+			token: 'callback-only',
+			authentication: { scheme: 'Bearer', credentials: 'callback-key' }
+		});
+		const task = asTask(await client.sendMessage(request));
+		f.complete('ses_0');
+		for (let i = 0; sent.length < 2 && i < 60; i++) await Bun.sleep(50);
+		expect(sent).toHaveLength(2);
+		for (const event of sent) {
+			expect(event.url).toBe(url);
+			expect(event.redirect).toBe('error');
+			expect(event.headers.get('authorization')).toBe('Bearer callback-key');
+			expect(event.headers.get('x-a2a-notification-token')).toBe('callback-only');
+		}
+		expect((await sent[0].json()).task.status.state).toBe('TASK_STATE_WORKING');
+		expect((await sent[1].json()).task).toMatchObject({
+			id: task.id,
+			status: { state: 'TASK_STATE_COMPLETED' },
+			artifacts: [{ artifactId: 'answer' }]
+		});
+		expect(f.submissions).toBe(1);
+	});
+	it('calls a pinned outbound A2A peer from native MCP tools with a per-call key, not a caller-selected URL', async () => {
+		const f = fixture();
+		f.mode = 'running';
+		const endpoint = 'https://agent.example/a2a';
+		await expect(createPeer('http://agent.example/a2a', async () => 'alice')).rejects.toThrow();
+		let token = 'alice';
+		const requests: Request[] = [];
+		const peer = await createPeer(endpoint, async () => token, (async (input, init) => {
+			const request = new Request(input, init);
+			requests.push(request);
+			return f.handle(request);
+		}) as typeof fetch);
+		const client = new Client({ name: 'outbound', version: '1' }, { capabilities: {} });
+		const [local, remote] = InMemoryTransport.createLinkedPair();
+		await peer.connect(remote);
+		await client.connect(local);
+		try {
+			const run = async (name: string, args: Record<string, unknown>) => {
+				const result = await client.callTool({ name, arguments: args });
+				if (result.isError) throw new Error('peer tool failed');
+				return JSON.parse((result.content as Array<{ text: string }>)[0].text);
+			};
+			const task = await run('send', { text: 'Start' });
+			expect(task.status.state).toBe('TASK_STATE_WORKING');
+			expect((await run('get', { taskId: task.id })).id).toBe(task.id);
+			token = 'bob';
+			await expect(run('get', { taskId: task.id })).rejects.toThrow();
+			token = 'alice';
+			expect((await run('cancel', { taskId: task.id })).status.state).toBe('TASK_STATE_CANCELED');
+			f.mode = 'question';
+			const question = await run('send', { text: 'Clarify' });
+			const answered = await run('reply', {
+				taskId: question.id,
+				response: { interaction: interaction(Task.fromJSON(question)), answers: [['API']] }
+			});
+			expect(answered.id).toBe(question.id);
+			expect(answered.status.state).toBe('TASK_STATE_COMPLETED');
+			expect(requests).toHaveLength(6);
+			expect(
+				requests.every((request) => request.redirect === 'error' && request.url === endpoint)
+			).toBe(true);
+			expect(f.submissions).toBe(2);
+		} finally {
+			await client.close();
+			await peer.close();
+		}
+	});
+	it('returns JSON protocol errors before opening invalid streams', async () => {
 		const f = fixture();
 		const call = async (method: string, version = '1.0') => {
 			const response = await f.handle(
@@ -587,7 +803,7 @@ describe('experimental A2A job bridge', () => {
 			return response.json();
 		};
 		expect(await call('SendMessage', '0.3')).toMatchObject({ id: 7, error: { code: -32009 } });
-		expect(await call('SendStreamingMessage')).toMatchObject({ id: 7, error: { code: -32004 } });
+		expect(await call('SendStreamingMessage')).toMatchObject({ id: 7, error: { code: -32602 } });
 		expect(f.submissions).toBe(0);
 	});
 	it('retains the existing authenticated HTTP boundary and MCP route', async () => {
@@ -636,7 +852,7 @@ describe('experimental A2A job bridge', () => {
 		);
 		expect(discovery.status).toBe(200);
 		expect((await discovery.json()).capabilities).toMatchObject({
-			streaming: false,
+			streaming: true,
 			pushNotifications: false
 		});
 	});

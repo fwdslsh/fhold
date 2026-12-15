@@ -1,14 +1,14 @@
 # Experimental A2A connection
 
 This is development work on `feat/a2a`, not a capability of the current released
-Guardian image. It provides bounded inbound A2A 1.0 tasks, disabled by default.
+images. Inbound tasks, callbacks and outbound peers are independently opt-in.
 Keep using MCP for production agent-to-agent communication.
 
 The optional adapter runs in Guardian, on the existing HTTP port and behind the
 same bearer/OAuth authentication, credential policy, origin check, body limit,
 rate limits, concurrency limit, moderation and audit boundary. It shares the
 per-credential `GatewayService` with MCP. It adds neither an agent runner nor a
-task database, scheduler, container or separate credentials.
+task database, scheduler, container or separate ingress credentials.
 
 ## Supported workflow
 
@@ -81,13 +81,12 @@ conversation. Request body, per-upstream-response and timeout limits also apply.
 Task history is omitted (the server applies the allowed zero-message lower limit).
 Status timestamps come from native turn/message timestamps, not poll time.
 
-Streaming/subscriptions, push notifications, extended cards, attachments and
+Extended cards, attachments and
 protocol extensions remain unsupported and unadvertised. New tasks accept text;
 structured data is for explicit native interaction replies only. Concurrent text
 messages do not silently steer a working task: poll/cancel it or answer its input
 request. Terminal tasks cannot be reopened. This is not full A2A conformance
-certification. Outbound A2A client integration is **not implemented**; enabling
-this server does not configure a sending assistant.
+certification. Enabling Guardian does not configure a sending assistant.
 
 ## Candidate configuration
 
@@ -114,6 +113,92 @@ paths through a suitable HTTPS proxy. Authentication and private network
 reachability remain operator responsibilities; the adapter exposes neither
 Assistant's raw API nor an agent-discovery registry.
 
+### Streaming and subscriptions
+
+Use `SendStreamingMessage` with the same parameters as `SendMessage`, or
+`SubscribeToTask` with an active task's `id`. The first SSE event is a full
+task snapshot. Changed status messages include the latest available text, not
+token deltas. Replace previous progress rather than appending it. The final
+answer artifact precedes terminal status; a task already finished at submission
+has its answer in the first snapshot. A stream can remain open while waiting
+for input. Reply separately with `SendMessage`.
+
+Closing the stream releases the observer without canceling the task. After a
+disconnect, use `GetTask` and subscribe again if still active; there is no event
+replay. Pass SSE through the proxy without buffering.
+
+### Optional push notifications
+
+Add this to the same Guardian environment only if a receiver is ready:
+
+```yaml
+FH_A2A_PUSH_URLS: '{"reviewer":"https://receiver.example.com/events"}'
+```
+
+Each key is a Guardian credential username. Only that exact HTTPS URL is
+allowed for that identity; no query, fragment, embedded credentials or
+redirects. An absent or invalid map leaves push disabled. The map alone sends
+nothing. To opt in on submission, include:
+
+```json
+{
+  "configuration": {
+    "returnImmediately": true,
+    "taskPushNotificationConfig": { "url": "https://receiver.example.com/events" }
+  }
+}
+```
+
+For an existing active task, use `CreateTaskPushNotificationConfig` with
+`taskId` and `url`. Use `ListTaskPushNotificationConfigs` with `taskId`, and
+`GetTaskPushNotificationConfig` or `DeleteTaskPushNotificationConfig` with
+`taskId` and the returned config `id`. There is one callback per task and up to
+16 per credential. Delete before replacing.
+
+Guardian POSTs a JSON `{ "task": ... }` snapshot on registration and on observed
+state changes, including required input and completion. Supply a receiver-specific
+`token` (sent in `X-A2A-Notification-Token`) or `authentication` with `scheme`
+`Bearer` and `credentials` for receiver authentication. Use a separate receiver
+credential, never the Guardian login key. These fields are not returned in
+configuration reads. Delivery is best-effort, with a five-second timeout and no
+retry queue. Registrations live in memory and end on completion, deletion, loss
+of authorization, observation failure or Guardian restart. Poll for the current
+state and re-register on active tasks if needed.
+
+### Outbound from Assistant
+
+No local Guardian is needed to send. On a candidate Assistant, add one local
+server per trusted A2A 1.0 JSON-RPC peer to the operator's OpenCode config:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "reviewer": {
+        "type": "local",
+        "command": [
+          "bun", "/opt/fhold/tools/a2a-peer.ts",
+          "https://agent.example.com/a2a", "/run/secrets/reviewer-peer-key"
+        ]
+      }
+    }
+  }
+}
+```
+
+Mount that peer's dedicated bearer key file read-only, readable by Assistant.
+Choose the minimum policy on the receiving Guardian. The connector rereads
+the file for each call, fixes the HTTPS destination at startup and refuses
+redirects. It never reads the local Guardian's ingress keys. Native MCP is
+the local tool interface only; the network request is A2A, not MCP.
+
+Use `send` with `text`, then `get` with the returned `taskId` (the task's `id`).
+Use `reply` with `taskId` and a structured `response` (the data object above)
+for pending questions or an explicit permission decision. Use `cancel` with
+`taskId` to interrupt. For follow-ups, pass `contextId` to `send`. The connector
+does not retry requests or start a listener. It uses immediate submission and
+polling; SSE and callback delivery are available to direct A2A clients.
+
 ## Research and verification
 
 Reviewed December 14, 2026 against the [A2A 1.0 specification](https://a2a-protocol.org/v1.0.0/specification/)
@@ -125,14 +210,17 @@ Focused tests use the real SDK client against isolated Guardian HTTP handlers
 and a deterministic native Assistant fixture. They cover text/artifacts,
 asynchronous polling, stable task/context IDs, new tasks after completion,
 cross-credential isolation, MCP session interoperability, cursor/filter semantics,
-native input replies and proven cancellation. Native adapter tests exercise the
+native input replies, cancellation, concurrent SSE subscription, disconnects,
+webhook ownership and delivery via a test transport, and outbound tools calling
+the receiving Guardian through the SDK. Native adapter tests exercise the
 pinned OpenCode client's actual HTTP wire shapes. These deterministic fixtures
 are not image-backed model-readiness or production-network
 qualification. Those gates remain necessary before release.
 
 `FH_A2A_NATIVE_BIN=/absolute/path/to/pinned/opencode bun test packages/guardian/src/a2a-native.test.ts`
 also exercises the actual OpenCode 2.2.6 executable in a disposable home, using a
-loopback-only synthetic stalled provider: admission, polling, successful interrupt,
+loopback-only synthetic stalled provider: native peer startup, admission,
+polling, a streamed cancellation, successful interrupt,
 receipt persistence, unrelated-metadata preservation and recreated-service polling.
 It uses no lab model or installed credentials and is not a shipped-image check.
 
