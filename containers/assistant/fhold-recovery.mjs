@@ -537,6 +537,27 @@ async function main() {
 		return;
 	}
 	const config = recoveryConfig();
+	if (
+		(command === 'inspect' && process.argv[3] === '--ownership' && process.argv.length === 4) ||
+		command === 'repair'
+	) {
+		if (!config.url.startsWith('file:'))
+			throw new Error('ownership inspection and repair require directory recovery');
+		let repair;
+		if (command === 'repair') {
+			const [confirmation, flag, observation, ownerFlag, owner] = process.argv.slice(3);
+			if (
+				confirmation !== '--confirm-stopped' ||
+				flag !== '--observed' ||
+				!(process.argv.length === 6 || (process.argv.length === 8 && ownerFlag === '--owner'))
+			)
+				throw new Error('usage: repair --confirm-stopped --observed <digest> [--owner <nonce>]');
+			repair = { confirmedStopped: true, observation, owner };
+		}
+		const engine = await configuredEngine(config, process.env);
+		process.stdout.write(`${JSON.stringify(await engine.ownership(repair))}\n`);
+		return;
+	}
 	if (command === 'inspect' && process.argv.length === 3) {
 		process.stdout.write(
 			`${JSON.stringify(await (await configuredEngine(config, process.env)).inspect())}\n`

@@ -59,6 +59,9 @@ const SAFE_FAILURES = new Set([
 	'recovery operation deadline exceeded',
 	'initialized required SQLite member disappeared',
 	'recovery ownership lost',
+	'recovery repair refused; inspect ownership again',
+	'ownership inspection and repair require directory recovery',
+	'usage: repair --confirm-stopped --observed <digest> [--owner <nonce>]',
 	'recovery manifest checksum mismatch',
 	'recovery member checksum mismatch',
 	'recovery descriptor identity/format rejected',
@@ -355,10 +358,11 @@ export function createEngine(config, options = {}) {
 			value.instanceId !== instanceId ||
 			!Number.isSafeInteger(value.epoch) ||
 			value.epoch < 0 ||
-			(value.generation !== null && !/^[a-f0-9]{64}$/.test(value.generation))
+			(value.generation !== null &&
+				(typeof value.generation !== 'string' || !/^[a-f0-9]{64}$/.test(value.generation)))
 		)
 			throw new Error('recovery descriptor identity/format rejected');
-		if (!/^[a-f0-9]{64}$/.test(value.selectionHash))
+		if (typeof value.selectionHash !== 'string' || !/^[a-f0-9]{64}$/.test(value.selectionHash))
 			throw new Error('recovery selection identity rejected');
 	};
 	function savedCatalog(manifest, descriptor) {
@@ -955,6 +959,10 @@ export function createEngine(config, options = {}) {
 			} finally {
 				await this.release();
 			}
+		},
+		async ownership(repair) {
+			if (busy || ownership) throw new Error('recovery repair refused; inspect ownership again');
+			return store.ownership(validateDescriptor, repair);
 		},
 		async inspect() {
 			const reviewed = await checkMounts();
