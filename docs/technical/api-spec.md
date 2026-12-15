@@ -13,14 +13,14 @@ OpenCode proxy.
 | `GET` | `/.well-known/oauth-protected-resource/mcp` | none | Path-aware alias of the same metadata |
 | MCP transport methods | `/mcp` | Bearer | MCP Streamable HTTP |
 | `GET` | `/.well-known/agent-card.json` | none | Experimental Agent Card, only when `FH_A2A_URL` is configured |
-| `POST` | `/a2a` | Bearer | Experimental partial A2A 1.0 JSON-RPC, only when configured |
+| `POST` | `/a2a` | Bearer | Experimental inbound A2A 1.0 JSON-RPC, only when configured |
 | any | any other path | n/a | 404 |
 
 The same `/mcp` endpoint supports modern MCP negotiation and stateless 2025-era
 clients. There is no admin HTTP API, OpenAI/Anthropic compatibility endpoint,
 raw OpenCode proxy, UI pass-through, or voice API. The optional development-only
-[A2A adapter](../a2a.md) shares Guardian's policy boundary and is explicitly
-incomplete; it does not replace MCP or imply published-image support.
+[A2A adapter](../a2a.md) shares Guardian's policy boundary and provides bounded
+inbound task operations; it does not replace MCP or imply published-image support.
 
 ## Authentication and policy
 

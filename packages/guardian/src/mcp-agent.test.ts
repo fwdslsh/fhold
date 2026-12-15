@@ -170,8 +170,9 @@ class FakeAssistant implements AssistantClient {
 		this.statuses.set(sessionId, { type: 'idle' });
 	}
 
-	async abortSession(sessionId: string): Promise<void> {
+	async abortSession(sessionId: string): Promise<boolean> {
 		this.statuses.set(sessionId, { type: 'idle' });
+		return true;
 	}
 
 	async pendingQuestions(sessionId: string): Promise<AssistantQuestion[]> {
@@ -680,6 +681,13 @@ describe('full fhold MCP gateway', () => {
 			arguments: { job: secondBody.job }
 		});
 		expect(staleCancel.isError).toBe(true);
+		const interrupt = spyOn(assistant, 'abortSession').mockResolvedValueOnce(false);
+		const noOpCancel = await client.callTool({
+			name: 'fhold.job.cancel',
+			arguments: { job: thirdBody.job }
+		});
+		expect(noOpCancel.isError).toBe(true);
+		interrupt.mockRestore();
 		const currentCancel = await client.callTool({
 			name: 'fhold.job.cancel',
 			arguments: { job: thirdBody.job }

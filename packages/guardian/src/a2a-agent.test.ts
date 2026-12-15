@@ -8,6 +8,7 @@ import { createA2aAgentHandler, createA2aCard } from './a2a-agent.js';
 import type { AuthenticatedCredential } from './credentials.js';
 import { GatewayService } from './gateway-service.js';
 import { createMcpAgentServer } from './mcp-agent.js';
+import { createJobHandle } from './conversation.js';
 import { createGuardianHandler } from './server.js';
 
 const KEY = 'test-handle-key'.repeat(5);
@@ -20,7 +21,10 @@ function fixture() {
 	const messages = new Map<string, AssistantMessage[]>();
 	const running = new Set<string>();
 	let submissions = 0;
-	let mode: 'complete' | 'running' | 'question' = 'complete';
+	let mode: 'complete' | 'running' | 'question' | 'permission' = 'complete';
+	let interruptResult: 'success' | 'noop' | 'throw' = 'success';
+	let nativeError = '';
+	let permissionReply: string | undefined;
 	let selectedAgent = '';
 	const complete = (id: string, text = 'The answer') => {
 		const entries = messages.get(id) ?? [];
@@ -33,13 +37,21 @@ function fixture() {
 			createdAt: Date.now(),
 			completedAt: Date.now()
 		});
+		const user = entries.findLast((entry) => entry.role === 'user');
+		if (user) {
+			user.outcome = 'succeeded';
+			user.turnCompletedAt = Date.now();
+		}
 		running.delete(id);
 	};
 	const unused = async (): Promise<never> => {
 		throw new Error('Unexpected native operation');
 	};
 	const assistant: AssistantClient = {
-		listSessions: async () => [...sessions.values()],
+		listSessions: async () => {
+			if (nativeError) throw new Error(nativeError);
+			return [...sessions.values()];
+		},
 		async createSession(title, agent) {
 			const value = {
 				id: `ses_${sessions.size}`,
@@ -70,16 +82,26 @@ function fixture() {
 		sessionStatus: async (id) => ({ type: running.has(id) ? 'busy' : 'idle' }),
 		activeSessions: async () => running,
 		sessionDiff: async () => [],
-		async runAsync(id, messageId, text, agent) {
+		async runAsync(id, messageId, text, agent, _signal, metadata) {
 			submissions += 1;
 			selectedAgent = agent;
 			messages
 				.get(id)
-				?.push({ id: messageId, role: 'user', text, files: [], createdAt: Date.now() });
+				?.push({ id: messageId, role: 'user', text, files: [], metadata, createdAt: Date.now() });
 			running.add(id);
 			if (mode === 'complete') complete(id, `answer:${text}`);
 		},
-		abortSession: unused,
+		async abortSession(id) {
+			if (interruptResult === 'throw') throw new Error('private-interrupt-details');
+			if (interruptResult === 'noop') return false;
+			running.delete(id);
+			const user = messages.get(id)?.findLast((entry) => entry.role === 'user');
+			if (user) {
+				user.outcome = 'interrupted';
+				user.turnCompletedAt = Date.now();
+			}
+			return true;
+		},
 		pendingQuestions: async (id) =>
 			mode === 'question'
 				? [
@@ -96,16 +118,35 @@ function fixture() {
 						}
 					]
 				: [],
-		pendingPermissions: async () => [],
-		answerQuestion: unused,
+		pendingPermissions: async (id) =>
+			mode === 'permission'
+				? [
+						{
+							id: 'permission_1',
+							sessionId: id,
+							permission: 'shell',
+							patterns: ['echo test'],
+							always: []
+						}
+					]
+				: [],
+		answerQuestion: async (id) => {
+			mode = 'complete';
+			complete(id, 'answered question');
+		},
 		rejectQuestion: unused,
-		answerPermission: unused,
+		answerPermission: async (id, _request, decision) => {
+			permissionReply = decision;
+			mode = 'complete';
+			complete(id, 'permission answered');
+		},
 		findText: async () => [],
 		findFiles: async () => []
 	};
 	const services = new Map<string, GatewayService>();
 	const service = (principal: AuthenticatedCredential) => {
-		let value = services.get(principal.id);
+		const identity = `${principal.id}:${principal.policy}`;
+		let value = services.get(identity);
 		if (!value) {
 			value = new GatewayService(principal.id, {
 				assistant,
@@ -120,7 +161,7 @@ function fixture() {
 					score: 0
 				})
 			});
-			services.set(principal.id, value);
+			services.set(identity, value);
 		}
 		return value;
 	};
@@ -129,9 +170,11 @@ function fixture() {
 		authenticate: (request) =>
 			request.headers.get('authorization') === 'Bearer alice'
 				? alice
-				: request.headers.get('authorization') === 'Bearer bob'
-					? bob
-					: null,
+				: request.headers.get('authorization') === 'Bearer full'
+					? { ...alice, policy: 'full' }
+					: request.headers.get('authorization') === 'Bearer bob'
+						? bob
+						: null,
 		handleA2a: (request, principal) =>
 			createA2aAgentHandler(principal, card, { service: service(principal), handleKey: KEY })(
 				request
@@ -163,6 +206,25 @@ function fixture() {
 		resetServices: () => services.clear(),
 		complete,
 		sessions,
+		messages,
+		assistant,
+		get permissionReply() {
+			return permissionReply;
+		},
+		set interruptResult(value: 'success' | 'noop' | 'throw') {
+			interruptResult = value;
+		},
+		set nativeError(value: string) {
+			nativeError = value;
+		},
+		interrupt(id: string, _reason: string) {
+			running.delete(id);
+			const user = messages.get(id)?.findLast((entry) => entry.role === 'user');
+			if (user) {
+				user.outcome = 'interrupted';
+				user.turnCompletedAt = Date.now();
+			}
+		},
 		get submissions() {
 			return submissions;
 		},
@@ -193,6 +255,34 @@ function asTask(value: Message | Task): Task {
 	return value;
 }
 
+function listInput(extra: Record<string, unknown> = {}) {
+	return {
+		tenant: '',
+		contextId: '',
+		status: TaskState.TASK_STATE_UNSPECIFIED,
+		pageToken: '',
+		statusTimestampAfter: undefined,
+		...extra
+	};
+}
+
+function reply(task: Task, data: unknown) {
+	return SendMessageRequest.fromJSON({
+		message: {
+			messageId: crypto.randomUUID(),
+			role: 'ROLE_USER',
+			taskId: task.id,
+			parts: [{ data, mediaType: 'application/json' }]
+		}
+	});
+}
+
+function interaction(task: Task) {
+	const data = task.status?.message?.parts.find((part) => part.content?.$case === 'data')?.content
+		?.value as { interactions: Array<{ handle: string }> };
+	return data.interactions[0]!.handle;
+}
+
 describe('experimental A2A job bridge', () => {
 	it('uses the official SDK client for submission, artifacts and stable polling', async () => {
 		const f = fixture();
@@ -204,6 +294,21 @@ describe('experimental A2A job bridge', () => {
 		expect(polled.id).toBe(task.id);
 		expect(polled.contextId).toBe(task.contextId);
 		expect(f.selectedAgent).toBe('remote');
+		expect(f.submissions).toBe(1);
+	});
+	it('allows an explicit full-policy native permission decision without changing identity', async () => {
+		const f = fixture();
+		f.mode = 'permission';
+		const client = await f.client('full');
+		const task = asTask(await client.sendMessage(input()));
+		const result = asTask(
+			await client.sendMessage(reply(task, { interaction: interaction(task), decision: 'once' }))
+		);
+		expect(result.id).toBe(task.id);
+		expect(result.status?.state).toBe(TaskState.TASK_STATE_COMPLETED);
+		expect(f.permissionReply).toBe('once');
+		expect(f.selectedAgent).toBe('remote-full');
+		expect(f.sessions.get('ses_0')?.metadata?.fholdGuardianKnowledge).toBe(true);
 		expect(f.submissions).toBe(1);
 	});
 	it('creates a NEW task in the same context after completion, never reopens terminal tasks', async () => {
@@ -266,42 +371,207 @@ describe('experimental A2A job bridge', () => {
 			}
 		}
 	});
-	it('reports input-required and explicitly rejects unfinished input/cancel/list operations', async () => {
+	it('continues native questions on the SAME task without resubmitting the prompt', async () => {
 		const f = fixture();
 		f.mode = 'question';
 		const client = await f.client();
 		const task = asTask(await client.sendMessage(input()));
 		expect(task.status?.state).toBe(TaskState.TASK_STATE_INPUT_REQUIRED);
 		await expect(client.sendMessage(input('Answer', task.contextId, task.id))).rejects.toThrow();
+		f.resetServices();
+		const result = asTask(
+			await client.sendMessage(reply(task, { interaction: interaction(task), answers: [['API']] }))
+		);
+		expect(result.id).toBe(task.id);
+		expect(result.contextId).toBe(task.contextId);
+		expect(result.status?.state).toBe(TaskState.TASK_STATE_COMPLETED);
 		await expect(
-			client.cancelTask({ id: task.id, tenant: '', metadata: undefined })
-		).rejects.toMatchObject({ reason: 'UNSUPPORTED_OPERATION' });
-		await expect(
-			client.listTasks({
-				tenant: '',
-				contextId: '',
-				status: TaskState.TASK_STATE_UNSPECIFIED,
-				pageToken: '',
-				statusTimestampAfter: undefined
-			})
+			client.sendMessage(reply(task, { interaction: interaction(task), answers: [['API']] }))
 		).rejects.toThrow();
 		expect(f.submissions).toBe(1);
 	});
-	it('rejects forged task/context combinations and noncanonical task IDs', async () => {
+	it('rejects mismatching contexts and noncanonical/copied task IDs', async () => {
 		const f = fixture();
 		const client = await f.client();
 		const first = asTask(await client.sendMessage(input('First')));
 		const second = asTask(await client.sendMessage(input('Separate conversation')));
-		const fields = JSON.parse(
-			Buffer.from(first.id.slice('fha1.'.length), 'base64url').toString()
-		) as { job: string; context: string };
-		fields.context = second.contextId;
-		const forged = 'fha1.' + Buffer.from(JSON.stringify(fields)).toString('base64url');
-		for (const id of [forged, first.id + '='])
+		await expect(
+			client.sendMessage(input('Mismatch', second.contextId, first.id))
+		).rejects.toThrow();
+		const source = f.messages.get('ses_0')![0]!;
+		f.messages.get('ses_1')!.push({ ...source, id: 'copied-message' });
+		for (const id of [first.id.replace(/.$/, '_'), first.id + '='])
 			await expect(client.getTask({ id, tenant: '' })).rejects.toMatchObject({
 				reason: 'TASK_NOT_FOUND'
 			});
 		expect(f.submissions).toBe(2);
+		expect((await client.listTasks(listInput())).tasks).toHaveLength(2);
+	});
+	it('keeps native permission replies explicit and preserves credential policy', async () => {
+		const f = fixture();
+		f.mode = 'permission';
+		const client = await f.client();
+		const task = asTask(await client.sendMessage(input()));
+		await expect(client.sendMessage(input('yes', task.contextId, task.id))).rejects.toThrow();
+		await expect(
+			client.sendMessage(reply(task, { interaction: interaction(task), decision: 'once' }))
+		).rejects.toThrow();
+		expect(f.permissionReply).toBeUndefined();
+		const result = asTask(
+			await client.sendMessage(reply(task, { interaction: interaction(task), decision: 'reject' }))
+		);
+		expect(result.id).toBe(task.id);
+		expect(f.permissionReply).toBe('reject');
+		expect(f.submissions).toBe(1);
+	});
+	it('lists stable native task IDs with cursor paging, filters and optional artifacts', async () => {
+		const f = fixture();
+		const client = await f.client();
+		const tasks: Task[] = [];
+		for (let i = 0; i < 4; i++)
+			tasks.push(asTask(await client.sendMessage(input(`Task ${i}`, tasks[0]?.contextId))));
+		f.resetServices();
+		const first = await client.listTasks(listInput({ pageSize: 2 }));
+		expect(first.pageSize).toBe(2);
+		expect(first.totalSize).toBe(4);
+		expect(first.nextPageToken).not.toBe('');
+		expect(first.tasks.every((task) => !task.artifacts.length)).toBe(true);
+		const second = await client.listTasks(
+			listInput({ pageSize: 2, pageToken: first.nextPageToken, includeArtifacts: true })
+		);
+		expect(second.nextPageToken).toBe('');
+		expect(new Set([...first.tasks, ...second.tasks].map((task) => task.id)).size).toBe(4);
+		expect(second.tasks.every((task) => task.artifacts.length === 1)).toBe(true);
+		expect((await client.listTasks(listInput({ contextId: tasks[0]!.contextId }))).totalSize).toBe(
+			4
+		);
+		expect(
+			(await client.listTasks(listInput({ status: TaskState.TASK_STATE_WORKING }))).totalSize
+		).toBe(0);
+		expect(
+			(await client.listTasks(listInput({ statusTimestampAfter: '2999-01-01T00:00:00Z' })))
+				.totalSize
+		).toBe(0);
+		await expect(client.listTasks(listInput({ pageSize: 101 }))).rejects.toThrow();
+		await expect(
+			client.listTasks(listInput({ pageToken: first.nextPageToken, contextId: 'changed' }))
+		).rejects.toThrow();
+		expect((await (await f.client('bob')).listTasks(listInput())).tasks).toEqual([]);
+	});
+	it('confirms user cancellation from native state, including after recreation', async () => {
+		const f = fixture();
+		f.mode = 'running';
+		const client = await f.client();
+		const task = asTask(await client.sendMessage(input('Work', undefined, undefined, true)));
+		await expect(
+			(await f.client('bob')).cancelTask({ id: task.id, tenant: '', metadata: undefined })
+		).rejects.toMatchObject({ reason: 'TASK_NOT_FOUND' });
+		const canceled = await client.cancelTask({ id: task.id, tenant: '', metadata: undefined });
+		expect(canceled.status?.state).toBe(TaskState.TASK_STATE_CANCELED);
+		f.resetServices();
+		expect((await client.getTask({ id: task.id, tenant: '' })).status?.state).toBe(
+			TaskState.TASK_STATE_CANCELED
+		);
+		await expect(
+			client.cancelTask({ id: task.id, tenant: '', metadata: undefined })
+		).rejects.toMatchObject({ reason: 'TASK_NOT_CANCELABLE' });
+		const native = f.sessions.get('ses_0')!;
+		const expired = createJobHandle(
+			{ sessionId: native.id, messageId: 'old', startedAt: Date.now() - 2 * 86400000 },
+			alice.id,
+			KEY,
+			Date.now() - 2 * 86400000
+		);
+		native.metadata = {
+			...native.metadata,
+			unrelated: 'preserve',
+			fholdGuardianA2aCanceled: [expired, task.id]
+		};
+		const second = asTask(
+			await client.sendMessage(input('Second', task.contextId, undefined, true))
+		);
+		expect((await client.getTask({ id: task.id, tenant: '' })).status?.state).toBe(
+			TaskState.TASK_STATE_CANCELED
+		);
+		await client.cancelTask({ id: second.id, tenant: '', metadata: undefined });
+		expect(f.sessions.get(native.id)?.metadata).toMatchObject({
+			unrelated: 'preserve',
+			fholdGuardianA2aCanceled: [task.id, second.id]
+		});
+	});
+	it('does not call a no-op/failed interrupt or generic interruption canceled', async () => {
+		for (const outcome of ['noop', 'throw', 'shutdown', 'superseded', 'inactivity'] as const) {
+			const f = fixture();
+			f.mode = 'running';
+			const client = await f.client();
+			const task = asTask(await client.sendMessage(input('Work', undefined, undefined, true)));
+			if (outcome === 'noop' || outcome === 'throw') {
+				f.interruptResult = outcome;
+				await expect(
+					client.cancelTask({ id: task.id, tenant: '', metadata: undefined })
+				).rejects.toThrow();
+			} else f.interrupt('ses_0', outcome);
+			const result = await client.getTask({ id: task.id, tenant: '' });
+			expect(result.status?.state).not.toBe(TaskState.TASK_STATE_CANCELED);
+		}
+	});
+	it('does not publish FAILED between native interruption and the durable cancellation receipt', async () => {
+		const f = fixture();
+		f.mode = 'running';
+		const client = await f.client();
+		const task = asTask(await client.sendMessage(input('Work', undefined, undefined, true)));
+		const writing = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const interrupt = f.assistant.abortSession.bind(f.assistant);
+		f.assistant.abortSession = async (id, signal) => {
+			const result = await interrupt(id, signal);
+			const messages = f.messages.get(id)!;
+			messages.push({
+				id: 'partial-answer',
+				parentId: messages.at(-1)!.id,
+				role: 'assistant',
+				text: 'Partial answer before interruption',
+				files: [],
+				createdAt: Date.now(),
+				completedAt: Date.now()
+			});
+			return result;
+		};
+		const write = f.assistant.setSessionMetadata.bind(f.assistant);
+		f.assistant.setSessionMetadata = async (id, metadata, signal) => {
+			if (metadata.fholdGuardianA2aCanceled) {
+				writing.resolve();
+				await release.promise;
+			}
+			return write(id, metadata, signal);
+		};
+		const cancel = client.cancelTask({ id: task.id, tenant: '', metadata: undefined });
+		await writing.promise;
+		try {
+			expect((await client.getTask({ id: task.id, tenant: '' })).status?.state).toBe(
+				TaskState.TASK_STATE_WORKING
+			);
+		} finally {
+			release.resolve();
+		}
+		expect((await cancel).status?.state).toBe(TaskState.TASK_STATE_CANCELED);
+		expect((await client.getTask({ id: task.id, tenant: '' })).status?.state).toBe(
+			TaskState.TASK_STATE_CANCELED
+		);
+	});
+	it('sanitizes private native exceptions and explicitly reports inspection limits', async () => {
+		const f = fixture();
+		const client = await f.client();
+		const task = asTask(await client.sendMessage(input()));
+		f.nativeError = 'sentinel-private-upstream-error ses_secret token_private';
+		await expect(client.listTasks(listInput())).rejects.toThrow('Guardian agent operation failed.');
+		f.nativeError = '';
+		for (let i = 0; i < 201; i++)
+			f.messages
+				.get('ses_0')!
+				.push({ id: `filler${i}`, role: 'user', createdAt: i, text: '', files: [] });
+		await expect(client.getTask({ id: task.id, tenant: '' })).rejects.toThrow('200-message');
+		await expect(client.listTasks(listInput())).rejects.toThrow('200-message');
 	});
 	it('returns explicit protocol errors for unsupported versions and streaming', async () => {
 		const f = fixture();
