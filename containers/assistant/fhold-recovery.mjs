@@ -213,6 +213,8 @@ export async function runRecovery(config, { env = process.env, engine } = {}) {
 	const statusFile = join(config.runtimeDir, 'recovery-status.json');
 	const restoredFile = join(config.runtimeDir, 'recovery-restored');
 	const writersFile = join(config.runtimeDir, 'recovery-writers-started');
+	const hookComplete = join(config.runtimeDir, 'pre-start-complete');
+	let prepared = !env.FH_PRE_START_HOOK;
 	const began = performance.now();
 	let stopping = false;
 	let owner = false;
@@ -339,29 +341,49 @@ export async function runRecovery(config, { env = process.env, engine } = {}) {
 			failure = true;
 			failureCause ??= error;
 			state = 'failed';
-			stop();
 			// Stop native writers promptly even while a bounded capture is in flight.
 			const parent = Number(env.FH_RECOVERY_PARENT_PID);
 			if (Number.isSafeInteger(parent) && parent === process.ppid && parent > 1) {
 				try {
 					process.kill(parent, 'SIGTERM');
+					if (!prepared) {
+						// Wait for the entrypoint's TERM after it drains hook descendants.
+						// A failed mount check can leave an otherwise valid owner.
+						clearInterval(renewal);
+						return;
+					}
 				} catch {
 					/* already stopping */
 				}
 			}
+			stop();
+		};
+		const renew = async () => {
+			const confirm =
+				!prepared &&
+				(await fs.lstat(hookComplete).then(
+					(stat) => stat.isFile(),
+					() => false
+				));
+			await engine.renew();
+			if (confirm && !stopping) {
+				await fs.writeFile(join(config.runtimeDir, 'pre-start-accepted'), 'ready\n', { flag: 'wx' });
+				prepared = true;
+			}
+			await publishStatus();
 		};
 		renewal = setInterval(() => {
 			if (renewing || stopping) return;
-			renewing = engine
-				.renew()
-				.then(publishStatus)
+			renewing = renew()
 				.catch(failClosed)
 				.finally(() => {
 					renewing = undefined;
 				});
 		}, 1_000);
 		while (!stopping) {
+			if (failure && process.ppid !== Number(env.FH_RECOVERY_PARENT_PID)) break;
 			if (
+				prepared &&
 				await fs
 					.lstat(writersFile)
 					.then((stat) => stat.isFile() && !stat.isSymbolicLink())
@@ -389,6 +411,12 @@ export async function runRecovery(config, { env = process.env, engine } = {}) {
 		// A renewal must finish while this process still owns the checkpoint.
 		// Releasing first can turn successful shutdown into a late ownership loss.
 		await renewing;
+		// A cancelled or failed hook may have made only part of its edits.
+		// Release ownership without replacing the last accepted generation.
+		if (!prepared && !failure) {
+			failure = true;
+			warnings.push('Assistant pre-start did not complete. Inspect local edits before retrying.');
+		}
 		state = failure ? 'failed' : 'stopping';
 		await publishStatus();
 		// Entrypoint sends TERM here only after all state-writing descendants stop.

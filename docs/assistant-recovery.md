@@ -193,6 +193,45 @@ contract. Codex/Claude workers remain independent and experimental. Both
 supervisors default on, with independent explicit off switches.
 Configuring recovery does not sign them in, accept trust or approve their tools.
 
+### Optional pre-start executable
+
+To prepare local files before first use, set the Assistant deployment
+environment directly or use `config/stack/custom.compose.yml` with an executable
+baked into your image or mounted read-only.
+
+```yaml
+services:
+  assistant:
+    environment:
+      FH_PRE_START_HOOK: /opt/operator/prepare
+      FH_PRE_START_TIMEOUT_SECONDS: "120"
+```
+
+Leave `FH_PRE_START_HOOK` unset for ordinary startup. Supply one absolute
+executable path without arguments, shell expressions or symlinks. Use a
+root-owned file outside restored content. Neither the file nor its parents
+may be writable by or belong to the Assistant user. The hook runs as that
+user with the same recovery environment exclusions as native writers. This is
+trusted code with access to the Assistant's files. Keep its interpreter and
+dependencies operator-controlled. Do not daemonize or leave children running.
+
+The hook runs once on every boot after filesystem preparation, including
+empty, cold-restored, warm and recovery-disabled boots. Standalone recovery
+commands do not run it. With recovery enabled, ownership renews during the
+hook and is checked again before admission. AKM migrations and indexing,
+native listeners, scheduling and remote supervisors all wait. Hook boots skip
+experimental AKM cache import even if requested. Existing warm indexes survive.
+If existing search results must change before access, reconcile them using
+native AKM tools in the hook. Normal background indexing is not a readiness gate.
+
+The timeout defaults to 120 seconds. Invalid values outside 1–3,600 whole
+seconds block startup. Allow time for the hook in host startup probes.
+Nonzero exit, timeout, interruption or ownership loss stops startup. Container
+logs omit hook output. Recovery skips the shutdown checkpoint and attempts
+release after stopping the hook. Inspect recovery status and local files before
+restarting. The accepted checkpoint is preserved, but local edits are not
+rolled back. Make the hook idempotent and safe to rerun after partial work.
+
 ## Local or mounted-directory destination (recommended)
 
 Use `FH_RECOVERY_URL=file:///absolute/path/to/private-backups` and a stable

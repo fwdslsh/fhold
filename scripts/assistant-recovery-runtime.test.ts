@@ -48,6 +48,11 @@ function fixture(extra: Record<string, string | undefined> = {}) {
 			'timeout --kill-after=0.1s 0.1s akm'
 		);
 	}
+	if (extra.FIXTURE_HOOK) {
+		// The host fixture cannot install a root-owned executable in the image.
+		isolated = isolated.replace('if ! trusted_pre_start "$FH_PRE_START_HOOK";', 'if ! test -x "$FH_PRE_START_HOOK";');
+		extra.FH_PRE_START_HOOK = join(bin, 'operator hook');
+	}
 	if (extra.FIXTURE_PROC_EXIT_RACE === '1') {
 		// Exit a real writer descendant after its /proc readability check,
 		// before the production read. Its owning writer reaps it normally.
@@ -82,7 +87,11 @@ fi
 	};
 	stub(
 		'akm',
-		`if [ "$1 $2" = 'config path' ]; then
+		`if [ "\${FIXTURE_HOOK:-}" = success ]; then
+  test "$(cat "$FIXTURE_ROOT/draft")" = retained
+  test ! -e "$FIXTURE_ROOT/stale"
+fi
+if [ "$1 $2" = 'config path' ]; then
   printf '%s\\n' "$FIXTURE_ROOT/akm.json"
   exit 0
 fi
@@ -169,10 +178,42 @@ printf 'restored\n' >>"$EVENTS"
 touch "$FH_RUNTIME_DIR/recovery-restored"
 while sleep 0.1; do :; done`
 	);
+	if (extra.FIXTURE_HOOK) {
+		stub('operator hook', `
+echo hook >>"$EVENTS"
+echo private-diagnostic >&2
+test -z "\${FH_RECOVERY_URL:-}\${FH_RECOVERY_CREDENTIAL_FILE:-}\${FH_RECOVERY_PARENT_PID:-}\${IDENTITY_HEADER:-}"
+case "$FIXTURE_HOOK" in
+  success)
+    test -f "$FIXTURE_ROOT/stale"
+    rm "$FIXTURE_ROOT/stale"
+    echo retained >"$FIXTURE_ROOT/draft" ;;
+  fail) exit 42 ;;
+  wait) setsid "$FIXTURE_ROOT/bin/fixture-descendant" & wait ;;
+esac`);
+		writeFileSync(join(root, 'stale'), 'boot without recovery');
+		// Use the real recovery loop and signals, substituting only storage.
+		const runner = join(root, 'worker.mjs');
+		writeFileSync(runner, `
+import {runRecovery} from '${new URL('../containers/assistant/fhold-recovery.mjs', import.meta.url).href}';
+import {appendFileSync,writeFileSync} from 'node:fs';
+const event = name => appendFileSync(process.env.EVENTS, name+'\\n');
+const engine = {
+  status: () => ({lastCheckpointTick:null,lastCheckpointAt:null}),
+  async acquireRestore(){writeFileSync(process.env.FIXTURE_ROOT+'/stale','restored');event('restored');},
+  async renew(){event('renew');if(process.env.FIXTURE_LOST) throw Error('private-diagnostic');},
+  async checkpoint(){event('checkpoint');},
+  async release(){event('released');}
+};
+try {await runRecovery({runtimeDir:process.env.FH_RUNTIME_DIR,probePort:0,intervalSeconds:60,maxUnsavedSeconds:300},{engine});}
+catch {process.exitCode=1;}`);
+		stub('fhold-recovery', `test "$FH_RECOVERY_AKM_INDEX_RESTORE" = 0
+exec '${process.execPath}' --no-env-file '${runner}'`);
+	}
 	if (extra.FIXTURE_STALE_RUNTIME === '1') {
 		const runtime = join(root, 'runtime');
 		mkdirSync(runtime);
-		for (const name of ['recovery-restored', 'recovery-writers-started', 'recovery-status.json', 'degraded-activity']) {
+		for (const name of ['recovery-restored', 'recovery-writers-started', 'recovery-status.json', 'degraded-activity', 'pre-start-complete', 'pre-start-accepted']) {
 			writeFileSync(join(runtime, name), 'stale fixture');
 		}
 	}
@@ -230,6 +271,66 @@ async function until(check: () => boolean) {
 }
 
 describe('Assistant recovery lifecycle command fixtures', () => {
+	const hookEnv = {
+		FH_RECOVERY_URL: 'file:///fixture',
+		FH_RECOVERY_CREDENTIAL_FILE: '/fixture/credential',
+		FH_RECOVERY_AKM_INDEX_RESTORE: '1',
+		IDENTITY_HEADER: 'synthetic',
+		FIXTURE_STALE_RUNTIME: '1'
+	};
+	for (const recovery of [true, false])
+		it(`prepares files once before first native access with recovery ${recovery ? 'on' : 'off'}`, async () => {
+			const run = fixture({ ...hookEnv, FH_RECOVERY_URL: recovery ? hookEnv.FH_RECOVERY_URL : '', FIXTURE_HOOK: 'success' });
+			try {
+				await until(() => run.events().includes('native'));
+				expect(run.events().slice(0, recovery ? 6 : 4)).toEqual(recovery
+					? ['identity', 'restored', 'seed', 'hook', 'renew', 'migrate']
+					: ['identity', 'seed', 'hook', 'migrate']);
+				expect(run.events().filter(event => event === 'hook')).toHaveLength(1);
+				expect(run.stderr()).not.toContain('private-diagnostic');
+			} finally {
+				run.child.kill('SIGTERM');
+				expect(await finished(run.child)).toBe(0);
+			}
+			if (recovery) expect(run.events().slice(-2)).toEqual(['checkpoint', 'released']);
+		}, 10000);
+
+	for (const reason of ['fail', 'timeout', 'cancel', 'ownership loss', 'ownership loss during hook'])
+		it(`blocks startup and skips publication on pre-start ${reason}`, async () => {
+			const run = fixture({
+				...hookEnv,
+				FIXTURE_HOOK: reason === 'fail' ? 'fail' : reason === 'ownership loss' ? 'success' : 'wait',
+				FH_PRE_START_TIMEOUT_SECONDS: reason === 'timeout' ? '1' : '5',
+				FIXTURE_LOST: reason.startsWith('ownership loss') ? '1' : undefined
+			});
+			try {
+				if (reason === 'cancel') {
+					await until(() => run.events().includes('descendant'));
+					run.child.kill('SIGTERM');
+				}
+				expect(await finished(run.child)).toBe(1);
+				expect(run.events()).toContain('hook');
+				if (run.events().includes('descendant')) {
+					expect(run.events()).toContain('descendant-stopped');
+					expect(run.events().indexOf('descendant-stopped')).toBeLessThan(run.events().indexOf('released'));
+				}
+				expect(run.events()).not.toContain('migrate');
+				expect(run.events()).not.toContain('native');
+				expect(run.events()).not.toContain('checkpoint');
+				expect(run.events()).toContain('released');
+				expect(run.stderr()).not.toContain('private-diagnostic');
+				expect(JSON.parse(readFileSync(join(run.root, 'runtime/recovery-status.json'), 'utf8')).state).toBe('failed');
+			} finally { run.child.kill('SIGTERM'); await finished(run.child); }
+		}, 10000);
+
+	it('rejects a relative or assistant-controlled executable before native access', async () => {
+		for (const path of ['relative', '/tmp/../usr/bin/true', '/proc/self/exe']) {
+			const run = fixture({ FH_PRE_START_HOOK: path });
+			expect(await finished(run.child)).toBe(1);
+			expect(run.stderr()).toContain('operator-controlled executable');
+			expect(run.events()).not.toContain('migrate');
+		}
+	});
 	for (const edition of ['slim', 'claude', 'codex', 'aio'])
 		it(`${edition} starts only its included native supervisors with default-on remote flags`, async () => {
 			const run = fixture({ FIXTURE_EDITION: edition, FH_CODEX_REMOTE: undefined, FH_CLAUDE_REMOTE: undefined });
