@@ -43,6 +43,7 @@ export const MANAGED_FILES = [
 	'system/assistant/agents/remote-full.md',
 	'system/assistant/plugins/akm.js',
 	'system/assistant/plugins/fhold.js',
+	'system/assistant/plugins/fhold-web.js',
 	'system/assistant/skills/claude-code-login/SKILL.md',
 	'system/assistant/skills/claude-code-login/scripts/login.sh',
 	'system/assistant/skills/claude-code-login/scripts/remote.sh',
