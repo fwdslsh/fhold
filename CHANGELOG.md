@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.1211-beta — Hosted AKM Web
+
+- A host website can embed the full AKM Web UI in a same-origin iframe.
+  Its backend uses the existing private OpenCode connection. The browser
+  needs access only to the website. Drafts are isolated by mount path.
+- [Experimental Web RPC](https://github.com/fwdslsh/fhold/blob/0.4.1211-beta/docs/akm-web.md#experimental-embedding-through-opencode-rpc)
+  is off by default. Enabling it grants Web owner operations to callers
+  with both credentials. Authorize each call on the host and keep the Web
+  secret separate from the OpenCode password. Admin and direct Web access
+  continue to work independently.
+- Pin AKM CLI and Web to 0.10.261208-beta.1, and the OpenCode, Claude Code
+  and Codex plugins to 0.10.261214-beta. OpenCode stays at 2.2.6.
+
+Includes Linux x64 and arm64 CLI and Admin downloads and both Assistant
+editions. Guardian stays at 0.4.1210. Portal and the Claude Desktop extension
+stay at 0.4.1208.
+
 ## 0.4.1210 — Assistant recovery and experimental A2A
 
 - [Experimental A2A](https://github.com/fwdslsh/fhold/blob/0.4.1210/docs/a2a.md)

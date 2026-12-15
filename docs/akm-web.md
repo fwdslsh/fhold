@@ -54,7 +54,10 @@ Only the web login file is mounted, not the host's secret directory or the
 credential delegate's store. The Assistant account can read its own web login
 secret; this login is not a credential-custody boundary against the assistant.
 
-## Embed in another app
+## Embed a browser-reachable AKM Web server
+
+Use this option when the browser can reach the AKM Web URL. If only your
+backend can reach the Assistant, use [OpenCode RPC](#experimental-embedding-through-opencode-rpc).
 
 AKM owns these settings in `config/akm/config.json`. Merge the following into
 the existing configuration, preserving the other settings:
@@ -94,15 +97,11 @@ See the [implementation contract](technical/akm-web-hosting-proposal.md) and
 
 ## Experimental embedding through OpenCode RPC
 
-**Pending upstream support.** The [AKM Web proposal](technical/akm-web-embedding-request.md)
-specifies a complete browser build and a versioned operation catalog. The pinned
-`akm-web@0.10.261207` provides neither. Leave this feature off until a compatible
-release is pinned and end-to-end checks pass.
-
-A host application serves the browser build in an iframe. Its backend calls the
-private assistant through its existing OpenCode client. This integration adds no
-listener, public route or HTTP forwarding. It works independently of Admin and
-the persistent AKM Web listener.
+The host website serves the full AKM Web application in a same-origin iframe.
+Its backend calls the private Assistant through its existing OpenCode client.
+The browser needs access only to the website. This mode works independently of
+Admin and the persistent AKM Web listener. Leave it disabled for deployments
+that only use Admin or a direct AKM Web URL.
 
 ### Assistant configuration
 
@@ -118,13 +117,15 @@ the persistent AKM Web listener.
 
 ### Host contract
 
-Pin the same `akm-web` package on the website and in the Assistant. The release
-must include both hosted Web and per-mount draft isolation. Use a distinct
+Pin `akm-web@0.10.261208-beta.1` on the website to match this Assistant.
+This version includes hosted Web and per-mount draft isolation. Use a distinct
 mount per owner and assistant. See the [iframe example](technical/akm-web-embedding-request.md#browser-contract).
 
 The fhold extension registers one native RPC method per entry in
 `akm-web/operations` version 1. Bind the server-side OpenCode client to
 `fhold.akm.web.v1` with the same method names and an empty events object.
+Use `{ location: { directory: '/work' } }` for each call. See the
+[working client](../scripts/smoke-akm-web-rpc.mjs) for an authenticated example.
 Each method takes `{ credential, params }`, where `credential` is the Web secret
 and `params` is the operation's JSON object. Only the parameters and abort signal
 reach AKM. Check the returned `ok` field for domain failures, including revision

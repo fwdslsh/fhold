@@ -64,6 +64,24 @@ test('off by default, never registers on another location and isolates optional 
 	expect(rpc.register).not.toHaveBeenCalled();
 });
 
+test('the pinned Web package registers every browser operation in the primary workspace', async () => {
+	process.env.FH_AKM_WEB_RPC_ENABLED = '1';
+	const { catalog, apiVersion } = await import(
+		Bun.resolveSync('akm-web/catalog', join(import.meta.dir, '../containers/assistant/tools'))
+	);
+	const dispose = mock(async () => {});
+	const rpc = { register: mock(async (_definition, _handlers) => ({ dispose })) };
+	const close = await plugin.setup({ rpc, location: { directory: process.cwd() } });
+	expect(rpc.register).toHaveBeenCalledTimes(1);
+	const [[definition, handlers]] = rpc.register.mock.calls;
+	expect(definition.id).toBe(`fhold.akm.web.v${apiVersion}`);
+	expect(Object.keys(handlers).sort()).toEqual(Object.keys(catalog).sort());
+	expect(catalog.postDesktopFileSave.kind).toBe('write');
+	expect(catalog.getDesktopFile.kind).toBe('read');
+	await close();
+	expect(dispose).toHaveBeenCalledTimes(1);
+});
+
 test('rejects incompatible, empty and unsafe catalogs before publishing any methods', async () => {
 	const rpc = { register: mock(() => {}) };
 	for (const catalog of [

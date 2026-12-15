@@ -30,9 +30,9 @@
         "@opencode/cli": "2.2.6",
         "@opencode/client": "2.2.6",
         "@opencode/plugin": "2.2.6",
-        "akm-cli": "0.10.261207",
-        "akm-opencode-v2": "0.10.261213",
-        "akm-web": "0.10.261207",
+        "akm-cli": "0.10.261208-beta.1",
+        "akm-opencode-v2": "0.10.261214-beta",
+        "akm-web": "0.10.261208-beta.1",
         "playwright": "1.65.2",
         "zod": "4.6.7",
       },
@@ -52,7 +52,7 @@
     },
     "packages/cli": {
       "name": "fhold",
-      "version": "0.4.1210",
+      "version": "0.4.1211-beta",
       "devDependencies": {
         "@fhold/lib": "workspace:*",
         "@types/node": "^26.6.11",
@@ -64,7 +64,7 @@
     },
     "packages/electron": {
       "name": "@fhold/electron",
-      "version": "0.4.1210",
+      "version": "0.4.1211-beta",
       "dependencies": {
         "electron-updater": "6.8.12",
       },
@@ -98,7 +98,7 @@
     },
     "packages/lib": {
       "name": "@fhold/lib",
-      "version": "0.4.1210",
+      "version": "0.4.1211-beta",
       "dependencies": {
         "@azure/arm-appcontainers": "4.0.0",
         "@azure/arm-resources": "8.0.0",
@@ -127,13 +127,14 @@
     },
     "packages/skeleton": {
       "name": "@fhold/skeleton",
-      "version": "0.4.1210",
+      "version": "0.4.1211-beta",
     },
     "plugins/fhold": {
       "name": "@fhold/harness-hooks",
       "dependencies": {
         "@opencode/plugin": "2.2.6",
-        "akm-opencode-v2": "0.10.261213",
+        "akm-opencode-v2": "0.10.261214-beta",
+        "akm-web": "0.10.261208-beta.1",
         "effect": "4.1.0",
       },
     },
@@ -698,11 +699,11 @@
 
     "ajv": ["ajv@8.20.0", "", { "dependencies": { "fast-deep-equal": "^3.1.3", "fast-uri": "^3.0.1", "json-schema-traverse": "^1.0.0", "require-from-string": "^2.0.2" } }, "sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA=="],
 
-    "akm-cli": ["akm-cli@0.10.261207", "", { "dependencies": { "@clack/prompts": "1.9.0", "@huggingface/tokenizers": "0.1.3", "@mixmark-io/domino": "2.3.0", "citty": "0.2.2", "dotenv": "17.4.2", "fast-xml-parser": "5.12.1", "jsonc-parser": "3.3.1", "marked": "18.4.1", "semver": "7.8.6", "smol-toml": "1.9.1", "turndown": "7.2.5", "yaml": "2.9.1", "zod": "4.6.7" }, "optionalDependencies": { "better-sqlite3": "13.0.3", "sqlite-vec": "0.1.9" }, "bin": { "akm": "dist/akm" } }, "sha512-ECkRYj3XR96UWKGZouj12EzElbGM/zwWlj4nZ2E+aHLnlb0Pr5owqY0/sERFmNvKoJ/ujHEGDAAs37HMFKVCzg=="],
+    "akm-cli": ["akm-cli@0.10.261208-beta.1", "", { "dependencies": { "@clack/prompts": "1.9.0", "@huggingface/tokenizers": "0.1.3", "@mixmark-io/domino": "2.3.0", "citty": "0.2.2", "dotenv": "17.4.2", "fast-xml-parser": "5.12.1", "jsonc-parser": "3.3.1", "marked": "18.4.1", "semver": "7.8.6", "smol-toml": "1.9.1", "turndown": "7.2.5", "yaml": "2.9.1", "zod": "4.6.7" }, "optionalDependencies": { "better-sqlite3": "13.0.3", "sqlite-vec": "0.1.9" }, "bin": { "akm": "dist/akm" } }, "sha512-h3SfeR5ZtQ4W2b1KyqxksI9lyjzuXdbp6A6J3sQfW93/06WPqft5eDvOE47hLyU/NIN672dVkNLlzl7PZVuH7Q=="],
 
-    "akm-opencode-v2": ["akm-opencode-v2@0.10.261213", "", { "dependencies": { "akm-cli": "0.10.261207" }, "peerDependencies": { "@opencode/plugin": "2.1.4", "effect": "4.0.1" } }, "sha512-RWFmD8xW/XuPRMqWeQhKAcjan4OKvI4Q/oL0/yUwOTF78XpmTcQCHFY4flqnc3MpxdL4A6+ByKbFPIqYr6Y71Q=="],
+    "akm-opencode-v2": ["akm-opencode-v2@0.10.261214-beta", "", { "dependencies": { "akm-cli": "0.10.261208-beta.1" }, "peerDependencies": { "@opencode/plugin": "2.1.4", "effect": "4.0.1" } }, "sha512-wyG9+KoxOjAIQ73d6Ghm00jz+mI29zEXYRb0/XZp8A0VDCqpXIHQEHW4UCiH8pLhUOJ4ugEfOlNX84GkjgCPmw=="],
 
-    "akm-web": ["akm-web@0.10.261207", "", { "dependencies": { "akm-cli": "0.10.261207", "jsonc-parser": "3.3.1" }, "bin": { "akm-web": "server/server.mjs" } }, "sha512-JT2G8Hpw/dTReC6cv57MD8lgYeGhXwDnstfaiN9rTfsBNaiI+4VtMWrwp+kcJVbXMvKi3oKFOfUV3qS6fqI4cQ=="],
+    "akm-web": ["akm-web@0.10.261208-beta.1", "", { "dependencies": { "akm-cli": "0.10.261208-beta.1", "jsonc-parser": "3.3.1" }, "bin": { "akm-web": "server/server.mjs" } }, "sha512-+s24ZoJpSrRhbOPZwI3bYJwSGYIe54GyMz96OLKgeR+o+l+Wgk7pwLrp5eavcj4BkcSYU6ca0UPjLLqA5n/cxA=="],
 
     "ansi-escapes": ["ansi-escapes@4.3.2", "", { "dependencies": { "type-fest": "^0.21.3" } }, "sha512-gKXj5ALrKWQLsYG9jlTRmR/xKluxHV+Z9QEwNIgCfM1/uwPMCuzVVnh5mwTd+OuBZcwSIMbqssNWRm1lE51QaQ=="],
 
