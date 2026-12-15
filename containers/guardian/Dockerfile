@@ -46,6 +46,8 @@ LABEL org.opencontainers.image.title="fhold Guardian" \
 WORKDIR /opt/fhold/guardian-app
 COPY packages/guardian/package.json ./package.json
 COPY packages/guardian/src/assistant-client.ts \
+     packages/guardian/src/a2a-agent.ts \
+     packages/guardian/src/a2a-push.ts \
      packages/guardian/src/conversation.ts \
      packages/guardian/src/credentials.ts \
      packages/guardian/src/crypto.ts \

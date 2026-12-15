@@ -10,6 +10,85 @@ afterEach(async () => {
 });
 
 describe('OpenCode Assistant adapter', () => {
+	it('preserves native task annotations and outcomes, detects incomplete raw message pages', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'fhold-native-task-'));
+		temporary.push(root);
+		const passwordFile = join(root, 'password');
+		await writeFile(passwordFile, 'synthetic');
+		const metadata = { fholdGuardianA2a: { job: 'synthetic-job', context: 'synthetic-context' } };
+		let queued: unknown;
+		let paged = false;
+		const client = createAssistantClient({
+			passwordFile,
+			fetch: (async (input, init) => {
+				const request = new Request(input, init);
+				const url = new URL(request.url);
+				if (url.pathname.endsWith('/prompt')) {
+					queued = await request.json();
+					return Response.json({ data: {} });
+				}
+				if (url.pathname.endsWith('/inbox')) return Response.json({ data: [] });
+				if (request.method !== 'GET') return new Response(null, { status: 204 });
+				return Response.json({
+					data: [
+						{ type: 'user', id: 'msg_task', text: 'work', metadata, time: { created: 10 } },
+						{ type: 'idle', id: 'idle_1', outcome: 'interrupted', time: { created: 12 } }
+					],
+					cursor: paged ? { next: 'older' } : {}
+				});
+			}) as typeof fetch
+		});
+		await client.runAsync(
+			'ses_1',
+			'msg_task',
+			'work',
+			'remote',
+			AbortSignal.timeout(1000),
+			metadata
+		);
+		expect(queued).toMatchObject({ id: 'msg_task', metadata, delivery: 'queue' });
+		expect(await client.listMessages('ses_1', 200, AbortSignal.timeout(1000), true)).toMatchObject([
+			{ id: 'msg_task', metadata, outcome: 'interrupted', turnCompletedAt: 12 }
+		]);
+		paged = true;
+		await expect(
+			client.listMessages('ses_1', 2, AbortSignal.timeout(1000), true)
+		).rejects.toBeInstanceOf(RangeError);
+	});
+	it('uses native pending metadata before delivery and preserves the native interrupt boolean', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'fhold-native-log-'));
+		temporary.push(root);
+		const passwordFile = join(root, 'password');
+		await writeFile(passwordFile, 'synthetic');
+		let interrupted = true;
+		const client = createAssistantClient({
+			passwordFile,
+			fetch: (async (input, init) => {
+				const request = new Request(input, init);
+				const url = new URL(request.url);
+				if (url.pathname.endsWith('/interrupt')) return Response.json({ interrupted });
+				if (url.pathname.endsWith('/message')) return Response.json({ data: [], cursor: {} });
+				expect(url.pathname).toBe('/api/session/ses_1/inbox');
+				return Response.json({
+					data: [
+						{
+							id: 'msg_pending',
+							type: 'user',
+							time: { created: 10 },
+							payload: { text: 'queued', metadata: { fholdGuardianA2a: { job: 'synthetic' } } }
+						}
+					]
+				});
+			}) as typeof fetch
+		});
+		const signal = AbortSignal.timeout(1000);
+		expect(await client.listMessages('ses_1', 200, signal, true)).toMatchObject([
+			{ id: 'msg_pending', pending: true, metadata: { fholdGuardianA2a: { job: 'synthetic' } } }
+		]);
+		expect(await client.abortSession('ses_1', signal)).toBe(true);
+		interrupted = false;
+		expect(await client.abortSession('ses_1', signal)).toBe(false);
+	});
 	it('paginates the native 200-session limit instead of truncating the Guardian ownership scan', async () => {
 		const root = await mkdtemp(join(tmpdir(), 'fhold-assistant-pagination-'));
 		temporary.push(root);

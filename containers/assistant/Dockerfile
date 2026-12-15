@@ -171,6 +171,7 @@ RUN ln -s bun /usr/local/bin/bunx
 # not Debian's npm or a second package manager installation at startup.
 COPY --from=node-runtime /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 COPY --from=tools /selected-tools.json /opt/fhold/tools/package.json
+COPY containers/assistant/tools/a2a-peer.ts /opt/fhold/tools/a2a-peer.ts
 COPY containers/assistant/entrypoint.sh /usr/local/bin/fhold-assistant
 COPY containers/assistant/healthcheck.sh /usr/local/bin/fhold-healthcheck
 COPY --chmod=0555 containers/assistant/keyring.sh /usr/local/bin/fhold-keyring

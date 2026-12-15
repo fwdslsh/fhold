@@ -79,7 +79,10 @@ running processes, mocked tests and source scans are not live readiness.
   Preserve ordinary user, project and plugin hooks and their native consent;
   do not suppress them to compensate for duplicate built-in registration.
   See `docs/managed-harness-configuration.md`.
-- No new ingress protocol, AI provider registry, scheduler or compatibility layer.
+- No new ingress protocol beyond the owner-approved, opt-in experimental A2A
+  adapter alongside Guardian MCP. It reuses Guardian's authentication, policy and
+  execution; it does not add an agent runner or task store. No AI provider registry,
+  scheduler or compatibility layer.
   The bounded CLI JSON machine envelope exists only over native SSH/stdin.
   An additional optional service or Compose profile needs the product owner's
   approval under the primary rule. It should move authority, such as credentials

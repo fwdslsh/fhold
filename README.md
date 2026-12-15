@@ -26,8 +26,9 @@ The [documentation website](https://fhold.fwdslsh.dev/) is built from these
 same files; contributor build and deployment details are in the
 [website runbook](docs/operations/docs-website.md).
 
-Optional Guardian supplies authenticated, policy-scoped MCP. One Portal image
-adds Discord and Slack. The local Admin utility manages setup and settings,
+Optional Guardian supplies authenticated, policy-scoped MCP.
+[Agent-to-agent (A2A) communication](docs/a2a.md) is **experimental** and off by default.
+One Portal image adds Discord and Slack. The local Admin utility manages setup and settings,
 with a welcome/instance picker; it is not a chat server or background service.
 Admin settings manages hosts and automatic AppImage updates, using
 Stable by default. App updates never change running agents or container images.

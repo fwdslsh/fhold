@@ -89,6 +89,15 @@ export type AgentRunResult = {
 	};
 };
 
+export type A2aTask = {
+	id: string;
+	context: string;
+	result: AgentRunResult;
+	canceled: boolean;
+	updatedAt: number;
+	queued?: boolean;
+};
+
 export type AgentProgress = (
 	progress: number,
 	message: string,
@@ -237,7 +246,10 @@ export class GatewayService {
 	private readonly now: () => number;
 	private readonly workspace: WorkspaceAccess;
 	private readonly workspaceRoot: string;
-	private readonly startingSessions = new Set<string>();
+	private readonly startingSessions = new Map<
+		string,
+		{ kind: 'run' | 'cancel'; messageId: string }
+	>();
 
 	constructor(principal: CredentialClass, options: GatewayServiceOptions = {}) {
 		this.principal = principal;
@@ -417,7 +429,8 @@ export class GatewayService {
 			messageId: string;
 		},
 		jobHandle: string,
-		signal: AbortSignal
+		signal: AbortSignal,
+		nativeMessages?: AssistantMessage[]
 	): Promise<AgentRunResult> {
 		const session = await this.assistant.getSession(job.sessionId, signal);
 		if (!hasGuardianOwnership(session.metadata, session.id, this.principal, this.handleKey)) {
@@ -427,7 +440,7 @@ export class GatewayService {
 			this.assistant.pendingQuestions(session.id, signal),
 			this.assistant.pendingPermissions(session.id, signal),
 			this.assistant.sessionStatus(session.id, signal),
-			this.assistant.listMessages(session.id, MAX_MESSAGES, signal)
+			nativeMessages ?? this.assistant.listMessages(session.id, MAX_MESSAGES, signal)
 		]);
 		const sessionHandle = this.sessionHandle(session.id);
 		// Only this turn's public text and tool names/statuses cross MCP. Never
@@ -483,7 +496,9 @@ export class GatewayService {
 			}
 			return { status: 'running', session: sessionHandle, job: jobHandle, ...live };
 		}
-		this.startingSessions.delete(session.id);
+		const operation = this.startingSessions.get(session.id);
+		if (operation?.kind === 'run' && operation.messageId === job.messageId)
+			this.startingSessions.delete(session.id);
 		if (result.error) {
 			return {
 				status: 'failed',
@@ -569,7 +584,7 @@ export class GatewayService {
 	}
 
 	async run(
-		input: { message: string; session?: string; title?: string; waitMs?: number },
+		input: { message: string; session?: string; title?: string; waitMs?: number; a2a?: boolean },
 		signal: AbortSignal,
 		progress?: AgentProgress
 	): Promise<AgentRunResult> {
@@ -603,9 +618,10 @@ export class GatewayService {
 			messageId
 		};
 		const jobHandle = createJobHandle(job, this.principal, this.handleKey, this.now());
+		const context = input.session ?? this.sessionHandle(session.id);
 		// Claim the session before the first await, so a concurrent run on the
 		// same session sees it as busy.
-		this.startingSessions.add(session.id);
+		this.startingSessions.set(session.id, { kind: 'run', messageId });
 		try {
 			const currentStatus = await this.assistant.sessionStatus(session.id, signal);
 			if (currentStatus.type !== 'idle') {
@@ -614,16 +630,22 @@ export class GatewayService {
 			await progress?.(0.2, 'Submitting work to the agent');
 			// A credential can change policy while retaining the same principal and
 			// session handle. Refresh context authority before every native turn.
-			await this.assistant.setSessionMetadata(session.id, {
-				...(session.metadata ?? {}),
-				fholdGuardianKnowledge: this.policy === 'full'
-			}, signal);
+			await this.assistant.setSessionMetadata(
+				session.id,
+				{
+					...((await this.assistant.getSession(session.id, signal)).metadata ?? {}),
+					fholdGuardianKnowledge: this.policy === 'full',
+					...(input.a2a ? { fholdGuardianA2a: true } : {})
+				},
+				signal
+			);
 			await this.assistant.runAsync(
 				session.id,
 				messageId,
 				message,
 				guardianPolicyAgent(this.policy),
-				signal
+				signal,
+				input.a2a ? { fholdGuardianA2a: { job: jobHandle, context } } : undefined
 			);
 			this.startingSessions.delete(session.id);
 		} catch (error) {
@@ -645,7 +667,7 @@ export class GatewayService {
 			progress
 		);
 		await progress?.(1, result.status === 'completed' ? 'Complete' : 'Agent run accepted');
-		return result;
+		return input.a2a ? { ...result, session: context } : result;
 	}
 
 	async getJob(
@@ -687,9 +709,176 @@ export class GatewayService {
 		if (!current || completed || status.type === 'idle') {
 			throw new GatewayError('Agent job is no longer active.', 'not_found');
 		}
-		await this.assistant.abortSession(session.id, signal);
-		this.startingSessions.delete(session.id);
-		return { status: 'cancelled', session: this.sessionHandle(session.id), job: jobHandle };
+		if (this.startingSessions.has(session.id))
+			throw new GatewayError('This session already has an active operation.', 'busy');
+		this.startingSessions.set(session.id, { kind: 'cancel', messageId: decoded.value.messageId });
+		try {
+			const user = latestUserMessage(messages);
+			const annotation = user?.metadata?.fholdGuardianA2a as { job?: unknown } | undefined;
+			if (
+				annotation?.job === jobHandle &&
+				this.cancellationReceipts(session).length >= MAX_SESSIONS
+			)
+				throw new GatewayError(
+					'Task cancellation receipts exceed the 100-task limit; wait for older tasks to expire.',
+					'invalid_input'
+				);
+			if (!(await this.assistant.abortSession(session.id, signal)))
+				throw new GatewayError('Agent job is no longer active.', 'not_found');
+			if (annotation?.job === jobHandle) {
+				const after = await this.assistant.listMessages(session.id, MAX_MESSAGES, signal);
+				if (latestUserMessage(after)?.id !== decoded.value.messageId)
+					throw new GatewayError('Agent job is no longer active.', 'not_found');
+				const latest = await this.assistant.getSession(session.id, signal);
+				const receipts = this.cancellationReceipts(latest);
+				await this.assistant.setSessionMetadata(
+					session.id,
+					{ ...latest.metadata, fholdGuardianA2aCanceled: [...receipts, jobHandle] },
+					signal
+				);
+			}
+			return { status: 'cancelled', session: this.sessionHandle(session.id), job: jobHandle };
+		} finally {
+			this.startingSessions.delete(session.id);
+		}
+	}
+
+	private cancellationReceipts(session: AssistantSession): string[] {
+		const stored = session.metadata?.fholdGuardianA2aCanceled ?? [];
+		if (!Array.isArray(stored) || stored.length > MAX_SESSIONS)
+			throw new GatewayError('Native cancellation receipts are invalid.', 'assistant_unavailable');
+		return stored.filter((handle) => {
+			if (typeof handle !== 'string')
+				throw new GatewayError(
+					'Native cancellation receipts are invalid.',
+					'assistant_unavailable'
+				);
+			const proof = readJobHandle(handle, this.principal, this.handleKey, this.now());
+			if (!proof.ok && proof.error === 'expired_handle') return false;
+			if (!proof.ok || proof.value.sessionId !== session.id)
+				throw new GatewayError(
+					'Native cancellation receipts are invalid.',
+					'assistant_unavailable'
+				);
+			return true;
+		});
+	}
+
+	private async a2aTask(
+		session: AssistantSession,
+		messages: AssistantMessage[],
+		message: AssistantMessage,
+		signal: AbortSignal
+	): Promise<A2aTask | undefined> {
+		const metadata = message.metadata?.fholdGuardianA2a;
+		if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return;
+		const { job, context } = metadata as Record<string, unknown>;
+		if (typeof job !== 'string' || typeof context !== 'string') return;
+		const decoded = readJobHandle(job, this.principal, this.handleKey, this.now());
+		const conversation = readSessionHandle(context, this.principal, this.handleKey, this.now());
+		if (
+			!decoded.ok ||
+			!conversation.ok ||
+			decoded.value.sessionId !== session.id ||
+			conversation.value.sessionId !== session.id ||
+			decoded.value.messageId !== message.id
+		)
+			return;
+		let result: AgentRunResult = message.pending
+			? { status: 'running', session: context, job }
+			: await this.inspectJob(decoded.value, job, signal, messages);
+		let canceled = false;
+		if (message.outcome === 'interrupted') {
+			const operation = this.startingSessions.get(session.id);
+			if (operation?.kind === 'cancel' && operation.messageId === message.id) {
+				// Interruption and its native receipt are two writes. Do not publish a
+				// false terminal failure while the confirmed cancellation is settling.
+				result = { status: 'running', session: context, job };
+			} else {
+				canceled = this.cancellationReceipts(
+					await this.assistant.getSession(session.id, signal)
+				).includes(job);
+				result = {
+					...result,
+					status: 'failed',
+					error: canceled ? 'Agent run canceled by user.' : 'Agent run interrupted.'
+				};
+			}
+		} else if (message.outcome === 'failed') {
+			result = { ...result, status: 'failed', error: result.error ?? 'Agent run failed.' };
+		}
+		const turn = messages.filter((entry) => entry.parentId === message.id);
+		return {
+			id: job,
+			context,
+			result,
+			canceled,
+			queued: message.pending,
+			updatedAt: Math.max(
+				message.createdAt,
+				message.turnCompletedAt ?? 0,
+				...turn.map((entry) => entry.completedAt ?? entry.createdAt)
+			)
+		};
+	}
+
+	async getA2aTask(id: string, signal: AbortSignal): Promise<A2aTask> {
+		this.requireReady();
+		const decoded = readJobHandle(id, this.principal, this.handleKey, this.now());
+		if (!decoded.ok) throw new GatewayError('Task was not found.', 'not_found');
+		const session = await this.assistant.getSession(decoded.value.sessionId, signal);
+		if (!hasGuardianOwnership(session.metadata, session.id, this.principal, this.handleKey))
+			throw new GatewayError('Task was not found.', 'not_found');
+		const messages = await this.a2aMessages(session.id, signal);
+		const message = messages.find(
+			(entry) => entry.role === 'user' && entry.id === decoded.value.messageId
+		);
+		const task = message && (await this.a2aTask(session, messages, message, signal));
+		if (!task || task.id !== id) throw new GatewayError('Task was not found.', 'not_found');
+		return task;
+	}
+
+	private async a2aMessages(sessionId: string, signal: AbortSignal): Promise<AssistantMessage[]> {
+		try {
+			const messages = await this.assistant.listMessages(sessionId, MAX_MESSAGES, signal, true);
+			if (messages.length > MAX_MESSAGES) throw new RangeError();
+			return messages;
+		} catch (error) {
+			if (error instanceof RangeError)
+				throw new GatewayError(
+					'Task history exceeds the 200-message inspection limit; use the native OpenCode client and start a new context.',
+					'invalid_input'
+				);
+			throw error;
+		}
+	}
+
+	async listA2aTasks(signal: AbortSignal): Promise<A2aTask[]> {
+		this.requireReady();
+		const tasks: A2aTask[] = [];
+		const sessions = await this.assistant.listSessions(MAX_SESSION_SCAN + 1, signal);
+		if (sessions.length > MAX_SESSION_SCAN)
+			throw new GatewayError(
+				'Task inventory exceeds the 500-session inspection limit; use the native OpenCode client.',
+				'invalid_input'
+			);
+		for (const session of sessions) {
+			if (!hasGuardianOwnership(session.metadata, session.id, this.principal, this.handleKey))
+				continue;
+			if (session.metadata?.fholdGuardianA2a !== true) continue;
+			const messages = await this.a2aMessages(session.id, signal);
+			for (const message of messages) {
+				if (message.role !== 'user') continue;
+				const task = await this.a2aTask(session, messages, message, signal);
+				if (task) tasks.push(task);
+				if (tasks.length > MAX_SESSIONS)
+					throw new GatewayError(
+						'Task inventory exceeds the 100-task inspection limit; use the native OpenCode client.',
+						'invalid_input'
+					);
+			}
+		}
+		return tasks;
 	}
 
 	async listSessions(limit: number | undefined, signal: AbortSignal): Promise<PublicSession[]> {
@@ -900,10 +1089,14 @@ export class GatewayService {
 		if (!hasGuardianOwnership(session.metadata, session.id, this.principal, this.handleKey)) {
 			throw new GatewayError('Invalid or expired interaction handle.', 'invalid_handle');
 		}
-		await this.assistant.setSessionMetadata(session.id, {
-			...(session.metadata ?? {}),
-			fholdGuardianKnowledge: this.policy === 'full'
-		}, signal);
+		await this.assistant.setSessionMetadata(
+			session.id,
+			{
+				...(session.metadata ?? {}),
+				fholdGuardianKnowledge: this.policy === 'full'
+			},
+			signal
+		);
 		if (decoded.value.interaction === 'question') {
 			const pending = await this.assistant.pendingQuestions(session.id, signal);
 			const question = pending.find((item) => item.id === decoded.value.requestId);
