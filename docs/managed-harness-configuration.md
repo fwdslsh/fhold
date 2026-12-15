@@ -115,8 +115,11 @@ marketplaces, account state, custom plugins, user settings and hook decisions
 remain operator-owned. Codex's add command enables a plugin, so explicitly
 disabled Codex plugins are left alone until an enabled boot. No packages or
 marketplaces are downloaded at startup.
-After recovery and filesystem seeding, before native agents and task writers,
-startup invokes `akm migrate apply`. AKM owns conversion, eligibility, backups
+
+After recovery and filesystem seeding, the optional
+[pre-start executable](assistant-recovery.md#optional-pre-start-executable)
+must succeed before startup continues. Next, fhold runs `akm migrate apply`
+before native agents and task writers. AKM owns conversion, eligibility, backups
 and idempotency. A one-time step can copy a large git bundle between mounts, so
 startup allows it 10 minutes; one stopped at that limit is reported as degraded
 and resumes at the next start. A blocked external asset reports degraded migration status
@@ -132,6 +135,13 @@ stays available.
 Optional AKM/worker failures report native diagnostics and do not stop the main
 Assistant. Authentication, restore integrity and actual recovery ownership
 remain essential boundaries.
+
+For Git-backed bundles, review any operator jobs that used `akm bundle update`
+to publish commits. [AKM 0.10.261207](https://github.com/itlackey/akm/blob/v0.10.261207/docs/migration/release-notes/0.10.261207.md)
+refreshes the checkout without pushing, even with `--all`. Use
+`akm bundle pull <name>` for fast-forward-only refresh and
+`akm bundle push <name>` to publish existing commits explicitly. Fhold's
+startup index refresh does not schedule either operation.
 
 Recovery preserves native account/settings state; it does not grant consent or
 turn disabled native features on. Current image-baked plugin bytes still own

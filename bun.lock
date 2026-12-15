@@ -28,9 +28,9 @@
         "@opencode/cli": "2.2.6",
         "@opencode/client": "2.2.6",
         "@opencode/plugin": "2.2.6",
-        "akm-cli": "0.10.261206",
-        "akm-opencode-v2": "0.10.261212",
-        "akm-web": "0.10.261206",
+        "akm-cli": "0.10.261207",
+        "akm-opencode-v2": "0.10.261213",
+        "akm-web": "0.10.261207",
         "playwright": "1.65.2",
       },
     },
@@ -129,7 +129,7 @@
       "name": "@fhold/harness-hooks",
       "dependencies": {
         "@opencode/plugin": "2.2.6",
-        "akm-opencode-v2": "0.10.261212",
+        "akm-opencode-v2": "0.10.261213",
         "effect": "4.1.0",
       },
     },
@@ -692,11 +692,11 @@
 
     "ajv": ["ajv@8.20.0", "", { "dependencies": { "fast-deep-equal": "^3.1.3", "fast-uri": "^3.0.1", "json-schema-traverse": "^1.0.0", "require-from-string": "^2.0.2" } }, "sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA=="],
 
-    "akm-cli": ["akm-cli@0.10.261206", "", { "dependencies": { "@clack/prompts": "1.9.0", "@huggingface/tokenizers": "0.1.3", "@mixmark-io/domino": "2.3.0", "citty": "0.2.2", "dotenv": "17.4.2", "fast-xml-parser": "5.12.1", "jsonc-parser": "3.3.1", "marked": "18.4.1", "semver": "7.8.6", "smol-toml": "1.9.1", "turndown": "7.2.5", "yaml": "2.9.1", "zod": "4.6.7" }, "optionalDependencies": { "better-sqlite3": "13.0.3", "sqlite-vec": "0.1.9" }, "bin": { "akm": "dist/akm" } }, "sha512-89a3O5O6m9OJF2wuGDzn4UKdwsew77RyFlMK/hD+B5n59jVOCJlOL59D0eZoa/AYDvVxwXGTQaDCMEOuY3OPww=="],
+    "akm-cli": ["akm-cli@0.10.261207", "", { "dependencies": { "@clack/prompts": "1.9.0", "@huggingface/tokenizers": "0.1.3", "@mixmark-io/domino": "2.3.0", "citty": "0.2.2", "dotenv": "17.4.2", "fast-xml-parser": "5.12.1", "jsonc-parser": "3.3.1", "marked": "18.4.1", "semver": "7.8.6", "smol-toml": "1.9.1", "turndown": "7.2.5", "yaml": "2.9.1", "zod": "4.6.7" }, "optionalDependencies": { "better-sqlite3": "13.0.3", "sqlite-vec": "0.1.9" }, "bin": { "akm": "dist/akm" } }, "sha512-ECkRYj3XR96UWKGZouj12EzElbGM/zwWlj4nZ2E+aHLnlb0Pr5owqY0/sERFmNvKoJ/ujHEGDAAs37HMFKVCzg=="],
 
-    "akm-opencode-v2": ["akm-opencode-v2@0.10.261212", "", { "dependencies": { "akm-cli": "0.10.261206" }, "peerDependencies": { "@opencode/plugin": "2.1.4", "effect": "4.0.1" } }, "sha512-SFGqLhYRvg9/NyOEK4keLKaAmbtkPZYR4d1FzkyZ3n0DWVyLyZMNFthmgHfp6YhUS06WCstC6aWucPvYiiST8Q=="],
+    "akm-opencode-v2": ["akm-opencode-v2@0.10.261213", "", { "dependencies": { "akm-cli": "0.10.261207" }, "peerDependencies": { "@opencode/plugin": "2.1.4", "effect": "4.0.1" } }, "sha512-RWFmD8xW/XuPRMqWeQhKAcjan4OKvI4Q/oL0/yUwOTF78XpmTcQCHFY4flqnc3MpxdL4A6+ByKbFPIqYr6Y71Q=="],
 
-    "akm-web": ["akm-web@0.10.261206", "", { "dependencies": { "akm-cli": "0.10.261206", "jsonc-parser": "3.3.1" }, "bin": { "akm-web": "server/server.mjs" } }, "sha512-j0BP8Hos1B/t0iu1ItgMOd9mVHEQEEdNH4dBnadJ8QJpaOochJBpwcg/658K4oOEPSyrnuIZHRp+fQRbPtlghw=="],
+    "akm-web": ["akm-web@0.10.261207", "", { "dependencies": { "akm-cli": "0.10.261207", "jsonc-parser": "3.3.1" }, "bin": { "akm-web": "server/server.mjs" } }, "sha512-JT2G8Hpw/dTReC6cv57MD8lgYeGhXwDnstfaiN9rTfsBNaiI+4VtMWrwp+kcJVbXMvKi3oKFOfUV3qS6fqI4cQ=="],
 
     "ansi-escapes": ["ansi-escapes@4.3.2", "", { "dependencies": { "type-fest": "^0.21.3" } }, "sha512-gKXj5ALrKWQLsYG9jlTRmR/xKluxHV+Z9QEwNIgCfM1/uwPMCuzVVnh5mwTd+OuBZcwSIMbqssNWRm1lE51QaQ=="],
 
