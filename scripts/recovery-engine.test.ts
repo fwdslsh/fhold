@@ -16,6 +16,7 @@ import {
 	copyFile
 } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
@@ -69,6 +70,210 @@ async function savedManifest(f: Awaited<ReturnType<typeof fixture>>) {
 	);
 	return { head, manifest };
 }
+
+describe('offline directory ownership', () => {
+	const first = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+	const second = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+	async function setup() {
+		const f = await fixture();
+		const store = createDirectoryStore(f.config.url);
+		const owner = path.join(store.root, 'owner');
+		const nonce = path.join(owner, 'nonce');
+		const guard = path.join(store.root, 'descriptor-mutation');
+		const descriptor = path.join(store.root, 'descriptor.json');
+		await f.engine().initialize();
+		const inspect = () => f.engine().ownership();
+		const repair = (observation: string, owner?: string) =>
+			f.engine().ownership({ confirmedStopped: true, observation, owner });
+		return { ...f, store, owner, nonce, guard, descriptor, inspect, repair };
+	}
+
+	test('repairs interrupted acquire, claim, release and mutation without changing accepted bytes', async () => {
+		const f = await setup();
+		try {
+			const note = path.join(f.roots.work, 'note');
+			await writeFile(note, 'accepted');
+			const engine = f.engine();
+			await engine.acquireRestore();
+			await engine.checkpoint();
+			await engine.release();
+			const accepted = await readFile(f.descriptor);
+			const clean = await f.inspect();
+			expect(clean.state).toBe('clear');
+			expect(clean.descriptorOwner).toBeTruthy();
+			expect(clean.generation).toBeTruthy();
+			await expect(f.repair(clean.observation)).rejects.toThrow('refused');
+			for (const [state, nonce, mutation] of [
+				['empty-owner', null, false],
+				['empty-nonce', '', false],
+				['unclaimed-nonce', first, false],
+				['unclaimed-nonce', first, true],
+				['matching-owner', clean.descriptorOwner, true],
+				['matching-owner', clean.descriptorOwner, false],
+				['empty-owner', null, true],
+				['mutation-only', null, true]
+			] as const) {
+				if (state !== 'mutation-only') await mkdir(f.owner);
+				if (nonce !== null) await writeFile(f.nonce, nonce);
+				if (mutation) await mkdir(f.guard);
+				const status = await f.inspect();
+				expect(status.state).toBe(state);
+				expect(status.mutation).toBe(mutation ? 'present' : 'absent');
+				expect(status.ownerNonce).toBe(nonce || null);
+				expect(await f.inspect()).toEqual(status);
+				if (nonce) await expect(f.repair(status.observation)).rejects.toThrow('refused');
+				expect(await f.repair(status.observation, nonce || undefined)).toEqual(clean);
+				expect(await readFile(f.descriptor)).toEqual(accepted);
+			}
+			await rm(path.join(f.dir, 'live'), { recursive: true });
+			const restored = f.engine();
+			await restored.acquireRestore();
+			expect(await readFile(note, 'utf8')).toBe('accepted');
+			await restored.release();
+		} finally {
+			await rm(f.dir, { recursive: true });
+		}
+	});
+
+	test('requires a fresh observation after record replacement and interrupted repair', async () => {
+		const f = await setup();
+		try {
+			await mkdir(f.owner);
+			await writeFile(f.nonce, first);
+			await mkdir(f.guard);
+			const before = await f.inspect();
+			await rename(f.guard, path.join(f.dir, 'old-guard'));
+			await mkdir(f.guard);
+			await expect(f.repair(before.observation, first)).rejects.toThrow('refused');
+			const acquired = await f.inspect();
+			await writeFile(f.nonce, second);
+			await expect(f.repair(acquired.observation, second)).rejects.toThrow('refused');
+			const updated = await f.inspect();
+			const head = await f.store.readDescriptor();
+			await writeFile(f.descriptor, JSON.stringify({ ...head.value, epoch: 1 }));
+			await expect(f.repair(updated.observation, second)).rejects.toThrow('refused');
+			expect(await readFile(f.nonce, 'utf8')).toBe(second);
+			const matched = await f.inspect();
+			await rm(f.nonce);
+			await expect(f.repair(matched.observation, second)).rejects.toThrow('refused');
+			expect((await f.repair((await f.inspect()).observation)).state).toBe('clear');
+		} finally {
+			await rm(f.dir, { recursive: true });
+		}
+	});
+
+	test('rechecks the nonce under the mutation guard', async () => {
+		const f = await setup();
+		await mkdir(f.owner);
+		await writeFile(f.nonce, first);
+		const before = await f.inspect();
+		const create = fsPromises.mkdir;
+		const race = spyOn(fsPromises, 'mkdir').mockImplementation(async (...args) => {
+			const result = await create(...args);
+			if (args[0] === f.guard) await writeFile(f.nonce, second);
+			return result;
+		});
+		try {
+			await expect(f.repair(before.observation, first)).rejects.toThrow('refused');
+			expect(await readFile(f.nonce, 'utf8')).toBe(second);
+		} finally {
+			race.mockRestore();
+			await rm(f.dir, { recursive: true });
+		}
+	});
+
+	test('leaves malformed, linked and unexpected ownership records alone', async () => {
+		const f = await setup();
+		try {
+			const outside = path.join(f.dir, 'operator');
+			await writeFile(outside, first);
+			await mkdir(f.guard);
+			await mkdir(f.owner);
+			const refuse = async () => {
+				const status = await f.inspect();
+				expect(status.state).toBe('ambiguous');
+				expect(status.observation).toBeUndefined();
+				await expect(f.repair(status.observation)).rejects.toThrow('refused');
+			};
+			for (const file of [
+				path.join(f.guard, 'unrelated'),
+				path.join(f.owner, 'unexpected'),
+				f.nonce
+			]) {
+				await writeFile(file, 'partial');
+				await refuse();
+				expect(await readFile(file, 'utf8')).toBe('partial');
+				await rm(file);
+			}
+			for (const link of [fsPromises.link, symlink]) {
+				await link(outside, f.nonce);
+				await refuse();
+				await rm(f.nonce);
+			}
+			const duplicate = path.join(f.dir, 'linked-descriptor');
+			await fsPromises.link(f.descriptor, duplicate);
+			await refuse();
+			await rm(duplicate);
+			await fsPromises.rmdir(f.guard);
+			await symlink(f.owner, f.guard);
+			await refuse();
+			await rm(f.guard);
+			await fsPromises.rmdir(f.owner);
+			await symlink(f.dir, f.owner);
+			await refuse();
+			expect(await readFile(outside, 'utf8')).toBe(first);
+		} finally {
+			await rm(f.dir, { recursive: true });
+		}
+	});
+
+	test('private image commands require confirmation, identity, observation and exact nonce', async () => {
+		const f = await setup();
+		const run = (args: string[], instance = f.config.instanceId, url = f.config.url) =>
+			spawnSync(
+				process.execPath,
+				['--no-env-file', path.resolve('containers/assistant/fhold-recovery.mjs'), ...args],
+				{
+					encoding: 'utf8',
+					env: {
+						PATH: process.env.PATH,
+						FH_RECOVERY_URL: url,
+						FH_INSTANCE_ID: instance,
+						FH_RECOVERY_STATE_DIR: f.config.privateDir
+					}
+				}
+			);
+		try {
+			await mkdir(f.owner);
+			await writeFile(f.nonce, first);
+			const inspect = ['inspect', '--ownership'];
+			const report = run(inspect);
+			expect(report.status).toBe(0);
+			const status = JSON.parse(report.stdout);
+			expect(status.ownerNonce).toBe(first);
+			const args = ['repair', '--confirm-stopped', '--observed', status.observation];
+			const exact = [...args, '--owner', first];
+			for (const failed of [
+				run(inspect, f.config.instanceId, 'azblob://example/container'),
+				run(exact, 'other-instance'),
+				run(['repair', ...exact.slice(2)]),
+				run(args),
+				run([...args, '--owner', second])
+			]) {
+				expect(failed.status).toBe(1);
+				expect(failed.stdout).toBe('');
+				expect(failed.stderr).not.toContain(first);
+			}
+			expect(await readFile(f.nonce, 'utf8')).toBe(first);
+			const cleared = run(exact);
+			expect(cleared.status).toBe(0);
+			expect(JSON.parse(cleared.stdout).state).toBe('clear');
+			expect(run(exact).status).toBe(1);
+		} finally {
+			await rm(f.dir, { recursive: true });
+		}
+	});
+});
 
 describe('native transient process state recovery boundary', () => {
 	const uuid = '12345678-1234-1234-1234-123456789abc';

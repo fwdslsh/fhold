@@ -43,8 +43,8 @@ Startup reads and verifies the accepted checkpoint into local storage before
 starting native writers. No hard links or live SQLite operations run on the share.
 Size local ephemeral storage for live data plus the complete staged checkpoint.
 Directory ownership remains persistent: after an unclean stop, confirm all old
-writers have terminated and use the existing exact-owner `unlock --confirm-stopped`
-procedure before a replacement can acquire the destination.
+writers have terminated and [inspect directory ownership](#inspect-and-repair-directory-ownership)
+before a replacement can acquire the destination.
 
 **Azure Blob recovery is deprecated**, superseded by local checkpoint staging
 and copying to a mounted backup directory. Existing Blob destinations, credentials
@@ -274,9 +274,57 @@ stop a partitioned native process's local writes or arbitrary external tool acti
 External routing must not expose two owners, and a paused old host must be confirmed
 terminated before ownership transfer.
 
-After externally confirming every old writer/publisher and descendant is stopped,
-read the exact owner nonce from the private descriptor/owner record. With the same
-destination, instance identity and transport authentication environment, run:
+### Inspect and repair directory ownership
+
+Use the image's recovery executable with the normal entrypoint overridden,
+the same mounted destination and the same `FH_INSTANCE_ID`. Run this from a
+private operator session. Keep the output out of health probes and public logs.
+
+```sh
+fhold-recovery inspect --ownership
+```
+
+This read-only command reports the instance, accepted generation, descriptor
+epoch and owner, on-disk owner nonce and descriptor mutation guard. It cannot
+tell if a writer is alive, which operation was interrupted or whether a
+checkpoint will restore successfully.
+
+| State | What is on disk |
+| --- | --- |
+| `clear` | No owner directory or guard. A previous descriptor owner is normal. No repair needed. |
+| `matching-owner` | The owner nonce matches the descriptor. A writer may be active. |
+| `unclaimed-nonce` | A complete nonce differs from the descriptor owner, which may be null. |
+| `empty-owner` / `empty-nonce` | Only an empty owner directory or a zero-byte nonce exists. |
+| `mutation-only` | Only an empty descriptor mutation guard remains. |
+| `ambiguous` or an inspection error | Stop and investigate. Repair is refused. |
+
+Before repair, prevent all new starts, restarts and competing operator actions.
+Externally verify that every prior writer, publisher and descendant has stopped.
+Keep that exclusion in place through repair. Neither age nor an unreachable
+host proves termination. Inspect again under exclusion. Review the instance and
+generation and use the returned `observation` in **one** of these commands.
+`--confirm-stopped` attests to those conditions.
+
+```sh
+# matching-owner or unclaimed-nonce — supply ownerNonce, never a stale descriptorOwner
+fhold-recovery repair --confirm-stopped --observed DIGEST --owner EXACT_NONCE
+# empty-owner, empty-nonce or mutation-only
+fhold-recovery repair --confirm-stopped --observed DIGEST
+```
+
+Repair rechecks the records under the descriptor mutation guard. It removes
+only recognized ownership records and the empty guard, preserving the descriptor
+and checkpoint data. If interrupted or refused, inspect again before acting.
+A change of mount or replacement of a lock can invalidate the observation.
+Resume normal startup only after confirming `clear`. Recovery still validates
+the checkpoint and local restore journal.
+
+### Exact-owner unlock
+
+The existing exact-owner unlock also supports Blob. After externally excluding
+starts and confirming all writers and descendants have stopped, obtain the
+matching nonce from private ownership records. With the same destination,
+instance identity and transport authentication environment, run:
 
 ```sh
 fhold-recovery unlock --confirm-stopped --owner EXACT_PREVIOUS_OWNER_NONCE

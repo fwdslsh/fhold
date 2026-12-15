@@ -135,9 +135,105 @@ export function createDirectoryStore(url, { maxReadBytes = 256 * 1024 * 1024 } =
 			await fs.rmdir(mutationDir);
 		}
 	}
+	// Offline diagnostics bind even an empty lock to its observed filesystem
+	// identity. Timestamps are change detectors only, never a lease or expiry.
+	async function observeOwnership(validateDescriptor, ownGuard = false) {
+		const head = await readDescriptor();
+		validateDescriptor(head?.value);
+		const { instanceId, generation, epoch, owner: descriptorOwner } = head.value;
+		const facts = { instanceId, generation, epoch, descriptorOwner };
+		const noncePattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+		const validNonce = (value) => typeof value === 'string' && noncePattern.test(value);
+		if (descriptorOwner !== null && !validNonce(descriptorOwner))
+			throw new Error('recovery descriptor identity/format rejected');
+		const identity = [root, head.token];
+		async function record(target, directory) {
+			let info;
+			try {
+				info = await fs.lstat(target, { bigint: true });
+			} catch (error) {
+				if (error.code === 'ENOENT') return 'absent';
+				throw error;
+			}
+			if (directory ? !info.isDirectory() : !info.isFile() || info.nlink !== 1n) return 'invalid';
+			if (target === ownerFile && info.size > 36n) return 'invalid';
+			if (!(ownGuard && target === mutationDir))
+				identity.push([info.dev, info.ino, info.ctimeNs, info.mtimeNs].join(':'));
+			return 'present';
+		}
+		const mutation = await record(mutationDir, true);
+		const owner = await record(ownerDir, true);
+		const result = { ...facts, owner, mutation, ownerNonce: null, state: 'ambiguous' };
+		if (
+			(await record(descriptor, false)) !== 'present' ||
+			mutation === 'invalid' ||
+			owner === 'invalid' ||
+			(mutation === 'present' && (await fs.readdir(mutationDir)).length)
+		)
+			return result;
+		if (ownGuard) {
+			if (mutation !== 'present') return result;
+			result.mutation = 'absent'; // Compare against the pre-repair observation.
+		}
+		if (owner === 'present') {
+			const entries = await fs.readdir(ownerDir);
+			if (!entries.length) result.state = 'empty-owner';
+			else {
+				if (
+					entries.length !== 1 ||
+					entries[0] !== 'nonce' ||
+					(await record(ownerFile, false)) !== 'present'
+				)
+					return result;
+				const nonce = (await readRegular(ownerFile, 128)).toString();
+				if (nonce === '') result.state = 'empty-nonce';
+				else {
+					if (!validNonce(nonce)) return result;
+					result.ownerNonce = nonce;
+					result.state = nonce === descriptorOwner ? 'matching-owner' : 'unclaimed-nonce';
+				}
+			}
+		} else result.state = result.mutation === 'present' ? 'mutation-only' : 'clear';
+		return { ...result, observation: digest(JSON.stringify([identity, result])) };
+	}
 	return {
 		root,
 		readDescriptor,
+		async ownership(validateDescriptor, repair) {
+			const observed = await observeOwnership(validateDescriptor);
+			if (!repair) return observed;
+			function verify(current) {
+				if (
+					repair.confirmedStopped !== true ||
+					!current.observation ||
+					current.state === 'clear' ||
+					current.observation !== repair.observation ||
+					current.ownerNonce !== (repair.owner ?? null)
+				)
+					throw new Error('recovery repair refused; inspect ownership again');
+			}
+			verify(observed);
+			// Keep an interrupted guard in place until the last step. Otherwise
+			// acquire the same fence used by claim, publication and release.
+			const ownGuard = observed.mutation === 'absent';
+			const clear = async () => {
+				const current = await observeOwnership(validateDescriptor, ownGuard);
+				verify(current);
+				// Mirror normal release. A prior descriptor nonce is historical
+				// once the owner directory is gone. Never rewrite a checkpoint.
+				if (current.ownerNonce || current.state === 'empty-nonce') await fs.unlink(ownerFile);
+				if (current.owner === 'present') await fs.rmdir(ownerDir);
+			};
+			if (ownGuard) await withMutation(clear);
+			else {
+				await clear();
+				await fs.rmdir(mutationDir);
+			}
+			const released = await observeOwnership(validateDescriptor);
+			if (released.state !== 'clear')
+				throw new Error('recovery repair refused; inspect ownership again');
+			return released;
+		},
 		async initialize(value) {
 			await assertNoLinks(root);
 			try {
