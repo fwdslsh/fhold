@@ -117,9 +117,11 @@ that only use Admin or a direct AKM Web URL.
 
 ### Host contract
 
-Pin `akm-web@0.10.261208-beta.1` on the website to match this Assistant.
+Pin `akm-web@0.10.261208` on the website to match this Assistant.
 This version includes hosted Web and per-mount draft isolation. Use a distinct
-mount per owner and assistant. See the [iframe example](technical/akm-web-embedding-request.md#browser-contract).
+mount per owner and assistant. Before switching assistants, let submitted
+writes finish, cancel outstanding reads and replace the frame. See the
+[iframe example](technical/akm-web-embedding-request.md#browser-contract).
 
 The fhold extension registers one native RPC method per entry in
 `akm-web/operations` version 1. Bind the server-side OpenCode client to

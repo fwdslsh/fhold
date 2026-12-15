@@ -46,7 +46,8 @@ Here `host.call` uses the website's authenticated backend. The backend must veri
 
 - Load all data through the supplied function. Stop if it is missing. Preserve cancellation, access denials, conflicts and offline errors without falling back to direct HTTP or retrying writes.
 - Serve the shell for nested navigations under the mount. Keep static assets relative to the mount and return 404 for missing assets.
-- Use a distinct, stable mount for each user, organization and assistant. Scope drafts to that base. Replace the frame and abort outstanding requests when switching. Keep sign-in, session expiry and logout with the host.
+- Use a distinct, stable mount for each user, organization and assistant. Scope drafts to that base. Keep sign-in, session expiry and logout with the host.
+- When the user switches assistants, let submitted writes finish first. Cancel outstanding reads and replace the frame. Discard late responses for the previous assistant. If a save loses its response, check the revision before retrying.
 
 ## Server contract
 
