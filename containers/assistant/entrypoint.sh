@@ -414,6 +414,72 @@ start_scheduler() {
   writer_pids+=("$!")
 }
 
+# Do not let restored files select or replace code that runs at this boundary.
+trusted_pre_start() {
+  local path="$1"
+  [[ "$path" == /* && "$path" != *//* && ! "$path" =~ (^|/)\.{1,2}(/|$) ]] || return 1
+  [[ -f "$path" && -x "$path" ]] || return 1
+  while [ -n "$path" ]; do
+    [[ ! -L "$path" && ! -w "$path" && ! -O "$path" ]] || return 1
+    path="${path%/*}"
+  done
+}
+
+run_pre_start() {
+  local limit="${FH_PRE_START_TIMEOUT_SECONDS:-120}" pid timer deadline
+  if ! [[ "$limit" =~ ^[1-9][0-9]{0,3}$ ]] || [ "$limit" -gt 3600 ]; then
+    echo 'assistant: FH_PRE_START_TIMEOUT_SECONDS must be integer seconds from 1 to 3600' >&2
+    exit 1
+  fi
+  if ! trusted_pre_start "$FH_PRE_START_HOOK"; then
+    echo 'assistant: FH_PRE_START_HOOK must be an absolute, operator-controlled executable without symlinks' >&2
+    exit 1
+  fi
+  # Register the group with normal shutdown before waiting. Never forward
+  # arbitrary hook output (which may contain secrets) to container logs.
+  trap 'echo "assistant: pre-start interrupted; refusing native startup" >&2; exit 1' TERM INT
+  # The normal PATH starts with a writable directory in the restored home.
+  /usr/bin/env "${writer_env[@]}" PATH=/usr/local/bin:/usr/bin:/bin:/opt/fhold/tools/node_modules/.bin \
+    /usr/bin/setsid "$FH_PRE_START_HOOK" </dev/null >/dev/null 2>&1 &
+  pid=$!
+  writer_pids+=("$pid")
+  /usr/bin/sleep "$limit" &
+  timer=$!
+  writer_pids+=("$timer")
+  while :; do
+    if ! kill -0 "$timer" 2>/dev/null; then
+      echo 'assistant: pre-start hook timed out; refusing native startup' >&2
+      exit 1
+    fi
+    if [ -n "$recovery_pid" ] && ! kill -0 "$recovery_pid" 2>/dev/null; then
+      echo 'assistant: recovery stopped during pre-start; refusing native startup' >&2
+      exit 1
+    fi
+    kill -0 "$pid" 2>/dev/null || break
+    /usr/bin/sleep 0.1
+  done
+  kill "$timer" 2>/dev/null || true
+  wait "$timer" 2>/dev/null || true
+  if ! wait "$pid" || kill -0 -- "-$pid" 2>/dev/null; then
+    echo 'assistant: pre-start hook failed or left child processes; refusing native startup' >&2
+    exit 1
+  fi
+  writer_pids=()
+  if [ -n "$recovery_pid" ]; then
+    # Require a fresh ownership check even for hooks shorter than a renewal tick.
+    /usr/bin/touch "$RUNTIME_DIR/pre-start-complete"
+    deadline=$((SECONDS + RECOVERY_OPERATION_SECONDS + 2))
+    until [ -f "$RUNTIME_DIR/pre-start-accepted" ]; do
+      if ! kill -0 "$recovery_pid" 2>/dev/null || [ "$SECONDS" -ge "$deadline" ]; then
+        echo 'assistant: recovery could not confirm ownership after pre-start; refusing native startup' >&2
+        exit 1
+      fi
+      sleep 0.1
+    done
+  fi
+  trap 'status=0; stop_children || status=$?; exit "$status"' TERM INT
+}
+
 prepare_identity
 umask 077
 if [ -L "$RUNTIME_DIR" ]; then
@@ -431,6 +497,11 @@ if [ -n "${FH_RECOVERY_URL:-}" ]; then
   export FH_RECOVERY_PARENT_PID=$$
   # A stale gate from a previous worker must never admit native writers.
   rm -f "$RUNTIME_DIR/recovery-restored" "$RUNTIME_DIR/recovery-writers-started"
+  if [ -n "${FH_PRE_START_HOOK:-}" ]; then
+    rm -f "$RUNTIME_DIR/pre-start-complete" "$RUNTIME_DIR/pre-start-accepted"
+    # An index imported before the hook could reference removed content.
+    export FH_RECOVERY_AKM_INDEX_RESTORE=0
+  fi
   # The worker retries diagnostic publication; inability to clear an old status
   # file is not a restoration or ownership failure.
   rm -f "$RUNTIME_DIR/recovery-status.json" 2>/dev/null || true
@@ -448,6 +519,7 @@ if [ -n "${FH_RECOVERY_URL:-}" ]; then
   done
 fi
 prepare_filesystem
+if [ -n "${FH_PRE_START_HOOK:-}" ]; then run_pre_start; fi
 if ! start_keyring; then
   mark_degraded keyring 'OS keyring could not unlock. Run fhold-keyring status and inspect private keyring.log/dbus.log; check FH_KEYRING_PASSWORD_FILE if configured. The assistant remains available.'
 fi
