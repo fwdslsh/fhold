@@ -457,7 +457,8 @@ Guardian's own authentication and request protections remain unchanged.
   adding fhold agent policy inside it.
 - Native Assistant API is authenticated and loopback-published unless explicit
   intent selects another exact bind. Native access intentionally bypasses Guardian.
-- External guarded requests enter authenticated Guardian MCP. Protection cannot
+- External guarded requests enter authenticated Guardian MCP or the explicitly
+  enabled experimental A2A adapter, sharing the same service and boundaries. Protection cannot
   be disabled by an overlay. Authentication, origin, moderation and secret/path
   boundary errors fail closed.
 - Named credential identities have private file-backed keys and fixed

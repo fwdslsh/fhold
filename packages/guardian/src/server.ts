@@ -1,14 +1,20 @@
 #!/usr/bin/env bun
 
+import { AgentCard } from '@a2a-js/sdk';
+
 import { audit } from './audit.js';
+import { createA2aAgentHandler, createA2aCard } from './a2a-agent.js';
+import { pushTargets } from './a2a-push.js';
 import {
 	authenticateCredential,
+	findCredentialByUsername,
 	loadCredentialRegistry,
 	type AuthenticatedCredential
 } from './credentials.js';
 import { json } from './http-util.js';
 import { createLogger } from './logger.js';
 import { createMcpAgentHandler } from './mcp-agent.js';
+import { GatewayService } from './gateway-service.js';
 import { createGuardianOAuth, type GuardianOAuth } from './oauth.js';
 import { allow, allowPreAuth, USER_RATE_LIMIT, USER_RATE_WINDOW_MS } from './rate-limit.js';
 
@@ -18,14 +24,21 @@ const MAX_CONCURRENCY = 32;
 const REQUEST_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const ALLOWED_METHODS = 'GET, POST, DELETE, OPTIONS';
 const ALLOWED_HEADERS =
-	'authorization, content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id, x-request-id';
-const EXPOSED_HEADERS = 'mcp-session-id, mcp-protocol-version, x-request-id, www-authenticate';
+	'authorization, content-type, accept, mcp-protocol-version, mcp-session-id, last-event-id, x-request-id, a2a-version, a2a-extensions';
+const EXPOSED_HEADERS =
+	'mcp-session-id, mcp-protocol-version, x-request-id, www-authenticate, a2a-version';
 
 export type GuardianDependencies = {
+	a2aCard: AgentCard | null;
 	authenticate: (
 		request: Request
 	) => AuthenticatedCredential | null | Promise<AuthenticatedCredential | null>;
 	handleMcp: (
+		request: Request,
+		principal: AuthenticatedCredential,
+		requestId: string
+	) => Promise<Response>;
+	handleA2a: (
 		request: Request,
 		principal: AuthenticatedCredential,
 		requestId: string
@@ -69,19 +82,63 @@ export function parseAllowedOrigins(value: string): ReadonlySet<string> {
 
 function defaultDependencies(): GuardianDependencies {
 	const oauth = createGuardianOAuth();
-	const handlers = new Map<string, ReturnType<typeof createMcpAgentHandler>>();
+	let a2aCard: AgentCard | null = null;
+	let callbacks = new Map<string, string>();
+	if (Bun.env.FH_A2A_URL) {
+		try {
+			callbacks = pushTargets(Bun.env.FH_A2A_PUSH_URLS ?? '{}');
+		} catch {
+			logger.warn('a2a_push_disabled', { reason: 'invalid FH_A2A_PUSH_URLS' });
+		}
+		try {
+			a2aCard = createA2aCard(Bun.env.FH_A2A_URL, callbacks.size > 0);
+		} catch {
+			logger.warn('a2a_disabled', {
+				reason: 'invalid FH_A2A_URL; expected an HTTPS /a2a endpoint'
+			});
+		}
+	}
+	const handlers = new Map<
+		string,
+		{
+			mcp: ReturnType<typeof createMcpAgentHandler>;
+			a2a: ReturnType<typeof createA2aAgentHandler> | null;
+		}
+	>();
 	const handlerFor = (principal: AuthenticatedCredential) => {
 		const key = `${principal.id}:${principal.policy}`;
 		const existing = handlers.get(key);
 		if (existing) return existing;
-		const created = createMcpAgentHandler(principal);
+		const service = new GatewayService(principal.id, {
+			policy: principal.policy,
+			username: principal.username
+		});
+		const url = callbacks.get(principal.username);
+		const push = url
+			? {
+					url,
+					active: () => {
+						const current = findCredentialByUsername(principal.username);
+						return current?.id === principal.id && current.policy === principal.policy;
+					}
+				}
+			: undefined;
+		const created = {
+			mcp: createMcpAgentHandler(principal, { service }),
+			a2a: a2aCard ? createA2aAgentHandler(principal, a2aCard, { service, push }) : null
+		};
 		handlers.set(key, created);
 		return created;
 	};
 	return {
+		a2aCard,
 		authenticate: async (request) =>
 			authenticateCredential(request) ?? (await oauth?.authenticate(request)) ?? null,
-		handleMcp: (request, principal) => handlerFor(principal).fetch(request),
+		handleMcp: (request, principal) => handlerFor(principal).mcp.fetch(request),
+		handleA2a: (request, principal) => {
+			const handler = handlerFor(principal).a2a;
+			return handler ? handler(request) : Promise.resolve(json(404, { error: 'not_found' }));
+		},
 		audit,
 		allowPreAuth,
 		allowPrincipal: allow,
@@ -182,10 +239,7 @@ async function boundedRequestBody(request: Request): Promise<Request | null> {
 	});
 }
 
-function onBodyEnd(
-	body: ReadableStream<Uint8Array>,
-	done: () => void
-): ReadableStream<Uint8Array> {
+function onBodyEnd(body: ReadableStream<Uint8Array>, done: () => void): ReadableStream<Uint8Array> {
 	const reader = body.getReader();
 	return new ReadableStream<Uint8Array>({
 		async pull(controller) {
@@ -211,11 +265,11 @@ function onBodyEnd(
 
 export function createGuardianHandler(
 	overrides: Partial<GuardianDependencies> = {}
-): (request: Request, clientIp?: string, acceptMcp?: () => void) => Promise<Response> {
+): (request: Request, clientIp?: string, acceptAgentRequest?: () => void) => Promise<Response> {
 	const dependencies = { ...defaultDependencies(), ...overrides };
 	let activeRequests = 0;
 
-	return async (request, clientIp = '', acceptMcp) => {
+	return async (request, clientIp = '', acceptAgentRequest) => {
 		const id = requestId(request);
 		const url = new URL(request.url);
 
@@ -227,7 +281,15 @@ export function createGuardianHandler(
 			response.headers.set('access-control-allow-origin', '*');
 			return withResponseHeaders(response, id);
 		}
-		if (url.pathname !== '/mcp') return errorResponse(404, 'not_found', id);
+		if (
+			request.method === 'GET' &&
+			url.pathname === '/.well-known/agent-card.json' &&
+			dependencies.a2aCard
+		) {
+			return withResponseHeaders(json(200, AgentCard.toJSON(dependencies.a2aCard)), id);
+		}
+		const a2a = url.pathname === '/a2a' && dependencies.a2aCard !== null;
+		if (url.pathname !== '/mcp' && !a2a) return errorResponse(404, 'not_found', id);
 
 		if (!dependencies.allowPreAuth(clientIp)) {
 			dependencies.audit({ event: 'rate_limited', stage: 'preauth', requestId: id, clientIp });
@@ -287,9 +349,9 @@ export function createGuardianHandler(
 		}
 
 		const startedAt = performance.now();
-		// MCP can legitimately be quiet during a tool run. Disable Bun's socket
+		// Agent requests can be quiet during a tool run. Disable Bun's socket
 		// idle timeout only after authentication/admission; operation bounds remain.
-		acceptMcp?.();
+		acceptAgentRequest?.();
 		activeRequests += 1;
 		let released = false;
 		const release = () => {
@@ -298,14 +360,18 @@ export function createGuardianHandler(
 			activeRequests -= 1;
 		};
 		try {
-			const response = await dependencies.handleMcp(boundedRequest, principal, id);
+			const response = await (a2a ? dependencies.handleA2a : dependencies.handleMcp)(
+				boundedRequest,
+				principal,
+				id
+			);
 			// A streamed (SSE) response keeps its slot until the body ends, so the
 			// cap and the audit cover the whole run, not just the upgrade.
 			const complete = () => {
 				if (released) return;
 				release();
 				dependencies.audit({
-					event: 'mcp_request',
+					event: a2a ? 'a2a_request' : 'mcp_request',
 					requestId: id,
 					principal: principal.username,
 					principalId: principal.id,
@@ -333,7 +399,7 @@ export function createGuardianHandler(
 				error: error instanceof Error ? error.message : String(error)
 			});
 			dependencies.audit({
-				event: 'mcp_request_failed',
+				event: a2a ? 'a2a_request_failed' : 'mcp_request_failed',
 				requestId: id,
 				principal: principal.username,
 				principalId: principal.id,

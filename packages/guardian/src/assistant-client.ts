@@ -40,6 +40,10 @@ export type AssistantMessage = {
 	finish?: string;
 	text: string;
 	files: string[];
+	metadata?: Record<string, unknown>;
+	outcome?: 'succeeded' | 'failed' | 'interrupted';
+	turnCompletedAt?: number;
+	pending?: boolean;
 	tools?: Array<{ name: string; status: 'pending' | 'running' | 'completed' | 'error' }>;
 	error?: string;
 	cost?: number;
@@ -97,7 +101,12 @@ export interface AssistantClient {
 		messageId: string | undefined,
 		signal: AbortSignal
 	): Promise<AssistantSession>;
-	listMessages(sessionId: string, limit: number, signal: AbortSignal): Promise<AssistantMessage[]>;
+	listMessages(
+		sessionId: string,
+		limit: number,
+		signal: AbortSignal,
+		requireComplete?: boolean
+	): Promise<AssistantMessage[]>;
 	sessionStatus(sessionId: string, signal: AbortSignal): Promise<SessionStatus>;
 	activeSessions(signal: AbortSignal): Promise<ReadonlySet<string>>;
 	sessionDiff(sessionId: string, signal: AbortSignal): Promise<SnapshotFileDiff[]>;
@@ -106,9 +115,10 @@ export interface AssistantClient {
 		messageId: string,
 		message: string,
 		agent: string,
-		signal: AbortSignal
+		signal: AbortSignal,
+		metadata?: Record<string, unknown>
 	): Promise<void>;
-	abortSession(sessionId: string, signal: AbortSignal): Promise<void>;
+	abortSession(sessionId: string, signal: AbortSignal): Promise<boolean>;
 	pendingQuestions(sessionId: string, signal: AbortSignal): Promise<AssistantQuestion[]>;
 	pendingPermissions(sessionId: string, signal: AbortSignal): Promise<AssistantPermission[]>;
 	answerQuestion(
@@ -182,20 +192,26 @@ function messageText(parts: Array<{ type: string; text?: string; ignored?: boole
 
 function normalizedMessages(messages: SessionMessageInfo[]): AssistantMessage[] {
 	let parentId: string | undefined;
+	let user: AssistantMessage | undefined;
 	return [...messages]
 		.sort((a, b) => a.time.created - b.time.created)
 		.flatMap<AssistantMessage>((message) => {
+			if (message.type === 'idle' && user) {
+				user.outcome = message.outcome;
+				user.turnCompletedAt = message.time.created;
+				return [];
+			}
 			if (message.type === 'user') {
 				parentId = message.id;
-				return [
-					{
-						id: message.id,
-						role: 'user' as const,
-						createdAt: message.time.created,
-						text: message.text.slice(0, MAX_MESSAGE_TEXT),
-						files: []
-					}
-				];
+				user = {
+					id: message.id,
+					role: 'user' as const,
+					createdAt: message.time.created,
+					text: message.text.slice(0, MAX_MESSAGE_TEXT),
+					files: [],
+					...(message.metadata ? { metadata: message.metadata } : {})
+				};
+				return [user];
 			}
 			if (message.type !== 'assistant') return [];
 			return [
@@ -405,13 +421,49 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
 			return normalizedSession(response);
 		},
 
-		async listMessages(sessionId, limit, signal) {
+		async listMessages(sessionId, limit, signal, requireComplete) {
 			requireSessionId(sessionId);
-			const response = await client.message.list(
-				{ sessionID: sessionId, limit: Math.min(limit, 200), order: 'desc' },
-				callOptions(signal)
-			);
-			return normalizedMessages(response.data);
+			// Observe pending first: delivery moves inbox -> history, never backwards.
+			const pending = requireComplete
+				? await client.session.inbox.list({ sessionID: sessionId }, callOptions(signal))
+				: [];
+			const messages: SessionMessageInfo[] = [];
+			let cursor: string | undefined;
+			do {
+				const response = await client.message.list(
+					{
+						sessionID: sessionId,
+						limit: Math.min(limit - messages.length, 200),
+						...(cursor ? { cursor } : { order: 'desc' as const })
+					},
+					callOptions(signal)
+				);
+				messages.push(...response.data);
+				cursor = response.data.length ? (response.cursor.next ?? undefined) : undefined;
+			} while (cursor && messages.length < limit);
+			if (requireComplete && cursor)
+				throw new RangeError('Native message inspection limit exceeded.');
+			const normalized = normalizedMessages(messages);
+			if (requireComplete) {
+				// Accepted native prompts live in the durable inbox before delivery.
+				let added = 0;
+				for (const item of pending) {
+					if (item.type !== 'user' || normalized.some((entry) => entry.id === item.id)) continue;
+					normalized.push({
+						id: item.id,
+						role: 'user',
+						createdAt: item.time.created,
+						text: item.payload.text.slice(0, MAX_MESSAGE_TEXT),
+						files: [],
+						metadata: item.payload.metadata,
+						pending: true
+					});
+					added += 1;
+				}
+				if (messages.length + added > limit)
+					throw new RangeError('Native message inspection limit exceeded.');
+			}
+			return normalized;
 		},
 
 		async sessionStatus(sessionId, signal) {
@@ -431,7 +483,7 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
 			return response;
 		},
 
-		async runAsync(sessionId, messageId, message, agent, signal) {
+		async runAsync(sessionId, messageId, message, agent, signal, metadata) {
 			requireSessionId(sessionId);
 			// Reapply the credential's current ceiling on every turn, including
 			// sessions whose v1 permissions were reset by native database migration.
@@ -445,6 +497,7 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
 					sessionID: sessionId,
 					id: messageId,
 					text: message,
+					...(metadata ? { metadata: metadata as Record<string, JsonValue> } : {}),
 					delivery: 'queue'
 				},
 				callOptions(signal)
@@ -453,7 +506,8 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
 
 		async abortSession(sessionId, signal) {
 			requireSessionId(sessionId);
-			await client.session.interrupt({ sessionID: sessionId }, callOptions(signal));
+			return (await client.session.interrupt({ sessionID: sessionId }, callOptions(signal)))
+				.interrupted;
 		},
 
 		async pendingQuestions(sessionId, signal) {

@@ -79,7 +79,7 @@ services:
 
   guardian:
     profiles: [gateway, discord, slack]
-    image: ${FH_IMAGE_NAMESPACE:-fwdslsh}/fhold-guardian:${FH_GUARDIAN_VERSION:-0.4.1208}
+    image: ${FH_IMAGE_NAMESPACE:-fwdslsh}/fhold-guardian:${FH_GUARDIAN_VERSION:-0.4.1210}
     init: true
     restart: unless-stopped
     logging: *logging

@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.4.1210 — Assistant startup and recovery
+## 0.4.1210 — Assistant recovery and experimental A2A
+
+- [Experimental A2A](https://github.com/fwdslsh/fhold/blob/0.4.1210/docs/a2a.md)
+  adds guarded tasks, streaming and optional HTTPS callbacks to Guardian.
+  Assistants can also connect to configured peers. Both directions are
+  disabled by default.
 
 - Operators can set `FH_PRE_START_HOOK` to prepare files after recovery and
   before native services start. The hook is off by default. On failure or
@@ -15,9 +20,9 @@
   Jobs that relied on it to publish commits should explicitly run
   `akm bundle push <name>`.
 
-This release includes Linux x64 and arm64 CLI and Admin downloads and both
-Assistant editions. Guardian, Portal and the Claude Desktop extension remain
-at 0.4.1208.
+This release includes Linux x64 and arm64 CLI and Admin downloads, both
+Assistant editions and Guardian. Portal and the Claude Desktop extension
+remain at 0.4.1208.
 
 ## 0.4.1209 — AKM refresh
 
