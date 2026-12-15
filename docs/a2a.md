@@ -1,8 +1,9 @@
 # Experimental A2A connection
 
-This is development work on `feat/a2a`, not a capability of the current released
-images. Inbound tasks, callbacks and outbound peers are independently opt-in.
-Keep using MCP for production agent-to-agent communication.
+**Experimental — off by default.** Use MCP for production agent-to-agent
+communication. To test A2A, use images built with A2A support. Inbound tasks,
+callbacks and outbound peers each require explicit configuration. The badge
+in **Admin → Apps → MCP** identifies the feature, not its connection status.
 
 The optional adapter runs in Guardian, on the existing HTTP port and behind the
 same bearer/OAuth authentication, credential policy, origin check, body limit,
@@ -88,9 +89,9 @@ messages do not silently steer a working task: poll/cancel it or answer its inpu
 request. Terminal tasks cannot be reopened. This is not full A2A conformance
 certification. Enabling Guardian does not configure a sending assistant.
 
-## Candidate configuration
+## Test configuration
 
-For a candidate Guardian built from this branch, merge the following into the
+For a Guardian image with A2A support, merge the following into the
 existing operator-owned `config/stack/custom.compose.yml`:
 
 ```yaml
@@ -167,7 +168,7 @@ state and re-register on active tasks if needed.
 
 ### Outbound from Assistant
 
-No local Guardian is needed to send. On a candidate Assistant, add one local
+No local Guardian is needed to send. On an Assistant with A2A support, add one local
 server per trusted A2A 1.0 JSON-RPC peer to the operator's OpenCode config:
 
 ```json
@@ -223,11 +224,3 @@ loopback-only synthetic stalled provider: native peer startup, admission,
 polling, a streamed cancellation, successful interrupt,
 receipt persistence, unrelated-metadata preservation and recreated-service polling.
 It uses no lab model or installed credentials and is not a shipped-image check.
-
-The old local Admin staging blockers were four ignored, byte-for-byte historical
-generated files under `packages/electron/dist/skeleton/`: Codex `requirements.toml`,
-Claude `managed-settings.json`, and Assistant `opencode.json` / `opencode.jsonc`.
-They match the empty policies retired in commit `4f75443`, no longer present in
-the current managed allowlist. Only these obsolete generated files were removed;
-the existing staging check still refuses unknown output. No Admin source,
-operator configuration or unique user work was removed.

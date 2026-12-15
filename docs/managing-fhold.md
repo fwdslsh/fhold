@@ -230,6 +230,10 @@ and individual user overrides; there is no shared token/app selector.
 OpenCode contains its address, password and advanced network settings. MCP
 contains enabling access, app permissions, connection instructions and its
 advanced network settings. Bot setup enables the shared MCP service when needed.
+
+**Apps → MCP** labels [Agent-to-agent (A2A)](a2a.md) **Experimental**.
+Enabling MCP does not enable A2A. Configure A2A separately on the host for testing.
+
 An app's Save action changes that app, not other apps' unsaved drafts. Restart
 confirmation and the persistent pending-changes alert still apply. Native
 workers remain experimental; startup enabled is not a verified client connection.

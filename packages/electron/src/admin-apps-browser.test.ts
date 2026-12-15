@@ -250,6 +250,11 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 				.click();
 		}
 		await open('mcp-connection');
+		const badge = page.locator('#a2a-heading .card-label');
+		expect(await badge.isVisible()).toBe(true);
+		expect(await badge.innerText()).toBe('Experimental');
+		expect(await page.locator('#mcp-connection > h2').innerText()).not.toContain('Experimental');
+		expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
 		expect(await page.locator('#mcp-permissions-form').isVisible()).toBe(true);
 		await save('mcp-permissions-form');
 		expect(await page.evaluate('window.qa.calls.at(-1).name')).toBe('apps.credentials.create');
