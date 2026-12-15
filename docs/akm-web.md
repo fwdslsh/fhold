@@ -91,3 +91,70 @@ AKM drains and stops its writers during shutdown before fhold's final checkpoint
 
 See the [implementation contract](technical/akm-web-hosting-proposal.md) and
 [verification record](technical/akm-web-premerge-review.md) for qualified scope.
+
+## Experimental embedding through OpenCode RPC
+
+**Pending upstream support.** The [AKM Web proposal](technical/akm-web-embedding-request.md)
+specifies a complete browser build and a versioned operation catalog. The pinned
+`akm-web@0.10.261207` provides neither. Leave this feature off until a compatible
+release is pinned and end-to-end checks pass.
+
+A host application serves the browser build in an iframe. Its backend calls the
+private assistant through its existing OpenCode client. This integration adds no
+listener, public route or HTTP forwarding. It works independently of Admin and
+the persistent AKM Web listener.
+
+### Assistant configuration
+
+- `FH_AKM_WEB_RPC_ENABLED` defaults to `0`. Set it to `1` in the operator-managed
+  Assistant environment to request registration in the main workspace (`/work`).
+- Provide a random Web secret of 32–4096 printable non-space ASCII characters
+  in `FH_AKM_WEB_SECRET_FILE` (default `/run/secrets/akm_web_secret`). Use a
+  different value from the OpenCode password. The file is checked at registration
+  and again on each call. A missing or invalid secret blocks access.
+- If registration fails, the Assistant health log reports a degraded feature.
+  Fix the deployment and restart the Assistant. OpenCode continues serving chat.
+  Keep `FH_AKM_WEB_ENABLED` off unless a separate Web listener is also wanted.
+
+### Host contract
+
+Pin the same `akm-web` package on the website and in the Assistant. The release
+must include both hosted Web and per-mount draft isolation. Use a distinct
+mount per owner and assistant. See the [iframe example](technical/akm-web-embedding-request.md#browser-contract).
+
+The fhold extension registers one native RPC method per entry in
+`akm-web/operations` version 1. Bind the server-side OpenCode client to
+`fhold.akm.web.v1` with the same method names and an empty events object.
+Each method takes `{ credential, params }`, where `credential` is the Web secret
+and `params` is the operation's JSON object. Only the parameters and abort signal
+reach AKM. Check the returned `ok` field for domain failures, including revision
+conflicts. Native errors `denied` and `unavailable` indicate authentication
+failure and unavailable operations respectively. If the connection drops during
+a save, read the revision before retrying. The write may already have committed.
+
+This grants full AKM Web owner access, including sensitive settings and explicit
+reveals. Authorize the current user and assistant for every call. Keep both
+credentials on the server, check method names against its own catalog, and
+exclude RPC bodies and results from caches, logs and traces. Use a protected
+connection. A read can reveal a secret, so never grant access based on the
+operation's activity classification. The Web secret is readable by the Assistant account.
+It cannot isolate credentials from someone who can run code as that account.
+
+Adding an owner operation requires a matching AKM Web release and pin review.
+No fhold method list needs updating. Reads do not keep the Assistant active.
+Concurrent writes count as work until they settle. Plugin disposal stops new
+calls and waits for admitted writes within the existing process shutdown budget.
+
+### Verify a compatible build
+
+Use a disposable Assistant with synthetic credentials and the feature enabled.
+After it is healthy, run the packaged catalog and authentication smoke from the
+repository root. This uses the image's installed modules and no host ports.
+
+```sh
+docker exec -i -w /opt/fhold/tools "$container" node --input-type=module < scripts/smoke-akm-web-rpc.mjs
+```
+
+Before enabling this on a real deployment, verify all screens, revoked access,
+draft isolation, payload limits, idle polling and a shutdown during a save
+followed by checkpoint restore.
