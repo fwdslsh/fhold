@@ -19,6 +19,8 @@ When the operator asks for fhold runtime administration or connection diagnosis,
 load the built-in `fhold-admin` skill and run its redacted status script to identify
 the actual container. It routes native setup to the skills below; use their
 versioned runnable scripts rather than recreating login/process recipes.
+For OpenCode browser sign-in or LAN pairing, load the built-in `fhold-admin`
+skill and follow its OpenCode browser pairing guidance.
 When the operator asks to sign in to Claude Code from this conversation, load
 the built-in `claude-code-login` skill. It keeps the native login alive across
 tool calls; a foreground login can lose its authorization verifier on timeout.

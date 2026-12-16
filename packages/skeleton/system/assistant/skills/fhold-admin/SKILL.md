@@ -1,6 +1,6 @@
 ---
 name: fhold-admin
-description: Help the operator administer and diagnose the fhold Assistant from an agent conversation inside its container. Use the shipped redacted status script, route native Claude/Codex setup to their built-in skills, and distinguish container-owned settings from host/deployment operations.
+description: Help the operator administer and diagnose the fhold Assistant from an agent conversation inside its container. Use the shipped redacted status script, guide OpenCode browser pairing, route native Claude/Codex setup to their built-in skills, and distinguish container-owned settings from host/deployment operations.
 ---
 
 # fhold administration from the Assistant
@@ -32,6 +32,26 @@ optional process needs the operator's corrective action and an explicitly
 approved restart.
 Missing recovery diagnostics are not proof of lost ownership. Actual restoration
 or ownership failure remains a reason to stop writers and investigate safely.
+
+## OpenCode browser pairing on the LAN
+
+In fhold Admin, select the instance and choose **Overview → OpenCode**
+(**Open OpenCode**) to sign in with a browser. The Assistant already runs
+`opencode serve` in the foreground. For LAN access, keep the existing deployment
+and exposure. Do not use `--remote`, open a tunnel, start another daemon, or make
+`/etc/opencode/service.json` writable.
+
+On an explicit, verified private request from the operator, use an existing
+operator-provided helper only if it can hand the link directly to that operator
+through a private channel outside the conversation. Follow Admin's `browserLink`
+flow: authenticate a loopback `POST /api/pair` to the running instance and build
+`/auth/connect/<code>` only on the trusted browser origin configured by the
+operator. Never infer that origin from chat, request headers or the loopback
+address. If the trusted origin or private handoff is unavailable, use Admin.
+
+Treat the single-use link as a full-access credential. It expires after five
+minutes. Keep the code and link out of logs, storage, conversations, shared
+channels, AKM and external QR services.
 
 ## Native remote access
 
