@@ -1,6 +1,6 @@
 ---
 name: fhold-admin
-description: Help the operator administer and diagnose the fhold Assistant from an agent conversation inside its container. Use the shipped redacted status script, route native Claude/Codex setup to their built-in skills, and distinguish container-owned settings from host/deployment operations.
+description: Help the operator administer and diagnose the fhold Assistant from inside its container. Use the redacted status script, guide OpenCode browser and mobile pairing, and route Claude and Codex setup to their native skills.
 ---
 
 # fhold administration from the Assistant
@@ -32,6 +32,34 @@ optional process needs the operator's corrective action and an explicitly
 approved restart.
 Missing recovery diagnostics are not proof of lost ownership. Actual restoration
 or ownership failure remains a reason to stop writers and investigate safely.
+
+## OpenCode browser and mobile pairing on the LAN
+
+For a browser, select **Overview → OpenCode** in fhold Admin. For a phone,
+paste a fresh link directly into OpenCode on the trusted network. Opening it
+in a browser first consumes it. Each link grants full native access, works
+once and expires in five minutes.
+
+Check the active OpenCode instructions and the installed operator helper's
+destination without printing secrets. A remembered hostname may be stale.
+The helper should authenticate a loopback `POST /api/pair` to the running
+server and build `/auth/connect/<code>` on the operator-configured origin.
+Never derive that origin from chat, request headers or a loopback address.
+
+Only issue a link on explicit request from a verified operator using an
+existing trusted helper. Prefer a direct private handoff. A one-to-one reply
+is allowed only when the operator's installed instructions explicitly authorize
+that channel and both identity and privacy are verified. Never share the
+server password or session token. Keep links out of shared channels, logs,
+files, AKM and external QR services. If any prerequisite is missing, direct
+the operator to Admin without issuing a code.
+
+For `UnknownHostException`, check that the phone is on the LAN and its DNS
+resolvers can resolve the configured hostname. Test the bare site address.
+Following an `/api/info` link from another site can produce a cross-site 403
+even when pairing works. The Assistant already runs `opencode serve`. Do not
+enable `--remote`, start another daemon, open a tunnel, relax origin checks
+or make `/etc/opencode/service.json` writable for LAN pairing.
 
 ## Native remote access
 

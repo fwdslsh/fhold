@@ -46,6 +46,33 @@ test('update preserves operator Compose customizations instead of treating recom
 	expect(readFileSync(overlay, 'utf8')).toBe(custom);
 });
 
+test('repeated offline updates refresh Assistant guidance and preserve operator instructions and helper', async () => {
+	const { home } = await fixture();
+	const managed = [
+		'system/assistant/AGENTS.md',
+		'system/assistant/skills/fhold-admin/SKILL.md'
+	];
+	for (const path of managed) writeFileSync(join(home, path), 'prior release guidance\n');
+
+	const operatorFiles = {
+		'config/assistant/AGENTS.md': '# Instance-specific operator instructions\n',
+		'config/assistant/scripts/pair-opencode.sh': '#!/bin/sh\nexit 0\n'
+	};
+	for (const [path, content] of Object.entries(operatorFiles)) {
+		mkdirSync(dirname(join(home, path)), { recursive: true });
+		writeFileSync(join(home, path), content);
+	}
+
+	for (let pass = 0; pass < 2; pass++) {
+		const result = await updateHome({ homeDir: home, start: false });
+		expect(result.activated).toBe(false);
+		for (const path of managed)
+			expect(readFileSync(join(home, path))).toEqual(readFileSync(join(skeletonRoot(), path)));
+		for (const [path, content] of Object.entries(operatorFiles))
+			expect(readFileSync(join(home, path), 'utf8')).toBe(content);
+	}
+}, 35_000);
+
 test('updates replace release-owned policies and preserve user settings and inert old policies', async () => {
 	const { home } = await fixture();
 	const policies = {

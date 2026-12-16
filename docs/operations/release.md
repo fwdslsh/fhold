@@ -255,6 +255,17 @@ use tar 7; npm 12.2.3 still bundles tar 7.
 | GHSA-343g-5v7x-x325 / CVE-2026-140118 | Source audit and images (`tar`) | Source: none; image: 2027-02-06 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
 | GHSA-ph3c-p786-j4rp / CVE-2026-140242 | Assistant image npm bundle (`tar`) | image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
 | GHSA-mrhx-c7xc-m3w5 | Source audit (`zod`) | Source: none | [issue #63](https://github.com/fwdslsh/fhold/issues/63) |
+| GHSA-rfgr-cjwv-66j6 / CVE-2026-137201 | Source audit (`semver`) | Until both Electron packages accept a patched version | [GitHub advisory](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) |
+
+On December 15, 2026, the product owner approved a temporary source-audit
+exception for the two remaining `semver@7.7.4` copies. Both
+`electron-updater` and `electron-builder` through `app-builder-lib` require
+`~7.7.3`. The advisory affects range parsing. Admin's updater parses and
+compares individual release versions. The build tooling parses ranges from
+packaging configuration and dependency metadata. All compatible lockfile
+resolutions were updated to `5.7.3`, `6.3.2` or `7.8.6`. Release maintainers
+must re-review the exception before each release and remove it once both
+Electron dependencies resolve a patched version.
 
 ## Public release gates
 
