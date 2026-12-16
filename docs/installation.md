@@ -243,6 +243,16 @@ using an SSH-forwarded workspace. Pairing links expire after five minutes and
 work once; click Open OpenCode again if a link expires. OpenCode owns the browser
 session, which expires after 30 days or when the instance password changes.
 
+For **OpenCode on a phone**, join the trusted LAN. If the operator has set up
+a private pairing helper, request a fresh link and paste it directly into
+the app. Opening it in a browser first uses the code. Treat the link as a
+full-access credential.
+
+If the app reports `UnknownHostException`, check the phone's DNS servers and
+try the site's base address without the pairing code. A cross-site 403 from
+following an `/api/info` link in a browser can occur even on a working server.
+LAN pairing uses the running Assistant without enabling remote access.
+
 OpenCode provides trusted native access. Guardian MCP and portals are optional
 and policy-scoped; see [connections](remote-mcp.md), [Discord](portals/discord-setup.md),
 [Slack](portals/slack-setup.md) and [native remote workers](native-remote-access.md).
