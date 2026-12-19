@@ -1,0 +1,10 @@
+services:
+  assistant:
+    environment:
+      FH_FHONE_PORT: "${FH_FHONE_PORT:?}"
+    ports:
+      - name: fhone
+        target: 4174
+        published: "${FH_FHONE_PORT:?}"
+        host_ip: 127.0.0.1
+        protocol: tcp

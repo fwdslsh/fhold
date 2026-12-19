@@ -64,6 +64,7 @@ export type StackConfig = {
 	assistant: {
 		keepalive?: KeepaliveSettings;
 		web?: AkmWebSettings;
+		fhonePort?: number;
 		edition?: AssistantEdition;
 		bindAddress: string;
 		port: number;
@@ -363,6 +364,7 @@ export function parseStackConfig(value: unknown): StackConfigReadResult {
 		!hasOnlyKeys(assistant, [
 			'keepalive',
 			'web',
+			'fhonePort',
 			'edition',
 			'bindAddress',
 			'port',
@@ -382,6 +384,9 @@ export function parseStackConfig(value: unknown): StackConfigReadResult {
 	}
 
 	const assistantPort = parsePort(assistant.port);
+	const fhonePort = parsePort(assistant.fhonePort);
+	if (assistant.fhonePort !== undefined && fhonePort === null)
+		return { ok: false, error: 'assistant.fhonePort must be an integer between 1 and 65535' };
 	if (assistant.edition !== undefined && !isAssistantEdition(assistant.edition)) return { ok: false, error: 'assistant.edition must be aio, slim, claude or codex' };
 	const gatewayPort = parsePort(gateway.port);
 	if (typeof assistant.bindAddress !== 'string' || !validBindAddress(assistant.bindAddress)) {
@@ -441,6 +446,13 @@ export function parseStackConfig(value: unknown): StackConfigReadResult {
 	catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Invalid AKM Web settings.' }; }
 	if (web?.enabled && web.publish && (web.port === assistantPort || ((gateway.enabled || discord.enabled || slack.enabled) && web.port === gatewayPort)))
 		return { ok: false, error: 'AKM Web host port conflicts with another published service.' };
+	if (
+		fhonePort !== null &&
+		(fhonePort === assistantPort ||
+			((gateway.enabled || discord.enabled || slack.enabled) && fhonePort === gatewayPort) ||
+			(web?.enabled && web.publish && fhonePort === web.port))
+	)
+		return { ok: false, error: 'fhone host port conflicts with another published service.' };
 	try { recovery = parseRecoverySettings(root.recovery, deployment.projectName); }
 	catch (error) { return { ok: false, error: error instanceof Error ? error.message : 'Invalid recovery settings.' }; }
 	const config: StackConfig = {
@@ -458,6 +470,7 @@ export function parseStackConfig(value: unknown): StackConfigReadResult {
 		assistant: {
 			...(keepalive ? { keepalive } : {}),
 			...(web ? { web } : {}),
+			...(fhonePort === null ? {} : { fhonePort }),
 			...(assistant.edition === undefined ? {} : { edition: assistant.edition as AssistantEdition }),
 			bindAddress: assistant.bindAddress,
 			port: assistantPort,
@@ -549,6 +562,7 @@ export function stackConfigEnv(config: StackConfig): Record<string, string> {
 		FH_ENABLED_ADDONS: [...new Set(addons)].join(','),
 		FH_ASSISTANT_BIND_ADDRESS: config.assistant.bindAddress,
 		FH_ASSISTANT_PORT: String(config.assistant.port),
+		FH_FHONE_PORT: String(config.assistant.fhonePort ?? ''),
 		FH_TIMEZONE: config.assistant.timezone,
 		FH_CODEX_REMOTE: config.assistant.codexRemote ? '1' : '0',
 		FH_CODEX_SANDBOX: config.assistant.codexSandbox,

@@ -47,12 +47,14 @@ export async function updateHome(options: { homeDir?: string; start: boolean; pu
 			const candidateCompose = join(staging, 'stack.compose.yml');
 			const candidateEnv = join(staging, 'stack.env');
 			writeFileAtomic(candidateCompose, readSeedFile('system/stack/stack.compose.yml'));
+			const fhone = candidateConfig.assistant.fhonePort ? [join(staging, 'fhone.compose.yml')] : [];
+			for (const file of fhone) writeFileAtomic(file, readSeedFile('system/stack/fhone.compose.yml'));
 			writeFileAtomic(candidateEnv, mergeEnvContent(readFileSync(stackEnvFile(state.homeDir), 'utf8'), {
 				...stackConfigEnv(candidateConfig),
 				FH_OPENCODE_PREFERENCES_FILE: nativePreferencesFile(state.homeDir)
 			}));
 			const existing = buildComposeOptions(state);
-			const candidate = { ...existing, files: [candidateCompose, ...(existsSync(customComposeFile(state.homeDir)) ? [customComposeFile(state.homeDir)] : [])], envFiles: [candidateEnv] };
+			const candidate = { ...existing, files: [candidateCompose, ...fhone, ...(existsSync(customComposeFile(state.homeDir)) ? [customComposeFile(state.homeDir)] : [])], envFiles: [candidateEnv] };
 			// Compose config is a local CLI operation and does not contact the daemon.
 			const resolved = await composeConfigJson(candidate);
 			if (!resolved.ok) throw new Error(`Candidate Compose configuration failed: ${resolved.stderr}`);
