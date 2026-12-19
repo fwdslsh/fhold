@@ -80,6 +80,26 @@ function fixture(kind: 'local-docker' | 'ssh-docker') {
 }
 
 for (const kind of ['local-docker', 'ssh-docker'] as const) {
+	test(`${kind}: stages, applies and disables the selected assistant's fhone gateway`, async () => {
+		const f = fixture(kind);
+		expect((await invokeOperation(f.operations.inspect, undefined)).environment.FH_FHONE_PORT).toBe('off');
+		await expect(invokeOperation(f.operations.prepare, {
+			environment: { FH_FHONE_PORT: '65536' }
+		})).rejects.toThrow('assistant.fhonePort');
+		await expect(invokeOperation(f.operations.prepare, {
+			environment: { FH_FHONE_PORT: String(f.config().assistant.port) }
+		})).rejects.toThrow('conflicts with another published service');
+		const staged = await invokeOperation(f.operations.prepare, {
+			environment: { FH_FHONE_PORT: '4175' }
+		});
+		expect(staged.pending?.environment?.FH_FHONE_PORT).toBe('4175');
+		expect(f.config().assistant.fhonePort).toBeUndefined();
+		await invokeOperation(f.operations.apply, undefined, { confirmed: true });
+		expect(f.config().assistant.fhonePort).toBe(4175);
+		await invokeOperation(f.operations.prepare, { environment: { FH_FHONE_PORT: 'off' } });
+		await invokeOperation(f.operations.apply, undefined, { confirmed: true });
+		expect(f.config().assistant.fhonePort).toBeUndefined();
+	});
 	test(`${kind}: reverting keep-alive pending values preserves another editor's draft and leaves the runtime alone`, async () => {
 		const f = fixture(kind);
 		f.config().assistant.keepalive = {

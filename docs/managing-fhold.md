@@ -131,6 +131,34 @@ you rely on them. Plugin skills and MCP servers remain available. See
 [managed harness configuration](managed-harness-configuration.md) for native
 file paths and examples. Native remote workers remain experimental.
 
+### Enable the fhone voice gateway
+
+In Admin, select a Docker or SSH-Docker Assistant and open **System → Remote
+workers**. Enter an unused **fhone voice gateway host port**, such as 4174, save
+the change and start or restart the Assistant. This requires an Assistant image
+that includes fhone. The gateway is available at the Docker host's loopback
+address. An SSH host can forward the same port to your workstation.
+
+```sh
+ssh -o ExitOnForwardFailure=yes -N -L 127.0.0.1:4174:127.0.0.1:4174 user@docker-host
+```
+
+On the Docker host, run `docker ps` to identify the selected instance's
+Assistant container. Run `docker exec ASSISTANT_CONTAINER fhold-fhone-pair` in
+your private terminal to get a one-time pairing link. Open its `pairUrl` in a
+browser on your workstation, or enter its gateway URL and code in the fhone
+desktop app. It expires after five minutes. Pair only devices you trust with
+access to this Assistant, and keep the link and code private.
+
+The gateway connects to its own Assistant using the existing OpenCode secret.
+In fhone **Settings → Audio**, add your speech-to-text and text-to-speech
+services and select them for your voice profile. The initial demo provider exists
+for setup and does not provide real transcription or speech.
+
+Clear the host port and restart to disable the listener. The Assistant retains
+its pairing and speech settings in its persistent data directory. The gateway
+runs in a dedicated OpenCode location that stays loaded while enabled.
+
 ### Edit harness settings
 
 fhold owns the native system defaults under `system/assistant`, `system/codex`
