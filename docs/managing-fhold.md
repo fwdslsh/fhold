@@ -139,9 +139,9 @@ the change and start or restart the Assistant. This requires an Assistant image
 that includes fhone. The gateway is available at the Docker host's loopback
 address. An SSH host can forward the same port to your workstation.
 
-Fhone’s desktop setup can also enable the gateway on a running local Assistant
-when the matching fHold CLI is installed. Choose the Assistant and confirm the
-restart. Fhold picks a free loopback port and fhone pairs after the gateway starts.
+You can also enable the gateway from fhone’s desktop setup when the matching
+fhold CLI is installed. Choose the Assistant and confirm the restart. The CLI
+picks a free loopback port and fhone pairs after the gateway starts.
 
 ```sh
 ssh -o ExitOnForwardFailure=yes -N -L 127.0.0.1:4174:127.0.0.1:4174 user@docker-host
