@@ -2,6 +2,12 @@
 
 ## 0.4.1213 — Voice conversations with fhone
 
+- Both Assistant editions include stable AKM CLI and Web 0.10.261210 and
+  the OpenCode plugin 0.10.261217. AIO includes matching Claude Code and Codex
+  plugins. This AKM release improves task template and schedule handling and
+  migrates retired learning settings while preserving their effective behavior.
+  Hosted Web users should update their website to `akm-web@0.10.261210`.
+  [AKM release](https://github.com/itlackey/akm/releases/tag/v0.10.261210)
 - Docker and SSH-Docker Assistants can host the fhone voice gateway inside
   OpenCode. Enable it in fhold Admin under **System → Remote workers**, or
   select the local Assistant during fhone desktop setup and confirm its restart.

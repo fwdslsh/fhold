@@ -8,12 +8,12 @@
 		"zod": "4.6.7",
 		"@azure/storage-blob": "12.34.0",
 		"@azure/identity": "4.14.1",
-		"akm-opencode-v2": "0.10.261215",
+		"akm-opencode-v2": "0.10.261217",
 		"@opencode/cli": "2.2.6",
 		"@opencode/client": "2.2.6",
 		"@opencode/plugin": "2.2.6",
-		"akm-cli": "0.10.261208",
-		"akm-web": "0.10.261208",
+		"akm-cli": "0.10.261210",
+		"akm-web": "0.10.261210",
 		"playwright": "1.65.2"
 	}
 }
