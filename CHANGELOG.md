@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.4.1213 — Voice conversations with fhone
+
+- Docker and SSH-Docker Assistants can host the fhone voice gateway inside
+  OpenCode. Enable it in fhold Admin under **System → Remote workers**, or
+  select the local Assistant during fhone desktop setup and confirm its restart.
+  The gateway binds to the Docker host's loopback address and uses one-time
+  device pairing. It is off by default. Configure speech services in fhone to
+  start talking. [Setup guide](https://github.com/fwdslsh/fhold/blob/0.4.1213/docs/managing-fhold.md#enable-the-fhone-voice-gateway)
+- The bundled fhone 0.0.1-beta.1 supports hands-free profile switching by name
+  and queues replies across OpenCode conversations. Playback waits when you
+  speak during the pause. The web client also has redesigned profile, audio,
+  OpenCode and device settings.
+  [fhone beta release](https://github.com/fwdslsh/fhone/releases/tag/v0.0.1-beta.1)
+- OpenCode's private LAN pairing instructions now cover browsers and phones,
+  including DNS troubleshooting. Updates refresh the managed instructions and
+  preserve operator instructions and pairing helpers.
+  [Installation guide](https://github.com/fwdslsh/fhold/blob/0.4.1213/docs/installation.md)
+- Update compatible `semver` dependencies, including the version used by
+  Portal's Slack authentication dependencies. Two Electron dependencies still
+  constrain `semver` to the 7.7 series and retain the documented audit exception.
+
+Includes Assistant AIO, Assistant Slim and Portal images plus Linux x64 and arm64
+CLI and Admin downloads. Guardian remains at 0.4.1210 and the Claude Desktop
+extension remains at 0.4.1208.
+
 ## 0.4.1212 — Stable AKM Web and plugin update
 
 - Both Assistant editions include AKM CLI and Web 0.10.261208 and the
