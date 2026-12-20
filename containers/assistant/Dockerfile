@@ -16,7 +16,7 @@ RUN CGO_ENABLED=0 GOTOOLCHAIN=local go install \
 FROM oven/bun:1.4.5 AS bun-runtime
 
 FROM bun-runtime AS fhone-plugin
-ADD --checksum=sha256:56980c6b19cbfa2957b80f7b3a4c0bbe9dfa2d98cb4843015778882e6621c7b6 https://github.com/fwdslsh/fhone/releases/download/v0.0.1-alpha.1/fhone-opencode-plugin-0.0.1-alpha.1.tgz /tmp/fhone.tgz
+ADD --checksum=sha256:b5f66cd0a73324ce0287b0c4e898d29a248896209c60544ccea8f6e9427938a1 https://github.com/fwdslsh/fhone/releases/download/v0.0.1-beta.1/fhone-opencode-plugin-0.0.1-beta.1.tgz /tmp/fhone.tgz
 RUN mkdir -p /fhone \
     && tar --extract --gzip --file=/tmp/fhone.tgz --strip-components=1 --directory=/fhone \
     && chmod -R a+rX,a-w /fhone
