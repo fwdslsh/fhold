@@ -6,7 +6,7 @@
   "dependencies": {
     "@opencode/plugin": "2.2.6",
     "effect": "4.1.0",
-    "akm-opencode-v2": "0.10.261215",
-    "akm-web": "0.10.261208"
+    "akm-opencode-v2": "0.10.261217",
+    "akm-web": "0.10.261210"
   }
 }
