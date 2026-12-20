@@ -35,7 +35,7 @@ const editorKeys = {
 	'keepalive-edit-form': keepaliveKeys,
 	'deployment-edit-form': [],
 	'scheduling-edit-form': ['FH_TIMEZONE', 'FH_SCHEDULER_ENABLED'],
-	'workers-edit-form': ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE']
+	'workers-edit-form': ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE', 'FH_FHONE_PORT']
 };
 
 // Show native values without interpreting an unreported/custom value as a default.
@@ -208,6 +208,13 @@ function renderDeploymentSettings(settings) {
 	byId('deployment-current').textContent = settings.pending
 		? 'Saved changes are not active yet.'
 		: '';
+	const fhonePort = pending.FH_FHONE_PORT ?? settings.environment.FH_FHONE_PORT;
+	byId('deployment-fhone-field').hidden = !fhonePort;
+	byId('deployment-fhone').value = fhonePort === 'off' ? '' : (fhonePort ?? '');
+	const activeFhonePort = Number(settings.environment.FH_FHONE_PORT);
+	const fhoneLink = byId('deployment-fhone-link');
+	fhoneLink.hidden = !activeFhonePort;
+	fhoneLink.href = activeFhonePort ? `http://127.0.0.1:${activeFhonePort}/` : 'about:blank';
 	byId('deployment-current').hidden = !settings.pending;
 	byId('discard-deployment').disabled =
 		!settings.pending || !instanceCapability('host.deployment.discard').supported;
@@ -406,7 +413,9 @@ export function bindConfigurationEvents() {
 			const deployment = formId === 'deployment-edit-form';
 			const scheduling = formId === 'scheduling-edit-form';
 			const ownedEnvironment = editorKeys[formId].filter(
-				(key) => !state.deploymentSettings.unavailable?.[key]
+				(key) =>
+					!state.deploymentSettings.unavailable?.[key] &&
+					(key !== 'FH_FHONE_PORT' || Object.hasOwn(state.deploymentSettings.environment, key))
 			);
 			const patch = {
 				reset: {
@@ -435,6 +444,11 @@ export function bindConfigurationEvents() {
 				patch.container = byId('deployment-container').value;
 			}
 			const environment = {};
+			if (ownedEnvironment.includes('FH_FHONE_PORT')) {
+				const port = byId('deployment-fhone').value || 'off';
+				if (port !== state.deploymentSettings.environment.FH_FHONE_PORT)
+					environment.FH_FHONE_PORT = port;
+			}
 			for (const key of keepalive ? ['MODE', 'AUTH'] : []) {
 				const field = byId(`deployment-keepalive-${key.toLowerCase()}`);
 				if (!field.disabled && field.value) {

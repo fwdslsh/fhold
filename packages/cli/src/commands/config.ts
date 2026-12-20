@@ -1,6 +1,10 @@
 import { defineCommand } from 'citty';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
+	chooseFhonePort,
+	createFholdState,
 	parseStackConfig,
 	isAssistantEdition,
 	mutateStack,
@@ -10,8 +14,10 @@ import {
 	readOAuthConfig,
 	readStackConfig,
 	requireInstall,
+	runDocker,
 	stackConfigFile,
 	writeOAuthConfig,
+	withDockerMachineOutput,
 	type OAuthAlgorithm,
 	type OAuthConfig,
 	type StackConfig
@@ -264,7 +270,47 @@ const web = (homeDir: string) => defineCommand({
 	}
 });
 
+const fhone = (homeDir: string) => defineCommand({
+	meta: { name: 'fhone', description: 'Inspect or enable the existing Assistant’s fhone gateway' },
+	args: {
+		enable: { type: 'boolean', description: 'Enable the local fhone gateway' },
+		confirm: { type: 'boolean', description: 'Confirm restarting this instance' },
+		container: { type: 'string', description: 'Full ID of the running Assistant selected for the restart' }
+	},
+	async run({ args }) {
+		const { config, baseline } = current(homeDir);
+		const { stackDir } = createFholdState(homeDir);
+		if (!existsSync(join(stackDir, 'fhone.compose.yml')))
+			throw new Error('Update this fhold installation to a release that includes the fhone gateway.');
+		if (args.enable) {
+			if (!args.confirm) throw new Error('Confirm restarting this fhold instance to enable fhone.');
+			const id = args.container;
+			if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new Error('Provide the full ID of the running Assistant.');
+			const format = '[{{json .State.Running}},{{json .Config.Labels}},{{json (index .NetworkSettings.Ports "4174/tcp")}}]';
+			const result = await runDocker(['inspect', '--type', 'container', '--format', format, id], { timeoutMs: 5_000 });
+			if (!result.ok) throw new Error('The selected Assistant is unavailable. Find it again before enabling fhone.');
+			const [running, labels, ports] = JSON.parse(result.stdout) as [
+				boolean,
+				Record<string, string> | null,
+				{ HostIp: string; HostPort: string }[] | null
+			];
+			if (!running || labels?.['com.docker.compose.service'] !== 'assistant' ||
+				labels['com.docker.compose.project.working_dir'] !== stackDir ||
+				labels['com.docker.compose.project'] !== config.deployment.projectName ||
+				labels['org.opencontainers.image.source'] !== 'https://github.com/fwdslsh/fhold')
+				throw new Error('The running container does not belong to the selected fhold instance.');
+			if (!ports?.some(port => port.HostIp === '127.0.0.1' && port.HostPort === String(config.assistant.fhonePort))) {
+				const supported = await runDocker(['exec', id, 'test', '-x', '/usr/local/bin/fhold-fhone-pair'], { timeoutMs: 5_000 });
+				if (!supported.ok) throw new Error('Update the Assistant image to one that includes fhone before enabling it.');
+				config.assistant.fhonePort = await chooseFhonePort(config);
+				await withDockerMachineOutput(() => save(homeDir, config, true, baseline));
+			}
+		}
+		console.log(JSON.stringify({ port: config.assistant.fhonePort ?? null }));
+	}
+});
+
 export default (homeDir: string) => defineCommand({
 	meta: { name: 'config', description: 'Inspect or change the stack intent' },
-	subCommands: { show: show(homeDir), path: path(homeDir), assistant: assistant(homeDir), oauth: oauth(homeDir), web: web(homeDir) }
+	subCommands: { show: show(homeDir), path: path(homeDir), assistant: assistant(homeDir), oauth: oauth(homeDir), web: web(homeDir), fhone: fhone(homeDir) }
 });

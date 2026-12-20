@@ -3951,7 +3951,8 @@ describe('Admin renderer behavior', () => {
 				environment: {
 					FH_TIMEZONE: 'America/Chicago',
 					FH_CLAUDE_REMOTE: '1',
-					FH_CODEX_REMOTE: '1'
+					FH_CODEX_REMOTE: '1',
+					...(kind === 'azure-container-apps' ? {} : { FH_FHONE_PORT: 'off' })
 				},
 				...(kind === 'azure-container-apps'
 					? { availability: 'always' }
@@ -4024,10 +4025,16 @@ describe('Admin renderer behavior', () => {
 			]);
 			calls.length = 0;
 			control('deployment-claude').value = '0';
+			const supportsFhone = kind !== 'azure-container-apps';
+			expect(control('deployment-fhone-field').hidden).toBe(!supportsFhone);
+			control('deployment-fhone').value = '4175';
 			await control('workers-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 			expect(calls[0]).toEqual({
-				reset: { fields: [], environment: ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE'] },
-				environment: { FH_CLAUDE_REMOTE: '0' }
+				reset: {
+					fields: [],
+					environment: ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE', ...(supportsFhone ? ['FH_FHONE_PORT'] : [])]
+				},
+				environment: { FH_CLAUDE_REMOTE: '0', ...(supportsFhone ? { FH_FHONE_PORT: '4175' } : {}) }
 			});
 			expect(control('runtime-pending-note').hidden).toBe(false);
 		});

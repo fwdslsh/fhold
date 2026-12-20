@@ -152,7 +152,8 @@ export {
 	assertProjectOwnership,
 	parseComposePsRows,
 	runDocker,
-	runComposeStreaming
+	runComposeStreaming,
+	withDockerMachineOutput
 } from './control-plane/docker.js';
 export { auditCompose } from './control-plane/secret-audit.js';
 export {
@@ -177,5 +178,6 @@ export {
 	type CodexRecallReview
 } from './control-plane/codex-recall.js';
 export { requireRestart, restartStatus } from './control-plane/restart-status.js';
+export { chooseFhonePort } from './control-plane/install-ports.js';
 
 export { deactivateComposeCommand } from './control-plane/activation.js';

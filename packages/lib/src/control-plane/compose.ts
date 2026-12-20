@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 import { buildComposeArgs, type ComposeOptions } from './docker.js';
 import {
@@ -19,10 +20,11 @@ export function buildComposeOptions(state: FholdState): ComposeOptions {
 	const config = readStackConfig(state.homeDir);
 	if (!config.ok) throw Error(config.error);
 	const web = config.config.assistant.web?.enabled ? [akmWebComposeFile(state.homeDir)] : [];
+	const fhone = config.config.assistant.fhonePort ? [join(dirname(managed), 'fhone.compose.yml')] : [];
 	if (web.some((file) => !existsSync(file))) throw Error('AKM Web deployment settings need to be saved before starting.');
 	return {
 		projectDirectory: state.stackDir,
-		files: [managed, ...web, ...(existsSync(custom) ? [custom] : [])],
+		files: [managed, ...web, ...fhone, ...(existsSync(custom) ? [custom] : [])],
 		envFiles: [stackEnvFile(state.homeDir)],
 		profiles: enabledAddons(state.homeDir)
 	};

@@ -591,6 +591,44 @@ case "${FH_AKM_WEB_ENABLED:-0}" in
     ;;
   *) mark_degraded akm-web 'FH_AKM_WEB_ENABLED must be 0 or 1; the optional web listener is disabled.' ;;
 esac
+fhone_location="$RUNTIME_DIR/fhone"
+if [ -n "${FH_FHONE_PORT:-}" ]; then
+  # Keep only the gateway location loaded. Ordinary workspaces still use their
+  # native idle settings, and the gateway delegates work in /work.
+  if ! (
+    umask 077
+    fhone_config_path="$RUNTIME_DIR/fhone.json"
+    mkdir -p "$fhone_location" &&
+    jq -n --arg endpoint "http://127.0.0.1:$OPENCODE_PORT" '
+      {
+        voice: { default: "demo", providers: { demo: { type: "mock" } } },
+        agents: { assistant: {
+          type: "opencode", url: $endpoint, password: "${OPENCODE_SERVER_PASSWORD}"
+        } },
+        projects: { default: { adapter: "assistant", directory: "/work" } }
+      }
+    ' >"$fhone_config_path" &&
+    jq -n --arg origin "http://127.0.0.1:$FH_FHONE_PORT" \
+      --arg configPath "$fhone_config_path" '
+      {
+        plugins: [{
+          package: "/opt/fhold/fhone",
+          options: {
+            hostname: "0.0.0.0", port: 4174, publicOrigin: $origin, configPath: $configPath,
+            dataDir: "/home/fhold/.local/share/fhone"
+          }
+        }],
+        experimental: { location_idle_timeout: false }
+      }
+    ' >"$fhone_location/opencode.json"
+  ); then
+    mark_degraded fhone 'The private fhone configuration could not be prepared.'
+    fhone_location=
+  fi
+else
+  fhone_location=
+fi
+
 (
   # Remove export attributes rather than mutating shell variables (including
   # readonly environment imports); exec receives only the resulting environment.
@@ -624,7 +662,7 @@ for tool in codex claude; do
   esac
 done
 
-if [ -n "$recovery_pid" ] || [ "$KEEPALIVE_ENABLED" = 1 ]; then
+if [ -n "$recovery_pid" ] || [ "$KEEPALIVE_ENABLED" = 1 ] || [ -n "$fhone_location" ]; then
   # Do not snapshot SQLite while the native server is opening/migrating it.
   # Ownership renewal is already running; this gates only periodic captures,
   # not the server or optional workers. Shutdown stops this waiter as well.
@@ -636,6 +674,15 @@ if [ -n "$recovery_pid" ] || [ "$KEEPALIVE_ENABLED" = 1 ]; then
     done
     if [ -n "$recovery_pid" ]; then
       printf 'ready\n' >"$RUNTIME_DIR/recovery-writers-started"
+    fi
+    if [ -n "$fhone_location" ]; then
+      curl --max-time 30 -sf --get \
+        --data-urlencode "location[directory]=$fhone_location" -u "opencode:$OPENCODE_SERVER_PASSWORD" \
+        "http://127.0.0.1:$OPENCODE_PORT/api/plugin" >/dev/null || true
+      if ! curl --retry 8 --retry-delay 1 --retry-connrefused --max-time 2 -sf \
+        "http://127.0.0.1:4174/readyz" >/dev/null; then
+        mark_degraded fhone 'The fhone gateway did not become ready. Check the Assistant logs.'
+      fi
     fi
     # OpenCode 2 loads location plugins lazily. Initialize the ordinary default
     # workspace once so an unused native worker can establish whole-instance

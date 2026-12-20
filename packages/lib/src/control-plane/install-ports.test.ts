@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { installHome } from './install.js';
-import { chooseInstallPorts, publishedTcpPorts } from './install-ports.js';
+import { chooseFhonePort, chooseInstallPorts, publishedTcpPorts } from './install-ports.js';
 import { defaultStackConfig } from './stack-config.js';
 
 const sockets: Server[] = [];
@@ -94,4 +94,17 @@ describe.skipIf(process.env.FH_SOCKET_TESTS !== '1')('fresh installation port se
 		);
 		expect(existsSync(homeDir)).toBe(false);
 	});
+});
+
+it.skipIf(process.env.FH_SOCKET_TESTS !== '1')('finds a free fhone port without changing the existing Assistant or Guardian ports', async () => {
+	const occupied = await reserve();
+	const config = defaultStackConfig();
+	config.assistant.fhonePort = occupied;
+	const before = structuredClone(config);
+	const selected = await chooseFhonePort(config);
+	expect(selected).not.toBe(occupied);
+	expect(selected).not.toBe(config.assistant.port);
+	expect(selected).not.toBe(config.gateway.port);
+	expect(config).toEqual(before);
+	await reserve(selected);
 });

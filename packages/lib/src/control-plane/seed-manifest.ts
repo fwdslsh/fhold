@@ -35,6 +35,7 @@ export const RETIRED_MANAGED_FILES: Readonly<Record<string, readonly string[]>> 
 
 export const MANAGED_FILES = [
 	'system/stack/stack.compose.yml',
+	'system/stack/fhone.compose.yml',
 	'system/assistant/.gitignore',
 	'system/codex/config.toml',
 	'system/assistant/AGENTS.md',

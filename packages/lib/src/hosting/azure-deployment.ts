@@ -79,6 +79,8 @@ export function azureDeploymentPatch(
 ): Record<string, unknown> {
 	const patch = parseDeploymentPatch(input),
 		properties = azureObject(document.properties);
+	if (Object.hasOwn(patch.environment ?? {}, 'FH_FHONE_PORT'))
+		throw new Error('The fhone gateway is available on Docker and SSH-Docker instances.');
 	const template = structuredClone(azureObject(properties.template));
 	const target = { properties: { template } };
 	// Image/resource selection does not retarget Assistant preferences to a sidecar.
@@ -222,7 +224,7 @@ export function azureDeploymentOperations(
 			environment = Object.fromEntries(
 				Object.entries(azureEnvironment(selectedAzureContainer(document)))
 					.map(([key, value]) => [key === 'TZ' ? 'FH_TIMEZONE' : key, value])
-					.filter(([key]) => DEPLOYMENT_ENVIRONMENT.has(key!))
+					.filter(([key]) => key !== 'FH_FHONE_PORT' && DEPLOYMENT_ENVIRONMENT.has(key!))
 			);
 		} catch {
 			unavailable = Object.fromEntries(
@@ -425,6 +427,8 @@ export function azureDeploymentOperations(
 		inspect: supportedOperation(inspect),
 		prepare: supportedOperation(async (input) => {
 			const patch = parseDeploymentPatch(input);
+			if (Object.hasOwn(patch.environment ?? {}, 'FH_FHONE_PORT'))
+				throw new Error('The fhone gateway is available on Docker and SSH-Docker instances.');
 			const saved = store.deployment(ref);
 			if (
 				saved.operation &&

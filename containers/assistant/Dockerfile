@@ -13,7 +13,15 @@ RUN CGO_ENABLED=0 GOTOOLCHAIN=local go install \
     -ldflags="-X main.Version=${SUPERCRONIC_VERSION}" \
     "github.com/aptible/supercronic@${SUPERCRONIC_VERSION}"
 
-FROM oven/bun:1.4.5 AS manifests
+FROM oven/bun:1.4.5 AS bun-runtime
+
+FROM bun-runtime AS fhone-plugin
+ADD --checksum=sha256:56980c6b19cbfa2957b80f7b3a4c0bbe9dfa2d98cb4843015778882e6621c7b6 https://github.com/fwdslsh/fhone/releases/download/v0.0.1-alpha.1/fhone-opencode-plugin-0.0.1-alpha.1.tgz /tmp/fhone.tgz
+RUN mkdir -p /fhone \
+    && tar --extract --gzip --file=/tmp/fhone.tgz --strip-components=1 --directory=/fhone \
+    && chmod -R a+rX,a-w /fhone
+
+FROM bun-runtime AS manifests
 ARG TARGETARCH
 WORKDIR /repo
 COPY package.json bun.lock ./
@@ -189,6 +197,8 @@ COPY plugins/fhold /opt/fhold/tools/plugins/fhold
 COPY --from=tools /fhold-bundle /fhold-bundle
 COPY --from=tools /native-defaults /native-defaults
 COPY --from=tools /akm-cache /assistant-defaults/akm-cache
+COPY --from=fhone-plugin /fhone /opt/fhold/fhone
+COPY --chmod=755 containers/assistant/fhold-fhone-pair.sh /usr/local/bin/fhold-fhone-pair
 # Native system configuration exists before the non-root entrypoint starts.
 COPY --from=tools /assistant-defaults/system/assistant/ /etc/opencode/
 COPY --from=tools /assistant-defaults/system/codex/ /etc/codex/

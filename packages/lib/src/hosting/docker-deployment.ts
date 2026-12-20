@@ -51,6 +51,15 @@ function changedConfig(base: StackConfig, input: DeploymentPatch): StackConfig {
 		config.deployment.images[name] = patch.image.slice(prefix.length);
 	}
 	for (const [key, value] of Object.entries(patch.environment || {})) {
+		if (key === 'FH_FHONE_PORT') {
+			if (value === 'off') delete config.assistant.fhonePort;
+			else {
+				if (!value || !/^\d{1,5}$/.test(value))
+					throw new Error('Enter a fhone host port between 1 and 65535, or choose Off.');
+				config.assistant.fhonePort = Number(value);
+			}
+			continue;
+		}
 		if (Object.hasOwn(KEEPALIVE_FIELDS, key)) {
 			const field = KEEPALIVE_FIELDS[key as keyof typeof KEEPALIVE_FIELDS];
 			config.assistant.keepalive = parseKeepaliveSettings({
@@ -101,6 +110,7 @@ export function dockerDeploymentOperations(
 				FH_TIMEZONE: config.assistant.timezone,
 				FH_CLAUDE_REMOTE: config.assistant.claudeRemote ? '1' : '0',
 				FH_CODEX_REMOTE: config.assistant.codexRemote ? '1' : '0',
+				FH_FHONE_PORT: String(config.assistant.fhonePort ?? 'off'),
 				FH_CODEX_SANDBOX: config.assistant.codexSandbox
 			},
 			unavailable: {
