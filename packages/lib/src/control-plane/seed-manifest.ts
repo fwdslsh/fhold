@@ -37,6 +37,7 @@ export const MANAGED_FILES = [
 	'system/stack/stack.compose.yml',
 	'system/stack/fhone.compose.yml',
 	'system/assistant/.gitignore',
+	'system/assistant/opencode.jsonc',
 	'system/codex/config.toml',
 	'system/assistant/AGENTS.md',
 	'system/assistant/agents/remote.md',

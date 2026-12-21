@@ -281,10 +281,12 @@ function policyPermissions(agent: string): PermissionRuleset {
 		{ action: 'read', resource: '*.env', effect: 'deny' },
 		{ action: 'read', resource: '*.env.*', effect: 'deny' },
 		{ action: 'read', resource: '*.env.example', effect: 'allow' },
-		...['/stash/secrets/*', '/stash/env/*'].flatMap((resource) => [
-			{ action: 'read', resource, effect: 'deny' as const },
-			{ action: 'external_directory', resource, effect: 'deny' as const }
-		])
+		// Native reads use workspace-relative paths or absolute external paths.
+		...['env/*', '*/env/*', 'secrets/*', '*/secrets/*'].map((resource) => ({
+			action: 'read', resource, effect: 'deny' as const
+		})),
+		{ action: 'external_directory', resource: '/stash/secrets/*', effect: 'deny' },
+		{ action: 'external_directory', resource: '/stash/env/*', effect: 'deny' }
 	];
 }
 
