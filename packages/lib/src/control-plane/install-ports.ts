@@ -30,14 +30,13 @@ function close(server: Server): Promise<void> {
 	return new Promise((resolve) => server.close(() => resolve()));
 }
 
-export async function chooseFhonePort(config: StackConfig): Promise<number> {
+export async function chooseFhonePort(config: StackConfig, preferred = config.assistant.fhonePort ?? 4174): Promise<number> {
 	const docker = await runDocker(['ps', '--format', '{{.Ports}}'], { timeoutMs: 5_000 });
 	if (!docker.ok) throw new Error('Could not check the ports used by Docker.');
 	const used = publishedTcpPorts(docker.stdout);
 	used.add(config.assistant.port);
 	used.add(config.gateway.port);
 	if (config.assistant.web?.publish) used.add(config.assistant.web.port);
-	const preferred = config.assistant.fhonePort ?? 4174;
 	for (let attempt = 0; attempt < 16; attempt++) {
 		try {
 			const socket = await listen('127.0.0.1', attempt === 0 && !used.has(preferred) ? preferred : 0);

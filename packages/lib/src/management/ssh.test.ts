@@ -18,6 +18,49 @@ const connection = {
 	port: 2222,
 	roots: []
 };
+test.skipIf(process.env.FH_SOCKET_TESTS !== '1' || process.platform === 'win32')(
+	'fhone pairs through an acknowledged same-port SSH forward and closes it when disabled',
+	async () => {
+		let forward = '';
+		let closed = false;
+		const native = ((_binary: string, args: string[]) => {
+			if (args.includes('-M')) {
+				const child = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'pipe' });
+				child.on('close', () => { closed = true; });
+				return child;
+			}
+			return spawn(process.execPath, ['-e', `
+				let port;
+				require('node:readline').createInterface({input: process.stdin}).on('line', line => {
+					const { id, operation, input } = JSON.parse(line);
+					const value = operation === 'apps.fhone.choosePort' ? (port = input)
+						: operation === 'apps.fhone.pair' ? {port, code:'123456ABCD', expires:Date.now()+300000}
+						: {config:{assistant:{}},services:[]};
+					console.log(JSON.stringify({id,ok:true,value}));
+				});`], { stdio: 'pipe' });
+		}) as typeof spawn;
+		const api = new SshInstanceManagement(connection, '/synthetic/home', {
+			spawn: native,
+			helper: async () => 'fixture',
+			run: async (_binary, args) => {
+				if (args.includes('forward')) forward = args[args.indexOf('-L') + 1];
+				return 'ready';
+			}
+		});
+		try {
+			const port = await api.call('apps.fhone.choosePort');
+			expect(port).toBeGreaterThan(1023);
+			expect(forward).toBe('');
+			await api.call('apps.fhone.pair');
+			expect(forward).toBe(`127.0.0.1:${port}:127.0.0.1:${port}`);
+			await api.call('snapshot');
+			expect(closed).toBe(true);
+		} finally {
+			await api.close();
+		}
+	}
+);
+
 test('full SSH export reports receiving-computer paths and retains the complete transferred manifest', async () => {
 	const root = mkdtempSync(join(tmpdir(), 'fhold-ssh-summary-'));
 	const source = join(root, 'source');

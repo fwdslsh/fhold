@@ -279,6 +279,10 @@ export type PortalTokenRequest = {
 	appToken?: string;
 };
 export type AppOperations = {
+	fhone: {
+		choosePort: Operation<void, number>;
+		pair: Operation<void, { port: number; code: string; expires: number }>;
+	};
 	credentials: {
 		create: Operation<CredentialCreateRequest, void>;
 		updatePolicy: Operation<CredentialPolicyRequest, void>;

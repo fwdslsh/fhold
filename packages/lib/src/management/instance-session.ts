@@ -156,6 +156,10 @@ export function composeInstanceSession(bindings: InstanceSessionBindings): Compo
 		modelInventory: bindings.agent?.modelInventory ?? unsupportedOperation(agentUnavailable)
 	};
 	const apps: AppOperations = bindings.apps ?? {
+		fhone: {
+			choosePort: unsupportedOperation('The fhone gateway requires a Docker host.'),
+			pair: unsupportedOperation('The fhone gateway requires a Docker host.')
+		},
 		credentials: {
 			create: unsupportedOperation('Credential management is not configured for this instance.'),
 			updatePolicy: unsupportedOperation(
@@ -347,6 +351,10 @@ export function rpcManagementBindings(
 	return {
 		agent,
 		apps: {
+			fhone: {
+				choosePort: supportedOperation((_input, context) => manager.call('apps.fhone.choosePort', undefined, context)),
+				pair: operation('apps.fhone.pair')
+			},
 			credentials: {
 				create: operation('apps.credentials.create'),
 				updatePolicy: operation('apps.credentials.updatePolicy'),

@@ -133,33 +133,43 @@ file paths and examples. Native remote workers remain experimental.
 
 ### Enable the fhone voice gateway
 
-In Admin, select a Docker or SSH-Docker Assistant and open **System → Remote
-workers**. Enter an unused **fhone voice gateway host port**, such as 4174, save
-the change and start or restart the Assistant. This requires an Assistant image
-that includes fhone. The gateway is available at the Docker host's loopback
-address. An SSH host can forward the same port to your workstation.
+1. Select a Docker or SSH-Docker Assistant in Admin. Open **Apps → fhone**
+   and turn on **Voice gateway**. Admin selects an unused loopback port.
+2. Confirm the start or restart to apply pending changes. If you defer it,
+   return to **Apps → fhone** and choose **Apply changes**.
+3. Once the Assistant is running, choose **Pair device**. Select **Pair in
+   browser** and confirm the prefilled code in fhone, or enter the gateway
+   address and code in the fhone desktop app on this computer.
+   The code works once and expires after five minutes. Keep it
+   private and pair only devices you trust with access to the Assistant.
+
+For SSH, pairing forwards the same loopback port to your workstation. Keep
+Admin open with this Assistant selected. Automatic forwarding requires OpenSSH
+multiplexing on Linux or macOS.
 
 You can also enable the gateway from fhone’s desktop setup when the matching
 fhold CLI is installed. Choose the Assistant and confirm the restart. The CLI
 picks a free loopback port and fhone pairs after the gateway starts.
 
+For a manual SSH tunnel, substitute the selected port for both occurrences of
+4174 in this example.
+
 ```sh
 ssh -o ExitOnForwardFailure=yes -N -L 127.0.0.1:4174:127.0.0.1:4174 user@docker-host
 ```
 
-On the Docker host, run `docker ps` to identify the selected instance's
+For manual pairing on the Docker host, run `docker ps` to identify the selected instance's
 Assistant container. Run `docker exec ASSISTANT_CONTAINER fhold-fhone-pair` in
 your private terminal to get a one-time pairing link. Open its `pairUrl` in a
 browser on your workstation, or enter its gateway URL and code in the fhone
-desktop app. It expires after five minutes. Pair only devices you trust with
-access to this Assistant, and keep the link and code private.
+desktop app.
 
 The gateway connects to its own Assistant using the existing OpenCode secret.
 In fhone **Settings → Audio**, add your speech-to-text and text-to-speech
 services and select them for your voice profile. The initial demo provider exists
 for setup and does not provide real transcription or speech.
 
-Clear the host port and restart to disable the listener. The Assistant retains
+Turn off **Voice gateway** and restart to disable the listener. The Assistant retains
 its pairing and speech settings in its persistent data directory. The gateway
 runs in a dedicated OpenCode location that stays loaded while enabled.
 

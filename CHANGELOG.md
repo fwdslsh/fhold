@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- In Admin, open **Apps → fhone** to enable the voice gateway and pair a
+  device. Admin selects a free loopback port and asks before restarting.
+  Existing fhone ports are preserved.
+
 ## 0.4.1213 — Voice conversations with fhone
 
 - Both Assistant editions include stable AKM CLI and Web 0.10.261210 and
