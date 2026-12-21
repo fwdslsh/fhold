@@ -57,7 +57,7 @@ describe('release surface', () => {
 		expect(read).toContain('action: "read", resource: "*", effect: allow');
 		expect(read).toContain('action: "read", resource: "*.env", effect: deny');
 		expect(read).toContain('action: "external_directory", resource: "/stash/*", effect: allow');
-		const { policies } = JSON.parse(asset('packages/skeleton/system/assistant/opencode.jsonc'));
+		const { policies } = Bun.JSONC.parse(asset('packages/skeleton/system/assistant/opencode.jsonc'));
 		for (const resource of ['*.env', 'env/*', '*/env/*', 'secrets/*', '*/secrets/*']) {
 			expect(policies).toContainEqual({ action: 'tool.use', resource: `read:${resource}`, effect: 'deny' });
 			expect(read).toContain(`action: "read", resource: "${resource}", effect: deny`);
