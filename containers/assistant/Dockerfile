@@ -1,3 +1,5 @@
+ARG FHONE_BUILTIN_SPEECH=1
+
 FROM node:26.15.1-bookworm-slim AS node-runtime
 ARG NPM_VERSION=12.2.3
 # Use npm's supported self-upgrade at build time, without altering its bundle.
@@ -16,10 +18,17 @@ RUN CGO_ENABLED=0 GOTOOLCHAIN=local go install \
 FROM oven/bun:1.5.0 AS bun-runtime
 
 FROM bun-runtime AS fhone-plugin
-ADD --checksum=sha256:b5f66cd0a73324ce0287b0c4e898d29a248896209c60544ccea8f6e9427938a1 https://github.com/fwdslsh/fhone/releases/download/v0.0.1-beta.1/fhone-opencode-plugin-0.0.1-beta.1.tgz /tmp/fhone.tgz
+ARG FHONE_BUILTIN_SPEECH
+ADD --checksum=sha256:a97fb4377e9e61507b4e87f6fe08653b092fd157bede574ef283dc7ac9a2dd16 https://github.com/fwdslsh/fhone/releases/download/v0.0.1-beta.2/fhone-opencode-plugin-0.0.1-beta.2.tgz /tmp/fhone.tgz
 RUN mkdir -p /fhone \
-    && tar --extract --gzip --file=/tmp/fhone.tgz --strip-components=1 --directory=/fhone \
-    && chmod -R a+rX,a-w /fhone
+    && tar --extract --gzip --file=/tmp/fhone.tgz --strip-components=1 --directory=/fhone
+RUN case "$FHONE_BUILTIN_SPEECH" in \
+      1) cd /fhone \
+         && bun install --production --ignore-scripts --no-save \
+         && bun -e 'require("sherpa-onnx-node")' ;; \
+      0) ;; \
+      *) echo 'FHONE_BUILTIN_SPEECH must be 0 or 1' >&2; exit 1 ;; \
+    esac && chmod -R a+rX,a-w /fhone
 
 FROM bun-runtime AS manifests
 ARG TARGETARCH
@@ -138,13 +147,15 @@ RUN bun /repo/containers/assistant/build-edition.mjs "$ASSISTANT_EDITION" \
 # Playwright supports Noble on both architectures. Its security repositories
 # supply patched graphics/XML libraries absent from the Debian 13 browser stack.
 FROM ubuntu:24.04 AS runtime-base
+ARG FHONE_BUILTIN_SPEECH
 
-RUN apt-get update \
+RUN set --; if [ "$FHONE_BUILTIN_SPEECH" = 1 ]; then set -- bzip2; fi \
+    && apt-get update \
     && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends \
       bash ca-certificates curl git libatomic1 libnss-wrapper tzdata tini tree util-linux \
       ripgrep jq python3 python3-venv python3-pip sqlite3 zip unzip \
-      poppler-utils file less procps \
+      poppler-utils file less procps "$@" \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge '2.39-0ubuntu8.13' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login)" ge '1:4.13+dfsg1-4ubuntu3.4' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge '1:4.13+dfsg1-4ubuntu3.4' \

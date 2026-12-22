@@ -165,9 +165,15 @@ browser on your workstation, or enter its gateway URL and code in the fhone
 desktop app.
 
 The gateway connects to its own Assistant using the existing OpenCode secret.
-In fhone **Settings → Audio**, add your speech-to-text and text-to-speech
-services and select them for your voice profile. The initial demo provider exists
-for setup and does not provide real transcription or speech.
+In fhone **Settings → Audio**, choose **Enable built-in speech**. The first use
+downloads about 128 MB of English Moonshine and Pocket TTS models to the
+Assistant's persistent data directory. Save the provider for your profile, then
+choose or preview its voice in **Settings → Profile**. Built-in speech needs no
+speech API key. The Assistant still uses its configured OpenCode chat model.
+
+You can also choose **Add speech endpoints** to use your own transcription and
+playback services. Custom Assistant builds that only use external speech can
+omit the native speech runtime and bzip2 with `--build-arg FHONE_BUILTIN_SPEECH=0`.
 
 Turn off **Voice gateway** and restart to disable the listener. The Assistant retains
 its pairing and speech settings in its persistent data directory. The gateway
