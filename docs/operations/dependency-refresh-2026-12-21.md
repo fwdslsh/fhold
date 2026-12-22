@@ -21,7 +21,7 @@
 Bun 1.5.0 regenerated the root lockfile with `bun install` followed by
 `bun update --recursive --no-cache`. Frozen installation passed. The
 transitive update also refreshed Undici on each of its existing supported
-major lines. Existing overrides and security exceptions are unchanged.
+major lines. Existing dependency overrides are unchanged.
 
 The Assistant image scan found cached Ubuntu `login` and `passwd` builds
 affected by CVE-2026-150246. The existing apt upgrade installs the patched
@@ -43,8 +43,8 @@ Ubuntu packages. The Dockerfile checks the fixed version or newer for both.
   installed sources use the XML parser and lack the binary parser named in
   the advisory. The advisory range still includes them. Builder and its
   dependencies require the 3.x line, including in the published 27 prerelease.
-  A compatible upstream update or an owner-approved audit exception is
-  required for the source audit gate to pass.
+  The temporary source-audit exception covers this advisory and is documented
+  in the [release runbook](release.md#current-advisory-exceptions).
   [GitHub advisory](https://github.com/advisories/GHSA-rwwr-mcmf-whxp)
 
 ## Local verification
@@ -61,5 +61,6 @@ Ubuntu packages. The Dockerfile checks the fixed version or newer for both.
 - Trivy passed the critical and fixable high gates for all four images under
   the existing exceptions. Both rebuilt Assistant editions contain the
   patched Ubuntu `login` and `passwd` packages.
-- The source dependency audit still reports the `plist` advisory above.
+- The source audit gate passes with the documented `plist` exception. The
+  raw audit continues to report the advisory.
   Native ARM64 and hosted CI remain to be verified.
