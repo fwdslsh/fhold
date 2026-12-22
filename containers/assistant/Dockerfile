@@ -1,4 +1,4 @@
-FROM node:26.15.0-bookworm-slim AS node-runtime
+FROM node:26.15.1-bookworm-slim AS node-runtime
 ARG NPM_VERSION=12.2.3
 # Use npm's supported self-upgrade at build time, without altering its bundle.
 # Keep npm's patched upstream bundle intact; do not override private packages.
@@ -13,7 +13,7 @@ RUN CGO_ENABLED=0 GOTOOLCHAIN=local go install \
     -ldflags="-X main.Version=${SUPERCRONIC_VERSION}" \
     "github.com/aptible/supercronic@${SUPERCRONIC_VERSION}"
 
-FROM oven/bun:1.4.5 AS bun-runtime
+FROM oven/bun:1.5.0 AS bun-runtime
 
 FROM bun-runtime AS fhone-plugin
 ADD --checksum=sha256:b5f66cd0a73324ce0287b0c4e898d29a248896209c60544ccea8f6e9427938a1 https://github.com/fwdslsh/fhone/releases/download/v0.0.1-beta.1/fhone-opencode-plugin-0.0.1-beta.1.tgz /tmp/fhone.tgz
@@ -146,6 +146,8 @@ RUN apt-get update \
       ripgrep jq python3 python3-venv python3-pip sqlite3 zip unzip \
       poppler-utils file less procps \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge '2.39-0ubuntu8.13' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' login)" ge '1:4.13+dfsg1-4ubuntu3.4' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge '1:4.13+dfsg1-4ubuntu3.4' \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=scheduler-build /go/bin/supercronic /usr/local/bin/supercronic

@@ -53,7 +53,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		identity: { ref, name: 'Review', location: '/synthetic/review' },
 		lifecycle: known('ready'),
 		deployment: known({ warnings: [] }),
-		services: known([]),
+		services: known(config.assistant.fhonePort ? [{ name: 'assistant', state: 'running' }] : []),
 		operations: {
 			...Object.fromEntries(
 				['inspect', 'prepare', 'discard', 'apply'].map((key) => [
@@ -61,6 +61,8 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 					{ support: 'supported', availability: { state: 'ready' } }
 				])
 			),
+			'apps.fhone.choosePort': { support: 'supported', availability: { state: 'ready' } },
+			'apps.fhone.pair': { support: 'supported', availability: { state: 'ready' } },
 			'host.start': { support: 'supported', availability: { state: 'ready' } }
 		},
 		pendingChanges: known({ pending: !!record.draft }),
@@ -91,9 +93,12 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 			calls.push({ name, input });
 			if (name === 'snapshot') return snapshot();
 			if (name === 'confirm') return confirmed;
+			if (name === 'apps.fhone.choosePort') return 48174;
+			if (name === 'apps.fhone.pair')
+				return { port: config.assistant.fhonePort, code: '012345ABCD', expires: Date.now() + 300000 };
 			if (name === 'apply') {
-				await invokeOperation(ops.apply, undefined, { confirmed: true });
-				return { snapshot: snapshot(), outcome: { state: 'completed' } };
+				const outcome = await invokeOperation(ops.apply, undefined, { confirmed: true });
+				return { snapshot: snapshot(), outcome };
 			}
 			const key = name.split('.').at(-1);
 			if (key === 'inspect') await inspectionGate;
@@ -220,6 +225,59 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 					document.querySelector('#deployment-keepalive-mode').getBoundingClientRect().top
 			);
 		expect(saveDistance).toBeLessThan(900);
+
+		// The Apps switch owns only the voice port in the same deployment draft.
+		await invokeOperation(ops.prepare, { environment: { FH_TIMEZONE: 'Asia/Tokyo' } });
+		confirmed = false;
+		await page.locator('[data-view="connections"]').click();
+		await page.locator('[data-detail-target="fhone-connection"]').click();
+		const gateway = page.getByRole('switch', { name: 'Voice gateway' });
+		const pair = page.locator('#fhone-pair');
+		await gateway.check();
+		await page.locator('#fhone-apply').waitFor();
+		await idle();
+		expect(config.assistant.fhonePort).toBeUndefined();
+		expect(record.draft.environment).toEqual({ FH_FHONE_PORT: '48174', FH_TIMEZONE: 'Asia/Tokyo' });
+		expect(await pair.isVisible()).toBe(false);
+		await gateway.uncheck();
+		await idle();
+		expect(record.draft.environment).toEqual({ FH_TIMEZONE: 'Asia/Tokyo' });
+		await gateway.check();
+		await page.locator('#fhone-apply').waitFor();
+		await idle();
+		confirmed = true;
+		await page.locator('#fhone-apply').click();
+		await pair.waitFor();
+		await page.screenshot({ path: join(output, 'fhone-mobile.png') });
+		expect(config.assistant.fhonePort).toBe(48174);
+		expect(calls.some((call) => call.name === 'apps.fhone.pair')).toBe(false);
+		await pair.click();
+		await page.locator('#fhone-pairing').waitFor();
+		await page.screenshot({ path: join(output, 'fhone-pairing-mobile.png') });
+		expect(await page.locator('#fhone-open').getAttribute('href')).toBe('http://127.0.0.1:48174/#pair=012345ABCD');
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+		await page.keyboard.press('Escape');
+		await page.waitForFunction(() => !document.querySelector('#fhone-code').textContent);
+		expect(await page.locator('#fhone-open').getAttribute('href')).toBeNull();
+		await page.evaluate(async () => {
+			const { render } = await import('./snapshot.js');
+			const { state } = await import('./state.js');
+			render({ ...state.currentSnapshot, services: { state: 'known', value: [] } });
+		});
+		expect(await pair.isVisible()).toBe(false);
+		expect(await page.locator('#fhone-status').textContent()).toContain('Start the Assistant');
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.screenshot({ path: join(output, 'fhone-desktop.png') });
+		await gateway.uncheck();
+		await idle();
+		expect(config.assistant.fhonePort).toBeUndefined();
+		expect(await pair.isVisible()).toBe(false);
+		await page.evaluate(async () => {
+			const { renderNavigationCapabilities } = await import('./navigation.js');
+			renderNavigationCapabilities({ operations: { 'apps.fhone.choosePort': { support: 'unsupported' } } });
+		});
+		expect(await page.locator('[data-detail-target="fhone-connection"]').evaluate((row) => row.hidden)).toBe(true);
+		await page.setViewportSize({ width: 390, height: 844 });
 		// Failed discovery is not an empty success; retry only the failed host.
 		await page.evaluate(async () => {
 			const { state } = await import('./state.js');

@@ -318,6 +318,8 @@ export function renderNavigationCapabilities(snapshot) {
 			.map((key) => snapshot.operations?.[key]);
 		const capability =
 			capabilities.find((item) => item?.support === 'supported') || capabilities[0];
+		if (page.hasAttribute('data-hide-unsupported'))
+			entry.closest('button').hidden = capability?.support !== 'supported';
 		entry.textContent = capabilities.some(
 			(item) => item?.support === 'supported' && item.availability?.state === 'ready'
 		)

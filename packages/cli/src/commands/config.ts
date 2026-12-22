@@ -14,7 +14,7 @@ import {
 	readOAuthConfig,
 	readStackConfig,
 	requireInstall,
-	runDocker,
+	inspectFhoneAssistant,
 	stackConfigFile,
 	writeOAuthConfig,
 	withDockerMachineOutput,
@@ -286,22 +286,8 @@ const fhone = (homeDir: string) => defineCommand({
 			if (!args.confirm) throw new Error('Confirm restarting this fhold instance to enable fhone.');
 			const id = args.container;
 			if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) throw new Error('Provide the full ID of the running Assistant.');
-			const format = '[{{json .State.Running}},{{json .Config.Labels}},{{json (index .NetworkSettings.Ports "4174/tcp")}}]';
-			const result = await runDocker(['inspect', '--type', 'container', '--format', format, id], { timeoutMs: 5_000 });
-			if (!result.ok) throw new Error('The selected Assistant is unavailable. Find it again before enabling fhone.');
-			const [running, labels, ports] = JSON.parse(result.stdout) as [
-				boolean,
-				Record<string, string> | null,
-				{ HostIp: string; HostPort: string }[] | null
-			];
-			if (!running || labels?.['com.docker.compose.service'] !== 'assistant' ||
-				labels['com.docker.compose.project.working_dir'] !== stackDir ||
-				labels['com.docker.compose.project'] !== config.deployment.projectName ||
-				labels['org.opencontainers.image.source'] !== 'https://github.com/fwdslsh/fhold')
-				throw new Error('The running container does not belong to the selected fhold instance.');
-			if (!ports?.some(port => port.HostIp === '127.0.0.1' && port.HostPort === String(config.assistant.fhonePort))) {
-				const supported = await runDocker(['exec', id, 'test', '-x', '/usr/local/bin/fhold-fhone-pair'], { timeoutMs: 5_000 });
-				if (!supported.ok) throw new Error('Update the Assistant image to one that includes fhone before enabling it.');
+			const { published } = await inspectFhoneAssistant(stackDir, config, id);
+			if (!published) {
 				config.assistant.fhonePort = await chooseFhonePort(config);
 				await withDockerMachineOutput(() => save(homeDir, config, true, baseline));
 			}

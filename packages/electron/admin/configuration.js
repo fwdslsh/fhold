@@ -1,4 +1,5 @@
 import { instanceCapability } from './instance-presentation.js';
+import { isRunning, known } from './model.js';
 import { offerRestart } from './restart.js';
 import { refresh, render } from './snapshot.js';
 import { state } from './state.js';
@@ -35,7 +36,7 @@ const editorKeys = {
 	'keepalive-edit-form': keepaliveKeys,
 	'deployment-edit-form': [],
 	'scheduling-edit-form': ['FH_TIMEZONE', 'FH_SCHEDULER_ENABLED'],
-	'workers-edit-form': ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE', 'FH_FHONE_PORT']
+	'workers-edit-form': ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE']
 };
 
 // Show native values without interpreting an unreported/custom value as a default.
@@ -208,13 +209,7 @@ function renderDeploymentSettings(settings) {
 	byId('deployment-current').textContent = settings.pending
 		? 'Saved changes are not active yet.'
 		: '';
-	const fhonePort = pending.FH_FHONE_PORT ?? settings.environment.FH_FHONE_PORT;
-	byId('deployment-fhone-field').hidden = !fhonePort;
-	byId('deployment-fhone').value = fhonePort === 'off' ? '' : (fhonePort ?? '');
-	const activeFhonePort = Number(settings.environment.FH_FHONE_PORT);
-	const fhoneLink = byId('deployment-fhone-link');
-	fhoneLink.hidden = !activeFhonePort;
-	fhoneLink.href = activeFhonePort ? `http://127.0.0.1:${activeFhonePort}/` : 'about:blank';
+	renderFhone();
 	byId('deployment-current').hidden = !settings.pending;
 	byId('discard-deployment').disabled =
 		!settings.pending || !instanceCapability('host.deployment.discard').supported;
@@ -319,7 +314,82 @@ export async function saveConfigAndOfferRestart(
 	return saved;
 }
 
+export function renderFhone() {
+	const settings = state.deploymentSettings;
+	const toggle = byId('fhone-enabled');
+	const port = settings?.environment.FH_FHONE_PORT;
+	const pending = settings?.pending?.environment?.FH_FHONE_PORT;
+	const enabled = Number(pending ?? port) > 0;
+	const running = known(state.currentSnapshot?.services)?.some(
+		(service) => service.name === 'assistant' && isRunning(service)
+	);
+	toggle.checked = enabled;
+	toggle.setAttribute('aria-checked', String(enabled));
+	toggle.disabled = !port || !instanceCapability('host.deployment.prepare').supported ||
+		!instanceCapability('apps.fhone.choosePort').supported;
+	const pair = byId('fhone-pair');
+	const apply = byId('fhone-apply');
+	pair.hidden = !enabled || !!pending || !running || !instanceCapability('apps.fhone.pair').supported;
+	apply.hidden = !pending || !instanceCapability('host.deployment.apply').supported;
+	byId('fhone-actions').hidden = pair.hidden && apply.hidden;
+	const status = byId('fhone-status');
+	status.textContent = pending ? 'Saved for the next start or restart.'
+		: enabled && !running ? 'Start the Assistant to pair a device.'
+		: enabled ? `Local port ${port}` : '';
+	status.hidden = !status.textContent;
+	const dialog = byId('fhone-pairing');
+	if (dialog.open && pair.hidden) dialog.close();
+}
+
+function bindFhone() {
+	const page = byId('fhone-connection');
+	const apply = () => offerRestart(undefined, page, { inlineApply: true });
+	const toggle = byId('fhone-enabled');
+	toggle.addEventListener('change', async () => {
+		if (state.operationInFlight || toggle.disabled) return renderFhone();
+		const enable = toggle.checked;
+		const active = Number(state.deploymentSettings.environment.FH_FHONE_PORT) > 0;
+		toggle.disabled = true;
+		const saved = await operation('Saving voice gateway settings', async () => {
+			const patch = { reset: { environment: ['FH_FHONE_PORT'] } };
+			// Reverting a draft keeps the original port and all unrelated settings.
+			if (enable !== active) {
+				const port = enable ? await state.api.operation('apps.fhone.choosePort') : 'off';
+				patch.environment = { FH_FHONE_PORT: String(port) };
+			}
+			return state.api.operation('host.deployment.prepare', patch);
+		}, '', { statusTarget: page });
+		if (!saved) return renderFhone();
+		renderDeploymentSettings(saved);
+		await refresh();
+		if (saved.pending?.environment?.FH_FHONE_PORT) await apply();
+	});
+	byId('fhone-apply').addEventListener('click', apply);
+	const dialog = byId('fhone-pairing');
+	let expiry;
+	dialog.addEventListener('close', () => {
+		clearTimeout(expiry);
+		byId('fhone-code').textContent = '';
+		byId('fhone-url').textContent = '';
+		byId('fhone-open').removeAttribute('href');
+	});
+	byId('fhone-pair').addEventListener('click', async () => {
+		const result = await operation('Creating pairing code', () => state.api.operation('apps.fhone.pair'),
+			'', { statusTarget: page });
+		if (!result || !page.getClientRects().length || byId('fhone-pair').hidden) return;
+		const { port, code, expires } = result;
+		const url = `http://127.0.0.1:${port}/`;
+		byId('fhone-url').textContent = url;
+		byId('fhone-code').textContent = code;
+		byId('fhone-open').href = `${url}#pair=${encodeURIComponent(code)}`;
+		byId('fhone-expiry').textContent = `Expires at ${new Date(expires).toLocaleTimeString()}. Keep this code private.`;
+		dialog.showModal();
+		expiry = setTimeout(() => dialog.close(), expires - Date.now());
+	});
+}
+
 export function bindConfigurationEvents() {
+	bindFhone();
 	for (const formId of [...Object.keys(editorKeys), 'assistant-edition-form']) {
 		const form = byId(formId);
 		const cancel = document.createElement('button');
@@ -387,12 +457,13 @@ export function bindConfigurationEvents() {
 		'deployment-image-settings',
 		'deployment-scheduling',
 		'deployment-workers',
+		'fhone-connection',
 		'keepalive-settings'
 	])
 		byId(id).addEventListener('detail-open', () => {
 			if (!state.operationInFlight)
 				void loadDeploymentSettings(
-					['deployment-scheduling', 'deployment-workers'].includes(id)
+					['deployment-scheduling', 'deployment-workers', 'fhone-connection'].includes(id)
 						? { statusTarget: byId(id) }
 						: undefined
 				);
@@ -413,9 +484,7 @@ export function bindConfigurationEvents() {
 			const deployment = formId === 'deployment-edit-form';
 			const scheduling = formId === 'scheduling-edit-form';
 			const ownedEnvironment = editorKeys[formId].filter(
-				(key) =>
-					!state.deploymentSettings.unavailable?.[key] &&
-					(key !== 'FH_FHONE_PORT' || Object.hasOwn(state.deploymentSettings.environment, key))
+				(key) => !state.deploymentSettings.unavailable?.[key]
 			);
 			const patch = {
 				reset: {
@@ -444,11 +513,6 @@ export function bindConfigurationEvents() {
 				patch.container = byId('deployment-container').value;
 			}
 			const environment = {};
-			if (ownedEnvironment.includes('FH_FHONE_PORT')) {
-				const port = byId('deployment-fhone').value || 'off';
-				if (port !== state.deploymentSettings.environment.FH_FHONE_PORT)
-					environment.FH_FHONE_PORT = port;
-			}
 			for (const key of keepalive ? ['MODE', 'AUTH'] : []) {
 				const field = byId(`deployment-keepalive-${key.toLowerCase()}`);
 				if (!field.disabled && field.value) {

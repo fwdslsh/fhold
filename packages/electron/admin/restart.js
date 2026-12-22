@@ -71,7 +71,8 @@ export async function requestStackAction(operationKey, statusTarget = document.a
 
 export async function offerRestart(
 	snapshot = state.currentSnapshot,
-	statusTarget = document.activeElement
+	statusTarget = document.activeElement,
+	{ inlineApply = false } = {}
 ) {
 	const pending = known(snapshot?.pendingChanges);
 	if (!pending?.pending || state.operationInFlight) return;
@@ -90,6 +91,7 @@ export async function offerRestart(
 		setBusy(false);
 	}
 	if (!confirmed) {
+		if (inlineApply) return;
 		const status = notice('Saved for the next start or restart.', 'warning', {
 			persist: true,
 			statusTarget

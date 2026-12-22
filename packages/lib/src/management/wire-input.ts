@@ -33,6 +33,13 @@ const parsers: WireParsers = {
 	'agent.remote': named('agent.remote'),
 	'agent.codexRecall': named('agent.codexRecall'),
 	'agent.custody': named('agent.custody'),
+	'apps.fhone.choosePort': (value) => {
+		if (value === undefined) return;
+		if (typeof value !== 'number' || !Number.isInteger(value) || value < 1024 || value > 65535)
+			throw new Error('Invalid fhone port.');
+		return value;
+	},
+	'apps.fhone.pair': none,
 	'apps.credentials.create': named('apps.credentials.create'),
 	'apps.credentials.updatePolicy': named('apps.credentials.updatePolicy'),
 	'apps.credentials.rotate': named('apps.credentials.rotate'),

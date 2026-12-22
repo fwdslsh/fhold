@@ -78,7 +78,7 @@ export class SshTunnel {
 		// forwarding acknowledgement can establish ownership before sending a token.
 		const fixed = targets.some((target) => target.localPort !== undefined);
 		if (fixed && process.platform === 'win32')
-			throw new Error('AKM UI over SSH requires OpenSSH multiplexing on Linux or macOS.');
+			throw new Error('Fixed-port forwarding requires OpenSSH multiplexing on Linux or macOS.');
 		const control = fixed
 			? join((this.controlDirectory = mkdtempSync(join(tmpdir(), 'fh-ssh-'))), 'c')
 			: undefined;
