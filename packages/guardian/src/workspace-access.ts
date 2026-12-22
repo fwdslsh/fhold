@@ -25,9 +25,9 @@ export class WorkspaceAccessError extends Error {
 	}
 }
 
-function contained(root: string, target: string): boolean {
+function allowedTarget(root: string, target: string): boolean {
 	const path = relative(root, target);
-	return path === '' || (!path.startsWith('..') && !isAbsolute(path));
+	return !path.startsWith('..') && !isAbsolute(path) && workspacePath(path).ok;
 }
 
 function mimeType(path: string): string {
@@ -99,8 +99,8 @@ async function openContainedFile(root: string, path: string, signal: AbortSignal
 	} catch {
 		throw new WorkspaceAccessError('Workspace file was not found.', 'not_found');
 	}
-	if (!contained(boundary, target)) {
-		throw new WorkspaceAccessError('Workspace path escapes its boundary.', 'restricted');
+	if (!allowedTarget(boundary, target)) {
+		throw new WorkspaceAccessError('Workspace path is restricted.', 'restricted');
 	}
 
 	let handle: Awaited<ReturnType<typeof open>> | undefined;
@@ -110,7 +110,7 @@ async function openContainedFile(root: string, path: string, signal: AbortSignal
 			realpath(`/proc/self/fd/${handle.fd}`),
 			handle.stat()
 		]);
-		if (!contained(boundary, descriptorPath) || !metadata.isFile()) {
+		if (!allowedTarget(boundary, descriptorPath) || !metadata.isFile()) {
 			throw new WorkspaceAccessError('Workspace path is not a regular file.', 'restricted');
 		}
 		if (signal.aborted) throw signal.reason;

@@ -50,7 +50,9 @@ export function workspacePath(value: string, allowRoot = false): WorkspacePathRe
 		if (allowRoot && path === '') return { ok: true, path: '' };
 		return { ok: false, error: 'invalid_path' };
 	}
-	if (components.some(secretLike)) return { ok: false, error: 'restricted_path' };
+	if (path.endsWith('.env') || components.slice(0, -1).includes('env') || components.some(secretLike)) {
+		return { ok: false, error: 'restricted_path' };
+	}
 	return { ok: true, path };
 }
 

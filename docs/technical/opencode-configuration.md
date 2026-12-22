@@ -7,7 +7,7 @@ credential, session or plugin service.
 
 | Layer | Host path | Purpose |
 |---|---|---|
-| Managed directory | `system/assistant` | Release-owned instructions, restricted agents and native AKM/fhold plugins; read-only in Assistant |
+| Managed directory | `system/assistant` | Release-owned read policy, instructions, restricted agents and native AKM/fhold plugins, mounted read-only in Assistant |
 | User configuration | `config/assistant/` | Writable native preferences, persona and user plugins |
 | Native database | `data/assistant/.local/share/opencode/opencode.db` | OpenCode sessions and provider credentials |
 | Workspace | `workspace/` | Trusted local working files |
@@ -26,6 +26,27 @@ files remain untouched and inert unless explicitly mounted; see
 Native project, Claude compatibility and external-skill discovery remain enabled. Explicitly configured native user plugins are trusted code.
 Image-baked registrations load pinned `akm-opencode-v2` and fhold integrations from
 `/opt/fhold/tools/node_modules`; nothing is installed at startup.
+
+## File reads
+
+The Assistant and Guardian use the same OpenCode server. Its system policy in
+`/etc/opencode/opencode.jsonc` denies the `read` tool for files ending in
+`.env` and for any file below an `env` or `secrets` directory. This covers
+workspace-relative and absolute paths, including nested directories, even for
+`remote-full`. For example, `service.env` and `src/env/.env.example` are
+blocked. The rule leaves `src/.env.example` and `environment/config` alone.
+Guardian also checks its direct workspace reads against the requested and
+resolved paths.
+
+These are path-based read rules. Shell commands, other tools and processes
+with filesystem access can still read files. Keep credentials that must be
+inaccessible to the Assistant outside its filesystem.
+
+During an update, fhold archives recognized older versions of
+`system/assistant/opencode.jsonc`. If the file contains custom settings,
+the update stops before replacing it. Preserve those settings in a separate
+operator configuration and move the custom file out of the managed directory
+before retrying.
 
 ## AI services and live settings
 

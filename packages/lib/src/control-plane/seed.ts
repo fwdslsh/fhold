@@ -40,12 +40,24 @@ export function skeletonRoot(): string {
 
 /** Read-only, whole-manifest validation before the first installation write. */
 export function preflightHomeSeed(homeDir: string): void {
-	for (const path of Object.keys(RETIRED_MANAGED_FILES)) {
+	for (const [path, hashes] of Object.entries(RETIRED_MANAGED_FILES)) {
 		assertSafePortablePath(homeDir, path, true);
 		const target = join(homeDir, path);
 		if (!lstatSync(target, { throwIfNoEntry: false })?.isFile()) continue;
-		const hash = createHash('sha256').update(readFileSync(target)).digest('hex');
-		assertSafePortablePath(homeDir, `state/retired-managed/${hash}/${path}`, true);
+		const bytes = readFileSync(target);
+		const hash = createHash('sha256').update(bytes).digest('hex');
+		// A previously retired path can be reused only for known release bytes.
+		// Don't overwrite an operator's policy or silently omit the new rules.
+		const reused = MANAGED_FILES.some((file) => file === path);
+		if (reused && !hashes.includes(hash)) {
+			if (bytes.equals(readSeedFile(path))) continue;
+			throw new Error(`Preserved custom ${path}. Move your settings to a separate operator configuration before updating.`);
+		}
+		const archive = `state/retired-managed/${hash}/${path}`;
+		assertSafePortablePath(homeDir, archive, true);
+		if (reused && existsSync(join(homeDir, archive)) && !readFileSync(join(homeDir, archive)).equals(bytes)) {
+			throw new Error(`Conflicting retirement archive for ${path}`);
+		}
 	}
 	const source = skeletonRoot();
 	for (const path of [...MANAGED_FILES, ...SEEDED_FILES]) {
@@ -156,6 +168,8 @@ export function applyHomeSeedSync(homeDir: string, selectedEdition?: AssistantEd
 		const stat = lstatSync(target, { throwIfNoEntry: false });
 		if (!stat?.isFile()) continue;
 		const bytes = readFileSync(target);
+		const reused = MANAGED_FILES.some((file) => file === path);
+		if (reused && bytes.equals(readSeedFile(path))) continue;
 		const hash = createHash('sha256').update(bytes).digest('hex');
 		if (!hashes.includes(hash)) { warn(path, 'its bytes differ from published product output'); continue; }
 		// Preserve the exact retired product file outside native autoload paths.
@@ -164,6 +178,7 @@ export function applyHomeSeedSync(homeDir: string, selectedEdition?: AssistantEd
 		mkdirSync(dirname(archive), { recursive: true, mode: 0o700 });
 		if (existsSync(archive) && !readFileSync(archive).equals(bytes)) { warn(path, 'an existing retirement archive contains different bytes'); continue; }
 		if (!existsSync(archive)) writeFileAtomic(archive, bytes, 0o600);
+		if (reused) continue; // Replaced atomically in the managed pass below.
 		unlinkSync(target);
 		updated.push(path);
 	}
