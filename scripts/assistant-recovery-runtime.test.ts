@@ -16,7 +16,7 @@ const source = readFileSync(
 	'utf8'
 );
 
-function fixture(extra: Record<string, string | undefined> = {}) {
+function fixture(extra: Record<string, string | undefined> = {}, args: string[] = []) {
 	const root = mkdtempSync(join(tmpdir(), 'fhold-recovery-runtime-'));
 	const bin = join(root, 'bin');
 	mkdirSync(bin);
@@ -221,7 +221,7 @@ exec '${process.execPath}' --no-env-file '${runner}'`);
 		mkdirSync(join(root, 'runtime/recovery-status.json'), { recursive: true });
 	if (extra.FIXTURE_BLOCKED_OPTIONAL_PID)
 		mkdirSync(join(root, `runtime/${extra.FIXTURE_BLOCKED_OPTIONAL_PID}.pid`), { recursive: true });
-	const child = spawn('bash', [script], {
+	const child = spawn('bash', [script, ...args], {
 		env: {
 			...process.env,
 			PATH: `${bin}:/usr/bin:/bin`,
@@ -271,6 +271,21 @@ async function until(check: () => boolean) {
 }
 
 describe('Assistant recovery lifecycle command fixtures', () => {
+	it.each(['--help', '-h'])('%s exits without running startup or changing live runtime files', async (flag) => {
+		const run = fixture({ FIXTURE_STALE_RUNTIME: '1' }, [flag]);
+		try {
+			// Before the fix, this ran startup until the server was launched.
+			await until(() => run.child.exitCode !== null || run.events().includes('native'));
+			expect(run.child.exitCode).toBe(0);
+			expect(run.events()).toEqual([]);
+			expect(readFileSync(join(run.root, 'runtime/recovery-restored'), 'utf8')).toBe('stale fixture');
+			expect(existsSync(join(run.root, 'runtime/assistant.pid'))).toBe(false);
+		} finally {
+			run.child.kill('SIGTERM');
+			await finished(run.child);
+		}
+	});
+
 	const hookEnv = {
 		FH_RECOVERY_URL: 'file:///fixture',
 		FH_RECOVERY_CREDENTIAL_FILE: '/fixture/credential',
