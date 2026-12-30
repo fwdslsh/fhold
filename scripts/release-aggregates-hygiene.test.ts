@@ -115,7 +115,7 @@ describe('release workflows', () => {
 			readFileSync(join(ROOT, '.github/trivy-ignore.yaml'), 'utf8')
 		) as { vulnerabilities: Array<Record<string, unknown>> };
 		expect(Object.keys(exceptions)).toEqual(['vulnerabilities']);
-		const audit = readJson('package.json').scripts?.audit || '';
+		const approved = readFileSync(join(ROOT, 'docs/operations/release.md'), 'utf8');
 		for (const entry of exceptions.vulnerabilities) {
 			expect(String(entry.id)).toMatch(/^CVE-\d{4}-\d+$/);
 			// Exact package versions and a dated expiry; no directory globs or open-ended entries.
@@ -123,8 +123,8 @@ describe('release workflows', () => {
 			expect(entry.expired_at instanceof Date || /^\d{4}-\d{2}-\d{2}$/.test(String(entry.expired_at))).toBe(true);
 			const advisory = String(entry.statement).match(/GHSA-[a-z0-9-]+/)?.[0];
 			expect(advisory).toBeDefined();
-			// Image exceptions mirror approved source exceptions, except exact npm-bundle paths.
-			if (!entry.paths) expect(audit).toContain(`--ignore ${advisory}`);
+			// Every image exception is listed with its approval in the release guide.
+			expect(approved).toContain(`| ${advisory} `);
 		}
 		const workflow = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'builds.yml'), 'utf8')) as {
 			jobs: {
@@ -393,9 +393,9 @@ describe('release completeness gate', () => {
 	const productName = readElectronProductName();
 
 	test('the mandatory audit runs after source tests and remains an independent release gate', () => {
-		// Only exact advisory IDs may be excluded: no severity flags or other options.
-		const audit = readJson('package.json').scripts?.audit ?? '';
-		expect(audit).toMatch(/^bun audit(?: --ignore GHSA(?:-[23456789cfghjmpqrvwx]{4}){3})*$/);
+		// The audit reports everything; it must never carry an ignore list.
+		expect(readJson('package.json').scripts?.audit).toBe('bun scripts/audit.ts');
+		expect(readFileSync(join(ROOT, 'scripts/audit.ts'), 'utf8')).not.toContain('--ignore');
 		const gates = Bun.YAML.parse(readFileSync(join(WORKFLOWS, 'gates.yml'), 'utf8'));
 		const steps = gates.jobs.quality.steps;
 		const auditIndex = steps.findIndex((step: { run?: string }) => step.run === 'bun run audit');

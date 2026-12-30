@@ -146,7 +146,6 @@ verification evidence.
 bun run check
 FH_SOCKET_TESTS=1 bun run test
 bun run lint
-bun audit
 bun run audit
 bun run --cwd packages/cli build
 bun run --cwd packages/electron bundle

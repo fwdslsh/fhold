@@ -13,8 +13,7 @@ bun install --frozen-lockfile
 bun run check
 FH_SOCKET_TESTS=1 bun run test
 bun run lint
-bun audit # Raw report, including MCPB Zod and inherited glob/minimatch findings.
-bun run audit # Exact owner-approved Zod/glob/minimatch exceptions; not a clean-audit claim.
+bun run audit # Reports every advisory; fails on high/critical ones in shipped packages that we can fix.
 bun run --cwd packages/cli build
 bun run --cwd packages/electron bundle
 bun test scripts/packaged-assets.test.ts
