@@ -87,6 +87,11 @@ class FakeAssistant implements AssistantClient {
 	}
 
 	activeReads = 0;
+	children: string[] = [];
+
+	async subagentSessions(): Promise<string[]> {
+		return this.children;
+	}
 
 	async activeSessions(): Promise<ReadonlySet<string>> {
 		this.activeReads += 1;
@@ -377,8 +382,9 @@ describe('full fhold MCP gateway', () => {
 				text: 'HIDDEN OTHER TURN',
 				tools: [{ name: 'hidden-tool', status: 'running' }]
 			};
+			// Native activity ends after the final message is stored.
+			if (poll === 2) assistant.statuses.set(sessionId, { type: 'idle' });
 			if (poll <= 2) return [...entries, foreign, partial];
-			assistant.statuses.set(sessionId, { type: 'idle' });
 			return [
 				...entries,
 				foreign,
@@ -634,6 +640,61 @@ describe('full fhold MCP gateway', () => {
 			'busy',
 			'running'
 		]);
+		await client.close();
+		await server.close();
+	});
+
+	it('keeps a run open while its subagents work, relays their prompts and cancels them', async () => {
+		const assistant = new FakeAssistant();
+		const { client, server } = await connect({
+			assistant,
+			handleKey: 'k'.repeat(64),
+			policy: 'full',
+			moderate: allow
+		});
+		const call = async (name: string, args: Record<string, unknown>) =>
+			client.callTool({ name, arguments: args });
+		const first = body(await call('fhold.agent.run', { message: 'delegate', waitMs: 0 }));
+		const [sessionId] = [...assistant.sessions.keys()];
+		// The parent has answered, but its delegated work has not reported back.
+		assistant.statuses.set(sessionId!, { type: 'busy' });
+		const child = { ...(await assistant.getSession(sessionId!)), id: 'ses_child' };
+		assistant.sessions.set('ses_child', { ...child, metadata: undefined, parentId: sessionId });
+		assistant.children = ['ses_child'];
+		const poll = async () => body(await call('fhold.job.get', { job: first.job, waitMs: 0 }));
+		expect(await poll()).toMatchObject({ status: 'running', text: 'answer:delegate' });
+		const second = await call('fhold.agent.run', {
+			message: 'too early',
+			session: first.session,
+			waitMs: 0
+		});
+		expect(second.isError).toBe(true);
+
+		assistant.permissions.set('ses_child', [
+			{
+				id: 'permission_child',
+				sessionId: 'ses_child',
+				permission: 'bash',
+				patterns: ['bun test'],
+				always: []
+			}
+		]);
+		const waiting = await poll();
+		expect(waiting.status).toBe('input_required');
+		const [interaction] = waiting.interactions as Array<{ handle: string }>;
+		const answered = spyOn(assistant, 'answerPermission').mockResolvedValue(undefined);
+		const reply = await call('fhold.interaction.respond', {
+			interaction: interaction!.handle,
+			decision: 'once'
+		});
+		expect(reply.isError).not.toBe(true);
+		expect(answered.mock.calls[0]?.slice(0, 3)).toEqual(['ses_child', 'permission_child', 'once']);
+		// Ownership stays with the parent; the subagent's own metadata is untouched.
+		expect((await assistant.getSession('ses_child')).metadata).toBeUndefined();
+		assistant.permissions.delete('ses_child');
+
+		const cancelled = await call('fhold.job.cancel', { job: first.job });
+		expect(cancelled.isError).not.toBe(true);
 		await client.close();
 		await server.close();
 	});

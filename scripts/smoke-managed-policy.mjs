@@ -75,17 +75,18 @@ if (process.argv[2] === '--inside') {
 				'Basic ' + Buffer.from('opencode:synthetic-policy-smoke-only').toString('base64')
 		}
 	});
-	// Listing agents can observe a partially activated native plugin graph. Unlike
-	// real prompt/shell execution, the permission-probe API does not await it.
-	// Integration listing uses upstream's activation barrier; no sleep, retry of
-	// a failed policy assertion, or runtime readiness workaround is needed.
-	await client.integration.list({ location: { directory: '/work' } });
-	assert.ok(
+	// Native listings do not wait for plugins to activate. Unlike real prompt or
+	// shell execution, the permission-probe API does not either, so wait for the
+	// agents here. A failed policy assertion below is never retried.
+	const activated = async () =>
 		(await client.agent.list({ location: { directory: '/work' } })).data.some(
 			(agent) => agent.id === 'remote-read'
-		),
-		'Native Guardian credential agent inventory must activate'
-	);
+		);
+	const deadline = Date.now() + 30_000;
+	while (!(await activated())) {
+		assert.ok(Date.now() < deadline, 'Native Guardian credential agent inventory must activate');
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
 	for (const agent of ['build', 'remote', 'remote-read']) {
 		const session = await client.session.create({ agent, location: { directory: '/work' } });
 		const check = async (action, resource, expected) => {

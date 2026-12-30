@@ -70,13 +70,17 @@ try {
 		`Native project was not registered: ${JSON.stringify(projects)}`
 	);
 	browser = await chromium.launch();
+	// OpenCode draws its page on a canvas and mirrors it as accessible elements
+	// beneath. A forced click still lands at the element's position, on the canvas.
+	const click = (locator) => locator.click({ force: true });
+	const composer = (page) => page.getByRole('button', { name: /^Choose model: / });
 	// OpenCode's home page also ignores a click made before its own project state
 	// loads, and shows nothing to wait for; repeat the click until the composer opens.
 	const newSession = async (page) => {
 		for (let attempt = 1; ; attempt++) {
-			await page.getByRole('button', { name: 'New session', exact: true }).click();
+			await click(page.getByRole('button', { name: 'New session', exact: true }));
 			try {
-				return await page.locator('[data-action="composer-model"]').waitFor({ timeout: 10_000 });
+				return await composer(page).waitFor({ timeout: 10_000 });
 			} catch (error) {
 				if (attempt === 3) throw error;
 			}
@@ -93,36 +97,42 @@ try {
 		await newSession(page);
 		return page;
 	};
+	const option = (page) => page.getByRole('menu').getByRole('option', { name: /^Fhold unknown date/ });
 	const picker = async (page) => {
-		await page.locator('[data-action="composer-model"]').click();
-		await page.getByPlaceholder('Search models', { exact: true }).fill('Fhold unknown');
-		return page.getByText('Fhold unknown date', { exact: true });
+		await click(composer(page));
+		await page.getByRole('menu').waitFor();
+		await page.keyboard.type('Fhold unknown');
+		// Recent models leave the list once the search applies.
+		await page.getByRole('menu').getByRole('group', { name: 'Recent' }).waitFor({ state: 'hidden' });
 	};
 	const toggle = async (page, expected) => {
-		await page.getByRole('button', { name: 'Manage models', exact: true }).click();
-		const control = page.getByRole('switch', { name: 'Fhold unknown date', exact: true });
-		assert.equal(await control.isChecked(), !expected);
-		// The styled switch overlays its input; use its native keyboard interaction.
-		await control.press('Space');
-		assert.equal(await control.isChecked(), expected);
 		await page.keyboard.press('Escape');
+		await page.keyboard.press('Control+Comma');
+		await click(page.getByRole('main').getByRole('tab', { name: 'Models', exact: true }));
+		const control = (checked) => page.getByRole('switch', { name: 'Fhold unknown date', exact: true, checked });
+		await control(!expected).waitFor();
+		await click(control(!expected));
+		await control(expected).waitFor();
 		await page.reload();
 		await newSession(page);
 	};
 	const page = await newPage();
-	await (await picker(page)).waitFor({ state: 'visible' });
+	await picker(page);
+	await option(page).waitFor();
 	await toggle(page, false);
 	await picker(page);
 	await page.getByText('No model results', { exact: true }).waitFor();
 	await toggle(page, true);
-	await (await picker(page)).click();
-	assert.match(await page.locator('[data-action="composer-model"]').textContent(), /Fhold unknown date/);
+	await picker(page);
+	await click(option(page));
+	await page.getByRole('button', { name: /^Choose model: .*Fhold unknown date/ }).waitFor();
 	const fresh = await newPage();
-	await (await picker(fresh)).waitFor({ state: 'visible' });
+	await picker(fresh);
+	await option(fresh).waitFor();
 	console.log('Model picker passed: fresh unknown-date visibility, explicit hide/show after reload, selection and independent fresh profile');
 } catch (error) {
 	for (const context of browser?.contexts() || [])
-		for (const page of context.pages()) console.error(await page.locator('body').textContent());
+		for (const page of context.pages()) console.error(await page.locator('body').ariaSnapshot());
 	throw error;
 } finally {
 	await browser?.close();
