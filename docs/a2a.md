@@ -219,7 +219,7 @@ are not image-backed model-readiness or production-network
 qualification. Those gates remain necessary before release.
 
 `FH_A2A_NATIVE_BIN=/absolute/path/to/pinned/opencode bun test packages/guardian/src/a2a-native.test.ts`
-also exercises the actual OpenCode 2.2.6 executable in a disposable home, using a
+also exercises the actual OpenCode 2.6.7 executable in a disposable home, using a
 loopback-only synthetic stalled provider: native peer startup, admission,
 polling, a streamed cancellation, successful interrupt,
 receipt persistence, unrelated-metadata preservation and recreated-service polling.

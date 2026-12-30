@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "@opencode/plugin": "2.2.6",
+    "@opencode/plugin": "2.6.7",
     "effect": "4.1.0",
     "akm-opencode-v2": "0.10.261217",
     "akm-web": "0.10.261210"
