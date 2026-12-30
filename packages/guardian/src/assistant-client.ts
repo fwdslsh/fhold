@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { setTimeout as pause } from 'node:timers/promises';
 
 import {
 	OpenCode,
@@ -18,6 +19,8 @@ const SESSION_ID_RE = /^[A-Za-z0-9_-]{1,256}$/;
 const MAX_UPSTREAM_RESPONSE_BYTES = 16 * 1_024 * 1_024;
 const MAX_MESSAGE_TEXT = 256 * 1_024;
 const MAX_MESSAGE_FILES = 100;
+const REPORT_SETTLE_MS = 250;
+const MAX_INTERRUPT_ATTEMPTS = 10;
 
 export type AssistantSession = {
 	id: string;
@@ -109,6 +112,7 @@ export interface AssistantClient {
 	): Promise<AssistantMessage[]>;
 	sessionStatus(sessionId: string, signal: AbortSignal): Promise<SessionStatus>;
 	activeSessions(signal: AbortSignal): Promise<ReadonlySet<string>>;
+	subagentSessions(sessionId: string, signal: AbortSignal): Promise<string[]>;
 	sessionDiff(sessionId: string, signal: AbortSignal): Promise<SnapshotFileDiff[]>;
 	runAsync(
 		sessionId: string,
@@ -360,7 +364,42 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
 	const callOptions = (signal: AbortSignal) => ({ signal });
 	const location = { directory };
 
+	// A native session goes idle while its background subagents work, then wakes
+	// for their reports. Until then it is still active. Jobs are read before
+	// activity, because work only moves from the subagent to its parent.
+	const activeSessions = async (signal: AbortSignal): Promise<ReadonlySet<string>> => {
+		for (let recheck = false; ; recheck = true) {
+			const jobs = await client.experimental.job.list({ kind: 'subagent' }, callOptions(signal));
+			const response = await client.session.active(callOptions(signal));
+			const active = new Set(Object.keys(response).filter((sessionId) => response[sessionId]));
+			let waiting = jobs;
+			for (let size = -1; size !== active.size; ) {
+				size = active.size;
+				waiting = waiting.filter((job) => {
+					if (job.kind === 'subagent' && active.has(job.childSessionID)) active.add(job.sessionID);
+					return !active.has(job.sessionID);
+				});
+			}
+			// A job with no active session is either about to wake its parent or was
+			// orphaned by a restart. Only the first changes when read again.
+			if (!waiting.length || recheck) return active;
+			await pause(REPORT_SETTLE_MS, undefined, { signal });
+		}
+	};
+
+	const subagentSessions = async (sessionId: string, signal: AbortSignal): Promise<string[]> => {
+		requireSessionId(sessionId);
+		const jobs = await client.experimental.job.list(
+			{ sessionID: sessionId, kind: 'subagent', descendants: true },
+			callOptions(signal)
+		);
+		return jobs.flatMap((job) => (job.kind === 'subagent' ? [job.childSessionID] : []));
+	};
+
 	return {
+		activeSessions,
+		subagentSessions,
+
 		async listSessions(limit, signal) {
 			const sessions: AssistantSession[] = [];
 			let cursor: string | undefined;
@@ -468,13 +507,7 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
 
 		async sessionStatus(sessionId, signal) {
 			requireSessionId(sessionId);
-			const response = await client.session.active(callOptions(signal));
-			return { type: response[sessionId] ? 'busy' : 'idle' };
-		},
-
-		async activeSessions(signal) {
-			const response = await client.session.active(callOptions(signal));
-			return new Set(Object.keys(response).filter((sessionId) => response[sessionId]));
+			return { type: (await activeSessions(signal)).has(sessionId) ? 'busy' : 'idle' };
 		},
 
 		async sessionDiff(sessionId, signal) {
@@ -506,8 +539,17 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
 
 		async abortSession(sessionId, signal) {
 			requireSessionId(sessionId);
-			return (await client.session.interrupt({ sessionID: sessionId }, callOptions(signal)))
-				.interrupted;
+			let interrupted = false;
+			// Interrupting a parent leaves its subagents running, and a stopped
+			// subagent still reports, which wakes the parent. Repeat until quiet.
+			for (let attempt = 0; attempt < MAX_INTERRUPT_ATTEMPTS; attempt++) {
+				for (const id of [sessionId, ...(await subagentSessions(sessionId, signal))]) {
+					const response = await client.session.interrupt({ sessionID: id }, callOptions(signal));
+					interrupted ||= response.interrupted;
+				}
+				if (!(await activeSessions(signal)).has(sessionId)) return interrupted;
+			}
+			throw new Error('assistant session did not stop');
 		},
 
 		async pendingQuestions(sessionId, signal) {

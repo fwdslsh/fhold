@@ -5,6 +5,10 @@
 - In Admin, open **Apps → fhone** to enable the voice gateway and pair a
   device. Admin selects a free loopback port and asks before restarting.
   Existing fhone ports are preserved.
+- Guardian keeps a run open until its background subagents have reported back.
+  It used to report the run as completed after the agent's first reply. The
+  run also passes on the subagents' questions and permission requests, and
+  cancelling it stops them. A session accepts a new message once they finish.
 
 ## 0.4.1213 — Voice conversations with fhone
 
