@@ -223,4 +223,6 @@ also exercises the actual OpenCode 2.2.6 executable in a disposable home, using 
 loopback-only synthetic stalled provider: native peer startup, admission,
 polling, a streamed cancellation, successful interrupt,
 receipt persistence, unrelated-metadata preservation and recreated-service polling.
+It also checks that a delegating run waits for its subagent's report and that
+cancelling it leaves nothing running.
 It uses no lab model or installed credentials and is not a shipped-image check.
