@@ -205,15 +205,17 @@ the complete declared Linux inventory before publication.
 
 ## Current advisory exceptions
 
-These are the product owner's approved exceptions. `bun run audit` passes each
-source advisory to `bun audit --ignore`; the image scans read
-`.github/trivy-ignore.yaml`. Raw `bun audit` and the report-only image scan still
-show every finding. This is not a clean-audit claim.
+`bun run audit` has no ignore list. It prints every source advisory, then
+fails only on high or critical ones in shipped packages that have a fix we can
+adopt: one that dependents' version ranges allow, or that needs only a change in
+our own `package.json`. Advisories held back by an upstream package stay visible
+in the output without blocking. A parent package update that would clear one is
+not detected, so read the report before each release.
 
-Image exceptions expire on their `expired_at` date, after which the image gates
-fail. Source-audit ignores have no expiry mechanism: remove each one by hand
-when its supported upstream chain is patched, and re-review all of them before
-each release. Renewing or adding an exception needs the owner's approval.
+These are the product owner's approved image exceptions, read from
+`.github/trivy-ignore.yaml`. The report-only image scan still shows every
+finding. Image exceptions expire on their `expired_at` date, after which the
+image gates fail. Renewing or adding one needs the owner's approval.
 
 On December 10, 2026 the owner renewed every image exception for 30 days past
 its previous expiry (January 3 → February 2, January 7 → February 6, 2027).
@@ -223,58 +225,31 @@ use tar 7; npm 12.2.3 still bundles tar 7.
 
 | ID | Scope (package) | Expiry | Linked doc |
 | --- | --- | --- | --- |
-| GHSA-ghv9-86vm-4v8m / CVE-2026-137199 | Source audit and images (`cross-spawn`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-m6qr-m48x-3xhh / CVE-2026-137198 | Source audit and images (`cross-spawn`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-w3gc-668g-rf8f / CVE-2026-137197 | Source audit and images (`cross-spawn`) | Source: none; image: 2027-02-06 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
-| GHSA-3g3m-2fjr-6pw4 | Source audit (`glob`) | Source: none | [issue #63](https://github.com/fwdslsh/fhold/issues/63) |
-| GHSA-qxr8-q827-836c | Source audit (`glob`) | Source: none | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-c6wh-w8c3-cv3g | Source audit (`glob`) | Source: none | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
-| GHSA-g3hv-75wg-m249 | Source audit (`minimatch`) | Source: none | [issue #63](https://github.com/fwdslsh/fhold/issues/63) |
-| GHSA-c859-jr93-m5j4 | Source audit (`minimatch`) | Source: none | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-25mm-r35j-6hgm / CVE-2026-140252 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-wpwg-r92p-fjjh / CVE-2026-140234 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-rgjp-p5j7-w36x / CVE-2026-140235 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-qv2w-fc3h-pm27 / CVE-2026-140236 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-p96f-8xj2-g85p | Source audit (`tar`) | Source: none | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-mpg7-vg3p-wc3m / CVE-2026-140238 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-mhqm-9wj8-w7r4 / CVE-2026-140244 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-jmj2-9c5q-vw73 / CVE-2026-140245 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-hqgx-p3r3-2cfg / CVE-2026-140246 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-gvrf-jx37-rjv5 / CVE-2026-140247 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-6wwr-g865-f46r / CVE-2026-140248 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-4pf9-5fpx-xmr6 / CVE-2026-140249 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-3wwj-8j6r-q339 / CVE-2026-140250 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-98v3-7xjr-fg83 / CVE-2026-140251 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-ffhw-4r4q-5cwv / CVE-2026-140239 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-7c32-79xj-j3jp / CVE-2026-140240 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-72fp-85cc-g945 / CVE-2026-140241 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-xm6h-2993-3ch9 / CVE-2026-140230 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-9hmx-4f52-v64x / CVE-2026-140231 | Source audit and images (`tar`) | Source: none; image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-9239-v992-p74f / CVE-2026-140229 | Source audit and images (`tar`) | Source: none; image: 2027-02-06 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
-| GHSA-5qxq-cgm8-6j7r / CVE-2026-140119 | Source audit and images (`tar`) | Source: none; image: 2027-02-06 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
-| GHSA-343g-5v7x-x325 / CVE-2026-140118 | Source audit and images (`tar`) | Source: none; image: 2027-02-06 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
-| GHSA-ph3c-p786-j4rp / CVE-2026-140242 | Assistant image npm bundle (`tar`) | image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
-| GHSA-mrhx-c7xc-m3w5 | Source audit (`zod`) | Source: none | [issue #63](https://github.com/fwdslsh/fhold/issues/63) |
-| GHSA-rfgr-cjwv-66j6 / CVE-2026-137201 | Source audit (`semver`) | Until both Electron packages accept a patched version | [GitHub advisory](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) |
-| GHSA-rwwr-mcmf-whxp / CVE-2026-124078 | Source audit (`plist` 3.1.0 and 3.1.1 through Electron packaging) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-rwwr-mcmf-whxp) |
-
-On December 15, 2026, the product owner approved a temporary source-audit
-exception for the two remaining `semver@7.7.4` copies. Both
-`electron-updater` and `electron-builder` through `app-builder-lib` require
-`~7.7.3`. The advisory affects range parsing. Admin's updater parses and
-compares individual release versions. The build tooling parses ranges from
-packaging configuration and dependency metadata. All compatible lockfile
-resolutions were updated to `5.7.3`, `6.3.2` or `7.8.6`. Release maintainers
-must re-review the exception before each release and remove it once both
-Electron dependencies resolve a patched version.
-
-The December 21 dependency refresh includes a temporary source-audit
-exception for the Electron packaging copies of `plist` at 3.1.0 and 3.1.1.
-Those versions parse XML and do not include `parseBinary`, the parser named
-in the advisory. Electron Builder and its upstream dependencies constrain
-`plist` to the 3.x line. Re-review the advisory before each release and
-remove the exception when the advisory range is corrected or the supported
-packaging chain resolves an unaffected version. Raw audits remain available.
+| GHSA-ghv9-86vm-4v8m / CVE-2026-137199 | Images (`cross-spawn`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-m6qr-m48x-3xhh / CVE-2026-137198 | Images (`cross-spawn`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-w3gc-668g-rf8f / CVE-2026-137197 | Images (`cross-spawn`) | 2027-02-06 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
+| GHSA-25mm-r35j-6hgm / CVE-2026-140252 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-wpwg-r92p-fjjh / CVE-2026-140234 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-rgjp-p5j7-w36x / CVE-2026-140235 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-qv2w-fc3h-pm27 / CVE-2026-140236 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-mpg7-vg3p-wc3m / CVE-2026-140238 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-mhqm-9wj8-w7r4 / CVE-2026-140244 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-jmj2-9c5q-vw73 / CVE-2026-140245 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-hqgx-p3r3-2cfg / CVE-2026-140246 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-gvrf-jx37-rjv5 / CVE-2026-140247 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-6wwr-g865-f46r / CVE-2026-140248 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-4pf9-5fpx-xmr6 / CVE-2026-140249 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-3wwj-8j6r-q339 / CVE-2026-140250 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-98v3-7xjr-fg83 / CVE-2026-140251 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-ffhw-4r4q-5cwv / CVE-2026-140239 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-7c32-79xj-j3jp / CVE-2026-140240 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-72fp-85cc-g945 / CVE-2026-140241 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-xm6h-2993-3ch9 / CVE-2026-140230 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-9hmx-4f52-v64x / CVE-2026-140231 | Images (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
+| GHSA-9239-v992-p74f / CVE-2026-140229 | Images (`tar`) | 2027-02-06 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
+| GHSA-5qxq-cgm8-6j7r / CVE-2026-140119 | Images (`tar`) | 2027-02-06 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
+| GHSA-343g-5v7x-x325 / CVE-2026-140118 | Images (`tar`) | 2027-02-06 | [PR 139/143 audit](pr139-pr143-merge-audit-2026-12-08.md) |
+| GHSA-ph3c-p786-j4rp / CVE-2026-140242 | Assistant image npm bundle (`tar`) | 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
 
 ## Public release gates
 
