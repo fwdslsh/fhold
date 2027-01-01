@@ -95,6 +95,8 @@ describe('OpenCode Assistant adapter', () => {
 				const request = new Request(input, init);
 				const url = new URL(request.url);
 				if (url.pathname.endsWith('/interrupt')) return Response.json({ interrupted });
+				if (url.pathname.endsWith('/job')) return Response.json({ data: [] });
+				if (url.pathname.endsWith('/active')) return Response.json({ data: {} });
 				if (url.pathname.endsWith('/message')) return Response.json({ data: [], cursor: {} });
 				expect(url.pathname).toBe('/api/session/ses_1/inbox');
 				return Response.json({
@@ -116,6 +118,55 @@ describe('OpenCode Assistant adapter', () => {
 		expect(await client.abortSession('ses_1', signal)).toBe(true);
 		interrupted = false;
 		expect(await client.abortSession('ses_1', signal)).toBe(false);
+	});
+	it('counts a session as active until its subagents report, but not for work lost in a restart', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'fhold-native-subagents-'));
+		temporary.push(root);
+		const passwordFile = join(root, 'password');
+		await writeFile(passwordFile, 'synthetic');
+		const job = (id: string, sessionID: string, childSessionID: string) => ({
+			id,
+			kind: 'subagent',
+			sessionID,
+			childSessionID,
+			status: 'running',
+			agent: 'general',
+			description: 'work',
+			time: { started: 1 }
+		});
+		let jobs = [job('nested', 'ses_child', 'ses_grandchild'), job('top', 'ses_1', 'ses_child')];
+		let active: string[][] = [];
+		const interrupts: string[] = [];
+		const client = createAssistantClient({
+			passwordFile,
+			fetch: (async (input, init) => {
+				const url = new URL(new Request(input, init).url);
+				if (url.pathname === '/api/experimental/job') return Response.json({ data: jobs });
+				if (url.pathname.endsWith('/interrupt')) {
+					interrupts.push(url.pathname.split('/')[3]!);
+					return Response.json({ interrupted: true });
+				}
+				const now = active.length > 1 ? active.shift()! : active[0]!;
+				return Response.json({
+					data: Object.fromEntries(now.map((id) => [id, { type: 'running' }]))
+				});
+			}) as typeof fetch
+		});
+		const signal = AbortSignal.timeout(5000);
+		active = [['ses_grandchild']];
+		expect(await client.sessionStatus('ses_1', signal)).toEqual({ type: 'busy' });
+		expect(await client.subagentSessions('ses_1', signal)).toEqual(['ses_grandchild', 'ses_child']);
+		// The child has finished and its report is about to wake the parent.
+		jobs = [job('top', 'ses_1', 'ses_child')];
+		active = [[], ['ses_1']];
+		expect(await client.sessionStatus('ses_1', signal)).toEqual({ type: 'busy' });
+		// A restart leaves the native job row behind with nothing running it.
+		active = [[]];
+		expect(await client.sessionStatus('ses_1', signal)).toEqual({ type: 'idle' });
+		// Stopping the child wakes the parent, which must be stopped again.
+		active = [['ses_1'], []];
+		expect(await client.abortSession('ses_1', signal)).toBe(true);
+		expect(interrupts).toEqual(['ses_1', 'ses_child', 'ses_1', 'ses_child']);
 	});
 	it('paginates the native 200-session limit instead of truncating the Guardian ownership scan', async () => {
 		const root = await mkdtemp(join(tmpdir(), 'fhold-assistant-pagination-'));

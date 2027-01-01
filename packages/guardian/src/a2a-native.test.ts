@@ -23,14 +23,64 @@ nativeIt(
 				join(root, 'system/agents', file)
 			);
 		let modelRequests = 0;
+		let childRequests = 0;
+		let childGate = Promise.withResolvers<void>();
+		const reply = (delta: Record<string, unknown>, finish = 'stop') => {
+			const chunk = (choice: Record<string, unknown>) =>
+				`data: ${JSON.stringify({ id: 'synthetic', object: 'chat.completion.chunk', model: 'model', choices: [{ index: 0, finish_reason: null, delta: {}, ...choice }] })}\n\n`;
+			return new Response(
+				`${chunk({ delta: { role: 'assistant', ...delta } })}${chunk({ finish_reason: finish })}data: [DONE]\n\n`,
+				{ headers: { 'content-type': 'text/event-stream' } }
+			);
+		};
 		const model = Bun.serve({
 			hostname: '127.0.0.1',
 			port: 0,
 			async fetch(request) {
 				if (!new URL(request.url).pathname.endsWith('/chat/completions'))
 					return Response.json({ data: [{ id: 'model' }] });
-				await request.json();
+				const { messages, tools } = (await request.json()) as {
+					messages: Array<{ role: string; content?: unknown }>;
+					tools?: Array<{
+						function: { name: string; parameters: { properties: Record<string, unknown> } };
+					}>;
+				};
 				modelRequests += 1;
+				const said = JSON.stringify(messages.filter((entry) => entry.role !== 'system'));
+				if (said.includes('Delegate this synthetic request') && tools?.length) {
+					if (said.includes('CHILD-RESULT')) return reply({ content: 'FINAL' });
+					if (messages.at(-1)?.role === 'tool' || said.includes('ancelled'))
+						return reply({ content: 'INTERIM' });
+					// OpenCode before 2.3 delegates in the background only when asked to.
+					const { properties } = tools.find((tool) => tool.function.name === 'subagent')!.function
+						.parameters;
+					return reply(
+						{
+							tool_calls: [
+								{
+									index: 0,
+									id: `call_${modelRequests}`,
+									type: 'function',
+									function: {
+										name: 'subagent',
+										arguments: JSON.stringify({
+											agent: 'general',
+											description: 'synthetic child',
+											prompt: 'CHILD-TASK',
+											...(properties.background ? { background: true } : {})
+										})
+									}
+								}
+							]
+						},
+						'tool_calls'
+					);
+				}
+				if (said.includes('CHILD-TASK')) {
+					childRequests += 1;
+					await childGate.promise;
+					return reply({ content: 'CHILD-RESULT' });
+				}
 				return new Response(
 					new ReadableStream({
 						start(controller) {
@@ -189,12 +239,46 @@ nativeIt(
 			});
 			expect((await native.session.interrupt({ sessionID: session.id })).interrupted).toBe(false);
 			expect(modelRequests).toBe(1);
+
+			// A delegating run stays open until its subagent has reported back.
+			const guardian = service();
+			const signal = AbortSignal.timeout(20_000);
+			const delegate = async () => {
+				const before = childRequests;
+				const run = await guardian.run(
+					{ message: 'Delegate this synthetic request.', waitMs: 1 },
+					signal
+				);
+				await until(async () => childRequests > before);
+				await until(async () => (await guardian.getJob(run.job, 0, signal)).text === 'INTERIM');
+				return run;
+			};
+			const finished = await delegate();
+			expect((await guardian.getJob(finished.job, 1_500, signal)).status).toBe('running');
+			childGate.resolve();
+			const seen: string[] = [];
+			await until(async () => {
+				const result = await guardian.getJob(finished.job, 0, signal);
+				if (result.status === 'completed') seen.push(result.text ?? '');
+				return result.status === 'completed';
+			});
+			expect(seen).toEqual(['INTERIM\n\nFINAL']);
+
+			// Cancelling it stops the subagent and leaves nothing to wake the parent.
+			childGate = Promise.withResolvers<void>();
+			const stopped = await delegate();
+			expect((await guardian.cancelJob(stopped.job, signal)).status).toBe('cancelled');
+			const quiet = modelRequests;
+			await Bun.sleep(1_000);
+			expect(Object.keys(await native.session.active())).toEqual([]);
+			expect(modelRequests).toBe(quiet);
 		} finally {
+			childGate.resolve();
 			server.kill('SIGTERM');
 			await server.exited;
 			model.stop(true);
 			rmSync(root, { recursive: true });
 		}
 	},
-	30_000
+	60_000
 );

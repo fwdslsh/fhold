@@ -90,6 +90,7 @@ function fixture(push?: PushOptions) {
 		listMessages: async (id) => messages.get(id) ?? [],
 		sessionStatus: async (id) => ({ type: running.has(id) ? 'busy' : 'idle' }),
 		activeSessions: async () => running,
+		subagentSessions: async () => [],
 		sessionDiff: async () => [],
 		async runAsync(id, messageId, text, agent, _signal, metadata) {
 			submissions += 1;
@@ -532,6 +533,19 @@ describe('experimental A2A job bridge', () => {
 			const result = await client.getTask({ id: task.id, tenant: '' });
 			expect(result.status?.state).not.toBe(TaskState.TASK_STATE_CANCELED);
 		}
+	});
+	it('reports a canceled task when its woken parent finished instead of being interrupted', async () => {
+		const f = fixture();
+		f.mode = 'running';
+		const client = await f.client();
+		const task = asTask(await client.sendMessage(input('Work', undefined, undefined, true)));
+		f.assistant.abortSession = async (id) => {
+			f.complete(id, 'Subagent cancelled');
+			f.messages.get(id)!.find((entry) => entry.role === 'user')!.outcome = 'succeeded';
+			return true;
+		};
+		const canceled = await client.cancelTask({ id: task.id, tenant: '', metadata: undefined });
+		expect(canceled.status?.state).toBe(TaskState.TASK_STATE_CANCELED);
 	});
 	it('does not publish FAILED between native interruption and the durable cancellation receipt', async () => {
 		const f = fixture();
