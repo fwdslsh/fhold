@@ -2,11 +2,21 @@
 
 ## Unreleased
 
-- Admin shows download and install notices wherever you are in the app.
-  Linux PR previews can update to a newer official release when you choose
-  **Install update**.
-- Admin settings shows the current version and one update action, with a
-  separate Installation section for the application menu.
+## 0.5.0-beta.2 — Simpler Admin updates and installation
+
+- Admin shows **Download update** and **Install update** notices while you
+  use the app. Turning off automatic downloads still lets you see available
+  updates and choose when to download them.
+- Linux AppImage previews built with this updater can install a newer
+  official release on the configured channel. The preview waits for
+  **Install and restart** before replacing itself.
+- **Admin settings → Updates** shows the running version, status and next
+  action. Release channel and download preferences save as you change them.
+  **Installation** shows the application menu status and offers a menu action
+  when needed.
+
+Includes Linux x64 and arm64 Admin and CLI downloads. Assistant AIO, Assistant
+Slim, Guardian, Portal and the Claude Desktop extension retain `0.5.0-beta.1`.
 
 ## 0.5.0-beta.1 — fHone setup and Assistant reliability
 
