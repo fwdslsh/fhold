@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# This is the container's startup command. Answer help before touching anything:
+# a second startup in a running container replaces its live runtime files.
+case "${1:-}" in
+  -h|--help)
+    cat <<'EOF'
+Usage: fhold-assistant
+
+Container startup command. It prepares the Assistant and runs OpenCode and
+scheduled tasks. The container runs it once; do not run it again in a running
+Assistant. Use fhold-healthcheck to check health.
+EOF
+    exit 0 ;;
+esac
+
 readonly OPENCODE_PORT="${OPENCODE_PORT:-4096}"
 readonly TASK_SPOOL_DIR=/tmp/fhold-crontabs
 readonly TASK_CRONTAB="$TASK_SPOOL_DIR/fhold"
