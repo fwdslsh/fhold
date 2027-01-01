@@ -177,9 +177,12 @@ selected release by channel and falls back to that release's standard feed.
 Stable is the Admin default regardless of the installed build's suffix. Beta
 includes stable; Alpha includes beta and stable. RC remains a valid product tag,
 but is not an Admin update channel and is not offered by these preview channels.
-PR AppImages carry `fholdPreview: true` build metadata and do not self-update away
-from the reviewed PR. Existing updater-free versions require one manual install
-of an updater-enabled release. Never add feeds to or replace older public tags.
+Admin checks for updates while open and shows a download or install notice in
+the app. The automatic download preference controls whether Admin downloads in
+the background. PR AppImages carry `fholdPreview: true` build metadata. They
+offer newer official releases on the configured channel and wait for you to choose
+**Install update** before replacing the preview. Older previews shipped with updating disabled
+and cannot pick up this behavior. Never add feeds to or replace older public tags.
 
 The separate `admin-desktop-native.yml` workflow produces Windows/macOS previews
 without container jobs or release publication. It exercises the NSIS Start menu

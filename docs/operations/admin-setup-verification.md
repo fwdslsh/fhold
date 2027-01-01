@@ -19,22 +19,29 @@ reviewed with its builder configuration. fhold uses public updater APIs and a ne
 native updater when changing channels, not Gutterpress's private channel-field
 assignment. fhold also enables automatic downloads by default, as requested.
 The preference remains **Stable** even in an installed beta. Beta receives beta
-and stable releases; Alpha also receives alphas. Automatic checks/downloads run
-at launch and every four hours while Admin is open, with throttled focus checks.
-Manual mode retains Check now and Download update. No standalone service runs.
+and stable releases; Alpha also receives alphas. Checks run at launch and every
+four hours while Admin is open, with throttled focus checks. The download
+preference controls whether Admin downloads in the background or offers
+**Download update**. Settings also offers **Check now**.
 
-A ready download has a quiet Settings badge. It installs when Admin normally
-closes; **Restart Admin to update** additionally requires native confirmation
-explaining unsaved forms/sign-in and that agents remain running. Channel changes
+The update notice is visible outside Settings and offers **Download update** or
+**Install update**. **Later** dismisses the current notice. In Settings,
+**Updates** puts the current version, status and next available action together.
+Release channel and automatic downloads are saved when changed. **Installation**
+shows the application menu state and offers **Add to menu** or **Replace menu copy**
+where applicable. A downloaded official update installs when release
+builds close. To replace a Linux PR preview with a newer official release,
+choose **Install update** and confirm **Install and restart**. The confirmation explains
+unsaved forms and sign-ins and that agents remain running. Channel changes
 disable the old staged install and do not downgrade. Missing feeds (including
 before the first stable release), rate limiting, offline downloads and unwritable
 AppImage locations remain actionable update errors, not whole-app failures.
-Source runs, extracted installs and PR previews explain why self-updating is
-unavailable. Old updater-free releases need one manual AppImage install.
+Source runs, extracted installs, Windows and macOS explain why self-updating is
+unavailable. Older builds with updating disabled cannot adopt the new behavior.
 
 Qualification: test Settings from Welcome, a local instance, SSH, an ACA view
 and a failed instance; edit/check a connection; go Back with a dirty instance
-form; exercise stable/beta/alpha, disabled automatic checks, progress, ready
+form; exercise stable/beta/alpha, manual downloads, progress, ready
 download, cancelled/confirmed restart and failed downloads. Check narrow/200%
 text layouts and keyboard focus. Use temporary profiles only. The packaged
 startup smoke verifies default preferences and real Settings IPC; renderer/unit

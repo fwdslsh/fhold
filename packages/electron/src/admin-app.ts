@@ -246,16 +246,14 @@ export function registerAdminIpc(): void {
 	});
 	updates = new AdminUpdates(new AdminSettingsStore(app.getPath('userData')), {
 		version: app.getVersion(),
+		preview: app.isPackaged && JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).fholdPreview === true,
 		unavailableReason: !app.isPackaged
 			? 'Automatic updates are available in installed releases, not development builds.'
-			: JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).fholdPreview ===
-					true
-				? 'Automatic updates are disabled in PR previews. Use a released Admin to receive updates.'
-				: process.platform === 'linux' && !process.env.APPIMAGE
-					? 'Run the AppImage to enable automatic updates, or download Admin from GitHub.'
-					: process.platform !== 'linux'
-						? 'Automatic updates are not yet published for Windows or macOS. Use a new native build to update Admin.'
-						: undefined,
+			: process.platform === 'linux' && !process.env.APPIMAGE
+				? 'Run the AppImage to enable automatic updates, or download Admin from GitHub.'
+				: process.platform !== 'linux'
+					? 'Automatic updates are not yet published for Windows or macOS. Use a new native build to update Admin.'
+					: undefined,
 		// Only the Linux AppImage reaches the updater; other platforms report unavailableReason.
 		createUpdater: () => new electronUpdater.AppImageUpdater(),
 		changed: (snapshot) => {
@@ -277,12 +275,12 @@ export function registerAdminIpc(): void {
 		requireSwitchable();
 		const options = {
 			type: 'question' as const,
-			buttons: ['Later', 'Restart Admin'],
+			buttons: ['Later', 'Install and restart'],
 			defaultId: 0,
 			cancelId: 0,
-			message: 'Restart Admin to install its update?',
+			message: 'Install the downloaded Admin update?',
 			detail:
-				'Unsaved forms and unfinished sign-in steps in Admin will close. Your agents and containers keep running. No instance configuration or remote CLI is updated.'
+				'Admin will restart and close any unsaved forms or unfinished sign-ins. Your agents and containers will keep running.'
 		};
 		const result = await showOwnedDialog(event, options, dialog.showMessageBox);
 		if (result.response !== 1) return;
@@ -297,7 +295,7 @@ export function registerAdminIpc(): void {
 	handle(ADMIN_CHANNELS.installDesktop, (event) => {
 		if (['ready', 'installing'].includes(updates.snapshot().update.phase))
 			throw Error(
-				'Restart Admin to finish its downloaded update, then add it to your application menu.'
+				'Install the downloaded update before adding Admin to your application menu.'
 			);
 		return desktop.install(async () => {
 			const options = {
@@ -305,8 +303,8 @@ export function registerAdminIpc(): void {
 				buttons: ['Cancel', 'Replace menu copy'],
 				defaultId: 0,
 				cancelId: 0,
-				message: `Replace the menu copy with Admin ${app.getVersion()}?`,
-				detail: `This replaces ${desktop.paths.appImage} with this running download. The menu copy may be newer, so this can downgrade Admin. To keep it, cancel and open Admin from your application menu. Your agents are not changed.`
+				message: `Use Admin ${app.getVersion()} in the application menu?`,
+				detail: 'The menu copy may be newer. Replacing it installs the version you are running now.'
 			};
 			const result = await showOwnedDialog(event, options, dialog.showMessageBox);
 			return result.response === 1;

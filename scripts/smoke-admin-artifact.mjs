@@ -82,8 +82,7 @@ function verifySkeleton(resources) {
 async function verifyPackagedStartup(command, args, platform) {
 	phase('launch');
 	if (platform === 'linux') {
-		// The isolated profile turns off the native updater's background check, as
-		// an operator can in Admin; the smoke never contacts the update feed.
+		// The isolated profile checks for updates without downloading an installer.
 		const settings = join(profile, 'config', 'fhold-admin');
 		mkdirSync(settings, { recursive: true });
 		writeFileSync(
@@ -170,7 +169,8 @@ async function verifyPackagedStartup(command, args, platform) {
 				// admin-updates.test.ts); elsewhere the profile is fresh.
 				if (
 					preferences.settings.updates.channel !== 'stable' ||
-					preferences.settings.updates.automatic !== (platform !== 'linux')
+					preferences.settings.updates.automatic !== (platform !== 'linux') ||
+					preferences.update.supported !== (platform === 'linux')
 				)
 					throw new Error('Packaged Admin update preferences are incorrect.');
 				if (platform === 'linux') {
@@ -305,7 +305,7 @@ try {
 		}
 		command = join(generated, 'squashfs-root', 'fhold-admin');
 		// The extracted chrome-sandbox is not SUID; CI runners cannot use it.
-		args.unshift('--no-sandbox');
+		args.unshift('--no-sandbox', '--no-proxy-server', '--host-resolver-rules=MAP github.com ~NOTFOUND');
 		if (!process.env.DISPLAY && process.env.XDG_SESSION_TYPE === 'wayland')
 			args.push('--ozone-platform=wayland');
 	}

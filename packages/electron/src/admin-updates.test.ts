@@ -27,6 +27,7 @@ class Updater extends EventEmitter {
 	installs = 0;
 	available = false;
 	failure?: Error;
+	downloadFailure?: Error;
 	installFailure?: Error;
 	release?: () => void;
 	async checkForUpdates() {
@@ -45,6 +46,7 @@ class Updater extends EventEmitter {
 	}
 	async downloadUpdate() {
 		this.downloads++;
+		if (this.downloadFailure) throw this.downloadFailure;
 		this.emit('download-progress', { percent: 51 });
 		this.emit('update-downloaded', { version: '0.3.261002-beta' });
 		return [];
@@ -54,11 +56,12 @@ class Updater extends EventEmitter {
 		if (this.installFailure) this.emit('error', this.installFailure);
 	}
 }
-function setup(preferences = store(), unavailableReason?: string) {
+function setup(preferences = store(), unavailableReason?: string, preview = false) {
 	const native: Updater[] = [];
 	const changes: AdminAppSnapshot[] = [];
 	const updates = new AdminUpdates(preferences, {
 		version: '0.3.261001-beta',
+		preview,
 		unavailableReason,
 		createUpdater: () => {
 			const value = new Updater();
@@ -134,17 +137,42 @@ test('automatic checks download and stage an update but never call quitAndInstal
 	updates.install();
 	expect(native[0].installs).toBe(1);
 });
-test('manual mode does not check in the background or download until requested', async () => {
+test('background checks report available updates before a manual download', async () => {
 	const preferences = store();
 	preferences.save({ updates: { channel: 'beta', automatic: false } });
 	const { updates, native } = setup(preferences);
 	await updates.backgroundCheck();
-	expect(native).toHaveLength(0);
-	await updates.check();
+	expect(native[0].checks).toBe(1);
 	native[0].available = true;
 	await updates.check();
 	expect(native[0].downloads).toBe(0);
 	expect(updates.snapshot().update.phase).toBe('available');
+	await updates.download();
+	expect(updates.snapshot().update.phase).toBe('ready');
+});
+test('a preview offers the native update and waits for an explicit restart', async () => {
+	const { updates, native } = setup(store(), undefined, true);
+	await updates.backgroundCheck();
+	native[0].available = true;
+	await updates.check();
+	expect(updates.snapshot().update).toMatchObject({ preview: true, phase: 'ready' });
+	expect(native[0].allowDowngrade).toBe(false);
+	expect(native[0].autoInstallOnAppQuit).toBe(false);
+	updates.install();
+	expect(native[0].installs).toBe(1);
+});
+test('a failed automatic download leaves the release available to retry', async () => {
+	const { updates, native } = setup();
+	await updates.check();
+	native[0].available = true;
+	native[0].downloadFailure = Error('Download interrupted');
+	await updates.check();
+	expect(updates.snapshot().update).toMatchObject({
+		phase: 'available',
+		availableVersion: '0.3.261002-beta',
+		error: expect.stringContaining('internet')
+	});
+	native[0].downloadFailure = undefined;
 	await updates.download();
 	expect(updates.snapshot().update.phase).toBe('ready');
 });

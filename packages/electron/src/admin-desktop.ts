@@ -83,6 +83,7 @@ export type DesktopStatus = {
 	installed: boolean;
 	replacesExistingCopy: boolean;
 	runningInstalledCopy: boolean;
+	menuUpdated?: true;
 	appImage: string;
 	version: string;
 };
@@ -248,6 +249,6 @@ export class AdminDesktop {
 		} catch {
 			console.warn('[admin-desktop] Menu files updated, but the desktop could not be notified.');
 		}
-		return this.status();
+		return { ...(await this.status()), menuUpdated: true };
 	}
 }

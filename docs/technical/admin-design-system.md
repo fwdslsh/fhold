@@ -284,12 +284,12 @@ Logs and installation details remain under System, not on a separate cloud page.
   Backup health is inspected on entry. Each offline operation keeps its Stop, action and Start
   together and requires explicit native confirmation. Inspect checkpoint sources
   before asking for destinations; offer opening the restored assistant without starting it.
-- **Admin Settings:** open sections for hosts, application-menu
-  installation and desktop updates, with bounded editors and preference rows.
-  Channel and automatic-update preferences save on change, with one adjacent
-  result. Failed saves restore confirmed values. Do not require a Save button
-  for these two preferences or display a disabled updater action when native
-  updates are unsupported.
+- **Admin Settings:** group desktop updates and application-menu installation
+  together, alongside the separate host list. Show the running version and one
+  update action. Channel and download preferences save on change. Their errors
+  stay beside the preferences and restore confirmed values. Show an installation
+  action when the menu needs a copy or repair, or when a separate download can
+  replace the menu copy. Keep unsupported updater controls out of the flow.
   Failed reads disable only their unknown section and offer a scoped retry; never
   write fallback preferences as though they were read from the user.
   Editing a host replaces its list and unrelated settings; Cancel returns focus

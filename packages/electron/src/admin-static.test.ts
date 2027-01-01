@@ -2302,8 +2302,8 @@ describe('Admin app settings', () => {
 				availableVersion: '0.3.261002'
 			}
 		});
-		expect(control('admin-update-install').hidden).toBe(false);
-		expect(control('admin-update-download').hidden).toBe(true);
+		expect(control('admin-update-action').hidden).toBe(false);
+		expect(control('admin-update-action').textContent).toBe('Install update');
 		expect(control('admin-update-status').textContent).toContain('Admin closes');
 		renderAdminSettings({
 			settings: { updates: { channel: 'beta', automatic: false } },
@@ -2314,8 +2314,8 @@ describe('Admin app settings', () => {
 				availableVersion: '0.3.261002-beta'
 			}
 		});
-		expect(control('admin-update-install').hidden).toBe(true);
-		expect(control('admin-update-download').hidden).toBe(false);
+		expect(control('admin-update-action').hidden).toBe(false);
+		expect(control('admin-update-action').textContent).toBe('Download update');
 	});
 	it('does not poll an instance while its Admin settings page is open', async () => {
 		state.currentSnapshot = normalizedSnapshot({
