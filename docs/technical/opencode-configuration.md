@@ -137,6 +137,19 @@ assistant requests to create, pause, resume and remove work. Removed definitions
 Portable restore stages task sources inactive for review; full-instance and
 same-instance runtime recovery preserve the configured activation choices.
 
+After upgrading the Assistant image, update scripts that call `fhold-task`
+inside the container. The host `fhold task` commands are still supported.
+
+| Previous container command | Replacement |
+| --- | --- |
+| `fhold-task list` | `akm search --type task` |
+| `fhold-task show <id>` | `akm show tasks/<id>` |
+| `fhold-task history <id>` | `akm doctor log --task <id>` |
+| `fhold-task sync` | `akm doctor scheduler sync` |
+| `fhold-task run <id>` | `akm run tasks/<id>` |
+| `fhold-task pause <id>` | `akm task disable <id>` |
+| `fhold-task resume <id>` | `akm task enable <id>` |
+
 ## Other credentials
 
 The entrypoint never sources `knowledge/env/user.env` into its process. Commands
