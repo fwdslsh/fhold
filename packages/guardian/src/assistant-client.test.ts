@@ -10,6 +10,34 @@ afterEach(async () => {
 });
 
 describe('OpenCode Assistant adapter', () => {
+	it('keeps restricted folders denied after the example-file exception on read turns', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'fhold-read-policy-'));
+		temporary.push(root);
+		const passwordFile = join(root, 'password');
+		await writeFile(passwordFile, 'synthetic');
+		const requests: Request[] = [];
+		const client = createAssistantClient({
+			passwordFile,
+			fetch: (async (input, init) => {
+				const request = new Request(input, init);
+				requests.push(request);
+				return request.url.endsWith('/prompt') ? Response.json({ data: {} }) : new Response(null, { status: 204 });
+			}) as typeof fetch
+		});
+		await client.runAsync('ses_1', 'msg_request', 'inspect', 'remote-read', AbortSignal.timeout(1000));
+		const { permissions } = await requests[0]!.json();
+		const reads = permissions.filter((rule: { action: string }) => rule.action === 'read');
+		expect(reads).toEqual([
+			{ action: 'read', resource: '*', effect: 'allow' },
+			{ action: 'read', resource: '*.env', effect: 'deny' },
+			{ action: 'read', resource: '*.env.*', effect: 'deny' },
+			{ action: 'read', resource: '*.env.example', effect: 'allow' },
+			...['env/*', '*/env/*', 'secrets/*', '*/secrets/*'].map((resource) => ({
+				action: 'read', resource, effect: 'deny'
+			}))
+		]);
+	});
+
 	it('preserves native task annotations and outcomes, detects incomplete raw message pages', async () => {
 		const root = await mkdtemp(join(tmpdir(), 'fhold-native-task-'));
 		temporary.push(root);

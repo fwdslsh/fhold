@@ -57,8 +57,11 @@ describe('release surface', () => {
 		expect(read).toContain('action: "read", resource: "*", effect: allow');
 		expect(read).toContain('action: "read", resource: "*.env", effect: deny');
 		expect(read).toContain('action: "external_directory", resource: "/stash/*", effect: allow');
-		expect(read).toContain('action: "read", resource: "/stash/secrets/*", effect: deny');
-		expect(read).toContain('action: "read", resource: "/stash/env/*", effect: deny');
+		const { policies } = Bun.JSONC.parse(asset('packages/skeleton/system/assistant/opencode.jsonc'));
+		for (const resource of ['*.env', 'env/*', '*/env/*', 'secrets/*', '*/secrets/*']) {
+			expect(policies).toContainEqual({ action: 'tool.use', resource: `read:${resource}`, effect: 'deny' });
+			expect(read).toContain(`action: "read", resource: "${resource}", effect: deny`);
+		}
 		expect(read).not.toContain('  grep: allow');
 		expect(full).not.toContain('permission:');
 		expect(full).toContain("Assistant's OpenCode permission configuration");
