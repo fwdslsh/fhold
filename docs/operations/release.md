@@ -144,7 +144,8 @@ publication, including a channel promotion, consumed its own counter, and a
 month regression is rejected within the 0.4 line. `0.5.0-beta.1` is newer
 than the 0.4 line. Published pre-0.4 versions remain immutable.
 
-All stamping, release workflow and artifact validation use the shared parser.
+Stamping, artifact validation and installed-home diagnostics use the same
+release parser and precedence rules.
 CLI/Admin derive their own, runtime and MCPB versions from the owning manifests;
 updates advance only previously managed image defaults, preserving explicit pins.
 Download names, native plugin manifests, Compose defaults and release asset

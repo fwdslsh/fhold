@@ -156,7 +156,19 @@ describe('fhold clean install boundary', () => {
 
 		const receipt = join(home, 'state/installation.json');
 		const installation = JSON.parse(readFileSync(receipt, 'utf8'));
-		for (const [release, newer] of [['0.4.101', false], [FH_RELEASE_VERSION, false], ['0.4.1299-beta', true], ['0.5.101', true], ['unknown', false]] as const) {
+		const [core, channel] = FH_RELEASE_VERSION.split('-');
+		const [major, minor] = core.split('.').map(Number);
+		const prerelease = channel?.match(/^(alpha|beta|rc)\.(\d+)$/);
+		const versions: [release: string, newer: boolean][] = [
+			['0.4.101-alpha', false],
+			[FH_RELEASE_VERSION, false],
+			[`${major}.${minor + 1}.0`, true],
+			['unknown', false]
+		];
+		if (prerelease) {
+			versions.push([`${core}-${prerelease[1]}.${Number(prerelease[2]) + 1}`, true], [core, true]);
+		}
+		for (const [release, newer] of versions) {
 			writeFileSync(receipt, JSON.stringify({ ...installation, release }));
 			expect(() => requireInstall(home)).toThrow(newer
 				? `last updated by fhold ${release}, but this tool is ${FH_RELEASE_VERSION}. Update the fhold CLI`

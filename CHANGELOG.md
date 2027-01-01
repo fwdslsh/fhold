@@ -14,7 +14,7 @@
   `fhold-task` inside the Assistant should use the [documented AKM replacements](https://github.com/fwdslsh/fhold/blob/0.5.0-beta.1/docs/technical/opencode-configuration.md#scheduled-work).
 - Guardian waits for background subagents to report back, relays their questions
   and permission requests, and stops them when the run is cancelled. The session
-  accepts a new message once they finish. Both images retain OpenCode 2.2.6.
+  accepts a new message once they finish. Assistant and Guardian retain OpenCode 2.2.6.
 - Updated compatible dependencies and Debian's password utilities in Guardian
   and Portal. The release runbook tracks the temporary `glob` exceptions.
 - fhold uses standard version numbers starting with 0.5. Subsequent betas of

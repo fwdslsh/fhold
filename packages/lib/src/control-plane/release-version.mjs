@@ -1,3 +1,4 @@
+// Releases and installed-home compatibility use the same precedence rules.
 export const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)(?:\.([1-9]\d*))?)?$/;
 
 export function parseSemver(version) {
