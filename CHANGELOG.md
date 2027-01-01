@@ -2,16 +2,27 @@
 
 ## Unreleased
 
-- In Admin, open **Apps → fhone** to enable the voice gateway and pair a
-  device. Admin selects a free loopback port and asks before restarting.
-  Existing fhone ports are preserved.
-- Guardian keeps a run open until its background subagents have reported back.
-  It used to report the run as completed after the agent's first reply. The
-  run also passes on the subagents' questions and permission requests, and
-  cancelling it stops them. A session accepts a new message once they finish.
-- `fhold-assistant --help` inside an Assistant container now prints help. It
-  previously ran startup again, which made a healthy Assistant report unhealthy
-  and broke its keyring until a restart.
+## 0.5.0-beta.1 — fHone setup and Assistant reliability
+
+- Enable fHone and pair a device from **Apps → fhone** in Admin. Admin
+  selects a free loopback port for new setups, preserves existing port settings
+  and asks before restarting. The bundled fHone includes optional built-in speech.
+- The default OpenCode policies for Assistant and Guardian deny file reads of
+  files ending in `.env` and files inside directories named `env` or `secrets`.
+- `fhold-assistant --help` and `-h` print help without triggering startup.
+- The host `fhold task` commands remain available. Scripts that called
+  `fhold-task` inside the Assistant should use the [documented AKM replacements](https://github.com/fwdslsh/fhold/blob/0.5.0-beta.1/docs/technical/opencode-configuration.md#scheduled-work).
+- Guardian waits for background subagents to report back, relays their questions
+  and permission requests, and stops them when the run is cancelled. The session
+  accepts a new message once they finish. Assistant and Guardian retain OpenCode 2.2.6.
+- Updated compatible dependencies and Debian's password utilities in Guardian
+  and Portal. The release runbook tracks the temporary `glob` exceptions.
+- fhold uses standard version numbers starting with 0.5. Subsequent betas of
+  0.5.0 use `0.5.0-beta.2`, `0.5.0-beta.3` and so on.
+
+Includes Assistant AIO, Assistant Slim, Guardian and Portal images for Linux
+amd64 and arm64, plus Linux CLI and Admin downloads and the Claude Desktop
+extension.
 
 ## 0.4.1213 — Voice conversations with fhone
 

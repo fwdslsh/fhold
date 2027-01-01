@@ -689,8 +689,8 @@ describe('release completeness gate', () => {
 		});
 	});
 
-	test('0.4 MMNN artifacts and manifests use the exact version and reject malformed patches', () => {
-		for (const version of ['0.4.1001-beta', '0.4.1002', '0.4.1101-rc', '0.5.101']) {
+	test('legacy and numbered prerelease artifacts and manifests use the exact version', () => {
+		for (const version of ['0.4.1001-beta', '0.4.1002', '0.4.1101-rc', '0.5.0-beta.1', '0.5.0']) {
 			withDir((dir) => {
 				writeCompleteDist(dir, version);
 				expect(requiredReleaseAssets(version)).toContain(

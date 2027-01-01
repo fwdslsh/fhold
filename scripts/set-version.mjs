@@ -6,8 +6,8 @@
 // release workflows so there is exactly one place that writes that field.
 import { readFileSync, writeFileSync } from 'node:fs';
 
-import { parseSemver } from './release-version.mjs';
-export { SEMVER_RE, parseSemver, compareVersions, assertReleaseAdvance } from './release-version.mjs';
+import { parseSemver } from '../packages/lib/src/control-plane/release-version.mjs';
+export { SEMVER_RE, parseSemver, compareVersions, assertReleaseAdvance } from '../packages/lib/src/control-plane/release-version.mjs';
 /** Stamp only image-tag defaults; schema versions stay independent. */
 /*
  * Compose fallback tags match the release. StackConfig owns actual image intent;

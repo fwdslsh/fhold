@@ -664,17 +664,14 @@ GitHub at https://github.com/fwdslsh/fhold is the canonical source and contribut
 host. GitHub builds Linux standalone CLI and Admin AppImage downloads and
 publishes Assistant/Guardian/Portal images to public Docker Hub. Every candidate
 needs its own artifact and runtime gates; earlier artifacts do not qualify changed source.
-Release versions use `X.Y.MMNN[-alpha|-beta|-rc]`, with counter 01–99 each
-UTC month: `0.4.1001`, `0.4.1002`, `0.4.1101`. Each public release, including
-channel promotion, consumes a counter; there is no additional serial.
-Canonical SemVer removes the leading patch zero for January–September
-(`0.4.101`, not `0.4.0101`). Start a new minor line at year rollover to preserve
-ordering, e.g. `0.4.1299` → `0.5.101`. The shared parser never fabricates a year.
+Starting with 0.5, releases use standard SemVer. Prereleases have a numbered
+channel such as `0.5.0-beta.1`, and the same target can progress to
+`0.5.0-rc.1` and `0.5.0`. The 0.4 line retains its month and counter format.
 Development candidates use source SHA/image digest; reserve a version near
 publication. Unpublished candidates and local dry-run receipts do not reserve a
-counter and may change. Published tags, images and downloads remain immutable.
+version and may change. Published tags, images and downloads remain immutable.
 See the [release runbook](../operations/release.md#release-version-format)
-for ordering, UTC reset, immutable retries and refusal after counter 99.
+for ordering, legacy tag compatibility and immutable retries.
 Published pre-0.4 versions stay immutable. Release naming does not affect
 recovery or runtime schemas.
 The CLI remains a standalone executable,

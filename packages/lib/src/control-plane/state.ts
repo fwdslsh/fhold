@@ -21,6 +21,7 @@ import { ensureStackConfig, readStackConfig } from './stack-config.js';
 import { assertSafePortablePath, nativePreferencesFile } from './provider-files.js';
 import { recoveryDirectory } from './recovery-config.js';
 import { FH_RELEASE_VERSION } from './release.js';
+import { compareVersions } from './release-version.mjs';
 
 const PRIVATE_FILE_MODE = 0o600;
 
@@ -69,12 +70,11 @@ function newerRelease(homeDir: string): string | undefined {
 		release = JSON.parse(readFileSync(join(homeDir, 'state/installation.json'), 'utf8'))?.release;
 	} catch { return undefined; }
 	if (typeof release !== 'string') return undefined;
-	const version = (value: string) => /^(\d+)\.(\d+)\.(\d+)(?:-|$)/.exec(value)?.slice(1).map(Number);
-	const theirs = version(release);
-	const ours = version(FH_RELEASE_VERSION);
-	if (!theirs || !ours) return undefined;
-	const differs = theirs.findIndex((part, index) => part !== ours[index]);
-	return differs >= 0 && theirs[differs]! > ours[differs]! ? release : undefined;
+	try {
+		return compareVersions(release, FH_RELEASE_VERSION) > 0 ? release : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 export function requireInstall(homeDir = resolveFholdHome()): void {
