@@ -3,7 +3,8 @@ import type {
 	AssistantMessage,
 	AssistantPermission,
 	AssistantQuestion,
-	AssistantSession
+	AssistantSession,
+	SessionStatus
 } from './assistant-client.js';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -430,18 +431,20 @@ export class GatewayService {
 		},
 		jobHandle: string,
 		signal: AbortSignal,
-		nativeMessages?: AssistantMessage[]
+		native?: { status: SessionStatus; messages: AssistantMessage[] }
 	): Promise<AgentRunResult> {
 		const session = await this.assistant.getSession(job.sessionId, signal);
 		if (!hasGuardianOwnership(session.metadata, session.id, this.principal, this.handleKey)) {
 			throw new GatewayError('Invalid or expired job handle.', 'invalid_handle');
 		}
-		const [questions, permissions, status, messages] = await Promise.all([
+		// Status first: a session seen idle has already stored its final messages.
+		const status = native?.status ?? (await this.assistant.sessionStatus(session.id, signal));
+		const [questions, permissions, messages] = await Promise.all([
 			this.assistant.pendingQuestions(session.id, signal),
 			this.assistant.pendingPermissions(session.id, signal),
-			this.assistant.sessionStatus(session.id, signal),
-			nativeMessages ?? this.assistant.listMessages(session.id, MAX_MESSAGES, signal)
+			native?.messages ?? this.assistant.listMessages(session.id, MAX_MESSAGES, signal)
 		]);
+		const superseded = latestUserMessage(messages)?.id !== job.messageId;
 		const sessionHandle = this.sessionHandle(session.id);
 		// Only this turn's public text and tool names/statuses cross MCP. Never
 		// expose reasoning, tool inputs/outputs or unrelated session history.
@@ -466,6 +469,17 @@ export class GatewayService {
 			questions.filter((question) => interactionBelongsToJob(question, job, messages)),
 			permissions.filter((permission) => interactionBelongsToJob(permission, job, messages))
 		);
+		// A waiting subagent holds this run open, so its prompts belong to it too.
+		if (!superseded && status.type !== 'idle') {
+			for (const child of await this.assistant.subagentSessions(session.id, signal))
+				interactions.push(
+					...this.publicInteractions(
+						child,
+						await this.assistant.pendingQuestions(child, signal),
+						await this.assistant.pendingPermissions(child, signal)
+					)
+				);
+		}
 		if (interactions.length > 0) {
 			return {
 				status: 'input_required',
@@ -478,13 +492,8 @@ export class GatewayService {
 
 		const result = resultMessage(messages, job);
 		const resultIsComplete =
-			result &&
-			((result.completedAt !== undefined && result.finish !== 'tool-calls') ||
-				result.error !== undefined ||
-				status.type === 'idle' ||
-				latestUserMessage(messages)?.id !== job.messageId);
+			result && (result.error !== undefined || status.type === 'idle' || superseded);
 		if (!resultIsComplete) {
-			const superseded = latestUserMessage(messages)?.id !== job.messageId;
 			const startExpired = this.now() - job.startedAt >= JOB_START_GRACE_MS;
 			if ((superseded || status.type === 'idle') && startExpired) {
 				return {
@@ -704,9 +713,7 @@ export class GatewayService {
 			this.assistant.sessionStatus(session.id, signal)
 		]);
 		const current = latestUserMessage(messages)?.id === decoded.value.messageId;
-		const last = resultMessage(messages, decoded.value);
-		const completed = last?.completedAt !== undefined && last.finish !== 'tool-calls';
-		if (!current || completed || status.type === 'idle') {
+		if (!current || status.type === 'idle') {
 			throw new GatewayError('Agent job is no longer active.', 'not_found');
 		}
 		if (this.startingSessions.has(session.id))
@@ -766,7 +773,7 @@ export class GatewayService {
 
 	private async a2aTask(
 		session: AssistantSession,
-		messages: AssistantMessage[],
+		native: { status: SessionStatus; messages: AssistantMessage[] },
 		message: AssistantMessage,
 		signal: AbortSignal
 	): Promise<A2aTask | undefined> {
@@ -786,28 +793,31 @@ export class GatewayService {
 			return;
 		let result: AgentRunResult = message.pending
 			? { status: 'running', session: context, job }
-			: await this.inspectJob(decoded.value, job, signal, messages);
+			: await this.inspectJob(decoded.value, job, signal, native);
 		let canceled = false;
-		if (message.outcome === 'interrupted') {
-			const operation = this.startingSessions.get(session.id);
-			if (operation?.kind === 'cancel' && operation.messageId === message.id) {
-				// Interruption and its native receipt are two writes. Do not publish a
-				// false terminal failure while the confirmed cancellation is settling.
-				result = { status: 'running', session: context, job };
-			} else {
-				canceled = this.cancellationReceipts(
-					await this.assistant.getSession(session.id, signal)
-				).includes(job);
-				result = {
-					...result,
-					status: 'failed',
-					error: canceled ? 'Agent run canceled by user.' : 'Agent run interrupted.'
-				};
-			}
+		const operation = this.startingSessions.get(session.id);
+		const canceling = operation?.kind === 'cancel' && operation.messageId === message.id;
+		if (canceling) {
+			// Interruption and its native receipt are two writes. Do not publish a
+			// false terminal state while the confirmed cancellation is settling.
+			result = { status: 'running', session: context, job };
+		} else if (message.outcome) {
+			// A stopped subagent can wake its parent for one last turn, so a
+			// canceled task does not always end with an interrupted outcome.
+			canceled = this.cancellationReceipts(
+				await this.assistant.getSession(session.id, signal)
+			).includes(job);
+		}
+		if (canceled || (message.outcome === 'interrupted' && !canceling)) {
+			result = {
+				...result,
+				status: 'failed',
+				error: canceled ? 'Agent run canceled by user.' : 'Agent run interrupted.'
+			};
 		} else if (message.outcome === 'failed') {
 			result = { ...result, status: 'failed', error: result.error ?? 'Agent run failed.' };
 		}
-		const turn = messages.filter((entry) => entry.parentId === message.id);
+		const turn = native.messages.filter((entry) => entry.parentId === message.id);
 		return {
 			id: job,
 			context,
@@ -829,11 +839,12 @@ export class GatewayService {
 		const session = await this.assistant.getSession(decoded.value.sessionId, signal);
 		if (!hasGuardianOwnership(session.metadata, session.id, this.principal, this.handleKey))
 			throw new GatewayError('Task was not found.', 'not_found');
+		const status = await this.assistant.sessionStatus(session.id, signal);
 		const messages = await this.a2aMessages(session.id, signal);
 		const message = messages.find(
 			(entry) => entry.role === 'user' && entry.id === decoded.value.messageId
 		);
-		const task = message && (await this.a2aTask(session, messages, message, signal));
+		const task = message && (await this.a2aTask(session, { status, messages }, message, signal));
 		if (!task || task.id !== id) throw new GatewayError('Task was not found.', 'not_found');
 		return task;
 	}
@@ -862,14 +873,16 @@ export class GatewayService {
 				'Task inventory exceeds the 500-session inspection limit; use the native OpenCode client.',
 				'invalid_input'
 			);
+		const active = await this.assistant.activeSessions(signal);
 		for (const session of sessions) {
 			if (!hasGuardianOwnership(session.metadata, session.id, this.principal, this.handleKey))
 				continue;
 			if (session.metadata?.fholdGuardianA2a !== true) continue;
 			const messages = await this.a2aMessages(session.id, signal);
+			const status: SessionStatus = { type: active.has(session.id) ? 'busy' : 'idle' };
 			for (const message of messages) {
 				if (message.role !== 'user') continue;
-				const task = await this.a2aTask(session, messages, message, signal);
+				const task = await this.a2aTask(session, { status, messages }, message, signal);
 				if (task) tasks.push(task);
 				if (tasks.length > MAX_SESSIONS)
 					throw new GatewayError(
@@ -1086,13 +1099,18 @@ export class GatewayService {
 		if (!decoded.ok)
 			throw new GatewayError('Invalid or expired interaction handle.', 'invalid_handle');
 		const session = await this.assistant.getSession(decoded.value.sessionId, signal);
-		if (!hasGuardianOwnership(session.metadata, session.id, this.principal, this.handleKey)) {
-			throw new GatewayError('Invalid or expired interaction handle.', 'invalid_handle');
+		// Subagents carry no ownership of their own; it stays with the session
+		// that started them.
+		let owner = session;
+		while (!hasGuardianOwnership(owner.metadata, owner.id, this.principal, this.handleKey)) {
+			if (!owner.parentId)
+				throw new GatewayError('Invalid or expired interaction handle.', 'invalid_handle');
+			owner = await this.assistant.getSession(owner.parentId, signal);
 		}
 		await this.assistant.setSessionMetadata(
-			session.id,
+			owner.id,
 			{
-				...(session.metadata ?? {}),
+				...(owner.metadata ?? {}),
 				fholdGuardianKnowledge: this.policy === 'full'
 			},
 			signal
