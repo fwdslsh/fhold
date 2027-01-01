@@ -23,6 +23,17 @@ async function runTask(homeDir: string, args: string[]): Promise<void> {
 	await execAssistant(homeDir, ['-T', 'assistant', 'fhold-task', ...args]);
 }
 
+async function runAkm(homeDir: string, args: string[]): Promise<void> {
+	requireInstall(homeDir);
+	await execAssistant(homeDir, ['-T', 'assistant', 'akm', ...args]);
+}
+
+/** Preserve the short-id convenience; AKM owns full ref resolution. */
+function ref(value: unknown): string {
+	const parsed = String(value ?? '');
+	return parsed.includes('/') ? parsed : `tasks/${parsed}`;
+}
+
 function positional(args: { _?: unknown[] }, index = 0): unknown {
 	return args._?.[index];
 }
@@ -30,7 +41,7 @@ function positional(args: { _?: unknown[] }, index = 0): unknown {
 const list = (homeDir: string) => defineCommand({
 	meta: { name: 'list', description: 'List recurring tasks' },
 	args: { json: { type: 'boolean', description: 'print JSON' } },
-	run: async ({ args }) => runTask(homeDir, ['list', ...(args.json ? ['--format', 'json'] : [])])
+	run: async ({ args }) => runAkm(homeDir, ['search', '--type', 'task', ...(args.json ? ['--format', 'json'] : [])])
 });
 
 const create = (homeDir: string) => defineCommand({
@@ -59,21 +70,14 @@ const create = (homeDir: string) => defineCommand({
 const show = (homeDir: string) => defineCommand({
 	meta: { name: 'show', description: 'Show one task definition' },
 	args: { id: { type: 'positional', required: true, description: 'task id or native AKM ref' } },
-	run: async ({ args }) => runTask(homeDir, ['show', String(positional(args))])
+	run: async ({ args }) => runAkm(homeDir, ['show', ref(positional(args))])
 });
 
-function oneIdCommand(homeDir: string, name: string, description: string, localFile = false) {
+function oneIdCommand(homeDir: string, name: string, description: string, akm: (ref: string) => string[]) {
 	return defineCommand({
 		meta: { name, description },
-		args: {
-			id: {
-				type: 'positional',
-				required: true,
-				description: localFile ? 'task id' : 'task id or native AKM ref'
-			}
-		},
-		run: async ({ args }) =>
-			runTask(homeDir, [name, localFile ? id(positional(args)) : String(positional(args))])
+		args: { id: { type: 'positional', required: true, description: 'task id or native AKM ref' } },
+		run: async ({ args }) => runAkm(homeDir, akm(String(positional(args))))
 	});
 }
 
@@ -85,12 +89,17 @@ const history = (homeDir: string) => defineCommand({
 		json: { type: 'boolean', description: 'print JSON' }
 	},
 	run: async ({ args }) => {
-		const command = ['history'];
-		if (positional(args)) command.push(String(positional(args)));
+		const command = ['doctor', 'log', '--task', String(positional(args))];
 		if (args.limit) command.push('--limit', String(args.limit));
 		if (args.json) command.push('--format', 'json');
-		await runTask(homeDir, command);
+		await runAkm(homeDir, command);
 	}
+});
+
+const remove = (homeDir: string) => defineCommand({
+	meta: { name: 'remove', description: 'Unschedule a task and preserve its definition' },
+	args: { id: { type: 'positional', required: true, description: 'task id' } },
+	run: async ({ args }) => runTask(homeDir, ['remove', id(positional(args))])
 });
 
 const adopt = (homeDir: string) => defineCommand({
@@ -120,11 +129,11 @@ export default (homeDir: string) => defineCommand({
 		list: list(homeDir),
 		create: create(homeDir),
 		show: show(homeDir),
-		pause: oneIdCommand(homeDir, 'pause', 'Pause a task without deleting its history'),
-		resume: oneIdCommand(homeDir, 'resume', 'Enable a paused task'),
-		run: oneIdCommand(homeDir, 'run', 'Run a task now and retain its result'),
+		pause: oneIdCommand(homeDir, 'pause', 'Pause a task without deleting its history', (value) => ['task', 'disable', value]),
+		resume: oneIdCommand(homeDir, 'resume', 'Enable a paused task', (value) => ['task', 'enable', value]),
+		run: oneIdCommand(homeDir, 'run', 'Run a task now and retain its result', (value) => ['run', ref(value)]),
 		history: history(homeDir),
-		remove: oneIdCommand(homeDir, 'remove', 'Unschedule a task and preserve its definition', true),
+		remove: remove(homeDir),
 		adopt: adopt(homeDir)
 	}
 });

@@ -501,14 +501,16 @@ it.skipIf(process.env.FH_NATIVE_PROVIDER_TESTS !== '1')(
 				'--prompt',
 				'Return the readiness marker.'
 			]);
-			await execute('docker', ['exec', currentContainer, 'fhold-task', 'run', 'native-qa'], {
+			await execute('docker', ['exec', currentContainer, 'akm', 'run', 'tasks/native-qa'], {
 				timeout: 60000
 			});
 			const history = await execute('docker', [
 				'exec',
 				currentContainer,
-				'fhold-task',
-				'history',
+				'akm',
+				'doctor',
+				'log',
+				'--task',
 				'native-qa'
 			]);
 			const runRecord = JSON.parse(history.stdout).rows[0];

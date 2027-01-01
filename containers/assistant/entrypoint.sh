@@ -418,7 +418,7 @@ start_scheduler() {
   # enable/disable sync their own changes. The crontab is rebuilt each boot, so
   # install AKM's one dispatch row every time; per-task rows end in AKM 0.11.
   setsid env "${writer_env[@]}" bash -c '
-    until fhold-task sync --dispatch --rebind >&2; do
+    until akm doctor scheduler sync --dispatch --rebind >&2; do
       echo "assistant: task sync failed; retrying in 60 seconds; OpenCode remains available" >&2
       printf "%s\n" "Scheduled tasks are not installed: task sync failed at startup and retries every minute. Review task definitions, AKM settings and recent logs." >"$1/degraded-task-sync"
       sleep 60

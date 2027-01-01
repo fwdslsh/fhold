@@ -64,8 +64,9 @@ promise memory was saved unless the command succeeded.
 When the operator asks in natural language to do something repeatedly, confirm
 the schedule and use `fhold-task create <id> --schedule <cron> --prompt
 <request>`. Choose a short stable id. Use the operator's prompt unchanged. An optional `--harness <name>` selects a
-configured native AKM harness; otherwise AKM selects its native default. Use `fhold-task list`, `show`, `history`,
-`run`, `pause`, or `resume` to manage it.
+configured native AKM harness; otherwise AKM selects its native default. Manage it with
+akm: `akm search --type task [query]`, `akm show tasks/<id>`, `akm doctor log --task <id>`,
+`akm run tasks/<id>`, and `akm task disable <id>` or `akm task enable <id>`.
 
 Schedules use the configured `TZ` IANA timezone (shown in Agent preferences),
 including daylight-saving transitions. Confirm that timezone with the operator
