@@ -257,6 +257,8 @@ use tar 7; npm 12.2.3 still bundles tar 7.
 | GHSA-mrhx-c7xc-m3w5 | Source audit (`zod`) | Source: none | [issue #63](https://github.com/fwdslsh/fhold/issues/63) |
 | GHSA-rfgr-cjwv-66j6 / CVE-2026-137201 | Source audit (`semver`) | Until both Electron packages accept a patched version | [GitHub advisory](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) |
 | GHSA-rwwr-mcmf-whxp / CVE-2026-124078 | Source audit (`plist` 3.1.0 and 3.1.1 through Electron packaging) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-rwwr-mcmf-whxp) |
+| GHSA-ph72-6qx5-m2gq | Source audit (`glob` 10.5.0 and 13.0.5) | Until the parent packages accept patched glob 15 | [GitHub advisory](https://github.com/advisories/GHSA-ph72-6qx5-m2gq) |
+| GHSA-w4g8-mp59-hhc3 | Source audit (`glob` 10.5.0 and 13.0.5) | Until the parent packages accept patched glob 15 | [GitHub advisory](https://github.com/advisories/GHSA-w4g8-mp59-hhc3) |
 | GHSA-9pfw-68pj-348w | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-9pfw-68pj-348w) |
 | GHSA-hjrx-998g-jwmr | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-hjrx-998g-jwmr) |
 | GHSA-2h56-6pjq-xv8m | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-2h56-6pjq-xv8m) |
@@ -286,6 +288,12 @@ in the advisory. Electron Builder and its upstream dependencies constrain
 `plist` to the 3.x line. Re-review the advisory before each release and
 remove the exception when the advisory range is corrected or the supported
 packaging chain resolves an unaffected version. Raw audits remain available.
+
+On January 1, 2027, the product owner approved temporary exceptions for the
+two `glob` advisories above. OpenCode and the affected packaging dependencies
+still constrain the resolved copies to glob 10 or 13. The fixes are in
+glob 15. Review the affected chains before each release and remove the
+exceptions once they can resolve patched versions.
 
 On December 29, 2026, the product owner approved source-audit exceptions for
 11 moderate and low advisories on the remaining `tar@7.5.24` copies.
