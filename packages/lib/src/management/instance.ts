@@ -66,6 +66,7 @@ import { AgentServices } from './agent-services.js';
 import { readCredentialKey } from '../control-plane/credential-store.js';
 import { assertInstallInstanceName } from '../control-plane/install.js';
 import { KnowledgeUi } from './knowledge-ui.js';
+import { availableFhonePort, pairFhone } from '../control-plane/fhone.js';
 
 /** The same target-bound domain operations run locally or in the owning SSH host CLI. */
 export function localInstanceManagement(
@@ -106,6 +107,13 @@ export function localInstanceManagement(
 		const value = managedState();
 		requireInstall(value.homeDir);
 		return value;
+	}
+
+	async function assistantId() {
+		const { services } = await options.host.inspect();
+		const running = services.filter((service) => service.name === 'assistant' && service.state === 'running');
+		if (running.length > 1) throw new Error('Select one running Assistant before using fhone.');
+		return running[0]?.id;
 	}
 
 	function connectionSnapshot(homeDir: string): NonNullable<ManagedSnapshot['connectionDetails']> {
@@ -274,6 +282,9 @@ export function localInstanceManagement(
 			} else if (value.action !== 'progress') throw new Error('Unknown remote setup action.');
 			return activeRemote.session.snapshot();
 		},
+		'apps.fhone.choosePort': async (preferred) =>
+			availableFhonePort(state(), await assistantId(), preferred ?? undefined),
+		'apps.fhone.pair': async () => pairFhone(state(), await assistantId()),
 		'apps.credentials.create': (input) => {
 			createAdminCredential(state().homeDir, input);
 		},

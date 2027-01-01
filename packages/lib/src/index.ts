@@ -179,5 +179,6 @@ export {
 } from './control-plane/codex-recall.js';
 export { requireRestart, restartStatus } from './control-plane/restart-status.js';
 export { chooseFhonePort } from './control-plane/install-ports.js';
+export { inspectFhoneAssistant } from './control-plane/fhone.js';
 
 export { deactivateComposeCommand } from './control-plane/activation.js';

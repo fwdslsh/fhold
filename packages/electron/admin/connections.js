@@ -147,6 +147,8 @@ export function renderConnectionStatus(snapshot) {
 	);
 	appEntryStatus('claude-remote-page', remoteStatus('claude'));
 	appEntryStatus('codex-connection', remoteStatus('codex'));
+	if (config?.assistant && snapshot.operations?.['apps.fhone.choosePort']?.support === 'supported')
+		appEntryStatus('fhone-connection', config.assistant.fhonePort ? 'Voice gateway enabled' : 'Voice gateway off');
 	const credentials = known(snapshot.apps?.config)?.credentials;
 	const count = credentials && Object.keys(credentials).length;
 	appEntryStatus(

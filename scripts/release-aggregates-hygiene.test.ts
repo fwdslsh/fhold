@@ -286,13 +286,13 @@ describe('release workflows', () => {
 			'actions/download-artifact@v8.0.2',
 			'actions/setup-node@v7.2.0',
 			'actions/upload-artifact@v7.0.2',
-			'actions/upload-pages-artifact@v5.0.0',
+			'actions/upload-pages-artifact@v5.0.1',
 			'aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25',
 			'docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e',
 			'docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc',
 			'docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550',
 			'docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069',
-			'docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6',
+			'docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833',
 			'oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6',
 			'sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab'
 		]);

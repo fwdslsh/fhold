@@ -49,6 +49,8 @@ export class SshInstanceManagement implements InstanceManagement {
 	private imports = new Map<string, { root: string; source: string }>();
 	private tunnel?: SshTunnel;
 	private knowledgeTunnel?: SshTunnel;
+	private fhoneTunnel?: SshTunnel;
+	private fhonePort?: number;
 	private knowledgePort?: Promise<number>;
 	constructor(
 		readonly connection: Extract<HostingConnection, { kind: 'ssh-docker' }>,
@@ -209,6 +211,20 @@ export class SshInstanceManagement implements InstanceManagement {
 		context?: RequestContext
 	): Promise<unknown> {
 		if (operation === 'snapshot') return this.snapshot();
+		if (operation === 'apps.fhone.choosePort') {
+			// The gateway validates its exact loopback origin on both hosts.
+			return this.rpc(operation, await availablePort());
+		}
+		if (operation === 'apps.fhone.pair') {
+			const result = await this.rpc(operation);
+			const { port } = result;
+			if (!Number.isInteger(port) || port < 1024 || port > 65535 || this.closing)
+				throw new Error('Cannot forward this fhone port to the workstation.');
+			this.fhoneTunnel ??= new SshTunnel(this.connection, this.options);
+			await this.fhoneTunnel.ensure([{ bind: '127.0.0.1', port, localPort: port }]);
+			this.fhonePort = port;
+			return result;
+		}
 		if (operation === 'data.knowledgeUi') {
 			this.knowledgePort ??= availablePort().catch((error) => {
 				this.knowledgePort = undefined;
@@ -351,6 +367,11 @@ export class SshInstanceManagement implements InstanceManagement {
 	/** The owning host's snapshot, with its links forwarded to this computer. */
 	private async snapshot(): Promise<ManagedSnapshot> {
 		const snapshot = await this.rpc('snapshot');
+		if (this.fhonePort && (snapshot.config.assistant.fhonePort !== this.fhonePort ||
+			!snapshot.services.some((service) => service.name === 'assistant' && service.state === 'running'))) {
+			await this.fhoneTunnel?.close();
+			this.fhonePort = undefined;
+		}
 		if (snapshot.connectionDetails) {
 			this.tunnel ??= new SshTunnel(this.connection);
 			try {
@@ -391,6 +412,7 @@ export class SshInstanceManagement implements InstanceManagement {
 		this.closing = true;
 		await this.tunnel?.close();
 		await this.knowledgeTunnel?.close();
+		await this.fhoneTunnel?.close();
 		const child = this.child;
 		if (!child) return;
 		await new Promise<void>((resolve) => {

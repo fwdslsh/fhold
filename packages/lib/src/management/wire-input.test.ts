@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test';
 import { isManagementOperation, parseManagementInput } from './wire-input.js';
 
+test('fhone only accepts a port hint on discovery and no pairing input', () => {
+	expect(parseManagementInput('apps.fhone.choosePort', 48174)).toBe(48174);
+	for (const port of [0, 80, 65536, 4000.5, '4444', null])
+		expect(() => parseManagementInput('apps.fhone.choosePort', port)).toThrow('port');
+	expect(() => parseManagementInput('apps.fhone.pair', { container: 'untrusted' })).toThrow();
+});
+
 test('knowledge UI accepts only a valid native loopback port', () => {
 	expect(parseManagementInput('data.knowledgeUi', undefined)).toBeUndefined();
 	expect(parseManagementInput('data.knowledgeUi', { loopbackPort: 4444 })).toEqual({

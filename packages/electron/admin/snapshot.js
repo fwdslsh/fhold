@@ -1,4 +1,5 @@
 import { resetDetails, renderNavigationCapabilities } from './navigation.js';
+import { renderFhone } from './configuration.js';
 import { renderCredentials, renderMappings } from './access.js';
 import { resetCustody } from './custody.js';
 import { renderConnectionKeys } from './keys.js';
@@ -89,6 +90,7 @@ export function render(snapshot, options = {}) {
 	renderPhase(phase);
 	renderInstanceCapabilities(snapshot);
 	renderNavigationCapabilities(snapshot);
+	renderFhone();
 	renderInstanceDetails(snapshot);
 	renderPlatformAccess(snapshot);
 	renderConnectionDetails(snapshot);
@@ -191,6 +193,7 @@ export async function refresh({ statusOnly = false } = {}) {
 					operations: snapshot.operations
 				};
 				renderServices(state.currentSnapshot);
+				renderFhone();
 			} else render(snapshot);
 		} catch (error) {
 			if (statusOnly && (state.operationInFlight || state.currentSnapshot !== previous)) return;
@@ -200,6 +203,7 @@ export async function refresh({ statusOnly = false } = {}) {
 					services: { state: 'unavailable', reason: message(error) }
 				};
 				renderServices(state.currentSnapshot);
+				renderFhone();
 				if (!statusOnly)
 					notice(`Could not refresh status: ${message(error)}`, 'error', { persist: true });
 			} else await showFatalError(error);

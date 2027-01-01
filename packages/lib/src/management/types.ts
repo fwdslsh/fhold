@@ -74,6 +74,9 @@ export type ManagementOperationMap = {
 	'agent.remote': Io<AgentOperations['remote']>;
 	'agent.codexRecall': Io<AgentOperations['codexRecall']>;
 	'agent.custody': Io<AgentOperations['custody']>;
+	/** SSH can suggest a free workstation port for the same-origin forward. */
+	'apps.fhone.choosePort': { input: number | void; result: number };
+	'apps.fhone.pair': Io<AppOperations['fhone']['pair']>;
 	'apps.credentials.create': Io<AppOperations['credentials']['create']>;
 	'apps.credentials.updatePolicy': Io<AppOperations['credentials']['updatePolicy']>;
 	'apps.credentials.rotate': Io<AppOperations['credentials']['rotate']>;

@@ -4025,16 +4025,13 @@ describe('Admin renderer behavior', () => {
 			]);
 			calls.length = 0;
 			control('deployment-claude').value = '0';
-			const supportsFhone = kind !== 'azure-container-apps';
-			expect(control('deployment-fhone-field').hidden).toBe(!supportsFhone);
-			control('deployment-fhone').value = '4175';
 			await control('workers-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 			expect(calls[0]).toEqual({
 				reset: {
 					fields: [],
-					environment: ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE', ...(supportsFhone ? ['FH_FHONE_PORT'] : [])]
+					environment: ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE']
 				},
-				environment: { FH_CLAUDE_REMOTE: '0', ...(supportsFhone ? { FH_FHONE_PORT: '4175' } : {}) }
+				environment: { FH_CLAUDE_REMOTE: '0' }
 			});
 			expect(control('runtime-pending-note').hidden).toBe(false);
 		});

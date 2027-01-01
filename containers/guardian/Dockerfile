@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.5 AS dependencies
+FROM oven/bun:1.5.0 AS dependencies
 
 WORKDIR /repo
 COPY package.json bun.lock ./
@@ -15,7 +15,7 @@ COPY containers/assistant/codex-tools/package.json ./containers/assistant/codex-
 COPY plugins/fhold/package.json ./plugins/fhold/package.json
 RUN bun install --frozen-lockfile --production --linker hoisted --filter @fhold/guardian
 
-FROM oven/bun:1.4.5-slim
+FROM oven/bun:1.5.0-slim
 
 ENV HOME=/home/fhold \
     PORT=8080 \
@@ -26,6 +26,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends bash ca-certificates curl libbrotli1 ripgrep \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libbrotli1)" ge '1.1.0-2+deb13u1' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libssl3t64)" ge '3.5.10-1~deb13u1' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' passwd)" ge '1:4.17.5-0+deb13u1' \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=dependencies /repo/node_modules /opt/fhold/node_modules

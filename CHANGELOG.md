@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- In Admin, open **Apps → fhone** to enable the voice gateway and pair a
+  device. Admin selects a free loopback port and asks before restarting.
+  Existing fhone ports are preserved.
+- `fhold-assistant --help` inside an Assistant container now prints help. It
+  previously ran startup again, which made a healthy Assistant report unhealthy
+  and broke its keyring until a restart.
+
 ## 0.4.1213 — Voice conversations with fhone
 
 - Both Assistant editions include stable AKM CLI and Web 0.10.261210 and

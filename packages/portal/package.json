@@ -11,13 +11,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "2.5.0",
-    "@slack/bolt": "5.2.0",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@slack/bolt": "5.2.1",
     "discord.js": "14.28.1"
   },
   "devDependencies": {
-    "bun-types": "1.4.5",
-    "typescript": "7.0.2"
+    "bun-types": "1.5.0",
+    "typescript": "7.1.2"
   },
   "overrides": {
     "@discordjs/rest": "2.6.3"

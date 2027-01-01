@@ -59,6 +59,8 @@ export const ADMIN_OPERATIONS = [
 	'agent.remote',
 	'agent.codexRecall',
 	'agent.custody',
+	'apps.fhone.choosePort',
+	'apps.fhone.pair',
 	'apps.credentials.create',
 	'apps.credentials.updatePolicy',
 	'apps.credentials.rotate',

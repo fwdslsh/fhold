@@ -686,6 +686,17 @@
                 </section>
               </div>
             </section>
+            <section id="fhone-connection" data-navigation-group="Clients" class="editor-page connection-app" data-connection-app="fhone" data-detail-page data-hide-unsupported data-task-capability="apps.fhone.choosePort" data-title="fhone" data-description="Voice conversations" hidden>
+              <h2 tabindex="-1" class="task-title">fhone</h2>
+              <div class="app-connection-body">
+                <label class="switch"><input id="fhone-enabled" type="checkbox" role="switch" aria-checked="false" disabled /><span>Voice gateway</span></label>
+                <p id="fhone-status" class="help-text" hidden></p>
+                <div id="fhone-actions" class="form-actions" hidden>
+                  <button type="button" id="fhone-pair" class="primary" hidden>Pair device</button>
+                  <button type="button" id="fhone-apply" class="primary" hidden>Apply changes</button>
+                </div>
+              </div>
+            </section>
             <section id="claude-desktop-page" data-navigation-group="Clients" class="editor-page connection-app" data-connection-app="claude-desktop" data-detail-page data-task-capability="apps.credentials.create apps.credentials.revealKey" data-title="Claude Desktop" data-description="Connect the desktop app with scoped Guardian permissions." hidden>
                   <h2 tabindex="-1" class="task-title">Claude Desktop</h2>
               <div class="app-connection-body">
@@ -1255,13 +1266,11 @@
                 <p data-action-status hidden></p>
                 <div id="scheduling-retry-row" hidden><button id="scheduling-retry" class="secondary" type="button">Try again</button></div>
               </section>
-              <section id="deployment-workers" data-navigation-group="Run" class="editor-page" data-detail-page data-title="Remote workers" data-description="Claude and Codex startup, and the fhone voice gateway." hidden>
+              <section id="deployment-workers" data-navigation-group="Run" class="editor-page" data-detail-page data-title="Remote workers" data-description="Claude and Codex startup." hidden>
                 <h2 tabindex="-1" class="task-title">Remote workers</h2>
                 <p id="workers-fields-unavailable" class="capability-note" hidden></p>
                 <fieldset id="workers-fields" class="capability-fields" data-instance-feature="host.deployment.prepare" aria-describedby="workers-fields-unavailable">
                 <form id="workers-edit-form" class="form-stack" hidden>
-                  <label id="deployment-fhone-field" class="field" for="deployment-fhone" hidden><span>fhone voice gateway host port</span><input id="deployment-fhone" type="number" min="1" max="65535" step="1" placeholder="Off" /><small>Enter an unused port such as 4174, or clear it to turn fhone off. Start or restart the Assistant to apply. Run fhold-fhone-pair in this Assistant container, then add your speech services in fhone Settings → Audio. For an SSH host, forward this port to the host’s loopback address.</small></label>
-                  <a id="deployment-fhone-link" href="about:blank" target="_blank" rel="noreferrer" hidden>Open fhone gateway</a>
                   <label class="field" for="deployment-claude"><span>Claude</span><select id="deployment-claude"><option value="">Not reported</option><option value="1">Start automatically</option><option value="0">Off</option><option id="deployment-claude-removal" value="remove" hidden>Use image default (pending)</option></select><small id="deployment-claude-current" hidden></small></label>
                   <label class="field" for="deployment-codex"><span>Codex</span><select id="deployment-codex"><option value="">Not reported</option><option value="1">Start automatically</option><option value="0">Off</option><option id="deployment-codex-removal" value="remove" hidden>Use image default (pending)</option></select><small id="deployment-codex-current" hidden></small></label>
                   <p class="help-text">Workers require native sign-in and consent. Outbound connections cannot wake an on-demand assistant.</p>
@@ -1345,6 +1354,23 @@
       </div>
     </div>
 
+    <dialog id="fhone-pairing" class="dialog" aria-labelledby="fhone-heading">
+      <form method="dialog">
+        <header class="dialog-header"><h2 id="fhone-heading">Pair with fhone</h2></header>
+        <div class="dialog-body form-stack">
+          <p>Enter this address and one-time code in fhone on this computer.</p>
+          <dl class="connection-values">
+            <div><dt>Gateway</dt><dd><code id="fhone-url"></code><button type="button" data-copy-field="fhone-url" class="icon-button" aria-label="Copy gateway address"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></dd></div>
+            <div><dt>Pairing code</dt><dd><code id="fhone-code"></code><button type="button" data-copy-field="fhone-code" class="icon-button" aria-label="Copy pairing code"><svg class="icon" aria-hidden="true"><use href="#icon-copy"/></svg></button></dd></div>
+          </dl>
+          <p id="fhone-expiry" class="help-text"></p>
+        </div>
+        <footer class="dialog-footer">
+          <button class="secondary" type="submit">Done</button>
+          <a id="fhone-open" class="primary-link" href="about:blank" target="_blank" rel="noreferrer">Pair in browser</a>
+        </footer>
+      </form>
+    </dialog>
     <dialog id="permissions-dialog" class="dialog" aria-labelledby="permissions-heading" aria-describedby="permissions-guidance">
       <form id="permissions-form" data-managed-form>
         <header class="dialog-header">

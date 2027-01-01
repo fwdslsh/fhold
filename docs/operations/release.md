@@ -256,6 +256,20 @@ use tar 7; npm 12.2.3 still bundles tar 7.
 | GHSA-ph3c-p786-j4rp / CVE-2026-140242 | Assistant image npm bundle (`tar`) | image: 2027-02-02 | [PR 140 audit](pr140-dependency-audit.md) |
 | GHSA-mrhx-c7xc-m3w5 | Source audit (`zod`) | Source: none | [issue #63](https://github.com/fwdslsh/fhold/issues/63) |
 | GHSA-rfgr-cjwv-66j6 / CVE-2026-137201 | Source audit (`semver`) | Until both Electron packages accept a patched version | [GitHub advisory](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) |
+| GHSA-rwwr-mcmf-whxp / CVE-2026-124078 | Source audit (`plist` 3.1.0 and 3.1.1 through Electron packaging) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-rwwr-mcmf-whxp) |
+| GHSA-ph72-6qx5-m2gq | Source audit (`glob` 10.5.0 and 13.0.5) | Until the parent packages accept patched glob 15 | [GitHub advisory](https://github.com/advisories/GHSA-ph72-6qx5-m2gq) |
+| GHSA-w4g8-mp59-hhc3 | Source audit (`glob` 10.5.0 and 13.0.5) | Until the parent packages accept patched glob 15 | [GitHub advisory](https://github.com/advisories/GHSA-w4g8-mp59-hhc3) |
+| GHSA-9pfw-68pj-348w | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-9pfw-68pj-348w) |
+| GHSA-hjrx-998g-jwmr | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-hjrx-998g-jwmr) |
+| GHSA-2h56-6pjq-xv8m | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-2h56-6pjq-xv8m) |
+| GHSA-5vw7-xqq4-x9hg | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-5vw7-xqq4-x9hg) |
+| GHSA-p4w4-63wp-74wq | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-p4w4-63wp-74wq) |
+| GHSA-5mp5-f8vr-fwgg | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-5mp5-f8vr-fwgg) |
+| GHSA-qm2x-gh7j-rqqf | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-qm2x-gh7j-rqqf) |
+| GHSA-8282-h5g3-523j | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-8282-h5g3-523j) |
+| GHSA-844h-fxvq-x544 | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-844h-fxvq-x544) |
+| GHSA-fv35-hr65-fh5c | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-fv35-hr65-fh5c) |
+| GHSA-q375-c72j-q2hj | Source audit (`tar` 7.5.24 through Electron packaging and npm tooling) | Re-review before each release and on any affected dependency version change | [GitHub advisory](https://github.com/advisories/GHSA-q375-c72j-q2hj) |
 
 On December 15, 2026, the product owner approved a temporary source-audit
 exception for the two remaining `semver@7.7.4` copies. Both
@@ -266,6 +280,27 @@ packaging configuration and dependency metadata. All compatible lockfile
 resolutions were updated to `5.7.3`, `6.3.2` or `7.8.6`. Release maintainers
 must re-review the exception before each release and remove it once both
 Electron dependencies resolve a patched version.
+
+The December 21 dependency refresh includes a temporary source-audit
+exception for the Electron packaging copies of `plist` at 3.1.0 and 3.1.1.
+Those versions parse XML and do not include `parseBinary`, the parser named
+in the advisory. Electron Builder and its upstream dependencies constrain
+`plist` to the 3.x line. Re-review the advisory before each release and
+remove the exception when the advisory range is corrected or the supported
+packaging chain resolves an unaffected version. Raw audits remain available.
+
+On January 1, 2027, the product owner approved temporary exceptions for the
+two `glob` advisories above. OpenCode and the affected packaging dependencies
+still constrain the resolved copies to glob 10 or 13. The fixes are in
+glob 15. Review the affected chains before each release and remove the
+exceptions once they can resolve patched versions.
+
+On December 29, 2026, the product owner approved source-audit exceptions for
+11 moderate and low advisories on the remaining `tar@7.5.24` copies.
+`app-builder-lib`, `node-gyp` and `pacote` require `tar` 7, and no 7.x release
+has a fix. fhold's own archive handling uses the patched `tar@8.2.4`. Re-review
+these before each release and remove them once those packages accept a patched
+version.
 
 ## Public release gates
 
