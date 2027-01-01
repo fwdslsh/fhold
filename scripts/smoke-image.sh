@@ -164,7 +164,7 @@ verify_workspace_runtime_boundary() {
 	docker exec --workdir /work "$container" bun -e \
 		'if (process.env.FH_PLUGIN_ENV_SENTINEL) throw Error("Workspace .env loaded"); if (await Bun.file("/tmp/fhold-bun-preload-executed").exists()) throw Error("Workspace bunfig preload executed");'
 	docker exec --workdir /work "$container" akm --version
-	docker exec --workdir /work "$container" fhold-task list >/dev/null
+	docker exec --workdir /work "$container" akm search --type task >/dev/null
 	docker exec --workdir /work "$container" fhold-remote codex status >/dev/null
 	local output status=0
 	output=$(docker exec --workdir /work "$container" fhold-remote-setup invalid 2>&1) || status=$?

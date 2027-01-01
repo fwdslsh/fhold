@@ -38,17 +38,6 @@ function taskId(value) {
 	return value;
 }
 
-function run(command, args) {
-	const result = Bun.spawnSync({
-		cmd: [command, ...args],
-		env: process.env,
-		stdin: 'inherit',
-		stdout: 'inherit',
-		stderr: 'inherit'
-	});
-	if (result.exitCode !== 0) process.exit(result.exitCode || 1);
-}
-
 function runChecked(command, args, stdout = 'inherit') {
 	const result = Bun.spawnSync({
 		cmd: [command, ...args],
@@ -149,34 +138,8 @@ function adopt(path) {
 const [command, ...args] = process.argv.slice(2);
 try {
 	switch (command) {
-		case 'sync':
-			run('akm', ['doctor', 'scheduler', 'sync', ...args]);
-			break;
 		case 'create':
 			create(taskId(args[0]), args.slice(1));
-			break;
-		case 'list':
-			run('akm', ['search', '--type', 'task', ...args]);
-			break;
-		case 'show':
-			// Preserve the short-id convenience; AKM owns full ref resolution.
-			if (!args[0]) fail('show requires a task id or native ref');
-			run('akm', ['show', args[0].includes('/') ? args[0] : `tasks/${args[0]}`, ...args.slice(1)]);
-			break;
-		case 'history':
-			// AKM keeps run history per task.
-			if (!args[0] || args[0].startsWith('-')) fail('usage: fhold task history <id>');
-			run('akm', ['doctor', 'log', '--task', args[0], ...args.slice(1)]);
-			break;
-		case 'run':
-			if (!args[0]) fail('run requires a task id or native ref');
-			run('akm', ['run', args[0].includes('/') ? args[0] : `tasks/${args[0]}`, ...args.slice(1)]);
-			break;
-		case 'pause':
-			run('akm', ['task', 'disable', ...args]);
-			break;
-		case 'resume':
-			run('akm', ['task', 'enable', ...args]);
 			break;
 		case 'remove':
 			remove(taskId(args[0]));
@@ -185,7 +148,7 @@ try {
 			adopt(args[0]);
 			break;
 		default:
-			fail('usage: fhold-task sync|create|list|show|history|run|pause|resume|remove|adopt');
+			fail('usage: fhold-task create|remove|adopt');
 	}
 } catch (error) {
 	fail(error instanceof Error ? error.message : String(error));

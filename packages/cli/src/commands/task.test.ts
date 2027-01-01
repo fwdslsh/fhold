@@ -72,7 +72,7 @@ afterEach(() => {
 });
 
 describe('Assistant task helper', () => {
-	it('forwards unchanged prompts with native harness selection and supports pause and resume', () => {
+	it('forwards unchanged prompts with native harness selection', () => {
 		const root = fixture();
 		const created = run(root, [
 			'create',
@@ -102,23 +102,6 @@ describe('Assistant task helper', () => {
 		expect(run(root, ['create', 'codex-news', '--schedule', '@daily', '--prompt', 'p', '--harness', 'codex']).exitCode).toBe(0);
 		expect(Bun.YAML.parse(readFileSync(join(root.knowledge, 'tasks', 'codex-news.yml'), 'utf8'))).toHaveProperty('harness', 'codex');
 
-		expect(run(root, ['pause', 'morning-news']).exitCode).toBe(0);
-		const original = readFileSync(join(root.knowledge, 'tasks', 'morning-news.yml'), 'utf8');
-		expect(calls(root.calls).at(-1)).toEqual(['task', 'disable', 'morning-news']);
-		expect(run(root, ['resume', 'morning-news']).exitCode).toBe(0);
-		expect(calls(root.calls).at(-1)).toEqual(['task', 'enable', 'morning-news']);
-		expect(readFileSync(join(root.knowledge, 'tasks', 'morning-news.yml'), 'utf8')).toBe(original);
-	});
-
-	it('requires a task id for history', () => {
-		const root = fixture();
-		const missing = run(root, ['history']);
-		expect(missing.exitCode).toBe(1);
-		expect(missing.stderr.toString()).toContain('usage: fhold task history <id>');
-		expect(run(root, ['history', '--limit', '5']).exitCode).toBe(1);
-		expect(existsSync(root.calls)).toBe(false);
-		expect(run(root, ['history', 'morning-news', '--limit', '5']).exitCode).toBe(0);
-		expect(calls(root.calls)).toEqual([['doctor', 'log', '--task', 'morning-news', '--limit', '5']]);
 	});
 
 	it('unschedules by preserving the exact task definition', () => {
