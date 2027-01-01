@@ -366,6 +366,7 @@ async function withOpenCode(
 	const root = fixture();
 	const previous = process.env.FH_RUNTIME_DIR;
 	process.env.FH_RUNTIME_DIR = root;
+	writeFileSync(join(root, 'assistant.pid'), `${process.pid}\n`);
 	try {
 		await run(observeOpenCode, root);
 	} finally {
@@ -373,6 +374,33 @@ async function withOpenCode(
 		else process.env.FH_RUNTIME_DIR = previous;
 	}
 }
+
+test('standalone OpenCode can report work without owning managed coverage or sessions', async () => {
+	await withOpenCode(async (observe, root) => {
+		const owner = join(root, 'assistant.pid');
+		const original = openCodeCoverage({ directory: '/work' }, root);
+		writeFileSync(owner, `${process.pid + 1}\n`);
+		const cleanup = openCodePlugin.setup({
+			location: { directory: '/work' },
+			event: {
+				async *subscribe() {
+					yield { type: 'session.idle', data: { sessionID: 'shared' } };
+				}
+			}
+		});
+		observe({ type: 'session.execution.started', data: { sessionID: 'shared' } });
+		await Bun.sleep(0);
+		cleanup();
+		expect(activityStatus(root, [])).toBe('busy');
+		observe({ type: 'session.execution.started', data: { sessionID: 'shared' } }, false);
+		observe({ type: 'session.idle', data: { sessionID: 'shared' } });
+		expect(activityStatus(root, [])).toBe('busy');
+		observe({ type: 'session.idle', data: { sessionID: 'shared' } }, false);
+		expect(activityStatus(root, [])).toBe('idle');
+		original();
+		expect(activityStatus(root, [])).toBe('unknown');
+	});
+});
 
 test.each([false, true])(
 	'native OpenCode location shutdown preserves idle and does not retire active work (stream ends first: %s)',

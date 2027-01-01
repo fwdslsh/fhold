@@ -3,6 +3,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { activity, report } from './scripts/activity.mjs';
+import { assistantRuntime, isManagedOpenCode } from './scripts/runtime.mjs';
 
 // One native method per published operation. No URL, module or workspace
 // selector comes from the caller. AKM owns parameter and result semantics.
@@ -119,9 +120,8 @@ export default Plugin.define({
 			context.location.workspaceID
 		)
 			return;
-		const runtime = process.env.FH_RUNTIME_DIR || '/tmp/fhold-runtime';
-		const owner = await readFile(join(runtime, 'assistant.pid'), 'utf8').catch(() => '');
-		if (owner.trim() !== String(process.pid)) return;
+		const runtime = assistantRuntime();
+		if (!isManagedOpenCode(runtime)) return;
 		const warning = join(runtime, 'degraded-akm-web-rpc');
 		try {
 			if (enabled !== '1') throw Error('Invalid configuration');

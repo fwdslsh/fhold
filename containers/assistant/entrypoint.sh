@@ -707,7 +707,9 @@ if [ -n "$recovery_pid" ] || [ "$KEEPALIVE_ENABLED" = 1 ] || [ -n "$fhone_locati
     if [ "$KEEPALIVE_ENABLED" = 1 ] && ! curl --max-time 30 -sf --get \
       --data-urlencode 'location[directory]=/work' -u "opencode:$OPENCODE_SERVER_PASSWORD" \
       "http://127.0.0.1:$OPENCODE_PORT/api/config" >/dev/null; then
-      mark_degraded activity 'Default workspace activity could not initialize. Keep-alive remains conservative; check native OpenCode configuration and open the workspace normally.'
+      # The live keep-alive status already reports absent coverage and recovers
+      # when this workspace loads. A boot warning would outlive that recovery.
+      echo 'assistant: default workspace activity could not initialize; check current fhold-keepalive status' >&2
     fi
   ) &
   writer_pids+=("$!")

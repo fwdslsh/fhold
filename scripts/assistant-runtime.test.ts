@@ -145,10 +145,17 @@ describe('crontab shim', () => {
 });
 
 describe('optional AKM integration failures', () => {
+	const diagnostics = (root: string) =>
+		readdirSync(root)
+			.filter((name) => name.startsWith('degraded-knowledge-'))
+			.map((name) => readFileSync(join(root, name), 'utf8'));
 	async function plugin(
 		upstream: string,
 		run: (
-			create: (context: unknown) => Promise<void>,
+			create: (
+				directory?: string,
+				hooks?: Map<string, (input: unknown) => unknown>
+			) => Promise<() => Promise<void>>,
 			hooks: Map<string, (input: unknown) => unknown>,
 			root: string
 		) => Promise<void>
@@ -157,7 +164,7 @@ describe('optional AKM integration failures', () => {
 		const { createRequire } = await import('node:module');
 		const require = createRequire(new URL('../plugins/fhold/package.json', import.meta.url));
 		const effectPath = require.resolve('effect');
-		const { Effect, Stream } = await import(effectPath);
+		const { Effect, Exit, Scope, Stream } = await import(effectPath);
 		const dependency = join(root, 'upstream.mjs');
 		writeFileSync(dependency, `import { Effect } from ${JSON.stringify(effectPath)};\n${upstream}`);
 		const source = readFileSync(join(import.meta.dir, '../plugins/fhold/knowledge.js'), 'utf8')
@@ -169,26 +176,50 @@ describe('optional AKM integration failures', () => {
 			)
 			.replace("'effect'", JSON.stringify(effectPath))
 			.replace("'akm-opencode-v2'", JSON.stringify(dependency))
-			;
+			.replace(
+				"'./scripts/runtime.mjs'",
+				JSON.stringify(new URL('../plugins/fhold/scripts/runtime.mjs', import.meta.url).href)
+			);
 		const entry = join(root, 'plugin.mjs');
 		writeFileSync(entry, source);
 		const previous = process.env.FH_RUNTIME_DIR;
 		process.env.FH_RUNTIME_DIR = root;
+		writeFileSync(join(root, 'assistant.pid'), `${process.pid}\n`);
 		const hooks = new Map<string, (input: unknown) => unknown>();
+		const closes = new Set<() => Promise<void>>();
 		try {
 			const definition = (await import(entry)).default;
-			const context = {
-				location: { directory: '/work' },
-				event: { subscribe: () => Stream.never },
-				session: {
-					get: ({ sessionID }: { sessionID: string }) =>
-						Effect.succeed({ agent: 'custom', ...(sessionID === 'remote' ? { metadata: { fholdGuardian: {}, fholdGuardianKnowledge: false } } : {}) }),
-					hook: (name: string, hook: (input: unknown) => unknown) =>
-						Effect.sync(() => hooks.set(name, (input) => Effect.runPromise(hook(input))))
-				}
-			};
-			await run(() => Effect.runPromise(Effect.scoped(definition.effect(context))), hooks, root);
+			await run(
+				async (directory = '/work', registered = hooks) => {
+					const scope = await Effect.runPromise(Scope.make());
+					const close = async () => {
+						closes.delete(close);
+						await Effect.runPromise(Scope.close(scope, Exit.void));
+					};
+					closes.add(close);
+					const context = {
+						location: { directory },
+						event: { subscribe: () => Stream.never },
+						session: {
+							get: ({ sessionID }: { sessionID: string }) =>
+								Effect.succeed({
+									agent: 'custom',
+									...(sessionID === 'remote'
+										? { metadata: { fholdGuardian: {}, fholdGuardianKnowledge: false } }
+										: {})
+								}),
+							hook: (name: string, hook: (input: unknown) => unknown) =>
+								Effect.sync(() => registered.set(name, (input) => Effect.runPromise(hook(input))))
+						}
+					};
+					await Effect.runPromise(Scope.provide(scope)(definition.effect(context)));
+					return close;
+				},
+				hooks,
+				root
+			);
 		} finally {
+			for (const close of closes) await close();
 			if (previous === undefined) delete process.env.FH_RUNTIME_DIR;
 			else process.env.FH_RUNTIME_DIR = previous;
 		}
@@ -197,8 +228,8 @@ describe('optional AKM integration failures', () => {
 		await plugin(
 			'export default {effect: () => Effect.fail(Error("private-upstream-payload"))}',
 			async (create, _hooks, root) => {
-				await create({});
-				const warning = readFileSync(join(root, 'degraded-knowledge'), 'utf8');
+				await create();
+				const [warning] = diagnostics(root);
 				expect(warning).toContain('Knowledge integration is unavailable');
 				expect(warning).not.toContain('private-upstream-payload');
 			}
@@ -208,14 +239,38 @@ describe('optional AKM integration failures', () => {
 		await plugin(
 			'export default {effect: ctx => ctx.session.hook("context", input => input.fail ? Effect.fail(Error("private-upstream-payload")) : Effect.void)}',
 			async (create, hooks, root) => {
-				await create({});
+				await create();
 				const hook = hooks.get('context')!;
 				await hook({ sessionID: 'owner', agent: 'build', fail: true });
-				expect(existsSync(join(root, 'degraded-knowledge'))).toBe(true);
+				expect(diagnostics(root)).toHaveLength(1);
 				await hook({ sessionID: 'remote', agent: 'remote' });
-				expect(existsSync(join(root, 'degraded-knowledge'))).toBe(true);
+				expect(diagnostics(root)).toHaveLength(1);
 				await hook({ sessionID: 'owner', agent: 'build' });
-				expect(existsSync(join(root, 'degraded-knowledge'))).toBe(false);
+				expect(diagnostics(root)).toHaveLength(0);
+			}
+		);
+	});
+	it('keeps knowledge warnings with the managed plugin instance that recorded them', async () => {
+		await plugin(
+			'export default {effect: ctx => ctx.session.hook("context", input => input.fail ? Effect.fail(Error("private")) : Effect.void)}',
+			async (create, hooks, root) => {
+				const close = await create();
+				const ownerHook = hooks.get('context')!;
+				const other = new Map<string, (input: unknown) => unknown>();
+				await ownerHook({ sessionID: 'owner', fail: true });
+				await create('/other', other);
+				await other.get('context')!({ sessionID: 'other' });
+				expect(diagnostics(root)).toHaveLength(1);
+
+				writeFileSync(join(root, 'assistant.pid'), `${process.pid + 1}\n`);
+				await create('/work', other);
+				await other.get('context')!({ sessionID: 'cli', fail: true });
+				await other.get('context')!({ sessionID: 'cli' });
+				expect(diagnostics(root)).toHaveLength(1);
+				await close();
+				// A hook already in flight when its location closed cannot restore the warning.
+				await ownerHook({ sessionID: 'owner', fail: true });
+				expect(diagnostics(root)).toHaveLength(0);
 			}
 		);
 	});
