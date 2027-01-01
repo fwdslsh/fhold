@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 0.5.0-beta.3 — Assistant health and keep-alive ownership
+
+- AKM Web RPC health belongs to the managed OpenCode server. Standalone
+  OpenCode commands can no longer create or clear its warning.
+- Knowledge warnings follow the managed workspace that reported them.
+- The managed server owns keep-alive coverage. Standalone OpenCode
+  commands still report their own active work.
+
+Includes Assistant AIO and Slim images for Linux amd64 and arm64, plus
+Linux x64 and arm64 Admin and CLI downloads. Guardian, Portal and the Claude
+Desktop extension retain `0.5.0-beta.1`.
+
 ## 0.5.0-beta.2 — Simpler Admin updates and installation
 
 - Admin shows **Download update** and **Install update** notices while you
