@@ -77,7 +77,7 @@ test('menu installation is opt-in, per user, and publishes a stable executable a
 	const { env, desktop, notifications } = await fixture();
 	expect(await desktop.status()).toMatchObject({ supported: true, installed: false });
 	expect(await stat(join(env.home, '.local')).catch(() => undefined)).toBeUndefined();
-	await desktop.install();
+	expect(await desktop.install()).toMatchObject({ installed: true, menuUpdated: true });
 	expect(await desktop.status()).toMatchObject({
 		installed: true,
 		replacesExistingCopy: true,
@@ -232,7 +232,7 @@ test('an old download cannot silently replace a self-updated menu copy, even whe
 	await rm(desktop.paths.icon);
 	expect(await desktop.status()).toMatchObject({ installed: false, replacesExistingCopy: true });
 	await desktop.install();
-	await desktop.install(async () => false);
+	expect((await desktop.install(async () => false)).menuUpdated).toBeUndefined();
 	expect(await readFile(desktop.paths.appImage, 'utf8')).toBe('newer self-updated AppImage');
 	await desktop.install(async () => true);
 	expect(await readFile(desktop.paths.appImage, 'utf8')).toBe('old AppImage fixture');

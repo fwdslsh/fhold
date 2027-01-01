@@ -1356,8 +1356,10 @@ it('keeps app settings independent of the selected instance', async () => {
 		state.api.onAppUpdate=listener=>{window.appQa.emit=listener;return()=>{};};
 		state.api.checkAppUpdate=async()=>{window.appQa.snapshot.update={...window.appQa.snapshot.update,phase:'ready',availableVersion:'0.3.261002-beta'};return structuredClone(window.appQa.snapshot);};
 		state.api.installAppUpdate=async()=>{window.appQa.installs++;};
-		state.api.desktopStatus=async()=>({supported:true,installed:false,replacesExistingCopy:false,runningInstalledCopy:false,appImage:'/test/fhold-admin.AppImage',version:'0.3.261001-beta'});
-		state.api.installDesktop=async()=>({supported:true,installed:true,replacesExistingCopy:true,runningInstalledCopy:false,appImage:'/test/fhold-admin.AppImage',version:'0.3.261001-beta'});
+		window.appQa.openSettings=openAdminSettings;
+		const menu=window.appQa.menu={supported:true,installed:false,replacesExistingCopy:false,runningInstalledCopy:false,appImage:'/test/fhold-admin.AppImage',version:'0.3.261001-beta'};
+		state.api.desktopStatus=async()=>({...menu});
+		state.api.installDesktop=async()=>({...Object.assign(menu,{installed:true,replacesExistingCopy:true}),menuUpdated:true});
 		window.connectionQa={connections:[{kind:'local-docker',id:'local',label:'This computer'},{kind:'ssh-docker',id:'krang',label:'Krang',host:'krang',roots:[]}],saved:0,removed:0,repair:0,approve:false,checkFails:true};const qa=window.connectionQa;
 		state.api.hostingConnections=async()=>structuredClone(qa.connections);
 		state.api.hostingSaveConnection=async value=>{qa.saved++;qa.connections.push(value);return value;};
@@ -1375,14 +1377,17 @@ it('keeps app settings independent of the selected instance', async () => {
 	).toBe(true);
 	expect(await evaluate("document.querySelector('#admin-update-channel').value")).toBe('stable');
 	expect(await evaluate("document.querySelector('#admin-desktop-install').textContent")).toBe(
-		'Add to application menu'
+		'Add to menu'
 	);
 	await click('#admin-desktop-install');
+	expect(await page.locator('#admin-desktop-install').isHidden()).toBe(true);
+	expect(await page.locator('#admin-desktop-status').textContent()).toBe('Added to the application menu.');
+	await evaluate("window.appQa.openSettings('connections')");
 	expect(await evaluate("document.querySelector('#admin-desktop-install').textContent")).toBe(
-		'Replace menu copy with 0.3.261001-beta'
+		'Replace menu copy'
 	);
 	expect(await evaluate("document.querySelector('#admin-desktop-status').textContent")).toContain(
-		'may be newer'
+		'The application menu opens a separate copy'
 	);
 	expect(await evaluate("document.querySelector('#app-shell').inert")).toBe(true);
 	expect(
@@ -1390,28 +1395,20 @@ it('keeps app settings independent of the selected instance', async () => {
 	).toBe(true);
 	await capture('admin-settings-stable-desktop.png');
 	await evaluate("document.querySelector('#admin-settings-back').focus()");
-	await keypress('Tab');
-	expect(await evaluate('document.activeElement.id')).toBe('hosting-new');
-	for (const label of ['Edit Krang', 'Check Krang']) {
-		await keypress('Tab');
-		expect(await evaluate('document.activeElement.getAttribute("aria-label")')).toBe(label);
-	}
 	for (const id of [
-		'admin-desktop-install',
+		'admin-release-notes',
+		'admin-update-action',
 		'admin-update-channel',
 		'admin-update-automatic',
-		'admin-update-check'
+		'admin-desktop-install',
+		'hosting-new'
 	]) {
 		await keypress('Tab');
 		expect(await evaluate('document.activeElement.id')).toBe(id);
-		if (id === 'admin-desktop-install') {
-			await keypress('Tab');
-			expect(
-				await evaluate(
-					"document.activeElement === document.querySelector('#admin-desktop-section details > summary')"
-				)
-			).toBe(true);
-		}
+	}
+	for (const label of ['Edit Krang', 'Check Krang']) {
+		await keypress('Tab');
+		expect(await evaluate('document.activeElement.getAttribute("aria-label")')).toBe(label);
 	}
 	await value('#admin-update-channel', 'beta', 'change');
 	await waitRenderer(
@@ -1454,12 +1451,21 @@ it('keeps app settings independent of the selected instance', async () => {
 	expect(
 		await evaluate("document.querySelector('#admin-settings-message').getAttribute('role')")
 	).toBe('status');
-	await click('#admin-update-check');
-	expect(await evaluate("document.querySelector('#admin-update-install').hidden")).toBe(false);
+	await page.locator('#admin-update-action').press('Enter');
+	await waitRenderer("document.querySelector('#admin-update-action').textContent === 'Install update'");
+	expect(await evaluate("document.querySelector('#admin-update-action').textContent")).toBe('Install update');
+	expect(await evaluate('document.activeElement.id')).toBe('admin-update-action');
+	expect(await page.locator('#admin-desktop-install').isHidden()).toBe(true);
 	expect(await evaluate('window.appQa.installs')).toBe(0);
 	await capture('admin-settings-update-ready.png');
-	await click('#admin-update-install');
+	await page.setViewportSize({ width: 320, height: 700 });
+	expect(await evaluate('document.documentElement.scrollWidth')).toBe(320);
+	expect(await evaluate(`Math.abs(document.querySelector('#admin-settings-back').getBoundingClientRect().right -
+		document.querySelector('#admin-settings > header').getBoundingClientRect().right)`)).toBeLessThan(1);
+	await capture('admin-settings-update-ready-narrow.png');
+	await click('#admin-update-action');
 	expect(await evaluate('window.appQa.installs')).toBe(1);
+	await page.setViewportSize({ width: 1120, height: 780 });
 	await click('button[aria-label="Check Krang"]');
 	expect(
 		await evaluate("document.querySelector('#hosting-manager-status').textContent")
@@ -1475,11 +1481,14 @@ it('keeps app settings independent of the selected instance', async () => {
 	await pointerClick('button[aria-label="Edit Krang"]');
 	expect(
 		await evaluate(
-			"!document.querySelector('#hosting-manager-list').checkVisibility() && !document.querySelector('#admin-desktop-section').checkVisibility() && !document.querySelector('#admin-updates-form').checkVisibility()"
+			"!document.querySelector('#hosting-manager-list').checkVisibility() && !document.querySelector('#admin-desktop-section').checkVisibility() && !document.querySelector('#admin-update-preferences').checkVisibility()"
 		)
 	).toBe(true);
-	await pointerClick('#hosting-edit-cancel');
-	expect(await evaluate('document.activeElement.getAttribute("aria-label")')).toBe('Edit Krang');
+	await page.locator('#hosting-edit-cancel').click();
+	expect(await evaluate(`({
+		focus: document.activeElement.id || document.activeElement.getAttribute('aria-label') || document.activeElement.tagName,
+		formClosed: document.querySelector('#hosting-add-form').hidden
+	})`)).toEqual({ focus: 'Edit Krang', formClosed: true });
 	await pointerClick('button[aria-label="Edit Krang"]');
 	await capture('hosting-connection-editor-desktop.png');
 	expect(await evaluate("document.querySelector('#hosting-id').readOnly")).toBe(true);

@@ -28,10 +28,51 @@
       <symbol id="icon-edit" viewBox="0 0 24 24"><path d="m16 3 5 5-12 12-6 1 1-6Z M13 6l5 5"/></symbol>
     </svg>
     <main id="admin-settings" class="admin-settings-shell" tabindex="-1" hidden aria-labelledby="admin-settings-title">
-      <header class="page-header section-heading"><h1 id="admin-settings-title" tabindex="-1">Admin settings</h1><button id="admin-settings-back" class="secondary" type="button">Done</button></header>
+      <header class="page-header"><h1 id="admin-settings-title" tabindex="-1">Admin settings</h1><button id="admin-settings-back" class="secondary" type="button">Done</button></header>
       <div class="admin-settings-sections">
+    <div class="admin-app-settings">
+      <section id="admin-updates-section" class="settings-section" aria-labelledby="admin-updates-title">
+        <header class="settings-update-heading">
+          <h2 id="admin-updates-title">Updates</h2>
+          <a id="admin-release-notes" href="https://github.com/fwdslsh/fhold/releases" target="_blank" rel="noreferrer">Release notes <svg class="icon" aria-hidden="true"><use href="#icon-external"/></svg></a>
+        </header>
+        <div class="settings-action-row">
+          <div class="collection-identity">
+            <strong id="admin-app-version" hidden></strong>
+            <p id="admin-update-status" role="status">Loading update status…</p>
+            <progress id="admin-update-progress" max="100" aria-label="Update download progress" hidden></progress>
+          </div>
+          <button id="admin-update-action" class="secondary" type="button" hidden></button>
+          <button id="admin-settings-retry" class="secondary" type="button" hidden>Retry</button>
+        </div>
+        <div id="admin-update-preferences" hidden>
+          <div class="setting-row">
+            <label for="admin-update-channel">Release channel</label>
+            <select id="admin-update-channel" disabled>
+              <option value="" disabled></option>
+              <option value="stable">Stable</option>
+              <option value="beta">Beta and stable</option>
+              <option value="alpha">Alpha, beta and stable</option>
+            </select>
+          </div>
+          <label class="setting-row" for="admin-update-automatic">
+            <span>Download updates automatically</span>
+            <input id="admin-update-automatic" type="checkbox" disabled />
+          </label>
+          <p id="admin-settings-message" class="sr-only" role="status"></p>
+        </div>
+      </section>
+      <section id="admin-desktop-section" class="settings-section" aria-labelledby="admin-desktop-title" hidden>
+        <h2 id="admin-desktop-title">Installation</h2>
+        <div class="settings-action-row">
+          <p id="admin-desktop-status" class="help-text" role="status" tabindex="-1"></p>
+          <button id="admin-desktop-install" class="secondary" type="button" hidden>Add to menu</button>
+          <button id="admin-desktop-retry" class="secondary" type="button" hidden>Retry</button>
+        </div>
+      </section>
+    </div>
     <section id="hosting-manager" class="settings-section" aria-labelledby="hosting-manager-title">
-      <header class="hosting-manager-header"><h2 id="hosting-manager-title">Hosts</h2><button id="hosting-new" class="secondary" type="button">Add host</button></header>
+      <header class="hosting-manager-header"><h2 id="hosting-manager-title" tabindex="-1">Hosts</h2><button id="hosting-new" class="secondary" type="button">Add host</button></header>
       <div id="hosting-manager-list"></div>
       <p id="hosting-manager-status" class="help-text" role="status" aria-live="polite" hidden></p>
       <button id="hosting-retry-list" class="secondary" type="button" hidden>Retry hosts</button>
@@ -62,33 +103,6 @@
         <div class="destructive-actions"><button id="hosting-remove" class="secondary danger" type="button" hidden>Remove host</button></div>
       </form>
     </section>
-        <section id="admin-desktop-section" class="settings-section" aria-labelledby="admin-desktop-title" hidden>
-          <div class="section-heading"><h2 id="admin-desktop-title">Application menu</h2></div>
-          <p id="admin-desktop-status" class="help-text" role="status" aria-live="polite"></p>
-          <button id="admin-desktop-retry" class="secondary" type="button" hidden>Retry menu status</button>
-          <button id="admin-desktop-install" class="secondary" type="button">Add to application menu</button>
-          <details class="disclosure technical-disclosure"><summary>Installation location</summary><p id="admin-desktop-path" class="help-text"></p></details>
-          <p id="admin-desktop-update-notice" class="help-text" hidden>Install the downloaded update before adding Admin to your application menu.</p>
-        </section>
-        <section id="admin-updates-section" class="settings-section" aria-labelledby="admin-updates-title">
-          <div class="section-heading"><h2 id="admin-updates-title">App updates</h2><span id="admin-app-version" class="help-text"></span></div>
-          <form id="admin-updates-form" class="form-stack">
-            <div><div class="preference-row"><label for="admin-update-channel">Channel</label><select id="admin-update-channel" aria-describedby="admin-update-channel-help" disabled><option value="" disabled>Not loaded</option><option value="stable">Stable</option><option value="beta">Beta</option><option value="alpha">Alpha</option></select></div><p id="admin-update-channel-help" class="help-text" hidden></p></div>
-            <label class="preference-row" for="admin-update-automatic"><span>Download automatically <small id="admin-update-automatic-help">Downloaded updates install when Admin closes.</small></span><input id="admin-update-automatic" type="checkbox" disabled /></label>
-          </form>
-          <p id="admin-settings-message" class="help-text" role="status" aria-live="polite" hidden></p>
-          <button id="admin-settings-retry" class="secondary" type="button" hidden>Retry preferences</button>
-          <div class="app-update-state">
-          <p id="admin-update-status" class="help-text" role="status" aria-live="polite">Loading update preferences…</p>
-          <progress id="admin-update-progress" max="100" aria-label="Admin update download" hidden></progress>
-          <div class="button-row compact update-actions">
-            <button id="admin-update-check" class="secondary" type="button">Check now</button>
-            <button id="admin-update-download" class="secondary" type="button" hidden>Download update</button>
-            <button id="admin-update-install" class="primary" type="button" hidden>Install update</button>
-            <a href="https://github.com/fwdslsh/fhold/releases" target="_blank" rel="noreferrer">Release notes ↗</a>
-          </div>
-          </div>
-        </section>
       </div>
     </main>
 	    <a id="skip-link" class="skip-link" href="#main-content">Skip to content</a>

@@ -131,7 +131,7 @@ with the explicit provider-auth option.
 
 ## Optional local Admin
 
-On Linux, open **Settings → Application menu → Add to application menu** in the
+On Linux, open **Admin settings → Installation → Add to menu** in the
 AppImage. This installs a per-user copy at `~/.local/bin/fhold-admin.AppImage`,
 plus a standard desktop entry and fhold icon under `$XDG_DATA_HOME` (normally
 `~/.local/share`). No administrator access or AppImage integration utility is
@@ -140,22 +140,20 @@ pin that entry to the taskbar or dash. This uses standard XDG application identi
 and has been verified on KDE; GNOME and X11/Wayland-specific window grouping
 still need manual qualification. The original download is left alone; no agent files change.
 
-The menu copy has a stable filename, so automatic updates keep its launcher
-working. Launch the menu copy for everyday use. From another download,
-**Replace menu copy with [version]** installs that running version only after
-confirmation. The menu copy may have updated itself and be newer; replacement
-can downgrade it. Cancel to keep it. When running the menu copy,
-**Refresh menu entry** repairs its launcher/icon without copying the executable.
-After an automatic update, the installed copy refreshes changed menu/taskbar
-artwork on its next launch. Native-size icons are installed for small title bars
-and larger launchers; the desktop's icon/menu caches are notified without clearing
-user caches or restarting the desktop. Separate downloads do not change the
-installed menu until you explicitly replace its copy. Custom launchers are preserved.
-A previously pinned shortcut
-to a downloaded AppImage may need to be unpinned and replaced with the menu entry.
+Launch **fhold Admin** from the application menu for everyday use. The menu
+keeps working after updates. **Replace menu copy** is available when you're
+running a separate download. The confirmation shows which version will replace
+the menu copy and warns if replacement could downgrade it. If the menu shortcut
+is missing, **Add to menu** repairs it. The installed copy refreshes changed
+launcher artwork on startup and leaves custom launchers in place. If you pinned a
+downloaded AppImage, replace that pin with the application menu entry.
 
-Automatic Admin updates use the selected Stable/Beta/Alpha channel and never
-upgrade agents. Every launch resolves managed assets from the running Admin's
+**Admin settings → Updates** shows the installed version, the next available
+action and the release channel. Update notices also appear while you use Admin.
+Choose **Install update** and confirm **Install and restart** when the download
+is ready. Linux previews wait for this confirmation. Downloaded updates to
+release builds install when Admin closes. App updates leave assistants running.
+Every launch resolves managed assets from the running Admin's
 own resources, including the first launch after an automatic update; an old
 AppImage mount or inherited developer override cannot select another release's
 assets. Development builds retain explicit asset overrides.

@@ -303,8 +303,8 @@ export function registerAdminIpc(): void {
 				buttons: ['Cancel', 'Replace menu copy'],
 				defaultId: 0,
 				cancelId: 0,
-				message: `Replace the menu copy with Admin ${app.getVersion()}?`,
-				detail: `This replaces ${desktop.paths.appImage} with this running download. The menu copy may be newer, so this can downgrade Admin. To keep it, cancel and open Admin from your application menu. Your agents are not changed.`
+				message: `Use Admin ${app.getVersion()} in the application menu?`,
+				detail: 'The menu copy may be newer. Replacing it installs the version you are running now.'
 			};
 			const result = await showOwnedDialog(event, options, dialog.showMessageBox);
 			return result.response === 1;

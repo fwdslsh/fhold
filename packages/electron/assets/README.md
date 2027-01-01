@@ -36,9 +36,9 @@ image dependency or startup conversion is installed. See its
 An existing opt-in Linux menu installation refreshes changed/missing artwork when
 the installed AppImage starts after an update. Separate downloads, custom desktop
 entries and machines with no menu installation remain untouched. Unchanged icons
-are not rewritten. **Settings → Refresh menu entry** also explicitly refreshes
-the desktop caches without replacing the running installed AppImage. The desktop
-owns caching: update the icon-theme directory timestamps and use native XDG/KDE
+are left in place. **Admin settings → Installation → Add to menu** repairs a
+missing shortcut while running the installed AppImage. The desktop owns
+caching. Update the icon-theme directory timestamps and use native XDG/KDE
 refresh tools when available. Missing helpers must not block Admin or delete caches.
 Linux AppImage and native Windows/macOS preview checks exercise package startup;
 Windows/macOS public distribution remains outside this change.

@@ -13,8 +13,8 @@ establish real host, authentication, recovery or model readiness.
 | Assistant library | Search, cards, New, Import, Open folder | One cross-host inventory; scoped discovery failures; one action row; full accessible locations. |
 | Loading and opening failure | Retry, choose assistant, settings | Actual selected location; no invented instance or lifecycle action. |
 | Hosts | `hosting-add-form` | SSH and Azure; editor replaces list; conditional fields; failed check preserves input; Cancel restores focus. |
-| Admin preferences | `admin-updates-form` | Compact autosaved channel/automatic settings; failed-save rollback; one status; only available update actions. |
-| Application menu | Install/replace shortcut | Installed state, optional path; explicit replacement/downgrade warning. |
+| Admin settings | `admin-updates-section`, `admin-desktop-section` | Update status and one available action, autosaved preferences with inline errors, separate application menu status and action. |
+| Application menu | Install/replace shortcut | Installed state and a single relevant action, with an explicit confirmation before replacement. |
 | New assistant | `install-form` | Local/SSH/ACA placement, optional settings, resource review, failure and continuation; one task heading. |
 | Import assistant | `instance-restore-form` | Entire-assistant and checkpoint formats; local versus remote source; empty destination; review and stopped-writer conditions. |
 | Folder picker | `remote-directory-dialog` | Path, parent, list, selection and cancel; no unrelated creation tutorial. |

@@ -5,6 +5,8 @@
 - Admin shows download and install notices wherever you are in the app.
   Linux PR previews can update to a newer official release when you choose
   **Install update**.
+- Admin settings shows the current version and one update action, with a
+  separate Installation section for the application menu.
 
 ## 0.5.0-beta.1 — fHone setup and Assistant reliability
 

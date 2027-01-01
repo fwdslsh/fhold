@@ -25,8 +25,11 @@ preference controls whether Admin downloads in the background or offers
 **Download update**. Settings also offers **Check now**.
 
 The update notice is visible outside Settings and offers **Download update** or
-**Install update**. **Later** dismisses the current notice. The same controls
-are available in Settings. A downloaded official update installs when release
+**Install update**. **Later** dismisses the current notice. In Settings,
+**Updates** puts the current version, status and next available action together.
+Release channel and automatic downloads are saved when changed. **Installation**
+shows the application menu state and offers **Add to menu** or **Replace menu copy**
+where applicable. A downloaded official update installs when release
 builds close. To replace a Linux PR preview with a newer official release,
 choose **Install update** and confirm **Install and restart**. The confirmation explains
 unsaved forms and sign-ins and that agents remain running. Channel changes

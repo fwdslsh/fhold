@@ -16,7 +16,9 @@ let returnScroll;
 let previousSkip;
 let preferencesDirty = false;
 let updateAction = false;
-let desktopAction = false;
+let desktopAction;
+let desktopStatus;
+let desktopError;
 let preferencesKnown = false;
 let preferencesRead;
 let returnAction;
@@ -24,36 +26,37 @@ let origin;
 let dismissedUpdate;
 let updateActionError;
 
+const updateCommands = {
+	idle: { label: 'Check for updates', method: 'checkAppUpdate' },
+	available: { label: 'Download update', method: 'downloadAppUpdate' },
+	ready: { label: 'Install update', method: 'installAppUpdate' }
+};
+
 function preferencesUnavailable(error) {
 	preferencesKnown = false;
 	if (!state.appSettingsSnapshot) {
 		byId('admin-update-channel').value = '';
 		byId('admin-update-automatic').indeterminate = true;
 	}
-	for (const id of [
-		'admin-update-channel',
-		'admin-update-automatic',
-		'admin-update-check',
-		'admin-update-download',
-		'admin-update-install'
-	])
-		byId(id).disabled = true;
+	for (const id of ['admin-update-channel', 'admin-update-automatic']) byId(id).disabled = true;
+	byId('admin-update-action').hidden = true;
+	byId('admin-update-preferences').hidden = true;
 	byId('admin-settings-retry').hidden = !error;
-	settingsMessage(
-		error
-			? `Update preferences could not be read. ${message(error)}`
-			: 'Loading update preferences…',
-		!!error
-	);
+	const status = byId('admin-update-status');
+	status.hidden = false;
+	status.textContent = error ? `Could not check update status. ${message(error)}` : 'Loading update status…';
+	status.className = error ? 'error-note' : 'help-text';
+	status.setAttribute('role', error ? 'alert' : 'status');
 }
 
 async function loadPreferences() {
 	if (preferencesRead) return preferencesRead;
 	const previous = state.appSettingsSnapshot;
-	preferencesUnavailable();
+	if (!preferencesKnown) preferencesUnavailable();
 	preferencesRead = (async () => {
 		try {
-			renderAdminSettings(await state.api.appSettings());
+			const snapshot = await state.api.appSettings();
+			if (state.appSettingsSnapshot === previous) renderAdminSettings(snapshot);
 		} catch (error) {
 			// A newer native update event may have supplied a valid snapshot.
 			if (state.appSettingsSnapshot === previous) preferencesUnavailable(error);
@@ -65,75 +68,84 @@ async function loadPreferences() {
 }
 
 async function loadDesktop() {
+	if (desktopAction) return;
+	desktopAction = 'checking';
+	desktopError = undefined;
+	renderDesktop();
 	try {
-		renderDesktop(await state.api.desktopStatus());
-		byId('admin-desktop-retry').hidden = true;
+		desktopStatus = await state.api.desktopStatus();
 	} catch (error) {
-		byId('admin-desktop-section').hidden = false;
-		byId('admin-desktop-install').hidden = true;
-		byId('admin-desktop-retry').hidden = false;
-		setText('admin-desktop-status', `Menu status could not be read. ${message(error)}`);
-		byId('admin-desktop-status').className = 'error-note';
-		byId('admin-desktop-status').setAttribute('role', 'alert');
+		desktopStatus = undefined;
+		desktopError = `Could not check the menu shortcut. ${message(error)}`;
+	} finally {
+		desktopAction = undefined;
+		renderDesktop();
 	}
 }
 
-function renderDesktop(status) {
-	byId('admin-desktop-section').hidden = !status.supported;
-	byId('admin-desktop-install').hidden = !status.supported;
-	byId('admin-desktop-status').className = 'help-text';
-	byId('admin-desktop-status').setAttribute('role', 'status');
-	setText('admin-desktop-path', status.appImage);
-	setText(
-		'admin-desktop-status',
-		status.replacesExistingCopy
-			? `The menu copy may be newer. Replace it only if you want to use this running version (${status.version}).`
-			: status.installed
-				? status.runningInstalledCopy
-					? 'Installed.'
-					: 'Installed. You’re running a different app copy.'
-				: 'Not installed in your application menu.'
-	);
-	setText(
-		'admin-desktop-install',
-		status.replacesExistingCopy
-			? `Replace menu copy with ${status.version}`
-			: status.installed
-				? 'Refresh menu entry'
-				: 'Add to application menu'
-	);
+function desktopStatusText(updateBlocked) {
+	if (desktopError) return desktopError;
+	if (desktopAction === 'checking') return 'Checking the application menu…';
+	if (desktopAction === 'installing') return 'Updating the application menu…';
+	if (updateBlocked) return 'Install the update above before changing the menu copy.';
+	if (desktopStatus.installed) return desktopStatus.replacesExistingCopy && !desktopStatus.menuUpdated
+		? 'The application menu opens a separate copy of Admin.'
+		: 'Added to the application menu.';
+	return desktopStatus.replacesExistingCopy
+		? 'A copy of Admin already exists.'
+		: 'Open Admin from your application menu.';
 }
 
-export function settingsMessage(value, error = false) {
+function renderDesktop() {
+	const status = desktopStatus;
+	const section = byId('admin-desktop-section');
+	section.hidden = status?.supported === false || (!status && !desktopAction && !desktopError);
+	if (section.hidden) return;
+	const action = byId('admin-desktop-install');
+	const updateBusy = ['ready', 'installing'].includes(state.appSettingsSnapshot?.update.phase);
+	const canInstall = status && (!status.installed || (status.replacesExistingCopy && !status.menuUpdated));
+	action.hidden = !canInstall || updateBusy;
+	action.disabled = Boolean(desktopAction);
+	action.textContent = status?.replacesExistingCopy ? 'Replace menu copy' : 'Add to menu';
+	byId('admin-desktop-retry').hidden = Boolean(status || desktopAction || !desktopError);
+	const text = byId('admin-desktop-status');
+	text.textContent = desktopStatusText(canInstall && updateBusy);
+	text.className = desktopError ? 'error-note' : 'help-text';
+	text.setAttribute('role', desktopError ? 'alert' : 'status');
+}
+
+function settingsMessage(value, error = false) {
 	const element = byId('admin-settings-message');
 	element.textContent = value || '';
-	element.hidden = !value;
-	element.className = error ? 'error-note' : 'help-text';
+	element.className = error ? 'error-note' : 'sr-only';
 	element.setAttribute('role', error ? 'alert' : 'status');
-	if (value) byId('admin-update-status').hidden = true;
+}
+
+function updateStatusText(update) {
+	return {
+		idle: update.checkedAt ? 'No update available.' : '',
+		checking: 'Checking for updates…',
+		available: `Admin ${update.availableVersion} is available.`,
+		downloading: `Downloading Admin ${update.availableVersion}…`,
+		ready: `Admin ${update.availableVersion} is ready to install.`,
+		installing: 'Installing the update and restarting Admin…'
+	}[update.phase];
 }
 
 function renderUpdateNotice(update, busy) {
-	const action = {
-		available: 'Download update',
-		ready: 'Install update'
-	}[update.phase];
-	const label = {
-		available: `Admin ${update.availableVersion} is available.`,
-		downloading: `Downloading Admin ${update.availableVersion}…`,
-		ready: `Admin ${update.availableVersion} is ready to install.`
-	}[update.phase];
+	const action = updateCommands[update.phase];
+	const active = ['available', 'downloading', 'ready'].includes(update.phase);
 	const notice = byId('admin-update-notice');
-	notice.hidden = !update.supported || !update.availableVersion || !label ||
+	notice.hidden = !update.supported || !update.availableVersion || !active ||
 		dismissedUpdate === `${update.availableVersion}:${update.phase}`;
 	if (notice.hidden) return;
 	const status = byId('admin-update-notice-text');
-	const text = update.error || updateActionError || label;
+	const text = update.error || updateActionError || updateStatusText(update);
 	if (status.textContent !== text) status.textContent = text;
 	const button = byId('admin-update-notice-action');
 	button.hidden = !action;
-	button.disabled = busy || (update.phase === 'ready' && desktopAction);
-	button.textContent = action ?? '';
+	button.disabled = busy || (update.phase === 'ready' && desktopAction === 'installing');
+	button.textContent = action?.label ?? '';
 }
 
 export function renderAdminSettings(snapshot) {
@@ -143,62 +155,38 @@ export function renderAdminSettings(snapshot) {
 	byId('admin-settings-retry').hidden = true;
 	if (wasUnknown) settingsMessage('');
 	const previous = state.appSettingsSnapshot?.update;
-	if (
-		previous &&
-		(previous.phase !== snapshot.update.phase || previous.error !== snapshot.update.error)
-	)
-		settingsMessage('');
+	if (previous && (previous.phase !== snapshot.update.phase || previous.availableVersion !== snapshot.update.availableVersion))
+		updateActionError = undefined;
 	state.appSettingsSnapshot = snapshot;
 	const { settings, update } = snapshot;
 	if (!preferencesDirty) {
 		byId('admin-update-channel').value = settings.updates.channel;
 		byId('admin-update-automatic').checked = settings.updates.automatic;
 	}
-	setText('admin-app-version', `Version ${update.version}`);
-	setText('admin-update-automatic-help', update.preview
-		? 'Previews wait for you to install the update.'
-		: 'Downloaded updates install when Admin closes.');
-	setText(
-		'admin-update-channel-help',
-		{
-			stable: '',
-			beta: 'Includes beta releases, which may have unfinished features.',
-			alpha: 'Includes experimental alpha and beta releases.'
-		}[byId('admin-update-channel').value]
-	);
-	byId('admin-update-channel-help').hidden = !byId('admin-update-channel-help').textContent;
+	const version = byId('admin-app-version');
+	version.textContent = `Version ${update.version}${update.preview ? ' (preview)' : ''}`;
+	version.hidden = false;
+	byId('admin-update-preferences').hidden = !update.supported;
 	const busy = updateAction || ['checking', 'downloading', 'installing'].includes(update.phase);
 	renderUpdateNotice(update, busy);
-	byId('admin-desktop-install').disabled =
-		desktopAction || ['ready', 'installing'].includes(update.phase);
-	byId('admin-desktop-update-notice').hidden = !['ready', 'installing'].includes(update.phase);
-	for (const id of ['admin-update-channel', 'admin-update-automatic']) byId(id).disabled = busy;
-	byId('admin-update-check').disabled = busy || !update.supported || update.phase === 'ready';
-	byId('admin-update-check').hidden =
-		!update.supported || ['available', 'ready', 'downloading', 'installing'].includes(update.phase);
-	byId('admin-update-download').hidden = update.phase !== 'available';
-	byId('admin-update-download').disabled = busy;
-	byId('admin-update-install').hidden = update.phase !== 'ready';
-	byId('admin-update-install').disabled = busy || desktopAction;
+	renderDesktop();
+	for (const id of ['admin-update-channel', 'admin-update-automatic'])
+		byId(id).disabled = busy || !update.supported;
+	const command = updateCommands[update.phase];
+	const action = byId('admin-update-action');
+	action.hidden = !update.supported || !command;
+	action.disabled = busy || (update.phase === 'ready' && desktopAction === 'installing');
+	action.textContent = command?.label ?? '';
+	action.className = update.phase === 'ready' ? 'primary' : 'secondary';
 	const status = byId('admin-update-status');
-	status.textContent =
-		update.error ||
-		update.unavailableReason ||
-		{
-			idle: update.checkedAt
-				? `No newer update found on the ${settings.updates.channel} channel.`
-				: '',
-			checking: `Checking the ${settings.updates.channel} channel…`,
-			available: `Admin ${update.availableVersion} is available.`,
-			downloading: `Downloading Admin ${update.availableVersion}…`,
-			ready: update.preview
-				? `Admin ${update.availableVersion} is ready to install.`
-				: `Admin ${update.availableVersion} is ready. It will install when Admin closes.`,
-			installing: 'Restarting Admin to install its update…'
-		}[update.phase];
-	status.className = update.error ? 'error-note' : 'help-text';
-	status.hidden = !status.textContent || !byId('admin-settings-message').hidden;
-	status.setAttribute('role', update.error ? 'alert' : 'status');
+	const error = update.error || updateActionError;
+	status.textContent = error || update.unavailableReason ||
+		(update.phase === 'ready' && !update.preview
+			? `${update.availableVersion} is ready. It installs when Admin closes.`
+			: updateStatusText(update));
+	status.hidden = !status.textContent;
+	status.className = error ? 'error-note' : 'help-text';
+	status.setAttribute('role', error ? 'alert' : 'status');
 	const progress = byId('admin-update-progress');
 	progress.hidden = update.phase !== 'downloading';
 	if (update.progress === undefined) progress.removeAttribute('value');
@@ -228,7 +216,7 @@ export async function openAdminSettings(section, { onClose } = {}) {
 	byId('admin-settings-title').focus();
 	rememberNavigation();
 	settingsMessage('');
-	if (section === 'connections') byId('hosting-manager').scrollIntoView({ block: 'start' });
+	if (section === 'connections') byId('hosting-manager-title').focus();
 	if (section === 'add-host') beginHostConnection();
 	await Promise.allSettled([
 		loadPreferences(),
@@ -264,7 +252,7 @@ export function closeAdminSettings(options = {}) {
 		rememberNavigation();
 }
 
-async function updateOperation(action) {
+async function updateOperation(action, { preferences = false } = {}) {
 	if (updateAction) return;
 	updateAction = true;
 	updateActionError = undefined;
@@ -274,33 +262,47 @@ async function updateOperation(action) {
 		const result = await action();
 		if (result) renderAdminSettings(result);
 	} catch (error) {
-		updateActionError = message(error);
-		settingsMessage(updateActionError, true);
+		if (preferences) settingsMessage(message(error), true);
+		else updateActionError = message(error);
 	} finally {
 		updateAction = false;
 		if (state.appSettingsSnapshot) renderAdminSettings(state.appSettingsSnapshot);
 	}
 }
 
+async function runUpdateCommand(event) {
+	const update = state.appSettingsSnapshot?.update;
+	const command = updateCommands[update?.phase];
+	if (!preferencesKnown || !update?.supported || !command || (update.phase === 'ready' && desktopAction === 'installing')) return;
+	const button = event.currentTarget;
+	const restoreFocus = button === document.activeElement;
+	await updateOperation(() => state.api[command.method]());
+	if (restoreFocus && document.activeElement === document.body && !button.hidden && !button.disabled)
+		button.focus();
+}
+
 export function bindAdminSettingsEvents() {
 	preferencesUnavailable();
 	byId('admin-settings-retry').addEventListener('click', () => void loadPreferences());
 	byId('admin-desktop-retry').addEventListener('click', () => void loadDesktop());
-	byId('admin-desktop-install').addEventListener('click', async () => {
+	byId('admin-desktop-install').addEventListener('click', async (event) => {
 		if (desktopAction) return;
-		desktopAction = true;
-		byId('admin-desktop-install').disabled = true;
-		byId('admin-desktop-status').className = 'help-text';
-		setText('admin-desktop-status', 'Installing the menu entry and application copy…');
+		const button = event.currentTarget;
+		const restoreFocus = button === document.activeElement;
+		desktopAction = 'installing';
+		desktopError = undefined;
+		if (state.appSettingsSnapshot) renderAdminSettings(state.appSettingsSnapshot);
+		else renderDesktop();
 		try {
-			renderDesktop(await state.api.installDesktop());
+			desktopStatus = await state.api.installDesktop();
 		} catch (error) {
-			byId('admin-desktop-status').className = 'error-note';
-			byId('admin-desktop-status').setAttribute('role', 'alert');
-			setText('admin-desktop-status', message(error));
+			desktopError = message(error);
 		} finally {
-			desktopAction = false;
+			desktopAction = undefined;
+			renderDesktop();
 			if (state.appSettingsSnapshot) renderAdminSettings(state.appSettingsSnapshot);
+			if (restoreFocus && document.activeElement === document.body)
+				(button.hidden ? byId('admin-desktop-status') : button).focus();
 		}
 	});
 	for (const button of all('[data-admin-settings]'))
@@ -310,43 +312,24 @@ export function bindAdminSettingsEvents() {
 		if (updateAction || !preferencesKnown) return;
 		preferencesDirty = true;
 		void updateOperation(async () => {
-			let snapshot;
 			try {
-				snapshot = await state.api.saveAppSettings({
+				const snapshot = await state.api.saveAppSettings({
 					updates: {
 						channel: byId('admin-update-channel').value,
 						automatic: byId('admin-update-automatic').checked
 					}
 				});
-			} catch (error) {
+				settingsMessage('Saved.');
+				return snapshot;
+			} finally {
 				preferencesDirty = false;
-				throw error;
 			}
-			preferencesDirty = false;
-			settingsMessage('Saved.');
-			return snapshot;
-		});
+		}, { preferences: true });
 	};
 	for (const id of ['admin-update-channel', 'admin-update-automatic'])
 		byId(id).addEventListener('change', savePreferences);
-	byId('admin-updates-form').addEventListener('submit', (event) => {
-		event.preventDefault();
-		savePreferences();
-	});
-	byId('admin-update-check').addEventListener('click', () => {
-		if (preferencesKnown) void updateOperation(() => state.api.checkAppUpdate());
-	});
-	byId('admin-update-download').addEventListener('click', () => {
-		if (preferencesKnown) void updateOperation(() => state.api.downloadAppUpdate());
-	});
-	byId('admin-update-install').addEventListener('click', () => {
-		if (preferencesKnown) void updateOperation(() => state.api.installAppUpdate());
-	});
-	byId('admin-update-notice-action').addEventListener('click', () => {
-		const phase = state.appSettingsSnapshot?.update.phase;
-		if (phase === 'available') void updateOperation(() => state.api.downloadAppUpdate());
-		else if (phase === 'ready') void updateOperation(() => state.api.installAppUpdate());
-	});
+	byId('admin-update-action').addEventListener('click', runUpdateCommand);
+	byId('admin-update-notice-action').addEventListener('click', runUpdateCommand);
 	byId('admin-update-notice-dismiss').addEventListener('click', () => {
 		const { update } = state.appSettingsSnapshot;
 		dismissedUpdate = `${update.availableVersion}:${update.phase}`;
