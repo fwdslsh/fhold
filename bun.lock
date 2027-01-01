@@ -39,7 +39,7 @@
     },
     "packages/claude-desktop": {
       "name": "@fhold/claude-desktop",
-      "version": "0.4.1208",
+      "version": "0.5.0-beta.1",
       "dependencies": {
         "@modelcontextprotocol/client": "2.6.0",
         "@modelcontextprotocol/server": "2.6.0",
@@ -52,7 +52,7 @@
     },
     "packages/cli": {
       "name": "fhold",
-      "version": "0.4.1213",
+      "version": "0.5.0-beta.1",
       "devDependencies": {
         "@fhold/lib": "workspace:*",
         "@types/node": "^26.6.12",
@@ -64,7 +64,7 @@
     },
     "packages/electron": {
       "name": "@fhold/electron",
-      "version": "0.4.1213",
+      "version": "0.5.0-beta.1",
       "dependencies": {
         "electron-updater": "6.8.12",
       },
@@ -81,7 +81,7 @@
     },
     "packages/guardian": {
       "name": "@fhold/guardian",
-      "version": "0.4.1210",
+      "version": "0.5.0-beta.1",
       "dependencies": {
         "@a2a-js/sdk": "1.3.0",
         "@modelcontextprotocol/server": "2.6.0",
@@ -98,7 +98,7 @@
     },
     "packages/lib": {
       "name": "@fhold/lib",
-      "version": "0.4.1213",
+      "version": "0.5.0-beta.1",
       "dependencies": {
         "@azure/arm-appcontainers": "4.0.0",
         "@azure/arm-resources": "8.0.0",
@@ -114,7 +114,7 @@
     },
     "packages/portal": {
       "name": "@fhold/portal",
-      "version": "0.4.1213",
+      "version": "0.5.0-beta.1",
       "dependencies": {
         "@modelcontextprotocol/client": "2.6.0",
         "@slack/bolt": "5.2.1",
@@ -127,7 +127,7 @@
     },
     "packages/skeleton": {
       "name": "@fhold/skeleton",
-      "version": "0.4.1213",
+      "version": "0.5.0-beta.1",
     },
     "plugins/fhold": {
       "name": "@fhold/harness-hooks",
