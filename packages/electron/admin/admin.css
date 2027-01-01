@@ -1675,6 +1675,28 @@ body[data-admin-settings="true"]
 	color: var(--ink-soft);
 	font-weight: var(--weight-normal);
 }
+#admin-update-notice {
+	position: fixed;
+	inset-inline-end: var(--page-gutter);
+	inset-block-end: max(var(--page-gutter), env(safe-area-inset-bottom));
+	width: min(24rem, calc(100% - 2 * var(--page-gutter)));
+	z-index: 10;
+	padding: var(--space-md);
+	background: var(--surface-raised);
+	border: 1px solid var(--border-soft);
+	border-radius: var(--panel-radius);
+	box-shadow: var(--shadow);
+}
+
+#admin-settings:not([hidden]) ~ #admin-update-notice {
+	display: none;
+}
+
+#admin-update-notice-text {
+	margin: 0 0 var(--space-sm);
+	overflow-wrap: anywhere;
+}
+
 #admin-updates-section .app-update-state {
 	display: flex;
 	flex-wrap: wrap;

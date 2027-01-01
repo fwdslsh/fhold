@@ -246,16 +246,14 @@ export function registerAdminIpc(): void {
 	});
 	updates = new AdminUpdates(new AdminSettingsStore(app.getPath('userData')), {
 		version: app.getVersion(),
+		preview: app.isPackaged && JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).fholdPreview === true,
 		unavailableReason: !app.isPackaged
 			? 'Automatic updates are available in installed releases, not development builds.'
-			: JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).fholdPreview ===
-					true
-				? 'Automatic updates are disabled in PR previews. Use a released Admin to receive updates.'
-				: process.platform === 'linux' && !process.env.APPIMAGE
-					? 'Run the AppImage to enable automatic updates, or download Admin from GitHub.'
-					: process.platform !== 'linux'
-						? 'Automatic updates are not yet published for Windows or macOS. Use a new native build to update Admin.'
-						: undefined,
+			: process.platform === 'linux' && !process.env.APPIMAGE
+				? 'Run the AppImage to enable automatic updates, or download Admin from GitHub.'
+				: process.platform !== 'linux'
+					? 'Automatic updates are not yet published for Windows or macOS. Use a new native build to update Admin.'
+					: undefined,
 		// Only the Linux AppImage reaches the updater; other platforms report unavailableReason.
 		createUpdater: () => new electronUpdater.AppImageUpdater(),
 		changed: (snapshot) => {

@@ -19,6 +19,7 @@ export type AdminUpdateStatus = {
 	version: string;
 	phase: 'idle' | 'checking' | 'available' | 'downloading' | 'ready' | 'installing';
 	supported: boolean;
+	preview?: boolean;
 	unavailableReason?: string;
 	availableVersion?: string;
 	progress?: number;
@@ -60,6 +61,7 @@ export class AdminUpdates {
 		private readonly store: AdminSettingsStore,
 		private readonly options: {
 			version: string;
+			preview?: boolean;
 			unavailableReason?: string;
 			createUpdater: () => NativeUpdater;
 			changed?: (snapshot: AdminAppSnapshot) => void;
@@ -69,6 +71,7 @@ export class AdminUpdates {
 			version: options.version,
 			phase: 'idle',
 			supported: !options.unavailableReason,
+			preview: options.preview,
 			unavailableReason: options.unavailableReason
 		};
 	}
@@ -88,7 +91,8 @@ export class AdminUpdates {
 		const updater = this.options.createUpdater();
 		const { channel, automatic } = this.store.read().updates;
 		updater.autoDownload = automatic;
-		updater.autoInstallOnAppQuit = true;
+		// Let a reviewer finish testing the preview before replacing the reviewed build.
+		updater.autoInstallOnAppQuit = !this.options.preview;
 		updater.allowPrerelease = channel !== 'stable';
 		// A new instance keeps Stable on the default GitHub feed without touching
 		// private channel fields or inventing a non-existent stable-linux.yml.
@@ -149,11 +153,10 @@ export class AdminUpdates {
 			});
 		} else if (this.updater) this.updater.autoDownload = next.updates.automatic;
 		this.options.changed?.(this.snapshot());
-		if (next.updates.automatic)
-			queueMicrotask(() => {
-				if (this.status.phase === 'available') void this.download();
-				else void this.backgroundCheck();
-			});
+		queueMicrotask(() => {
+			if (next.updates.automatic && this.status.phase === 'available') void this.download();
+			else void this.backgroundCheck();
+		});
 		return this.snapshot();
 	}
 	check(): Promise<AdminAppSnapshot> {
@@ -179,7 +182,6 @@ export class AdminUpdates {
 		phase: 'checking' | 'downloading',
 		action: () => Promise<void>
 	): Promise<AdminAppSnapshot> {
-		const fallback = phase === 'downloading' ? 'available' : 'idle';
 		this.publish({ phase, error: undefined });
 		// Defer one microtask so listeners always observe the single-flight guard.
 		this.pending = Promise.resolve()
@@ -187,7 +189,7 @@ export class AdminUpdates {
 			.catch((error: unknown) => {
 				console.warn('[admin-updates]', error);
 				this.publish({
-					phase: fallback,
+					phase: this.status.phase === 'downloading' ? 'available' : 'idle',
 					progress: undefined,
 					error: updateError(error, this.store.read().updates.channel)
 				});
@@ -213,7 +215,7 @@ export class AdminUpdates {
 		}
 	}
 	async backgroundCheck(): Promise<void> {
-		if (this.store.read().updates.automatic && Date.now() - this.lastCheck >= UPDATE_CHECK_INTERVAL)
+		if (Date.now() - this.lastCheck >= UPDATE_CHECK_INTERVAL)
 			await this.check();
 	}
 	start(): void {

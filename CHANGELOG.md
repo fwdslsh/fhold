@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Admin shows download and restart notices wherever you are in the app.
+  Linux PR previews can update to a newer official release after you confirm
+  the restart.
+
 ## 0.5.0-beta.1 — fHone setup and Assistant reliability
 
 - Enable fHone and pair a device from **Apps → fhone** in Admin. Admin

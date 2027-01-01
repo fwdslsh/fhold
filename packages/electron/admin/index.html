@@ -74,7 +74,7 @@
           <div class="section-heading"><h2 id="admin-updates-title">App updates</h2><span id="admin-app-version" class="help-text"></span></div>
           <form id="admin-updates-form" class="form-stack">
             <div><div class="preference-row"><label for="admin-update-channel">Channel</label><select id="admin-update-channel" aria-describedby="admin-update-channel-help" disabled><option value="" disabled>Not loaded</option><option value="stable">Stable</option><option value="beta">Beta</option><option value="alpha">Alpha</option></select></div><p id="admin-update-channel-help" class="help-text" hidden></p></div>
-            <label class="preference-row" for="admin-update-automatic"><span>Update automatically <small>Installs when Admin closes.</small></span><input id="admin-update-automatic" type="checkbox" disabled /></label>
+            <label class="preference-row" for="admin-update-automatic"><span>Download automatically <small id="admin-update-automatic-help">Downloaded updates install when Admin closes.</small></span><input id="admin-update-automatic" type="checkbox" disabled /></label>
           </form>
           <p id="admin-settings-message" class="help-text" role="status" aria-live="polite" hidden></p>
           <button id="admin-settings-retry" class="secondary" type="button" hidden>Retry preferences</button>
@@ -1450,6 +1450,13 @@
       </form>
     </dialog>
 
+    <section id="admin-update-notice" aria-label="Admin update" hidden>
+      <p id="admin-update-notice-text" role="status"></p>
+      <div class="button-row compact">
+        <button id="admin-update-notice-action" class="primary" type="button"></button>
+        <button id="admin-update-notice-dismiss" class="secondary" type="button">Later</button>
+      </div>
+    </section>
     <script type="module" src="admin.js"></script>
   </body>
 </html>

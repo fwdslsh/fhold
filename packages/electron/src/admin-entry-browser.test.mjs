@@ -3,6 +3,50 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchAdminRenderer } from './admin-browser-harness.ts';
 
+it('offers downloads and restart outside Admin settings with a dismissible notice', async () => {
+	const renderer = await launchAdminRenderer(`
+import {state} from './state.js';
+import {bindAdminSettingsEvents} from './settings.js';
+const qa = window.updateQa = {download: 0, restart: 0};
+const settings = {updates: {channel: 'beta', automatic: false}};
+const update = {version: '0.4.1213', supported: true, preview: true, phase: 'idle'};
+const snapshot = () => ({settings, update: {...update}});
+qa.publish = (phase, availableVersion = '0.5.0-beta.1') => {
+  Object.assign(update, {phase, availableVersion});
+  qa.changed(snapshot());
+};
+state.api = {
+  appSettings: async () => snapshot(),
+  onAppUpdate: changed => { qa.changed = changed; },
+  downloadAppUpdate: async () => { qa.download++; qa.publish('ready', update.availableVersion); return snapshot(); },
+  installAppUpdate: async () => { qa.restart++; }
+};
+bindAdminSettingsEvents();
+`);
+	try {
+		const page = await renderer.browser.newPage({ viewport: { width: 1200, height: 800 } });
+		await page.goto(renderer.url);
+		await page.waitForFunction(() => Boolean(window.updateQa?.changed));
+		const notice = page.getByRole('region', { name: 'Admin update' });
+		expect(await notice.isHidden()).toBe(true);
+		await page.evaluate(() => window.updateQa.publish('available'));
+		await notice.getByRole('button', { name: 'Later' }).click();
+		await page.evaluate(() => window.updateQa.publish('available'));
+		expect(await notice.isHidden()).toBe(true);
+		await page.setViewportSize({ width: 390, height: 700 });
+		await page.evaluate(() => window.updateQa.publish('available', '0.5.0-beta.2'));
+		const box = await notice.boundingBox();
+		expect(box.x).toBeGreaterThanOrEqual(0);
+		expect(box.x + box.width).toBeLessThanOrEqual(390);
+		await notice.getByRole('button', { name: 'Download update' }).click();
+		await notice.getByRole('button', { name: 'Restart Admin' }).click();
+		expect(await page.evaluate(() => [window.updateQa.download, window.updateQa.restart])).toEqual([1, 1]);
+		expect(await page.locator('#admin-settings').isHidden()).toBe(true);
+	} finally {
+		await renderer.close();
+	}
+}, 20_000);
+
 it('keeps entry tasks reversible and distinguishes unknown reads from accepted writes', async () => {
 	const script = `
 import {state} from './state.js';

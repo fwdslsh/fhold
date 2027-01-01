@@ -55,7 +55,7 @@ test('a stale feed, swapped architecture or corrupt image cannot be published', 
 		expect(() => validateAdminUpdateFeeds(directory, version)).toThrow();
 	}
 });
-test('release publishing includes and verifies feeds but PR previews never publish or auto-update', () => {
+test('release publishing includes and verifies feeds, while PR previews never publish', () => {
 	const workflow = Bun.YAML.parse(
 		readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
 	);

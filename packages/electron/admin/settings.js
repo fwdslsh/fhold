@@ -21,6 +21,8 @@ let preferencesKnown = false;
 let preferencesRead;
 let returnAction;
 let origin;
+let dismissedUpdate;
+let updateActionError;
 
 function preferencesUnavailable(error) {
 	preferencesKnown = false;
@@ -111,6 +113,29 @@ export function settingsMessage(value, error = false) {
 	if (value) byId('admin-update-status').hidden = true;
 }
 
+function renderUpdateNotice(update, busy) {
+	const action = {
+		available: 'Download update',
+		ready: 'Restart Admin'
+	}[update.phase];
+	const label = {
+		available: `Admin ${update.availableVersion} is available.`,
+		downloading: `Downloading Admin ${update.availableVersion}…`,
+		ready: `Admin ${update.availableVersion} is ready to install.`
+	}[update.phase];
+	const notice = byId('admin-update-notice');
+	notice.hidden = !update.supported || !update.availableVersion || !label ||
+		dismissedUpdate === `${update.availableVersion}:${update.phase}`;
+	if (notice.hidden) return;
+	const status = byId('admin-update-notice-text');
+	const text = update.error || updateActionError || label;
+	if (status.textContent !== text) status.textContent = text;
+	const button = byId('admin-update-notice-action');
+	button.hidden = !action;
+	button.disabled = busy || (update.phase === 'ready' && desktopAction);
+	button.textContent = action ?? '';
+}
+
 export function renderAdminSettings(snapshot) {
 	const wasUnknown = !preferencesKnown;
 	preferencesKnown = true;
@@ -130,6 +155,9 @@ export function renderAdminSettings(snapshot) {
 		byId('admin-update-automatic').checked = settings.updates.automatic;
 	}
 	setText('admin-app-version', `Version ${update.version}`);
+	setText('admin-update-automatic-help', update.preview
+		? 'Restart from the update notice to replace this preview.'
+		: 'Downloaded updates install when Admin closes.');
 	setText(
 		'admin-update-channel-help',
 		{
@@ -140,6 +168,7 @@ export function renderAdminSettings(snapshot) {
 	);
 	byId('admin-update-channel-help').hidden = !byId('admin-update-channel-help').textContent;
 	const busy = updateAction || ['checking', 'downloading', 'installing'].includes(update.phase);
+	renderUpdateNotice(update, busy);
 	byId('admin-desktop-install').disabled =
 		desktopAction || ['ready', 'installing'].includes(update.phase);
 	byId('admin-desktop-update-notice').hidden = !['ready', 'installing'].includes(update.phase);
@@ -162,7 +191,9 @@ export function renderAdminSettings(snapshot) {
 			checking: `Checking the ${settings.updates.channel} channel…`,
 			available: `Admin ${update.availableVersion} is available.`,
 			downloading: `Downloading Admin ${update.availableVersion}…`,
-			ready: `Admin ${update.availableVersion} is ready. It will install when Admin closes.`,
+			ready: update.preview
+				? `Admin ${update.availableVersion} is ready. Restart Admin to install it.`
+				: `Admin ${update.availableVersion} is ready. It will install when Admin closes.`,
 			installing: 'Restarting Admin to install its update…'
 		}[update.phase];
 	status.className = update.error ? 'error-note' : 'help-text';
@@ -236,13 +267,15 @@ export function closeAdminSettings(options = {}) {
 async function updateOperation(action) {
 	if (updateAction) return;
 	updateAction = true;
+	updateActionError = undefined;
 	settingsMessage('');
 	if (state.appSettingsSnapshot) renderAdminSettings(state.appSettingsSnapshot);
 	try {
 		const result = await action();
 		if (result) renderAdminSettings(result);
 	} catch (error) {
-		settingsMessage(message(error), true);
+		updateActionError = message(error);
+		settingsMessage(updateActionError, true);
 	} finally {
 		updateAction = false;
 		if (state.appSettingsSnapshot) renderAdminSettings(state.appSettingsSnapshot);
@@ -308,6 +341,16 @@ export function bindAdminSettingsEvents() {
 	});
 	byId('admin-update-install').addEventListener('click', () => {
 		if (preferencesKnown) void updateOperation(() => state.api.installAppUpdate());
+	});
+	byId('admin-update-notice-action').addEventListener('click', () => {
+		const phase = state.appSettingsSnapshot?.update.phase;
+		if (phase === 'available') void updateOperation(() => state.api.downloadAppUpdate());
+		else if (phase === 'ready') void updateOperation(() => state.api.installAppUpdate());
+	});
+	byId('admin-update-notice-dismiss').addEventListener('click', () => {
+		const { update } = state.appSettingsSnapshot;
+		dismissedUpdate = `${update.availableVersion}:${update.phase}`;
+		byId('admin-update-notice').hidden = true;
 	});
 	state.api.onAppUpdate?.(renderAdminSettings);
 	void loadPreferences();
