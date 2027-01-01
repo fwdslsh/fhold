@@ -23,6 +23,7 @@ beforeEach(() => {
 	process.env.OPENCODE_SERVER_PASSWORD = 'synthetic-opencode-test-password-01';
 	delete process.env.FH_AKM_WEB_RPC_ENABLED;
 	writeFileSync(file, credential, { mode: 0o600 });
+	writeFileSync(join(root, 'assistant.pid'), `${process.pid}\n`);
 	coverage('opencode', true, root);
 });
 afterEach(() => {
@@ -80,6 +81,30 @@ test('the pinned Web package registers every browser operation in the primary wo
 	expect(catalog.getDesktopFile.kind).toBe('read');
 	await close();
 	expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+test('a secondary OpenCode process cannot report or clear managed RPC health', async () => {
+	process.env.FH_AKM_WEB_RPC_ENABLED = '1';
+	const warning = join(root, 'degraded-akm-web-rpc');
+	const rpc = { register: mock(async () => ({ dispose: async () => {} })) };
+	const setup = () => plugin.setup({ rpc, location: { directory: process.cwd() } });
+	const close = await setup();
+	expect(rpc.register).toHaveBeenCalledTimes(1);
+
+	// A direct OpenCode launch shares boot settings and runtime files, but only
+	// the entrypoint exports the resolved password into its managed server.
+	writeFileSync(join(root, 'assistant.pid'), `${process.pid + 1}\n`);
+	delete process.env.OPENCODE_SERVER_PASSWORD;
+	await setup();
+	expect(() => readFileSync(warning)).toThrow();
+	expect(rpc.register).toHaveBeenCalledTimes(1);
+
+	writeFileSync(warning, 'Managed registration failed');
+	process.env.OPENCODE_SERVER_PASSWORD = 'synthetic-opencode-test-password-01';
+	await setup();
+	expect(readFileSync(warning, 'utf8')).toBe('Managed registration failed');
+	expect(rpc.register).toHaveBeenCalledTimes(1);
+	await close();
 });
 
 test('rejects incompatible, empty and unsafe catalogs before publishing any methods', async () => {

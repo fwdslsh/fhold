@@ -503,7 +503,7 @@ fi
 mkdir -p "$RUNTIME_DIR"
 chmod 0700 "$RUNTIME_DIR"
 # These are boot diagnostics, not restored instance state.
-rm -f "$RUNTIME_DIR"/degraded-* "$RUNTIME_DIR"/{recovery,scheduler,codex,claude,akm-web}.pid || true
+rm -f "$RUNTIME_DIR"/degraded-* "$RUNTIME_DIR"/{assistant,recovery,scheduler,codex,claude,akm-web}.pid || true
 if [ "$configuration_degraded" = 1 ]; then
   mark_degraded configuration 'Some runtime settings are invalid; conservative defaults are in use. Correct the logged setting names and restart.'
 fi
@@ -647,6 +647,8 @@ fi
   # Remove export attributes rather than mutating shell variables (including
   # readonly environment imports); exec receives only the resulting environment.
   for ((i=1; i<${#writer_env[@]}; i+=2)); do export -n "${writer_env[i]}"; done
+  # Publish the managed server's PID before OpenCode can load its plugins.
+  printf '%s\n' "$BASHPID" >"$RUNTIME_DIR/assistant.pid"
   exec setsid opencode serve \
     --hostname 0.0.0.0 \
     --port "$OPENCODE_PORT" \
@@ -657,7 +659,6 @@ fi
 assistant_pid=$!
 writer_pids+=("$assistant_pid")
 essential_pids+=("$assistant_pid")
-printf '%s\n' "$assistant_pid" >"$RUNTIME_DIR/assistant.pid"
 
 if [ "$SCHEDULER_ENABLED" = 1 ] || [ "$KEEPALIVE_ENABLED" = 1 ]; then
   if ! start_scheduler; then

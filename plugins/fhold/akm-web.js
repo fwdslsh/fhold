@@ -110,8 +110,8 @@ export async function registerWebOperations(rpc, catalog, file) {
 export default Plugin.define({
 	id: 'fhold.akm.web',
 	async setup(context) {
-		// OpenCode loads plugins once per location. Only the server's primary
-		// location owns the assistant's AKM workspace and its diagnostic.
+		// OpenCode loads plugins per location, including in its CLI subprocesses.
+		// The entrypoint's managed server alone owns this RPC and its health.
 		const enabled = process.env.FH_AKM_WEB_RPC_ENABLED ?? '0';
 		if (
 			enabled === '0' ||
@@ -119,10 +119,10 @@ export default Plugin.define({
 			context.location.workspaceID
 		)
 			return;
-		const warning = join(
-			process.env.FH_RUNTIME_DIR || '/tmp/fhold-runtime',
-			'degraded-akm-web-rpc'
-		);
+		const runtime = process.env.FH_RUNTIME_DIR || '/tmp/fhold-runtime';
+		const owner = await readFile(join(runtime, 'assistant.pid'), 'utf8').catch(() => '');
+		if (owner.trim() !== String(process.pid)) return;
+		const warning = join(runtime, 'degraded-akm-web-rpc');
 		try {
 			if (enabled !== '1') throw Error('Invalid configuration');
 			const cleanup = await registerWebOperations(
