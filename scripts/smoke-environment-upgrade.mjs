@@ -337,7 +337,7 @@ if (process.argv[2] === 'prepare') {
 	writeFileSync(staged, task);
 	run(['fhold-task', 'adopt', staged]);
 	const imported = JSON.parse(
-		run(['fhold-task', 'list', 'upgrade-import', '--format', 'json', '--quiet'])
+		run(['akm', 'search', '--type', 'task', 'upgrade-import', '--format', 'json', '--quiet'])
 	);
 	assert.ok(imported.hits.some((hit) => hit.ref === 'tasks/upgrade-import'));
 	assert.doesNotMatch(run(['crontab', '-l']), /upgrade-import/);

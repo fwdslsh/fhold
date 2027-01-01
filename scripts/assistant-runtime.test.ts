@@ -267,6 +267,8 @@ describe('published AKM scheduler compatibility', () => {
 				timeout: 30000
 			});
 		const run = (...args: string[]) => runWith({}, ...args);
+		const akm = (...args: string[]) =>
+			Bun.spawnSync(['akm', ...args], { env, stdout: 'pipe', stderr: 'pipe', timeout: 30000 });
 		// AKM's native crontab sync preserves the entrypoint's environment header
 		// and keep-alive line.
 		const header = '# fhold managed environment\nSHELL=/bin/bash';
@@ -274,7 +276,7 @@ describe('published AKM scheduler compatibility', () => {
 		writeFileSync(env.FH_TEST_CRONTAB, `${header}\n${keepalive}\n`);
 		// The boot sync installs AKM's dispatch row; later task syncs keep it.
 		const dispatch = '# akm:task dispatch BEGIN';
-		expect(run('sync', '--dispatch', '--rebind').exitCode).toBe(0);
+		expect(akm('doctor', 'scheduler', 'sync', '--dispatch', '--rebind').exitCode).toBe(0);
 		expect(readFileSync(env.FH_TEST_CRONTAB, 'utf8')).toContain(dispatch);
 		const created = run(
 			'create',
@@ -294,7 +296,7 @@ describe('published AKM scheduler compatibility', () => {
 				timeout: 30000
 			}).exitCode
 		).toBe(0);
-		const listed = run('list', '--format', 'json');
+		const listed = akm('search', '--type', 'task', '--format', 'json');
 		expect(listed.stderr.toString()).not.toContain('error');
 		expect(listed.exitCode).toBe(0);
 		expect(listed.stdout.toString()).toContain('tasks/published-check');
@@ -305,12 +307,12 @@ describe('published AKM scheduler compatibility', () => {
 		expect(readFileSync(join(knowledge, 'tasks', 'published-check.yml'), 'utf8')).toBe(source);
 		expect(JSON.parse(readFileSync(configFile, 'utf8')).scheduler.enabled).toHaveLength(1);
 		const ref = 'stash//tasks/published-check';
-		const shown = run('show', ref);
+		const shown = akm('show', ref);
 		expect(shown.exitCode).toBe(0);
 		expect(shown.stdout.toString()).toContain('Return an acceptance marker');
-		expect(run('pause', ref).exitCode).toBe(0);
+		expect(akm('task', 'disable', ref).exitCode).toBe(0);
 		expect(JSON.parse(readFileSync(configFile, 'utf8')).scheduler.enabled).toEqual([]);
-		expect(run('resume', ref).exitCode).toBe(0);
+		expect(akm('task', 'enable', ref).exitCode).toBe(0);
 		expect(JSON.parse(readFileSync(configFile, 'utf8')).scheduler.enabled).toHaveLength(1);
 		expect(readFileSync(join(knowledge, 'tasks', 'published-check.yml'), 'utf8')).toBe(source);
 		mkdirSync(join(knowledge, 'imported-tasks'));
@@ -348,9 +350,9 @@ describe('published AKM scheduler compatibility', () => {
 		expect(readFileSync(shell, 'utf8')).toBe(shellSource);
 		expect(readFileSync(join(knowledge, 'tasks', 'native-shell.yml'), 'utf8')).toBe(shellSource);
 		expect(JSON.parse(readFileSync(configFile, 'utf8')).scheduler.enabled).toEqual([ref]);
-		expect(run('run', 'native-shell').exitCode).toBe(0);
+		expect(akm('run', 'tasks/native-shell').exitCode).toBe(0);
 		expect(readFileSync(marker, 'utf8').trim()).toBe('imported');
-		const history = run('history', 'stash//tasks/native-shell', '--format', 'json');
+		const history = akm('doctor', 'log', '--task', 'stash//tasks/native-shell', '--format', 'json');
 		expect(history.exitCode).toBe(0);
 		expect(JSON.parse(history.stdout.toString()).rows).toHaveLength(1);
 		expect(history.stderr.toString()).not.toContain('deprecated');
@@ -386,7 +388,7 @@ describe('published AKM scheduler compatibility', () => {
 		expect(existsSync(join(knowledge, 'tasks', 'alternate.yml'))).toBe(false);
 		expect(existsSync(join(writeBundle, 'tasks', 'alternate.yml'))).toBe(true);
 		expect(JSON.parse(readFileSync(configFile, 'utf8')).scheduler.enabled).toEqual(['other//tasks/alternate']);
-		expect(run('pause', 'other//tasks/alternate').exitCode).toBe(0);
+		expect(akm('task', 'disable', 'other//tasks/alternate').exitCode).toBe(0);
 		// Removal resolves the same native write bundle, not the knowledge root.
 		expect(run('remove', 'alternate').exitCode).toBe(0);
 		expect(existsSync(join(writeBundle, 'tasks', 'alternate.yml'))).toBe(false);
@@ -402,7 +404,7 @@ describe('published AKM scheduler compatibility', () => {
 		);
 		expect(failed.exitCode).not.toBe(0);
 		expect(existsSync(join(writeBundle, 'tasks', 'unschedulable.yml'))).toBe(true);
-		expect(run('pause', 'other//tasks/unschedulable').exitCode).toBe(0);
+		expect(akm('task', 'disable', 'other//tasks/unschedulable').exitCode).toBe(0);
 		// Exercise the actual entrypoints used by passive host diagnostics. Usage
 		// capture is left enabled, so suppressing it globally cannot hide writes.
 		const snapshot = () => {

@@ -79,7 +79,7 @@ fi
 `;
 	const stub = (name: string, body: string) => {
 		const path = join(bin, name);
-		const check = ['akm', 'fhold-task', 'supercronic', 'opencode', 'fhold-remote'].includes(name)
+		const check = ['akm', 'supercronic', 'opencode', 'fhold-remote'].includes(name)
 			? writerCheck
 			: '';
 		writeFileSync(path, `#!/usr/bin/env bash\nset -eu\n${check}${body}\n`);
@@ -87,7 +87,10 @@ fi
 	};
 	stub(
 		'akm',
-		`if [ "\${FIXTURE_HOOK:-}" = success ]; then
+		`case "$*" in 'doctor scheduler sync'*)
+  printf "sync\\nsync-args %s\\n" "$*" >>"$EVENTS"; sleep "\${FIXTURE_SYNC_SECONDS:-0}"; exit "\${FIXTURE_SYNC_EXIT:-0}" ;;
+esac
+if [ "\${FIXTURE_HOOK:-}" = success ]; then
   test "$(cat "$FIXTURE_ROOT/draft")" = retained
   test ! -e "$FIXTURE_ROOT/stale"
 fi
@@ -114,10 +117,6 @@ if [ "\${FIXTURE_MIGRATE_EXIT:-0}" != 0 ]; then printf 'private migration detail
 exit "\${FIXTURE_MIGRATE_EXIT:-0}"`
 	);
 	writeFileSync(join(root, 'akm.json'), extra.FIXTURE_AKM_CONFIG ?? JSON.stringify({ plugins: { redact: { pii: true, highEntropy: true } } }));
-	stub(
-		'fhold-task',
-		'printf "sync\\nsync-args %s\\n" "$*" >>"$EVENTS"; sleep "${FIXTURE_SYNC_SECONDS:-0}"; exit "${FIXTURE_SYNC_EXIT:-0}"'
-	);
 	stub('fhold-keepalive', `if [ "\${FIXTURE_KEEPALIVE_EXIT:-0}" != 0 ]; then exit "$FIXTURE_KEEPALIVE_EXIT"; fi
 exec '${process.execPath}' '${new URL('../plugins/fhold/scripts/activity.mjs', import.meta.url).pathname}' "$@"`);
 	stub(
@@ -951,7 +950,7 @@ describe('Assistant recovery lifecycle command fixtures', () => {
 			await until(() => ['native', 'sync'].every((event) => run.events().includes(event)));
 			await Bun.sleep(150);
 			expect(run.events().filter((event) => event.startsWith('sync-args'))).toEqual([
-				'sync-args sync --dispatch --rebind'
+				'sync-args doctor scheduler sync --dispatch --rebind'
 			]);
 			expect(existsSync(join(run.root, 'runtime', 'scheduler.pid'))).toBe(true);
 			expect(existsSync(join(run.root, 'runtime', 'degraded-task-sync'))).toBe(false);

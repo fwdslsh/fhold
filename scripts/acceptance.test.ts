@@ -57,6 +57,10 @@ function digestTree(root: string): string {
 	return hash.digest('hex');
 }
 
+function akm(home: string, bin: string, args: string[]) {
+	return task(home, bin, args, [join(bin, 'akm')]);
+}
+
 function fakeReadinessFetch() {
 	return (async (input: RequestInfo | URL, init?: RequestInit) => {
 		const request = new Request(input, init);
@@ -112,9 +116,9 @@ if (args[0] === 'run') {
 	return bin;
 }
 
-function task(home: string, bin: string, args: string[]) {
+function task(home: string, bin: string, args: string[], cmd = [process.execPath, taskHelper]) {
 	return Bun.spawnSync({
-		cmd: [process.execPath, taskHelper, ...args],
+		cmd: [...cmd, ...args],
 		env: {
 			...process.env,
 			PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
@@ -146,12 +150,12 @@ describe('fhold deterministic control-plane integration', () => {
 		};
 		writeFileSync(path, JSON.stringify(config));
 		const before = readFileSync(path, 'utf8');
-		expect(task(root, bin, ['list']).exitCode).toBe(0);
+		expect(akm(root, bin, ['search', '--type', 'task']).exitCode).toBe(0);
 		expect(readFileSync(path, 'utf8')).toBe(before);
-		expect(task(root, bin, ['sync']).exitCode).toBe(0);
+		expect(akm(root, bin, ['doctor', 'scheduler', 'sync']).exitCode).toBe(0);
 				expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(config);
 		const upgraded = readFileSync(path, 'utf8');
-		expect(task(root, bin, ['sync']).exitCode).toBe(0);
+		expect(akm(root, bin, ['doctor', 'scheduler', 'sync']).exitCode).toBe(0);
 		expect(readFileSync(path, 'utf8')).toBe(upgraded);
 		config.engines.scheduled.args = [
 			'run',
@@ -161,7 +165,7 @@ describe('fhold deterministic control-plane integration', () => {
 			'scheduled'
 		];
 		writeFileSync(path, JSON.stringify(config));
-		expect(task(root, bin, ['sync']).exitCode).toBe(0);
+		expect(akm(root, bin, ['doctor', 'scheduler', 'sync']).exitCode).toBe(0);
 		expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(config);
 	});
 	it('wires installation, fixture readiness/tasks, file persistence, and safe restore', async () => {
@@ -201,7 +205,7 @@ describe('fhold deterministic control-plane integration', () => {
 				'Check the news about Northstar'
 			]).exitCode
 		).toBe(0);
-		expect(task(source, bin, ['run', 'project-news']).exitCode).toBe(0);
+		expect(akm(source, bin, ['run', 'tasks/project-news']).exitCode).toBe(0);
 		expect(
 			readFileSync(
 				join(source, 'knowledge', '.akm', 'task-runs', 'project-news', 'run-1', 'result.md'),

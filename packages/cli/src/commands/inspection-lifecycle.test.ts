@@ -97,7 +97,7 @@ if (process.env.TASK_TEST_RUNTIME === 'failed') {
   console.error('native task lookup failed'); process.exit(7);
 }
 if (args.includes('printenv')) { console.log(process.env.TEST_REMOTE_STARTUP); process.exit(0); }
-const start = args.indexOf('fhold-task');
+const start = args.findIndex((arg, index) => args[index - 1] === 'assistant' && (arg === 'fhold-task' || arg === 'akm'));
 if (start < 0) {
   if (args.includes('fhold-codex-recall.mjs')) {
     console.log(JSON.stringify({status:'ready',digest:'a'.repeat(64),hooks:[{key:'akm',hash:'hash',event:'sessionStart',command:'fixture-hook',sourcePath:'/fixture',enabled:true,trust:'trusted'}]}));
@@ -105,7 +105,7 @@ if (start < 0) {
   else console.log(JSON.stringify({state:'running',pairingCode:'synthetic-code'}));
   process.exit(0);
 }
-console.log(JSON.stringify({taskArguments: args.slice(start + 1)}));
+console.log(JSON.stringify({taskArguments: args.slice(start)}));
 `,
 		{ mode: 0o700 }
 	);
@@ -419,10 +419,13 @@ describe('inspection and account commands preserve container lifecycle', () => {
 });
 
 describe('task CLI never reconciles container lifecycle', () => {
-	for (const args of [
-		['list', '--json'],
-		['show', 'stash//tasks/sample'],
-		['history', 'stash//tasks/sample', '--limit', '2', '--json']
+	for (const [args, expected] of [
+		[['list', '--json'], ['akm', 'search', '--type', 'task', '--format', 'json']],
+		[['show', 'stash//tasks/sample'], ['akm', 'show', 'stash//tasks/sample']],
+		[
+			['history', 'stash//tasks/sample', '--limit', '2', '--json'],
+			['akm', 'doctor', 'log', '--task', 'stash//tasks/sample', '--limit', '2', '--format', 'json']
+		]
 	]) {
 		for (const runtime of ['running', 'stopped', 'failed']) {
 			it(`${args[0]} preserves pending configuration when runtime is ${runtime}`, async () => {
@@ -430,9 +433,7 @@ describe('task CLI never reconciles container lifecycle', () => {
 				const result = await run(f, args, runtime);
 				if (runtime === 'running') {
 					expect(result.exitCode).toBe(0);
-					expect(JSON.parse(result.stdout.toString()).taskArguments).toEqual(
-						args.flatMap((arg) => (arg === '--json' ? ['--format', 'json'] : [arg]))
-					);
+					expect(JSON.parse(result.stdout.toString()).taskArguments).toEqual(expected);
 				} else {
 					expect(result.exitCode).not.toBe(0);
 					expect(result.stderr.toString()).toContain(
@@ -448,17 +449,17 @@ describe('task CLI never reconciles container lifecycle', () => {
 
 	it('task mutations also execute without deploying pending stack changes', async () => {
 		const f = await fixture();
-		for (const args of [
-			['create', 'sample', '--schedule', '@daily', '--prompt', 'Summarize news'],
-			['pause', 'sample'],
-			['resume', 'sample'],
-			['run', 'sample'],
-			['remove', 'sample'],
-			['adopt', join(f.staged, 'sample.yml')]
+		for (const [args, expected] of [
+			[['create', 'sample', '--schedule', '@daily', '--prompt', 'Summarize news'], ['fhold-task', 'create']],
+			[['pause', 'sample'], ['akm', 'task', 'disable', 'sample']],
+			[['resume', 'sample'], ['akm', 'task', 'enable', 'sample']],
+			[['run', 'sample'], ['akm', 'run', 'tasks/sample']],
+			[['remove', 'sample'], ['fhold-task', 'remove', 'sample']],
+			[['adopt', join(f.staged, 'sample.yml')], ['fhold-task', 'adopt']]
 		]) {
 			const result = await run(f, args);
 			expect(result.exitCode).toBe(0);
-			expect(JSON.parse(result.stdout.toString()).taskArguments[0]).toBe(args[0]);
+			expect(JSON.parse(result.stdout.toString()).taskArguments.slice(0, expected.length)).toEqual(expected);
 			unchanged(f);
 		}
 	});
