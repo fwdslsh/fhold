@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchAdminRenderer } from './admin-browser-harness.ts';
 
-it('offers downloads and restart outside Admin settings with a dismissible notice', async () => {
+it('offers download and install outside Admin settings with a dismissible notice', async () => {
 	const renderer = await launchAdminRenderer(`
 import {state} from './state.js';
 import {bindAdminSettingsEvents} from './settings.js';
@@ -39,7 +39,7 @@ bindAdminSettingsEvents();
 		expect(box.x).toBeGreaterThanOrEqual(0);
 		expect(box.x + box.width).toBeLessThanOrEqual(390);
 		await notice.getByRole('button', { name: 'Download update' }).click();
-		await notice.getByRole('button', { name: 'Restart Admin' }).click();
+		await notice.getByRole('button', { name: 'Install update' }).click();
 		expect(await page.evaluate(() => [window.updateQa.download, window.updateQa.restart])).toEqual([1, 1]);
 		expect(await page.locator('#admin-settings').isHidden()).toBe(true);
 	} finally {

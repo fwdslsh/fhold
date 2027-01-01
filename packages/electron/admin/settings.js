@@ -116,7 +116,7 @@ export function settingsMessage(value, error = false) {
 function renderUpdateNotice(update, busy) {
 	const action = {
 		available: 'Download update',
-		ready: 'Restart Admin'
+		ready: 'Install update'
 	}[update.phase];
 	const label = {
 		available: `Admin ${update.availableVersion} is available.`,
@@ -156,7 +156,7 @@ export function renderAdminSettings(snapshot) {
 	}
 	setText('admin-app-version', `Version ${update.version}`);
 	setText('admin-update-automatic-help', update.preview
-		? 'Restart from the update notice to replace this preview.'
+		? 'Previews wait for you to install the update.'
 		: 'Downloaded updates install when Admin closes.');
 	setText(
 		'admin-update-channel-help',
@@ -192,7 +192,7 @@ export function renderAdminSettings(snapshot) {
 			available: `Admin ${update.availableVersion} is available.`,
 			downloading: `Downloading Admin ${update.availableVersion}…`,
 			ready: update.preview
-				? `Admin ${update.availableVersion} is ready. Restart Admin to install it.`
+				? `Admin ${update.availableVersion} is ready to install.`
 				: `Admin ${update.availableVersion} is ready. It will install when Admin closes.`,
 			installing: 'Restarting Admin to install its update…'
 		}[update.phase];

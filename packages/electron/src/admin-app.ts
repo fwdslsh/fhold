@@ -275,12 +275,12 @@ export function registerAdminIpc(): void {
 		requireSwitchable();
 		const options = {
 			type: 'question' as const,
-			buttons: ['Later', 'Restart Admin'],
+			buttons: ['Later', 'Install and restart'],
 			defaultId: 0,
 			cancelId: 0,
-			message: 'Restart Admin to install its update?',
+			message: 'Install the downloaded Admin update?',
 			detail:
-				'Unsaved forms and unfinished sign-in steps in Admin will close. Your agents and containers keep running. No instance configuration or remote CLI is updated.'
+				'Admin will restart and close any unsaved forms or unfinished sign-ins. Your agents and containers will keep running.'
 		};
 		const result = await showOwnedDialog(event, options, dialog.showMessageBox);
 		if (result.response !== 1) return;
@@ -295,7 +295,7 @@ export function registerAdminIpc(): void {
 	handle(ADMIN_CHANNELS.installDesktop, (event) => {
 		if (['ready', 'installing'].includes(updates.snapshot().update.phase))
 			throw Error(
-				'Restart Admin to finish its downloaded update, then add it to your application menu.'
+				'Install the downloaded update before adding Admin to your application menu.'
 			);
 		return desktop.install(async () => {
 			const options = {

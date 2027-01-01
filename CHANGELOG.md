@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Admin shows download and restart notices wherever you are in the app.
-  Linux PR previews can update to a newer official release after you confirm
-  the restart.
+- Admin shows download and install notices wherever you are in the app.
+  Linux PR previews can update to a newer official release when you choose
+  **Install update**.
 
 ## 0.5.0-beta.1 — fHone setup and Assistant reliability
 

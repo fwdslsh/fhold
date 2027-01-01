@@ -25,10 +25,10 @@ preference controls whether Admin downloads in the background or offers
 **Download update**. Settings also offers **Check now**.
 
 The update notice is visible outside Settings and offers **Download update** or
-**Restart Admin**. **Later** dismisses the current notice. The same controls
+**Install update**. **Later** dismisses the current notice. The same controls
 are available in Settings. A downloaded official update installs when release
-builds close. Linux PR previews require an explicit restart to replace the
-preview with a newer official release. The native restart confirmation explains
+builds close. To replace a Linux PR preview with a newer official release,
+choose **Install update** and confirm **Install and restart**. The confirmation explains
 unsaved forms and sign-ins and that agents remain running. Channel changes
 disable the old staged install and do not downgrade. Missing feeds (including
 before the first stable release), rate limiting, offline downloads and unwritable
