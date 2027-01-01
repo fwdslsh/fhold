@@ -41,6 +41,21 @@ describe('workspace filesystem boundary', () => {
 		});
 	});
 
+	it('checks restricted file names even through in-workspace aliases', async () => {
+		const { root, access } = await fixture();
+		await mkdir(join(root, 'src/env'));
+		await mkdir(join(root, 'secrets'));
+		for (const [index, path] of ['prod.env', 'src/env/config', 'secrets/.env.example'].entries()) {
+			const alias = `alias-${index}.txt`;
+			await writeFile(join(root, path), 'restricted');
+			await symlink(path, join(root, alias));
+			expect(await access.allows(alias, AbortSignal.timeout(1_000))).toBe(false);
+			await expect(access.readText(alias, 1024, AbortSignal.timeout(1_000))).rejects.toMatchObject({
+				code: 'restricted'
+			});
+		}
+	});
+
 	it('fails closed for symlink escapes and non-text files', async () => {
 		const { access } = await fixture();
 		expect(await access.allows('escape.txt', AbortSignal.timeout(1_000))).toBe(false);

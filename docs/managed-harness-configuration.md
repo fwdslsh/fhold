@@ -24,6 +24,7 @@ writable and are not converted or overwritten.
 | Host file | Container file | Owner |
 |---|---|---|
 | `config/assistant/opencode.json[c]` | `/home/fhold/.config/opencode/opencode.json[c]` | Native operator preferences |
+| `system/assistant/opencode.jsonc` | `/etc/opencode/opencode.jsonc` | Managed [OpenCode read restrictions](technical/opencode-configuration.md#file-reads) for Assistant and Guardian |
 | `system/codex/config.toml` | `/etc/codex/config.toml` | Native built-in plugin registration |
 | `data/assistant/.codex/config.toml` | `/home/fhold/.codex/config.toml` | Native operator settings and exact-hash hook approvals |
 | `data/assistant/.claude/settings.json` | `/home/fhold/.claude/settings.json` | Native operator settings |
@@ -38,7 +39,7 @@ writers start. Explicit values, including `false`, stay as they are. If the key
 cannot be saved, the Assistant starts with a warning. Image/Compose defaults no longer use the retired `AKM_REDACT_*`
 variables.
 
-For an explicit system-level policy, operators can supply native files through
+For additional system-level policy, operators can supply native files through
 their existing Compose overlay. That optional policy is their choice and
 maintenance responsibility, not an extra fhold requirement. Keep credentials
 private, and mount individual system files rather than hiding the installed

@@ -22,6 +22,15 @@ describe('workspace policy', () => {
 		});
 	});
 
+	it('filters dotenv suffixes and complete directory names at any depth', () => {
+		const restricted = [
+			'prod.env', 'src/app.env', 'env/values', 'secrets/values',
+			'src/env/sub/config', 'project/secrets/.env.example'
+		];
+		const allowed = ['src/env', 'environment/values', 'mysecrets/values', 'src/.env.example', 'app.env/docs'];
+		expect(filterWorkspacePaths([...restricted, ...allowed], 20)).toEqual(allowed);
+	});
+
 	it('bounds queries and filters restricted search results', () => {
 		expect(workspaceQuery('  needle  ')).toBe('needle');
 		expect(workspaceQuery('')).toBeNull();

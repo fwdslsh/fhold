@@ -2,7 +2,7 @@ import { afterEach, expect, test, spyOn } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { applyHomeSeed } from './seed.js';
+import { applyHomeSeed, readSeedFile } from './seed.js';
 import { RETIRED_MANAGED_FILES } from './seed-manifest.js';
 
 // Exact published product asset, not a native permission-format fixture.
@@ -106,6 +106,21 @@ test('updates retire the shipped empty managed policy tombstones', async () => {
 	expect(result.warnings).toEqual([]);
 	for (const path of Object.keys(shipped)) {
 		expect(result.updated).toContain(path);
-		expect(existsSync(join(home, path))).toBe(false);
+		if (path === 'system/assistant/opencode.jsonc') {
+			expect(readFileSync(join(home, path))).toEqual(readSeedFile(path));
+			const hash = RETIRED_MANAGED_FILES[path].at(-1)!;
+			expect(readFileSync(join(home, 'state/retired-managed', hash, path), 'utf8')).toBe(schema);
+		} else expect(existsSync(join(home, path))).toBe(false);
 	}
+	expect((await applyHomeSeed(home)).warnings).toEqual([]);
+});
+
+test('a custom system JSONC is preserved and flagged before installing any assets', async () => {
+	const { home } = await fixture();
+	const path = join(home, 'system/assistant/opencode.jsonc');
+	const custom = '{"permissions":[]}';
+	writeFileSync(path, custom);
+	await expect(applyHomeSeed(home)).rejects.toThrow('Preserved custom system/assistant/opencode.jsonc');
+	expect(readFileSync(path, 'utf8')).toBe(custom);
+	expect(readFileSync(join(home, retired), 'utf8')).toBe(memory);
 });

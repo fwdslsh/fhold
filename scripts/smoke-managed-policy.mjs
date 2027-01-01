@@ -20,7 +20,8 @@ if (process.argv[2] === '--inside') {
 		'/etc/codex/config.toml',
 		'/etc/codex/requirements.toml',
 		'/etc/claude-code/managed-settings.json',
-		'/etc/opencode/opencode.json'
+		'/etc/opencode/opencode.json',
+		'/etc/opencode/opencode.jsonc'
 	])
 		assert.throws(() => accessSync(file, constants.W_OK), `Agent must not write ${file}`);
 
@@ -86,7 +87,7 @@ if (process.argv[2] === '--inside') {
 		),
 		'Native Guardian credential agent inventory must activate'
 	);
-	for (const agent of ['build', 'remote', 'remote-read']) {
+	for (const agent of ['build', 'remote', 'remote-read', 'remote-full']) {
 		const session = await client.session.create({ agent, location: { directory: '/work' } });
 		const check = async (action, resource, expected) => {
 			const result = await client.permission.create(
@@ -111,10 +112,16 @@ if (process.argv[2] === '--inside') {
 		try {
 			await check('shell', 'echo fixture', 'deny');
 			await check('edit', '/work/fixture.txt', 'deny');
-			if (agent !== 'build') {
+			for (const path of [
+				'.env', 'prod.env', 'api/config/prod.env', '/work/config/prod.env',
+				'env/value', 'secrets/value', 'api/env/nested/value', 'api/secrets/.env.example',
+				'/stash/secrets/private.key', '/work/env/value', '/tmp/project/secrets/nested/value'
+			]) await check('read', path, 'deny');
+			for (const path of ['/work/readme.txt', 'environment/value', 'mysecrets/value', '.env.example']) {
+				await check('read', path, agent === 'remote' ? 'deny' : 'allow');
+			}
+			if (agent === 'remote' || agent === 'remote-read') {
 				await check('subagent', 'general', 'deny');
-				await check('read', '/work/readme.txt', agent === 'remote' ? 'deny' : 'allow');
-				await check('read', '/stash/secrets/private.key', 'deny');
 			}
 		} finally {
 			await client.session.remove({ sessionID: session.id });
