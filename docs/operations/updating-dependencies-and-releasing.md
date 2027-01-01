@@ -233,13 +233,13 @@ releases. PR and fork builds do not write registry caches or push candidates;
 their GitHub Actions cache remains a fallback.
 
 Choose an unused version under the [version policy](release.md#release-version-format),
-checking public tags, releases and images for used counters:
+checking public tags, releases and images for used versions:
 
 ```sh
 git fetch origin --tags
 gh release list --repo fwdslsh/fhold --limit 20
-# Example only: select an unused month/counter/channel for the actual candidate.
-VERSION=0.4.1001-beta
+# Example only: select an unused version for the actual candidate.
+VERSION=0.5.0-beta.1
 SCOPE=assistant # AKM-only example; select the actual changed components.
 SCOPE="$SCOPE" VERSION="$VERSION" bun scripts/bump-release.mjs
 SCOPE="$SCOPE" VERSION="$VERSION" STAMP=true bun scripts/bump-release.mjs

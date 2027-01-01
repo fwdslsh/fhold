@@ -87,7 +87,7 @@ desktop packaging until ready. For an authorized release, stamp once, merge, the
 dispatch the release from `main`.
 
 Unpublished local builds, nonpublishing dry runs and candidate tags do not
-consume a version or monthly counter. They can change under the same provisional
+consume a version. They can change under the same provisional
 version. Keep evidence by SHA/digest and regenerate local checksums/manifests
 after a rebuild; older evidence never qualifies changed content. A local
 manifest can be regenerated with `validate-release-assets.mjs --write-manifest`.
@@ -125,33 +125,24 @@ not a replacement launcher or configuration service.
 
 ### Release version format
 
-Release versions use `X.Y.MMNN[-alpha|-beta|-rc]`, validated by
-`scripts/set-version.mjs`. Month selection is UTC. `NN` starts at `01`
-each month and runs through `99`, shared by all channels. Examples:
-`0.4.1001`, `0.4.1002`, `0.4.1101`, or `0.4.1001-beta`. Promotions consume the
-next counter; `0.4.1001-beta` promotes to `0.4.1002-rc` or `0.4.1002`, never a
-different channel under the same public counter. No prerelease serial is allowed.
+Starting with 0.5, use `X.Y.Z` for stable releases and
+`X.Y.Z-{alpha|beta|rc}.N` for prereleases. Number each prerelease channel
+starting at 1. For example, `0.5.0-beta.1`, `0.5.0-beta.2`, `0.5.0-rc.1`
+and `0.5.0` advance in SemVer order. Increment the patch, minor or major
+version according to the change. Current releases use standard version
+precedence independent of the calendar. Use the same version for the
+Git tag, Docker tags, downloads and update feeds.
 
-Keep the patch a canonical SemVer integer. For January through September, omit
-the leading zero from the complete patch: January counter 01 is **`0.4.101`**,
-not `0.4.0101`; September counter 99 is `0.4.999`. The two counter digits stay
-present. Counter00, invalid months, `NN=100`, and year-prefixed 0.4 patches are
-rejected. Abandoned unpublished candidates do not consume a counter; an
-abandoned partial public publication does. Check public tags, releases and
-versioned images before choosing the next unused counter. Local candidate
-receipts do not reserve versions. Counter gaps are allowed; published counter
-reuse is not.
+Check public tags, releases and versioned images before choosing the version.
+Once any public artifact uses a version, its bytes are immutable. Local
+candidates do not reserve versions.
 
-Comparison uses major/minor, numeric month/counter, then channel. The year is
-not encoded and the parser does not invent one. At December-to-January rollover,
-start a new minor line, for example **`0.4.1299` → `0.5.101`**. January on the
-same minor line would be a SemVer downgrade and is refused. After counter 99,
-wait for the next UTC month or explicitly review a new minor line; never widen
-or wrap the counter. A new minor line takes normal SemVer precedence even when
-its patch is numerically smaller.
-
-The first stable release is **0.4.1001**. Published pre-0.4 versions remain
-immutable but are not accepted for new stamping.
+The shared parser preserves compatibility with 0.4 releases, where
+`X.Y.MMNN[-alpha|-beta|-rc]` encoded a UTC month and a shared monthly counter
+from 01 to 99. For example, `0.4.101` is January counter 01. Each 0.4
+publication, including a channel promotion, consumed its own counter, and a
+month regression is rejected within the 0.4 line. `0.5.0-beta.1` is newer
+than the 0.4 line. Published pre-0.4 versions remain immutable.
 
 All stamping, release workflow and artifact validation use the shared parser.
 CLI/Admin derive their own, runtime and MCPB versions from the owning manifests;

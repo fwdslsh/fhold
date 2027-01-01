@@ -35,7 +35,7 @@ test('both native architecture feeds identify the exact checksummed AppImage byt
 });
 
 test('0.4 month-counter versions retain their exact names in both update feeds', () => {
-	for (const value of ['0.4.1001-beta', '0.4.1002', '0.4.1101', '0.5.101']) {
+	for (const value of ['0.4.1001-beta', '0.4.1002', '0.4.1101', '0.5.0-beta.1', '0.5.0']) {
 		const { directory, version } = fixture(value);
 		expect(() => validateAdminUpdateFeeds(directory, version)).not.toThrow();
 	}

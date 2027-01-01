@@ -15,12 +15,12 @@ describe("release version validation", () => {
       writeFileSync(join(fixture, "package.json"), JSON.stringify({ version: "0.4.913-beta", schemaVersion: 3 }));
       writeFileSync(join(fixture, "stack.yml"), 'image: fwdslsh/fhold-assistant:${FH_ASSISTANT_VERSION:-0.4.912-beta}\n');
       const run = (value: string) => spawnSync(process.execPath, [join(ROOT, "scripts/bump-release.mjs")], { cwd: fixture, env: { ...process.env, SCOPE: "full", STAMP: "true", VERSION: value }, encoding: "utf8" });
-      for (const value of ["0.4.1001-beta", "0.4.1002-rc", "0.4.1101", "0.4.1299", "0.5.101"]) {
+      for (const value of ["0.4.1001-beta", "0.4.1002-rc", "0.4.1101", "0.4.1299", "0.5.0-beta.1", "0.5.0-beta.2", "0.5.0"]) {
         expect(run(value).status).toBe(0);
         expect(JSON.parse(readFileSync(join(fixture, "package.json"), "utf8"))).toEqual({ version: value, schemaVersion: 3 });
         expect(readFileSync(join(fixture, "stack.yml"), "utf8")).toContain(value);
       }
-      for (const value of ["0.5.101-beta", "0.5.0102", "0.5.1000", "0.5.261001"]) expect(run(value).status).toBe(1);
+      for (const value of ["0.5.0-beta.2", "0.5.0102", "0.5.1-beta", "0.5.1-beta.01"]) expect(run(value).status).toBe(1);
     } finally { rmSync(fixture, { recursive: true, force: true }); }
   });
   test("monthly full stamping shares the counter across channels and preserves schemas", () => {
