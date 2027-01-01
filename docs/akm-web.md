@@ -111,8 +111,10 @@ that only use Admin or a direct AKM Web URL.
   in `FH_AKM_WEB_SECRET_FILE` (default `/run/secrets/akm_web_secret`). Use a
   different value from the OpenCode password. The file is checked at registration
   and again on each call. A missing or invalid secret blocks access.
-- If registration fails, the Assistant health log reports a degraded feature.
-  Fix the deployment and restart the Assistant. OpenCode continues serving chat.
+- If registration fails in the managed OpenCode server, the Assistant health
+  log reports degraded RPC. Other OpenCode processes do not register this RPC
+  or report its health. Fix the deployment and restart the Assistant. OpenCode
+  continues serving chat.
   Keep `FH_AKM_WEB_ENABLED` off unless a separate Web listener is also wanted.
 
 ### Host contract

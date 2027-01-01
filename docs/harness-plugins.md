@@ -152,7 +152,11 @@ user tasks stay disabled while enabled keep-alive still runs in Supercronic.
 AKM's reconciliation preserves the product's cron entry.
 
 Native plugins report starts and completions for turns, tools and subagents.
-OpenCode's events cover each loaded workspace. Claude's Stop metadata also
+The managed OpenCode server owns coverage across its loaded workspaces.
+Standalone OpenCode commands can report their own active work, with separate
+markers even when they use the same native session ID. Their subscriptions
+cannot establish or revoke the managed server's coverage.
+Claude's Stop metadata also
 accounts for background tasks and session wakeups. Activity has no age-based
 expiry: hours of thinking or waiting for approval continue to keep the instance
 awake. Markers contain only hashed identifiers and are reset at container boot,

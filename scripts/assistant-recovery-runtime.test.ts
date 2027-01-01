@@ -727,7 +727,8 @@ describe('Assistant recovery lifecycle command fixtures', () => {
 			FIXTURE_WORKSPACE_EXIT: '22'
 		});
 		try {
-			await until(() => existsSync(join(run.root, 'runtime/degraded-activity')));
+			await until(() => run.stderr().includes('default workspace activity could not initialize'));
+			expect(existsSync(join(run.root, 'runtime/degraded-activity'))).toBe(false);
 			expect(run.child.exitCode).toBeNull();
 			expect(existsSync(join(run.root, 'runtime/recovery-writers-started'))).toBe(true);
 			expect(existsSync(join(run.root, 'runtime/activity/opencode.ready'))).toBe(false);
