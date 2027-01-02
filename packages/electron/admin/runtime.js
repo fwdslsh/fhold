@@ -1,5 +1,5 @@
 import { renderOverview } from './overview.js';
-import { friendlyServiceName, isHealthy, isRunning, serviceImageDetails } from './model.js';
+import { friendlyServiceName, isHealthy, isRunning, serviceImageDetails, serviceStatus } from './model.js';
 import { refresh, render } from './snapshot.js';
 import { state } from './state.js';
 import { renderRestartStatus, requestStackAction } from './restart.js';
@@ -21,7 +21,7 @@ import {
 import { instanceCapability, instancePresentation } from './instance-presentation.js';
 import { bindProvisioningEvents, submitCloudInstall } from './provisioning.js';
 import { deploymentOutcomeNotice, renderImageSettingsTitle } from './configuration.js';
-import { openPortableRestore, syncPortableRestore } from './backup.js';
+import { openPortableRestore, syncPortableRestore, updateBackupScope } from './backup.js';
 
 export function renderPhase(lifecycle) {
 	const setup = lifecycle === 'setup-incomplete' || state.awaitingSetupFinish;
@@ -35,6 +35,9 @@ export function renderPhase(lifecycle) {
 	byId('app-shell').hidden = lifecycle === 'not-installed';
 	for (const element of all('.setup-only')) element.hidden = !setup;
 	for (const element of all('.ready-only')) element.hidden = !ready || setup;
+	const providerPanel = byId('provider-connection');
+	const providerMount = byId(setup ? 'setup-provider-slot' : 'model-settings');
+	if (providerPanel.parentElement !== providerMount) providerMount.append(providerPanel);
 	document.body.dataset.phase = setup ? 'setup_incomplete' : ready ? 'ready' : lifecycle;
 	const notifications = byId('notification-area');
 	const alertLocation = byId(ready && !setup ? 'sidebar-alerts' : 'setup-alerts');
@@ -43,7 +46,7 @@ export function renderPhase(lifecycle) {
 	if (setup) {
 		showView('provider');
 	} else if (ready) {
-		showView(state.currentView);
+		showView(state.currentView === 'provider' ? 'overview' : state.currentView);
 	}
 }
 
@@ -54,9 +57,6 @@ function runtimeUpdateTarget(snapshot) {
 	const view = instancePresentation(snapshot);
 	const versioned = (reference) =>
 		/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(reference);
-	// Docker updates managed files as well as images, preserving custom pins.
-	// Its bundled cohort label is not an exact deployment candidate.
-	if (view.docker) return '';
 	const services = view.services.filter(
 		(service) => service.imageProvenance?.updateCandidate?.reference
 	);
@@ -77,10 +77,14 @@ function runtimeUpdateTarget(snapshot) {
 }
 
 export function renderRuntimeControls(snapshot) {
+	updateBackupScope(snapshot);
 	const view = instancePresentation(snapshot);
 	const assistant = view.services.find((service) => service.name === 'assistant');
 	const running = Boolean(isRunning(assistant));
 	const observed = snapshot.services?.state === 'known';
+	const partiallyRunning = observed && !running && view.services.some(isRunning);
+	setText('start-stack', partiallyRunning ? 'Start stopped services' : 'Start');
+	setText('stop-stack', partiallyRunning ? 'Stop all' : 'Stop');
 	setText(
 		'system-services-summary',
 		(snapshot.pendingChanges?.state === 'known' && snapshot.pendingChanges.value.pending
@@ -91,12 +95,6 @@ export function renderRuntimeControls(snapshot) {
 					? `${view.services.filter(isRunning).length} of ${view.services.length} services running.`
 					: 'No services reported.'
 				: view.serviceReason)
-	);
-	setText(
-		'system-deployment-summary',
-		assistant?.image
-			? `Assistant: ${serviceImageDetails(assistant.image).value}`
-			: 'Choose images and host availability.'
 	);
 	const stopped =
 		observed &&
@@ -142,6 +140,7 @@ export function renderRuntimeControls(snapshot) {
 				reasons.push(capability.reason);
 		}
 	}
+	byId('overview-start').hidden ||= !['exited', 'stopped'].includes(assistant?.state?.toLowerCase());
 	setText('runtime-action-help', [...new Set(reasons)].join(' '));
 	byId('runtime-action-help').hidden = reasons.length === 0;
 	const update = instanceCapability('host.deployment.update', snapshot);
@@ -158,46 +157,33 @@ export function renderRuntimeControls(snapshot) {
 		].join(', ')
 	);
 	byId('update-image-tag').title = reference;
-	setText('overview-update-target', byId('update-image-tag').textContent);
+	setText('overview-update-target', reference ? `Update to ${byId('update-image-tag').textContent}` : '');
 	byId('overview-update-target').hidden = !reference;
-	const showUpdate = !byId('update-stack').hidden && (!!view.docker || !!reference);
+	const showUpdate = !byId('update-stack').hidden && !!reference;
+	const showRefresh = !byId('update-stack').hidden && !!view.docker && !reference;
 	byId('update-image-tag').hidden = !reference;
+	for (const button of all('[data-update-instance]')) {
+		const visible = button.id === 'refresh-installation' ? showRefresh : showUpdate;
+		button.hidden = !visible;
+		button.disabled ||= !visible;
+	}
 	byId('update-stack').hidden = !showUpdate;
 	byId('update-stack').disabled ||= !showUpdate;
-	for (const button of all('[data-update-instance]')) {
-		button.hidden = !showUpdate;
-		button.disabled ||= !showUpdate;
-	}
 	const updateReason = !update.supported && showUpdate ? update.reason || '' : '';
+	setText('installation-refresh-help', !update.supported && showRefresh ? update.reason || '' : '');
+	byId('installation-refresh-help').hidden = update.supported || !showRefresh || !update.reason;
 	setText('runtime-version-help', reasons.includes(updateReason) ? '' : updateReason);
 	byId('runtime-version-help').hidden = !updateReason || reasons.includes(updateReason);
-	setText('overview-update-help', updateReason);
-	byId('overview-update-help').hidden = !updateReason;
+	setText('overview-update-help', showUpdate ? updateReason : '');
+	byId('overview-update-help').hidden = !showUpdate || !updateReason;
 	renderRestartStatus(snapshot);
 	if (snapshot.data?.recovery?.state === 'known') updateRecoveryFields();
-}
-
-// Service states in plain words. A stopped or unhealthy service is a problem
-// state: it carries the warning tone and mark, never the quiet neutral one.
-function serviceStatus(service) {
-	const healthy = isHealthy(service);
-	if (healthy)
-		return service.warnings?.length > 0
-			? ['Running · needs attention', 'warning']
-			: ['Healthy', 'success'];
-	const serviceState = service.state?.toLowerCase() || '';
-	const health = service.health?.toLowerCase() || '';
-	if (isRunning(service))
-		return health === 'starting' ? ['Starting', 'neutral'] : ['Unhealthy', 'warning'];
-	if (['exited', 'stopped', 'dead', 'created'].includes(serviceState)) return ['Stopped', 'warning'];
-	if (serviceState === 'restarting') return ['Restarting', 'warning'];
-	if (serviceState === 'paused') return ['Paused', 'warning'];
-	return [[service.state, service.health].filter(Boolean).join(' · ') || 'Not reported', 'neutral'];
 }
 
 export function renderServices(snapshot) {
 	renderOverview(snapshot);
 	const view = instancePresentation(snapshot);
+	byId('services-view-logs').hidden = !instanceCapability('host.logs', snapshot).supported;
 	// Docker hosts have no availability setting; saved settings refine this once read.
 	if (!state.deploymentSettings) renderImageSettingsTitle(!view.docker);
 	const reportedServices = view.services;
@@ -269,28 +255,14 @@ export function renderServices(snapshot) {
 		}
 	}
 	const assistant = view.services.find((service) => service.name === 'assistant');
-	const degraded = isHealthy(assistant) && assistant.warnings?.length > 0;
-	const stopped = ['exited', 'stopped'].includes(assistant?.state?.toLowerCase());
+	const [overviewLabel, observedTone] = assistant
+		? serviceStatus(assistant, { summary: true })
+		: ['Status not reported', 'neutral'];
+	const platformLabel = unavailable ? 'Status unavailable' : view.deployment.state;
 	setBadge(
 		byId('assistant-summary'),
-		unavailable
-			? 'Status unavailable'
-			: view.deployment.state
-				? view.deployment.state
-				: isHealthy(assistant)
-					? degraded
-						? 'Running · needs attention'
-						: 'Running'
-					: assistant && !stopped
-						? 'Needs attention'
-						: 'Stopped',
-		unavailable || view.deployment.state
-			? 'neutral'
-			: degraded
-				? 'warning'
-				: isHealthy(assistant)
-					? 'success'
-					: 'warning'
+		platformLabel || overviewLabel,
+		platformLabel ? 'neutral' : observedTone
 	);
 	renderRuntimeControls(snapshot);
 	const needsRecovery =
@@ -311,18 +283,17 @@ export function renderServices(snapshot) {
 		'setup-step',
 		needsRecovery ? 'Step 1 of 3 · Start your agent' : 'Step 2 of 3 · Connect your AI'
 	);
+	const startStep = byId('setup-start-step');
+	const connectStep = byId('setup-connect-step');
+	startStep.classList.toggle('complete', !needsRecovery);
+	startStep.querySelector('span').textContent = needsRecovery ? '1' : '✓';
+	startStep.setAttribute('aria-current', needsRecovery ? 'step' : 'false');
+	connectStep.setAttribute('aria-current', needsRecovery ? 'false' : 'step');
 	if (needsRecovery) {
-		setText('view-title', 'Start your agent');
-		setText(
-			'view-description',
-			'Your files are safe. Retry startup before connecting an AI account.'
-		);
-	}
-	if (needsRecovery) {
+		setText('view-title', 'Start your assistant');
 		setText(
 			'recovery-message',
-			view.serviceReason ||
-				'A port conflict or Docker problem may have interrupted the first start. Adjust the ports if needed, then retry safely.'
+			view.serviceReason || 'Setup is saved. Retry startup to connect an AI account.'
 		);
 	}
 }
@@ -330,18 +301,20 @@ export function renderServices(snapshot) {
 export function bindRuntimeEvents() {
 	bindProvisioningEvents();
 	for (const button of all('[data-update-instance]'))
-		button.addEventListener('click', async (event) => {
+		button.addEventListener('click', async () => {
+			const reference = runtimeUpdateTarget(state.currentSnapshot);
+			const maintenance = button.id === 'refresh-installation';
 			if (
 				state.operationInFlight ||
 				!instanceCapability('host.deployment.update').supported ||
-				(!state.currentSnapshot?.docker && !runtimeUpdateTarget(state.currentSnapshot))
+				(maintenance ? reference || !state.currentSnapshot?.docker : !reference)
 			)
 				return;
-			const statusTarget = event.currentTarget;
+			const statusTarget = button.closest('[data-action-feedback]') || button;
 			let confirmed = false;
 			setBusy(true);
 			try {
-				confirmed = await state.api.confirmRestart('update');
+				confirmed = await state.api.confirmRestart(maintenance ? 'refresh-installation' : 'update');
 			} catch (error) {
 				notice(message(error), 'error', { persist: true, statusTarget });
 			} finally {
@@ -349,14 +322,24 @@ export function bindRuntimeEvents() {
 			}
 			if (!confirmed) return;
 			const result = await operation(
-				'Updating assistant',
+				maintenance ? 'Refreshing installation' : 'Updating assistant',
 				() => state.api.update({ confirmed: true }),
 				'Update result received.',
 				{ statusTarget }
 			);
 			if (result) {
 				render(result.snapshot);
-				deploymentOutcomeNotice(result.outcome, statusTarget);
+				if (result.outcome?.state === 'completed' && result.snapshot.docker) {
+					const services = instancePresentation(result.snapshot).services;
+					const image = services.find((service) => service.name === 'assistant')?.image;
+					notice(
+						maintenance
+							? 'Installation refreshed.'
+							: image ? `Update complete. Assistant image ${serviceImageDetails(image).value}.` : 'Update complete.',
+						'success',
+						{ persist: true, statusTarget }
+					);
+				} else deploymentOutcomeNotice(result.outcome, statusTarget);
 			}
 		});
 	for (const button of all('[data-check-prerequisites]'))

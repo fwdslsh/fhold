@@ -1,6 +1,6 @@
 // Placement is the only provider-specific part of the common installation wizard.
 import { state } from './state.js';
-import { byId, all, inlineValidation, notice, operation, setOptions, setText } from './ui.js';
+import { byId, all, inlineValidation, message, notice, operation, setOptions, setText } from './ui.js';
 import { refresh } from './snapshot.js';
 import { targetKey } from './hosting.js';
 import { openPortableRestore } from './backup.js';
@@ -20,7 +20,7 @@ function installStage(stage) {
 			? 'Install assistant'
 			: state.installOptions?.kind === 'azure-container-apps'
 				? 'Review installation'
-				: 'Install fhold'
+				: 'Install assistant'
 	);
 }
 
@@ -87,7 +87,7 @@ export function renderInstallPlacement() {
 	byId('install-continuation').hidden = true;
 	byId('install-saved-continuations').hidden = true;
 	byId('install-cloud-retry').hidden = !cloud;
-	setText('install', cloud ? 'Review installation' : 'Install fhold');
+	setText('install', cloud ? 'Review installation' : 'Install assistant');
 	if (!cloud) return;
 	setOptions(
 		byId('install-environment'),
@@ -167,60 +167,79 @@ function renderPreview(preview) {
 		list.append(row);
 	}
 	setText('install-review-warnings', preview.warnings.join('\n'));
+	byId('install-review-warnings').hidden = preview.warnings.length === 0;
 	installStage('review');
 	byId('install-review-title').focus();
 }
 
-async function installationResult(result) {
-	if (result.state === 'completed') {
-		state.installContinuation = null;
-		await state.api.openInstance({ kind: 'hosted', ref: result.ref });
-		state.awaitingSetupFinish = true;
-		await refresh();
-		if (state.importContentAfterInstall) {
-			state.importContentAfterInstall = false;
-			await openPortableRestore();
-			return;
-		}
-		notice(
-			'Deployment completed. Connect your native agent and verify its AI service next.',
-			'success',
-			{ persist: true }
-		);
+async function openCompletedInstallation() {
+	const result = state.installContinuation;
+	if (result?.state !== 'completed' || state.operationInFlight) return;
+	setText('install-continuation-detail', 'Opening the installed assistant…');
+	const opened = await operation(
+		'Opening assistant',
+		async () => {
+			try {
+				await state.api.openInstance({ kind: 'hosted', ref: result.ref });
+				return true;
+			} catch (error) {
+				setText('install-continuation-detail', `Could not open the assistant: ${message(error)}`);
+				return false;
+			}
+		},
+		'',
+		{ quiet: true }
+	);
+	if (!opened) {
+		byId('install-open-completed').focus();
 		return;
 	}
+	state.installContinuation = null;
+	state.awaitingSetupFinish = true;
+	await refresh();
+	if (!state.currentSnapshot) return;
+	if (state.importContentAfterInstall) {
+		state.importContentAfterInstall = false;
+		await openPortableRestore();
+		return;
+	}
+	notice('Connect your native agent and verify its AI service next.', 'success', { persist: true });
+}
+
+async function installationResult(result) {
 	state.installContinuation = result;
 	installStage('outcome');
-	setText(
-		'install-continuation-title',
-		result.state === 'failed'
-			? 'Installation needs attention'
-			: result.state === 'unknown'
-				? 'Installation status unknown'
-				: 'Installation in progress'
-	);
+	const completed = result.state === 'completed';
+	const titles = {
+		completed: 'Assistant installed',
+		failed: 'Installation needs attention',
+		unknown: 'Installation status unknown'
+	};
+	setText('install-continuation-title', titles[result.state] || 'Installation in progress');
 	setText(
 		'install-continuation-target',
 		`${installationHost()} · ${result.ref?.resourceId?.split('/').at(-1) || byId('install-instance-name').value.trim()}`
 	);
 	byId('install-continuation-target').title = result.ref?.resourceId || '';
+	const detail = completed ? '' : result.message || 'Azure is processing this installation.';
 	setText(
 		'install-continuation-detail',
-		`${result.message || result.step} No operation will be replayed automatically. Closing setup does not delete accepted resources.`
+		completed || result.reference
+			? detail
+			: `${detail} Check the selected host before submitting another installation.`
 	);
-	setText(
-		'install-continuation-reference',
-		result.reference ||
-			'No continuation reference returned. Inspect the selected host before retrying.'
-	);
-	byId('install-continue').disabled = !result.reference;
+	setText('install-continuation-reference', result.reference || '');
+	byId('install-continuation-details').hidden = completed || !result.reference;
+	byId('install-continue').hidden = completed || !result.reference;
+	byId('install-open-completed').hidden = !completed;
 	byId('install-retry-step').hidden = !canRetryFailedStep(result);
 	notice('', 'success', { statusTarget: byId('install') });
 	byId('install-continuation-title').focus();
+	if (completed) await openCompletedInstallation();
 }
 
 export async function submitCloudInstall() {
-	if (state.installContinuation) return;
+	if (state.operationInFlight || state.installContinuation) return;
 	let request;
 	try {
 		request = cloudInstallRequest();
@@ -237,7 +256,7 @@ export async function submitCloudInstall() {
 		const preview = await operation(
 			'Reviewing installation',
 			() => state.api.provisioningPreview({ connectionId, request }),
-			'Review the resources and costs before installing. Nothing has been created.'
+			''
 		);
 		if (preview && stillSelected()) {
 			state.installPreview = { signature, preview };
@@ -255,6 +274,9 @@ export async function submitCloudInstall() {
 		return;
 	}
 	if (!commitSetupTask()) return;
+	state.installContinuation = { state: 'unknown', step: 'submission' };
+	const ref = state.installPreview.preview.ref;
+	state.installPreview = null;
 	const result = await operation(
 		'Installing assistant. Closing Admin stops observation, not accepted Azure work',
 		() => state.api.provisioningInstall({ connectionId, request, confirmed: true }),
@@ -264,8 +286,6 @@ export async function submitCloudInstall() {
 	if (result) await installationResult(result);
 	else {
 		// A rejected/disconnected IPC call cannot prove that submission never happened.
-		const ref = state.installPreview?.preview.ref;
-		state.installPreview = null;
 		const options = await state.api.provisioningOptions(connectionId).catch(() => undefined);
 		if (!stillSelected()) return;
 		const continuation =
@@ -293,12 +313,6 @@ function renderInstallOptionSummaries() {
 	const value = (id) => byId(id).value.trim();
 	const mounts = byId('install-mounts').children.length;
 	const summaries = {
-		resources: [
-			value('install-region'),
-			byId('install-environment').value
-				? chosen('install-environment')
-				: value('install-environment-name') && `New environment ${value('install-environment-name')}`
-		],
 		backups: [
 			byId('install-storage').value
 				? chosen('install-storage')
@@ -323,7 +337,7 @@ function showInstallOption(name, focus = false) {
 		panel.hidden = panel.dataset.installPanel !== name;
 	byId('install-cloud-options').hidden = !!name;
 	byId('install-options-back').hidden = !name;
-	byId('install-options-done').hidden = !name;
+	byId('install-resource-fields').hidden = !!name;
 	if (!name && state.installOptions?.kind === 'azure-container-apps') renderInstallOptionSummaries();
 	for (const id of [
 		'install-host-field',
@@ -407,12 +421,11 @@ export function bindProvisioningEvents() {
 			notice('', 'success', { statusTarget: byId('install') });
 			showInstallOption(button.dataset.installOption, true);
 		});
-	for (const id of ['install-options-back', 'install-options-done'])
-		byId(id).addEventListener('click', () => {
-			const name = all('[data-install-panel]').find((panel) => !panel.hidden)?.dataset.installPanel;
-			showInstallOption();
-			document.querySelector(`[data-install-option="${name}"]`)?.focus();
-		});
+	byId('install-options-back').addEventListener('click', () => {
+		const name = all('[data-install-panel]').find((panel) => !panel.hidden)?.dataset.installPanel;
+		showInstallOption();
+		document.querySelector(`[data-install-option="${name}"]`)?.focus();
+	});
 	inlineValidation(byId('install-cloud-advanced'), byId('install-form'));
 	byId('install-add-mount').addEventListener('click', addMount);
 	byId('install-form').addEventListener('input', (event) => {
@@ -430,6 +443,7 @@ export function bindProvisioningEvents() {
 		},
 		true
 	);
+	byId('install-open-completed').addEventListener('click', () => void openCompletedInstallation());
 	for (const [id, saved, retry] of [
 		['install-continue', false, false],
 		['install-resume-saved', true, false],
@@ -456,7 +470,7 @@ export function bindProvisioningEvents() {
 				return;
 			if (!commitSetupTask()) return;
 			const result = await operation(
-				'Inspecting installation progress',
+				retry ? 'Retrying the failed installation step' : 'Checking installation',
 				() =>
 					state.api.provisioningResume({
 						connectionId,

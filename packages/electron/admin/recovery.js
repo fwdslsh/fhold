@@ -6,7 +6,17 @@ import { openDetail } from './navigation.js';
 import { offerRestart, requestStackAction } from './restart.js';
 import { render } from './snapshot.js';
 import { state } from './state.js';
-import { all, byId, formDraft, message, notice, operation, setBusy, setFormClean } from './ui.js';
+import {
+	all,
+	byId,
+	formDraft,
+	message,
+	notice,
+	operation,
+	setBusy,
+	setFormClean,
+	setTechnicalOutput
+} from './ui.js';
 
 const lists = {
 	paths: 'paths',
@@ -19,6 +29,8 @@ const id = (suffix) => `runtime-recovery-${suffix}`;
 let observedStatus;
 let restoredTarget;
 let initializationPending;
+let offlineRestore;
+let initializedDestination;
 const recoveryIdentity = (snapshot = state.currentSnapshot) =>
 	JSON.stringify([
 		snapshot?.identity?.ref,
@@ -26,13 +38,19 @@ const recoveryIdentity = (snapshot = state.currentSnapshot) =>
 		known(snapshot?.data?.recovery)?.digest
 	]);
 
-async function inspectProtection() {
+async function inspectProtection(statusTarget = byId('backup-recovery')) {
 	if (state.operationInFlight) return;
+	const before = state.currentSnapshot;
+	const recovery = known(before?.data?.recovery);
+	const saved = recovery?.settings || before?.docker?.config?.recovery;
+	if (saved?.enabled === false) return;
 	const target = JSON.stringify(state.currentSnapshot?.identity?.ref);
 	const result = await operation(
 		'Checking backup protection',
 		async () => {
-			if (instanceCapability('data.recovery.inspect').supported) {
+			// Some hosted providers hydrate settings via an explicit inspection.
+			// Known settings and running status do not need an operator container.
+			if (!saved && instanceCapability('data.recovery.inspect').supported) {
 				await state.api.operation('data.recovery.inspect');
 				const snapshot = await state.api.snapshot();
 				if (JSON.stringify(snapshot.identity.ref) !== target) return;
@@ -48,7 +66,7 @@ async function inspectProtection() {
 				return state.api.operation('data.recovery.status');
 		},
 		'',
-		{ statusTarget: byId('backup-recovery') }
+		{ statusTarget }
 	);
 	if (result && target === JSON.stringify(state.currentSnapshot?.identity?.ref)) {
 		observedStatus = {
@@ -107,16 +125,27 @@ export function updateRecoveryFields() {
 	const snapshot = state.currentSnapshot;
 	const recovery = known(snapshot?.data?.recovery);
 	const saved = (recovery?.settings || snapshot?.docker?.config?.recovery)?.enabled;
-	// A scaled-to-zero app, paused container or missing observation is not a
-	// confirmed stop. Providers still enforce stopped writers at invocation.
+	byId('refresh-backup-health').hidden = saved === false ||
+		(!recoveryOperation('status') && !recoveryOperation('inspect'));
+	byId('backup-saved-summary').hidden = saved !== true;
+	byId('backup-restore-current').hidden = saved === false;
+	// Compose stop removes the project containers. An empty cloud inventory
+	// does not establish that writers have stopped.
 	const services = known(snapshot?.services);
-	const stopped = services?.every((service) =>
-		['exited', 'dead', 'stopped'].includes(service.state?.toLowerCase())
-	);
+	const stopped = Boolean(services && (services.length
+		? services.every((service) => ['exited', 'dead', 'stopped'].includes(service.state?.toLowerCase()))
+		: snapshot?.docker));
+
+	const identityKey = recoveryIdentity(snapshot);
+	if (!stopped || offlineRestore !== identityKey) offlineRestore = undefined;
+	if (!stopped || initializedDestination !== identityKey) initializedDestination = undefined;
 	for (const prefix of ['recovery', 'initialize']) {
-		byId(`${prefix}-stop`).hidden = stopped || !instanceCapability('host.stop', snapshot).supported;
+		const supported = recoveryOperation(prefix === 'recovery' ? 'restore' : 'initialize');
+		byId(`${prefix}-stop`).hidden =
+			!saved || !supported || stopped || !instanceCapability('host.stop', snapshot).supported;
 		byId(`${prefix}-start`).hidden =
-			!stopped || !instanceCapability('host.start', snapshot).supported;
+			!saved || !supported || !stopped ||
+			!instanceCapability('host.start', snapshot).supported;
 		byId(`${prefix}-stop`).disabled = state.operationInFlight;
 		byId(`${prefix}-start`).disabled = state.operationInFlight;
 	}
@@ -160,7 +189,6 @@ export function updateRecoveryFields() {
 			: recovery?.credentialConfigured && recovery.settings.authentication === 'connection-string'
 				? 'A private connection string is configured. Its value is not shown.'
 				: 'No connection string configured. Add one below, or select a deployment identity.';
-	// The child pages' Save buttons follow the same draft state through setFormDirty.
 	byId('save-recovery-settings').disabled =
 		!editable || state.operationInFlight || !canSave || !state.dirtyForms.has(id('form'));
 	byId('save-recovery-credential').disabled =
@@ -169,6 +197,13 @@ export function updateRecoveryFields() {
 		!saved || !stopped || state.operationInFlight || !recoveryOperation('initialize');
 	byId('restore-runtime-recovery').disabled =
 		!saved || !stopped || state.operationInFlight || !recoveryOperation('restore');
+	byId('initialize-recovery').hidden = !saved || !stopped || Boolean(initializedDestination);
+	byId('restore-runtime-recovery').hidden = !saved || !stopped || Boolean(offlineRestore);
+	byId('recovery-start').textContent = offlineRestore ? 'Start this assistant' : 'Start normally';
+	byId('initialize-start').textContent = initializedDestination
+		? 'Start this assistant'
+		: 'Resume existing backups';
+	byId(id('offline-help')).hidden = !recoveryOperation('restore');
 	byId('inspect-recovery').disabled = state.operationInFlight || !recoveryOperation('inspect');
 	for (const [action, fields, availability] of [
 		['restore', 'recovery-maintenance-fields', id('offline-availability')],
@@ -181,8 +216,12 @@ export function updateRecoveryFields() {
 			: !saved
 				? 'Save and enable backup settings first.'
 				: !stopped
-					? 'Stop the assistant and wait for completion first.'
-					: '';
+					? 'Stop this assistant before continuing.'
+					: action === 'restore' && offlineRestore
+						? 'Restore complete. The assistant is still stopped.'
+						: action === 'initialize' && initializedDestination
+							? 'Destination ready. Start the assistant to create its first backup.'
+							: '';
 		byId(availability).hidden = !byId(availability).textContent;
 	}
 	updateCheckpointPackageActions();
@@ -232,8 +271,8 @@ export function renderRecovery(snapshot) {
 	byId(id('policy-path')).textContent = recovery?.policyPath || 'config/recovery/include.json';
 	renderRecoveryStatus(
 		observedStatus?.value || {
-			state: editable ? (settings.enabled ? 'configured' : 'disabled') : 'not-ready',
-			failure: editable
+			state: !settings.enabled ? 'disabled' : editable ? 'configured' : 'not-ready',
+			failure: !settings.enabled ? undefined : editable
 				? snapshot.data?.recovery?.state === 'unavailable'
 					? snapshot.data.recovery.reason
 					: undefined
@@ -291,14 +330,12 @@ export function renderRecoveryStatus(status) {
 	const title = document.createElement('strong');
 	const detail = document.createElement('span');
 	if (status.state === 'disabled') {
-		title.textContent = 'Automatic Assistant backups are off.';
-		detail.textContent =
-			'Existing backups are unchanged. Save a backup package for a one-time copy.';
+		title.textContent = 'Automatic backups are off.';
 	} else if (status.state === 'ready' && (status.durable === false || status.lastAttemptFailed)) {
-		title.textContent = 'Agent is running; backups need attention.';
+		title.textContent = 'Backups need attention.';
 		detail.textContent =
 			status.failure ||
-			'The latest backup is overdue. Check the backup destination and Recent logs; automatic backups will retry while the assistant runs.';
+			'The latest backup is overdue. Check the destination and Recent logs.';
 	} else if (status.state === 'ready') {
 		const published = status.lastPublishedAt ? new Date(status.lastPublishedAt) : null;
 		title.textContent =
@@ -316,10 +353,10 @@ export function renderRecoveryStatus(status) {
 			status.failure ||
 			status.detail ||
 			(status.state === 'stopped'
-				? 'Start the assistant to resume existing backups. For a new, unused destination, choose Prepare backup destination in Automatic backups first.'
+				? 'Start to resume existing backups. For a new destination, prepare it in Backup settings.'
 				: status.state === 'not-ready'
 					? 'Check the destination in Automatic backups and inspect Recent logs before retrying.'
-					: 'Open Automatic backups and refresh backup status. Saving settings alone does not create a backup.');
+					: 'Refresh to check for a completed backup.');
 	}
 	panel.append(title);
 	if (detail.textContent) panel.append(detail);
@@ -330,7 +367,8 @@ export function renderRecoveryStatus(status) {
 	}
 	panel.className = `inline-status ${status.state === 'ready' && status.durable !== false && !status.lastAttemptFailed ? 'success' : status.failure ? 'error' : 'neutral'}`;
 	const summary = byId('backup-health');
-	summary.replaceChildren(...[...panel.childNodes].map((node) => node.cloneNode(true)));
+	if (status.state === 'disabled') summary.textContent = 'Off';
+	else summary.replaceChildren(...[...panel.childNodes].map((node) => node.cloneNode(true)));
 	summary.className = panel.className;
 	byId('system-backup-summary').textContent = title.textContent;
 	const saved =
@@ -364,17 +402,9 @@ export function renderRecoveryStatus(status) {
 		}
 	}
 	byId('backup-destination-summary').textContent = destination;
-	const healthy = status.state === 'ready' && status.durable !== false && !status.lastAttemptFailed;
-	const primary = byId('backup-primary-action');
-	const secondary = byId('backup-secondary-action');
-	primary.dataset.backupTarget = healthy ? 'checkpoint-packages' : 'runtime-recovery';
-	primary.textContent = healthy
-		? 'Save a backup package'
-		: saved?.enabled
-			? 'Review backup settings'
-			: 'Set up automatic backups';
-	secondary.dataset.backupTarget = healthy ? 'runtime-recovery' : 'checkpoint-packages';
-	secondary.textContent = healthy ? 'Backup settings' : 'Save a backup package';
+	byId('backup-primary-action').textContent = saved?.enabled
+		? 'Backup settings'
+		: 'Set up automatic backups';
 }
 
 export function bindRecoveryEvents() {
@@ -383,21 +413,22 @@ export function bindRecoveryEvents() {
 		byId(id).addEventListener('click', (event) =>
 			openDetail(event.currentTarget.dataset.backupTarget)
 		);
-	for (const page of ['backup-recovery', 'runtime-recovery'])
-		byId(page).addEventListener('detail-open', () => void inspectProtection());
+	byId('backup-recovery').addEventListener('detail-open', (event) => {
+		if (event.detail?.resetChildren !== false) void inspectProtection();
+	});
+	byId('runtime-recovery').addEventListener('detail-open', () =>
+		void inspectProtection(byId('runtime-recovery'))
+	);
 	byId('refresh-backup-health').addEventListener('click', () => void inspectProtection());
 	byId('prepare-backup-destination').addEventListener('click', () =>
 		openDetail('recovery-initialize')
 	);
-	for (const cancel of byId(id('form')).querySelectorAll('[data-recovery-cancel]'))
-		cancel.addEventListener('click', () => {
-			if (state.operationInFlight) return;
-			setFormClean(id('form'));
-			render(state.currentSnapshot);
-			notice('Unsaved backup edits discarded. Saved settings are unchanged.', 'success', {
-				statusTarget: byId(id('form'))
-			});
-		});
+	byId('cancel-recovery-edits').addEventListener('click', () => {
+		if (state.operationInFlight || !state.dirtyForms.has(id('form'))) return;
+		setFormClean(id('form'));
+		render(state.currentSnapshot);
+		notice('Backup edits discarded.', 'success', { statusTarget: byId(id('form')) });
+	});
 	for (const prefix of ['recovery', 'initialize'])
 		for (const action of ['stop', 'start'])
 			byId(`${prefix}-${action}`).addEventListener('click', async () => {
@@ -411,16 +442,6 @@ export function bindRecoveryEvents() {
 			});
 	for (const suffix of Object.keys(durations))
 		byId(id(`${suffix}-unit`)).addEventListener('change', updateRecoveryFields);
-	byId(id('form')).addEventListener(
-		'invalid',
-		(event) => {
-			const page = event.target.closest('[data-detail-page]');
-			if (page && page.id !== 'runtime-recovery') openDetail(page.id, { focus: false });
-			else
-				byId(id('form')).querySelector('[data-detail-page]:not([hidden]) > .detail-back')?.click();
-		},
-		true
-	);
 	for (const suffix of ['enabled', 'storage', 'auth'])
 		byId(id(suffix)).addEventListener('change', updateRecoveryFields);
 	byId('choose-recovery-directory').addEventListener('click', () => {
@@ -549,7 +570,7 @@ export function bindRecoveryEvents() {
 					? 'Refreshing backup status'
 					: action === 'init'
 						? 'Initializing new recovery destination'
-						: 'Validating offline recovery',
+						: 'Restoring missing data',
 				async () => {
 					const value = await state.api.operation(operationKey, undefined, { confirmed });
 					if (action === 'inspect') {
@@ -568,22 +589,26 @@ export function bindRecoveryEvents() {
 				action === 'init'
 					? 'New destination initialized. Start the assistant to create its first backup.'
 					: action === 'restore'
-						? 'Recovery validated. Containers remain stopped.'
-						: 'Recovery check complete.'
+						? 'Restore complete. The assistant is still stopped.'
+						: 'Recovery check complete.',
+				{ statusTarget: byId(control) }
 			);
 			if (result === undefined) return;
+			if (action === 'init') initializedDestination = recoveryIdentity();
+			if (action === 'restore') offlineRestore = recoveryIdentity();
 			if (action === 'inspect') {
 				if (discardDraft && JSON.stringify(formDraft(byId(id('form')))) === beforeInspect)
 					setFormClean(id('form'));
 				render(inspectedSnapshot);
 			}
-			byId(
+			setTechnicalOutput(
 				action === 'init'
 					? 'recovery-initialize-details'
 					: action === 'restore'
 						? 'recovery-maintenance-details'
-						: id('details')
-			).value = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+						: id('details'),
+				typeof result === 'string' ? result : JSON.stringify(result, null, 2)
+			);
 			if (inspectedStatus) {
 				observedStatus = {
 					key: recoveryIdentity(),
@@ -593,6 +618,10 @@ export function bindRecoveryEvents() {
 				renderRecoveryStatus(inspectedStatus);
 			}
 			updateRecoveryFields();
+			if (action === 'restore' && byId('recovery-start').checkVisibility?.())
+				byId('recovery-start').focus();
+			if (action === 'init' && byId('initialize-start').checkVisibility?.())
+				byId('initialize-start').focus();
 		});
 	}
 }
@@ -612,10 +641,8 @@ function updateCheckpointPackageActions() {
 		state.checkpointPackagePreview = null;
 		for (const name of ['export-directory', 'source', 'home', 'backups'])
 			byId(`checkpoint-${name}`).value = '';
-		byId('checkpoint-package-result').value =
-			'No backup package operation has run for this assistant.';
-		byId('checkpoint-export-result').value =
-			'No backup export has run for this assistant.';
+		setTechnicalOutput('checkpoint-package-result');
+		setTechnicalOutput('checkpoint-export-result');
 		renderCheckpointSummary('checkpoint-package-summary', null);
 		renderCheckpointSummary('checkpoint-export-summary', null);
 	}
@@ -647,6 +674,7 @@ function bindCheckpointPackageEvents() {
 		byId(`checkpoint-${name}`).addEventListener('input', () => {
 			restoredTarget = undefined;
 			state.checkpointPackagePreview = null;
+			setTechnicalOutput('checkpoint-package-result');
 			renderCheckpointSummary('checkpoint-package-summary', null);
 			updateCheckpointPackageActions();
 		});
@@ -663,8 +691,9 @@ function bindCheckpointPackageEvents() {
 			'Assistant backup package exported. Keep it private.'
 		);
 		if (result) {
-			byId('checkpoint-export-result').value = JSON.stringify(result, null, 2);
+			setTechnicalOutput('checkpoint-export-result', JSON.stringify(result, null, 2));
 			state.checkpointPackagePreview = null;
+			setTechnicalOutput('checkpoint-package-result');
 			renderCheckpointSummary('checkpoint-package-summary', null);
 			renderCheckpointSummary('checkpoint-export-summary', result, {
 				directory: byId('checkpoint-export-directory').value.trim(),
@@ -679,6 +708,7 @@ function bindCheckpointPackageEvents() {
 		const input = checkpointRequest();
 		restoredTarget = undefined;
 		state.checkpointPackagePreview = null;
+		setTechnicalOutput('checkpoint-package-result');
 		renderCheckpointSummary('checkpoint-package-summary', null);
 		const result = await operation(
 			'Validating Assistant backup package',
@@ -690,7 +720,7 @@ function bindCheckpointPackageEvents() {
 			'Assistant backup package validated. Review its identity, private state and coverage before importing.'
 		);
 		if (result && input.directory === checkpointRequest().directory) {
-			byId('checkpoint-package-result').value = JSON.stringify(result, null, 2);
+			setTechnicalOutput('checkpoint-package-result', JSON.stringify(result, null, 2));
 			state.checkpointPackagePreview = { digest: result.previewDigest, source: input.directory };
 			renderCheckpointSummary('checkpoint-package-summary', result, input);
 		} else if (result) {
@@ -760,7 +790,7 @@ function bindCheckpointPackageEvents() {
 					: ref.kind === 'ssh-docker'
 						? { kind: 'hosted', ref: { ...ref, remoteHome: input.destinationHome } }
 						: undefined;
-			byId('checkpoint-package-result').value = JSON.stringify(result, null, 2);
+			setTechnicalOutput('checkpoint-package-result', JSON.stringify(result, null, 2));
 			state.checkpointPackagePreview = null;
 			renderCheckpointSummary('checkpoint-package-summary', result, input);
 		}

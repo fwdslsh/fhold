@@ -7,7 +7,7 @@ import { readStackConfig } from './stack-config.js';
 
 export type CustodyRequest =
 	| { action: 'inspect' }
-	| { action: 'set-secret'; name: string; value: string }
+	| { action: 'set-secret'; name: string; value: string; createOnly?: true }
 	| { action: 'save-task'; name: string; credential: string; script: string }
 	| { action: 'review' | 'revoke'; name: string }
 	| { action: 'approve'; name: string; digest: string };
@@ -24,6 +24,7 @@ export type CustodyResult = {
 	reason?: string;
 	tasks?: string[];
 	grants?: string[];
+	credentials?: string[];
 	review?: CustodyReview;
 	saved?: boolean;
 };
@@ -36,6 +37,7 @@ const cp = require('node:child_process');
 const home = '/var/lib/fhold-credentials';
 const bundle = home + '/akm';
 const name = process.argv[1];
+const newCredential = process.argv[2];
 const configPath = home + '/.config/akm/config.json';
 function safe(path, directory) {
  const stat = fs.lstatSync(path, { throwIfNoEntry: false });
@@ -68,7 +70,8 @@ if (name) {
  const entry = JSON.parse(fs.readFileSync(configPath, 'utf8')).bundles?.[name];
  if (entry?.path !== bundle || (entry.root !== undefined && entry.root !== '.')) process.exit(1);
 }
-process.stdout.write(String(configured));
+const exists = newCredential && fs.lstatSync(bundle + '/secrets/' + newCredential, {throwIfNoEntry:false});
+process.stdout.write(exists ? 'exists' : String(configured));
 `;
 const namePattern = /^[a-z][a-z0-9-]{0,47}$/;
 export function parseCustodyRequest(value: unknown): CustodyRequest {
@@ -88,9 +91,15 @@ export function parseCustodyRequest(value: unknown): CustodyRequest {
 		typeof r.value === 'string' &&
 		r.value.length > 0 &&
 		r.value.length <= 16_384 &&
+		(r.createOnly === undefined || r.createOnly === true) &&
 		!r.value.includes('\0')
 	)
-		return { action: r.action, name: r.name, value: r.value };
+		return {
+			action: r.action,
+			name: r.name,
+			value: r.value,
+			...(r.createOnly === true ? { createOnly: true } : {})
+		};
 	if (
 		r.action === 'save-task' &&
 		typeof r.credential === 'string' &&
@@ -113,9 +122,23 @@ const r=JSON.parse(fs.readFileSync(0,'utf8')), home='/var/lib/fhold-credentials'
 function directory(p){const s=fs.lstatSync(p); if(!s.isDirectory()||s.uid!==1101||(s.mode&0o022))throw Error('private-directory');}
 function read(p){const fd=fs.openSync(p,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW);try{const s=fs.fstatSync(fd);if(!s.isFile()||s.uid!==1101||(s.mode&0o022)||s.size>65536)throw Error('private-file');return fs.readFileSync(fd,'utf8');}finally{fs.closeSync(fd);}}
 directory(home);
-if(r.action==='inspect'&&!fs.existsSync(bundle+'/tasks')){console.log(JSON.stringify({tasks:[]}));process.exit(0);}
+if(r.action==='inspect'&&!fs.lstatSync(bundle,{throwIfNoEntry:false})){console.log(JSON.stringify({tasks:[],credentials:[]}));process.exit(0);}
 directory(bundle);
-if(r.action==='inspect'){directory(bundle+'/tasks');console.log(JSON.stringify({tasks:fs.readdirSync(bundle+'/tasks').filter(n=>/^admin-[a-z][a-z0-9-]{0,47}\.yml$/.test(n)).map(n=>n.slice(6,-4))}));process.exit(0);}
+if(r.action==='inspect'){
+ const names=folder=>{
+  const path=bundle+'/'+folder;
+  if(!fs.lstatSync(path,{throwIfNoEntry:false}))return [];
+  directory(path);
+  return fs.readdirSync(path,{withFileTypes:true}).filter(entry=>entry.isFile()).map(entry=>entry.name);
+ };
+ const tasks=names('tasks').filter(n=>/^admin-[a-z][a-z0-9-]{0,47}\.yml$/.test(n)).map(n=>n.slice(6,-4));
+ let credentials;
+ try {
+  credentials=names('secrets').filter(n=>/^[a-z][a-z0-9-]{0,47}$/.test(n)).sort();
+ } catch {}
+ console.log(JSON.stringify({tasks,credentials}));
+ process.exit(0);
+}
 for(const d of ['scripts','tasks']){if(!fs.existsSync(bundle+'/'+d)&&r.action==='save-task')fs.mkdirSync(bundle+'/'+d,{mode:0o700});directory(bundle+'/'+d);}
 if(!/^[a-z][a-z0-9-]{0,47}$/.test(r.name))throw Error('name');
 const id='admin-'+r.name, task=bundle+'/tasks/'+id+'.yml', script=bundle+'/scripts/'+id+'.sh';
@@ -259,6 +282,7 @@ export async function manageCustody(
 			// Native secret writes otherwise follow defaultWriteTarget, which can
 			// point to a shared directory or a remote store.
 			let bundleName: string;
+			let credentialExists = false;
 			try {
 				const inventory = JSON.parse(
 					await exec(
@@ -282,16 +306,26 @@ export async function manageCustody(
 				)
 					throw Error('Private AKM bundle is unavailable');
 				bundleName = bundle.name;
-				await exec(
+				const target = await exec(
 					'1101:1101',
-					['/usr/local/bin/node', '-e', assertPrivateWriteTarget, '--', bundleName],
+					[
+						'/usr/local/bin/node',
+						'-e',
+						assertPrivateWriteTarget,
+						'--',
+						bundleName,
+						...(input.createOnly ? [input.name] : [])
+					],
 					''
 				);
+				credentialExists = target === 'exists';
 			} catch {
 				throw Error(
 					'Credential custody operation failed. The private AKM bundle must be writable and located in the private credential home.'
 				);
 			}
+			if (credentialExists)
+				throw Error('That credential name already exists. Enter a new name or choose it from the refreshed task list.');
 			await exec(
 				'1101:1101',
 				['/usr/local/bin/akm', 'secret', 'set', `secrets/${input.name}`, '--bundle', bundleName],
@@ -308,16 +342,19 @@ export async function manageCustody(
 				await exec('0', ['/usr/local/bin/node', '-e', custodyPolicy], JSON.stringify(input))
 			) as { grants: string[] };
 			let tasks: string[] = [];
+			let credentials: string[] | undefined;
 			let reason: string | undefined;
 			try {
 				await assertPrivateHome();
-				tasks = JSON.parse(
+				const files = JSON.parse(
 					await exec(
 						'1101:1101',
 						['/usr/local/bin/node', '-e', custodyFiles],
 						JSON.stringify(input)
 					)
-				).tasks;
+				) as { tasks: string[]; credentials?: string[] };
+				tasks = files.tasks;
+				credentials = files.credentials;
 			} catch {
 				reason = 'Task files could not be inspected. Existing Admin grants can still be revoked.';
 			}
@@ -325,6 +362,7 @@ export async function manageCustody(
 				enabled: true,
 				tasks: [...new Set([...tasks, ...grants])].sort(),
 				grants,
+				credentials,
 				...(reason ? { reason } : {})
 			};
 		}

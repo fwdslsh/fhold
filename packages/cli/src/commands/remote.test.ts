@@ -22,7 +22,7 @@ import {
 	acquireStackLock,
 	releaseStackLock
 } from '@fhold/lib';
-import { remoteExecArguments, describeRecall } from './remote.js';
+import { remoteExecArguments, describeRecall, describeRemoteConnection } from './remote.js';
 import { bootstrapInstall } from './install.js';
 import { main } from '../main.js';
 
@@ -74,8 +74,10 @@ if(args[0] === 'image' && args[1] === 'inspect') {
  const config=${JSON.stringify(resolved.config)};
  Object.assign(config.services.assistant.environment,{FH_CODEX_REMOTE:process.env.FH_CODEX_REMOTE,FH_CLAUDE_REMOTE:process.env.FH_CLAUDE_REMOTE,FH_CODEX_SANDBOX:process.env.FH_CODEX_SANDBOX});
  console.log(JSON.stringify(config));
+} else if(args.includes('status')) {
+ console.log(JSON.stringify({state:'process-running'}));
 } else if(args.includes('pair')) {
- console.log(JSON.stringify({pairingCode:'private-fixture-code'}));
+ console.log(JSON.stringify({manualPairingCode:'ABCD-1234',pairingCode:'private-fixture-code',expiresAt:Math.floor(Date.now()/1000)+120}));
 } else if(args.includes('logs')) {
  console.log('https://claude.ai/code/background-fixture');
 } else if(args.includes('exec')) {
@@ -145,9 +147,12 @@ describe('native remote commands', () => {
 			session.input('human-approved');
 			const result = await session.done;
 			expect(result).toMatchObject({ enabled: true, running: false, stage: 'enabled' });
-			expect(result.output).toContain(
-				tool === 'codex' ? 'private-fixture-code' : 'https://claude.ai/code/background-fixture'
+			expect(result.output).toBe('');
+			const details = describeRemoteConnection(tool, result.connection);
+			expect(details).toContain(
+				tool === 'codex' ? 'ABCD-1234' : 'https://claude.ai/code/background-fixture'
 			);
+			expect(details).not.toContain('private-fixture-code');
 			const config = readStackConfig(state.homeDir);
 			expect(config.ok && config.config.assistant).toMatchObject({
 				codexRemote: tool === 'codex',

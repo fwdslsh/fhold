@@ -580,7 +580,7 @@ async function openControlDisclosures(window: BrowserWindow, selector: string): 
 	);
 }
 
-async function verifySidebar(window: BrowserWindow, outputDir: string): Promise<string[]> {
+async function verifyWorkspaceHeader(window: BrowserWindow, outputDir: string): Promise<string[]> {
 	const originalSize = window.getSize().join('x');
 	const viewport = await window.webContents.executeJavaScript(
 		'({width:innerWidth,height:innerHeight})'
@@ -593,15 +593,15 @@ async function verifySidebar(window: BrowserWindow, outputDir: string): Promise<
 			const homeDir = snapshot.docker?.homeDir;
 			if (!homeDir) throw new Error('The selected local fixture has no managed home.');
 			const picker = document.querySelector('#instance-picker');
-			return picker.tagName === 'BUTTON' && picker.textContent === 'Assistants' &&
+			return picker.tagName === 'BUTTON' && picker.contains(document.querySelector('#active-assistant-name')) &&
 				document.querySelector('#active-assistant-name').textContent === snapshot.identity.name &&
 				picker.title === 'Back to all assistants' && picker.getBoundingClientRect().height >= 40 &&
-				!document.querySelector('.sidebar-footer') && !document.querySelector('#refresh') &&
+				!document.querySelector('#refresh') &&
 				!document.querySelector('#selected-instance-path') &&
 				document.querySelector('#home').textContent === homeDir &&
 				document.querySelector('#assistant-summary').textContent === 'Running';
 		})()`),
-			'Sidebar did not expose a simple named picker with identity and runtime details.'
+			'Workspace header did not expose a named assistant switcher and runtime details.'
 		);
 		await window.webContents.executeJavaScript(
 			"document.querySelector('[data-view=system]').click()"
@@ -625,7 +625,7 @@ async function verifySidebar(window: BrowserWindow, outputDir: string): Promise<
 			await window.webContents.executeJavaScript(`(() => {
 			const picker = document.querySelector('#instance-picker');
 			return document.querySelector('#active-assistant-name').textContent.length > 50 &&
-				document.querySelector('.sidebar').scrollWidth <= document.querySelector('.sidebar').clientWidth + 1;
+				document.querySelector('.app-header').scrollWidth <= document.querySelector('.app-header').clientWidth + 1;
 		})()`),
 			'Long identity spilled out of the instance picker.'
 		);
@@ -665,9 +665,9 @@ async function verifySidebar(window: BrowserWindow, outputDir: string): Promise<
 					return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== 'hidden';
 				};
 				return visible(document.querySelector('#instance-picker')) &&
-					[...document.querySelectorAll('.sidebar button,.sidebar select')].filter(visible).every(control => control.getBoundingClientRect().height >= 40);
+					[...document.querySelectorAll('.app-header button')].filter(visible).every(control => control.getBoundingClientRect().height >= 44);
 			})()`),
-				`Sidebar lost identity/actions or touch targets at ${zoom * 100}% zoom.`
+				`Workspace header lost identity or touch targets at ${zoom * 100}% zoom.`
 			);
 			await assertRenderedFloor(window, `expanded sidebar at ${zoom * 100}% zoom`);
 			// Keyboard focus can scroll the long System view. Show the actual sidebar
@@ -1100,9 +1100,6 @@ async function run(): Promise<Record<string, unknown>> {
 		await welcomeKeyboardNavigation(window);
 		await assertRenderedFloor(window, 'new-agent naming at 200% zoom');
 		const zoomNamingScreenshot = await capture(window, outputDir, '00e-new-instance-name-zoom.png');
-		await window.webContents.executeJavaScript(
-			"document.querySelector('#install-advanced > summary').click()"
-		);
 		await assertRenderedFloor(window, 'custom agent folder at 200% zoom');
 		const zoomFolderScreenshot = await capture(
 			window,
@@ -1118,11 +1115,10 @@ async function run(): Promise<Record<string, unknown>> {
 			'installation prerequisites'
 		);
 		for (const selector of [
-			'#install-advanced > summary',
+			'#install-edition',
 			'#install-home',
 			'#install-browse',
 			'#install-automatic-ports',
-			'#install-edition',
 			'#install'
 		]) {
 			window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' });
@@ -1155,9 +1151,6 @@ async function run(): Promise<Record<string, unknown>> {
 		mkdirSync(otherHome);
 		mkdirSync(incompatibleHome);
 		writeFileSync(join(incompatibleHome, 'user-data'), 'preserve this');
-		await window.webContents.executeJavaScript(
-			"document.querySelector('#install-advanced').open = false"
-		);
 		await assertRenderedFloor(window, 'new-agent naming');
 		const newInstanceScreenshot = await capture(window, outputDir, '00c-new-instance-name.png');
 		const suggestedHome = await window.webContents.executeJavaScript(
@@ -1194,7 +1187,7 @@ async function run(): Promise<Record<string, unknown>> {
 				'Cancelled folder selection left welcome.'
 			);
 			await window.webContents.executeJavaScript(
-				"document.querySelector('#begin-new-instance').click(); document.querySelector('#install-advanced > summary').click()"
+				"document.querySelector('#begin-new-instance').click()"
 			);
 			await window.webContents.executeJavaScript(
 				"document.querySelector('#install-browse').click()"
@@ -1304,9 +1297,7 @@ async function run(): Promise<Record<string, unknown>> {
 				document.querySelector('#begin-new-instance').click();
 				document.querySelector('#install-instance-name').value = ${JSON.stringify(projectName)};
 				document.querySelector('#install-instance-name').dispatchEvent(new Event('input', {bubbles:true}));
-				document.querySelector('#install-advanced > summary').click();
 				document.querySelector('#install-home').value = ${JSON.stringify(homeDir)};
-				document.querySelector('#install-advanced').open = false;
 			})()`);
 		} finally {
 			dialog.showOpenDialog = originalPicker;
@@ -1319,11 +1310,11 @@ async function run(): Promise<Record<string, unknown>> {
 		progress('fresh-install screen loaded');
 		const initialScreenshot = await capture(window, outputDir, '01-fresh-install.png');
 		const automaticPorts = (await window.webContents.executeJavaScript(
-			"!document.querySelector('#install-advanced').open && document.querySelector('#install-automatic-ports').checked && document.querySelector('#install-assistant-port').disabled && document.querySelector('#install-gateway-port').disabled"
+			"!document.querySelector('.install-manual-ports').checkVisibility() && document.querySelector('#install-automatic-ports').checked && document.querySelector('#install-assistant-port').disabled && document.querySelector('#install-gateway-port').disabled"
 		)) as boolean;
 		assert(
 			automaticPorts,
-			'Fresh setup did not default to automatic ports under collapsed Advanced.'
+			'Fresh setup should hide manual port fields when automatic ports are selected.'
 		);
 		assert(
 			await window.webContents.executeJavaScript(
@@ -1345,7 +1336,6 @@ async function run(): Promise<Record<string, unknown>> {
 
 		await window.webContents.executeJavaScript(`(() => {
 			document.querySelector('#install-instance-name').value = ${JSON.stringify(projectName)};
-			document.querySelector('#install-advanced').open = true;
 			document.querySelector('#install-automatic-ports').checked = false;
 			document.querySelector('#install-automatic-ports').dispatchEvent(new Event('change'));
 			document.querySelector('#install-assistant-port').value = ${JSON.stringify(String(assistantPort))};
@@ -1533,7 +1523,7 @@ async function run(): Promise<Record<string, unknown>> {
 		await assertRenderedFloor(window, 'provider setup at 200% zoom');
 		assert(
 			await window.webContents.executeJavaScript(
-				"document.querySelector('.sidebar').getBoundingClientRect().height < 70 && document.querySelector('#provider-connection').getBoundingClientRect().top < innerHeight * 0.65"
+				"document.querySelector('.app-header').getBoundingClientRect().height < innerHeight * 0.35 && document.querySelector('#provider-connection').getBoundingClientRect().top < innerHeight * 0.65"
 			),
 			'Setup chrome crowds out the account form at 200% zoom.'
 		);
@@ -1787,7 +1777,7 @@ async function run(): Promise<Record<string, unknown>> {
 			"document.querySelector('[data-view=overview]').click()"
 		);
 		const overviewScreenshot = await capture(window, outputDir, '04b-overview.png');
-		const sidebarScreenshots = await verifySidebar(window, outputDir);
+		const workspaceHeaderScreenshots = await verifyWorkspaceHeader(window, outputDir);
 		assert(
 			await window.webContents.executeJavaScript(
 				"document.querySelector('#stop-stack').getBoundingClientRect().bottom < innerHeight && !document.querySelector('#starter-heading') && !document.querySelector('.choice-grid')"
@@ -1822,8 +1812,11 @@ async function run(): Promise<Record<string, unknown>> {
 			await window.webContents.executeJavaScript(`(() => {
 				const cards = [...document.querySelectorAll('#view-system > [data-detail-page]')];
 				const backup = document.querySelector('#backup-recovery');
-				return cards.map(card => card.id).join(',') === 'runtime-services,backup-recovery,keepalive-settings,deployment-edition,deployment-image-settings,deployment-scheduling,deployment-workers,installation-details,recent-logs,custody-panel' &&
+				return cards.map(card => card.id).join(',') === 'runtime-services,backup-recovery,model-settings,keepalive-settings,recent-logs,custody-panel' &&
 					cards.every(card => card.hidden) &&
+					document.querySelector('#installation-details').checkVisibility() &&
+					cards[0].contains(document.querySelector('#deployment-image-settings')) &&
+					cards[0].contains(document.querySelector('#deployment-edition')) &&
 					backup.querySelector('h2').textContent.startsWith('Backup and recovery') &&
 					backup.contains(document.querySelector('#import-export')) &&
 					backup.contains(document.querySelector('#runtime-recovery'));
@@ -1838,13 +1831,13 @@ async function run(): Promise<Record<string, unknown>> {
 		await assertRenderedFloor(window, 'import and export');
 		const backupScreenshot = await capture(window, outputDir, '04d-backup.png');
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-view=system]').click(); document.querySelector('[data-detail-target=installation-details]').click(); document.querySelector('#installation-details').scrollIntoView({block:'start'})"
+			"document.querySelector('[data-view=system]').click(); document.querySelector('#installation-details').scrollIntoView({block:'start'})"
 		);
 		await assertRenderedFloor(window, 'troubleshooting');
 		const troubleshootingScreenshot = await capture(window, outputDir, '04e-troubleshooting.png');
 		assert(
 			await window.webContents.executeJavaScript(`(() => {
-				const link = document.querySelector('#assistant-url-detail');
+				const link = document.querySelector('#direct-url');
 				return link?.tagName === 'A' && link.href === 'http://127.0.0.1:${assistantPort}/' &&
 					link.tabIndex === 0 &&
 					document.querySelector('label[for="gateway-bind"]')?.textContent.includes('Bind address') &&
@@ -1875,16 +1868,13 @@ async function run(): Promise<Record<string, unknown>> {
 			assert(openedUrls.length === 0, 'Knowledge launched an external browser.');
 			await capture(window, outputDir, '05a-knowledge-browser.png');
 			await window.webContents.executeJavaScript(
-				"document.querySelector('[data-view=system]').click()"
-			);
-			await window.webContents.executeJavaScript(
-				"document.querySelector('[data-detail-target=installation-details]').click(); document.querySelector('#assistant-url-detail').focus()"
+				"document.querySelector('[data-view=connections]').click(); document.querySelector('[data-app-settings=opencode-connection]').click(); document.querySelector('#direct-url').focus()"
 			);
 			window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
 			window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
 			await waitForBrowserOpen(1);
 			await window.webContents.executeJavaScript(
-				"document.querySelector('#assistant-url-detail').click()"
+				"document.querySelector('#direct-url').click()"
 			);
 			await waitForBrowserOpen(2);
 			assert(
@@ -1929,7 +1919,7 @@ async function run(): Promise<Record<string, unknown>> {
 			'MCP details and native OpenCode browser sign-in verified with real keyboard/click events'
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-view=provider]').click()"
+			"document.querySelector('[data-view=system]').click(); document.querySelector('[data-detail-target=model-settings]').click()"
 		);
 
 		const containerId = async () => {
@@ -2024,7 +2014,7 @@ async function run(): Promise<Record<string, unknown>> {
 			'CLI deferred settings, Admin reopen, persistent alert and confirmed apply verified against real container ID and settings'
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-view=provider]').click()"
+			"document.querySelector('[data-view=system]').click(); document.querySelector('[data-detail-target=model-settings]').click()"
 		);
 		assert(
 			await window.webContents.executeJavaScript(
@@ -2036,7 +2026,7 @@ async function run(): Promise<Record<string, unknown>> {
 		const agentSettingsScreenshot = await capture(window, outputDir, '04i-agent-settings.png');
 
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-view=connections]').click(); document.querySelector('[data-detail-target=opencode-connection]').click()"
+			"document.querySelector('[data-view=connections]').click(); (document.querySelector('[data-app-settings=opencode-connection]:not([hidden])') || document.querySelector('[data-detail-target=opencode-connection]')).click()"
 		);
 		await waitForRenderer(
 			window,
@@ -2520,7 +2510,6 @@ async function run(): Promise<Record<string, unknown>> {
 			'new setup from local chooser'
 		);
 		await window.webContents.executeJavaScript(`(() => {
-			document.querySelector('#install-advanced > summary').click();
 			document.querySelector('#install-home').value = ${JSON.stringify(otherHome)};
 		})()`);
 		await waitForRenderer(
@@ -2596,7 +2585,6 @@ async function run(): Promise<Record<string, unknown>> {
 				document.querySelector('#install-instance-name').value = ${JSON.stringify(secondProject)};
 				document.querySelector('#install-instance-name').dispatchEvent(new Event('input', {bubbles:true}));
 				document.querySelector('#install-home').value = ${JSON.stringify(otherHome)};
-				document.querySelector('#install-advanced').open=false;
 				document.querySelector('#install-form').requestSubmit();
 			})()`);
 			await waitForRenderer(
@@ -2617,9 +2605,9 @@ async function run(): Promise<Record<string, unknown>> {
 			);
 			assert(
 				await window.webContents.executeJavaScript(
-					"!document.querySelector('#install-advanced').open"
+					"!document.querySelector('.install-manual-ports').checkVisibility()"
 				),
-				'Automatic second-instance setup required opening Advanced.'
+				'Manual port fields remained visible during automatic setup.'
 			);
 		} finally {
 			await Promise.all(
@@ -2957,7 +2945,7 @@ async function run(): Promise<Record<string, unknown>> {
 			true
 		);
 		await window.webContents.executeJavaScript(
-			"document.querySelector('[data-detail-target=recovery-coverage]').click(); document.querySelector('#runtime-recovery-sqlite').focus()"
+			"document.querySelector('#runtime-recovery-sqlite').focus()"
 		);
 		await assertRenderedFloor(window, 'additional runtime paths and SQLite coverage');
 		assert(
@@ -3004,9 +2992,6 @@ async function run(): Promise<Record<string, unknown>> {
 			true
 		);
 		await sizeViewport(window, recoveryViewport.width, recoveryViewport.height);
-		await window.webContents.executeJavaScript(
-			"document.querySelector('#recovery-coverage > .detail-back').click()"
-		);
 		const priorContainer = await containerId();
 		confirmations.push(1);
 		await window.webContents.executeJavaScript(
@@ -3422,7 +3407,7 @@ async function run(): Promise<Record<string, unknown>> {
 				toolCount: tools.length
 			},
 			screenshots: [
-				...sidebarScreenshots,
+				...workspaceHeaderScreenshots,
 				fullExportScreenshot,
 				fullImportScreenshot,
 				welcomeScreenshot,

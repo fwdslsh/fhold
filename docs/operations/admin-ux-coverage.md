@@ -27,7 +27,7 @@ establish real host, authentication, recovery or model readiness.
 | Endpoint Add/Edit | `provider-form` details stage | No repeated identity; optional key semantics; loopback warning only when relevant; fixed Edit cannot switch service. |
 | Model choice | `provider-form` model stage | Select/refresh/custom ID; Test and Use distinct; saved-but-unconfirmed result; focus return. |
 | Knowledge | Native embedded AKM UI | Preserve existing full-height embedding and access boundaries; no duplicate settings. |
-| OpenCode | Credentials and `opencode-network-form` detail | Address/access first; network maintenance is a separate task with its own native capability and save. |
+| OpenCode | Credentials and `opencode-network-form` on the app page | Address and browser action first, followed by inline network settings with a scoped save. |
 | Claude Desktop, Claude Code | `claude-permissions-form` on the Claude Desktop page; remote setup on the Claude Code page (two rows on the Apps index) | Native account versus protected MCP access clearly distinct; unavailable capability replaces form. |
 | Codex | Remote setup and recall approval | Experimental native worker; actual hook review and consent; no implication of tool approval. |
 | Discord | `discord-token-form`, `discord-connections-form`, per-person permissions | One configuration save for admission and shared permissions; separate token and person tasks; token never displayed. |
@@ -43,7 +43,7 @@ establish real host, authentication, recovery or model readiness.
 | Keep-alive | `keepalive-edit-form` | Four modes; uncertainty/cost consequences; auth and pending edits preserved. |
 | Deployment | `assistant-edition-form`, `deployment-edit-form`, `scheduling-edit-form`, `workers-edit-form` | Separate tools, images/availability, scheduling and worker tasks; actual saved selections; each save owns only its fields; save distinct from apply. |
 | Installation and logs | Details and log controls | Read-only data; relevant filters; no placeholder parameters presented as real values. |
-| Key rotation | `key-rotation-form` | Named credential; affected connections explained; explicit destructive operation. |
+| Key rotation | Replace key on a saved connection | Named credential; affected connections explained; explicit destructive operation. |
 | Private tasks | `custody-secret-form`, `custody-task-form`, review | Inventory first; one editor at a time; drafts preserved, secret values cleared; native grant review retained. |
 
 ## Acceptance checks
@@ -112,9 +112,7 @@ Implemented resolution:
 - Keep-alive shows its actual mode, one consequence and only relevant connection
   fields. Off hides connection fields without erasing saved values. Pending state
   and discard appear only when applicable.
-- Backup scheduling uses exact seconds/minutes/hours/days. Coverage/exclusions
-  and expert parameters have focused navigate-and-return pages within the same
-  native save boundary. Dirty drafts retain the baseline digest they were edited
+- Backup scheduling uses exact seconds/minutes/hours/days. Coverage, exclusions and recovery options are visible in the same editor and committed together. Dirty drafts retain the baseline digest they were edited
   against, so refreshed state cannot silently bypass native conflict detection.
 - Transfer entry points explain the user's goal and actual coverage. Library
   Import also offers selected-content transfer through creation of a fresh

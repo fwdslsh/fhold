@@ -302,8 +302,10 @@ undo settings already applied or recreate containers again.
 No terminal is required for the guided Admin flow. CLI enable requires a
 terminal for prompt answers; `--trust` explicitly confirms fhold's trust
 warning but does not accept any vendor prompt.
-After setup or restart, use Admin's **Open in Claude** for Claude or
-**Get pairing code** for Codex to refresh private connection details.
+After setup or restart, use **Claude Code** on Overview to open an active
+connection or sign in if the worker requests it. **Codex** shows a QR code to
+scan with a phone's camera, plus the short code for clients that support manual
+pairing. Admin generates the QR code locally and clears both when they expire.
 
 During initial CLI onboarding, optionally use:
 

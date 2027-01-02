@@ -73,6 +73,7 @@ export function renderProviderAvailability() {
 		state.providersLoaded &&
 		!state.providerInventoryUnavailable &&
 		!state.providerLoadError;
+	renderOverviewModel(ready, capability);
 	hide('provider-fields', !ready);
 	if (byId('provider-fields')) byId('provider-fields').disabled = !ready;
 	hide('provider-agent-access', ready);
@@ -96,7 +97,7 @@ export function renderProviderAvailability() {
 		!accessible
 			? 'AI settings unavailable'
 			: !state.providerLoadPromise &&
-				  (state.providerLoadError || state.providerInventoryUnavailable)
+					(state.providerLoadError || state.providerInventoryUnavailable)
 				? 'Could not load AI settings'
 				: 'Loading AI settings…'
 	);
@@ -120,6 +121,156 @@ export function renderProviderAvailability() {
 		byId('provider-access-title').className = accessible && !failed ? 'loading-status' : '';
 	if (byId('provider-access-message'))
 		byId('provider-access-message').className = accessible && failed ? 'error-note' : 'help-text';
+}
+
+function overviewModels() {
+	return state.providerSummaries
+		.filter((provider) => provider.connected && !provider.disabled)
+		.flatMap((provider) => (provider.models || []).map((model) => ({
+			provider: provider.id,
+			service: provider.name,
+			id: model.id,
+			name: model.name || model.id
+		})));
+}
+
+function renderOverviewModel(ready, capability) {
+	const current = ready ? state.providerCurrentModel : undefined;
+	const provider = providerById(current?.provider);
+	const hasModels = ready && state.providerSummaries.some(
+		(provider) => provider.connected && !provider.disabled && provider.models?.length
+	);
+	const canChoose = hasModels && instanceCapability('agent.selectModel').supported;
+	const picker = byId('overview-model-picker');
+	if (!picker) return;
+	picker.hidden = !current && !canChoose;
+	picker.disabled = !canChoose || state.operationInFlight;
+	if (picker.hidden || picker.disabled) byId('overview-model-options').hidePopover?.();
+	text('overview-model-name', current
+		? provider?.models?.find((model) => model.id === current.model)?.name || current.model
+		: 'Choose a model');
+	text('overview-model-provider', current ? provider?.name || current.provider : '');
+	hide('overview-model-provider', !current);
+	const failed = state.providerLoadError || state.providerInventoryUnavailable;
+	const status = !capability.supported
+		? 'Model settings unavailable.'
+		: state.providerLoadPromise
+			? 'Loading models…'
+			: !ready
+				? failed ? state.providerLoadError || state.providerConfigurationIssue || 'Could not load models.' : ''
+				: state.providerWriteUnconfirmed
+					? 'OpenCode has not confirmed the change.'
+					: !current && !canChoose ? 'No connected models.' : '';
+	text('overview-model-state', status);
+	hide('overview-model-state', !status);
+	const showLoad = capability.supported && !ready && !state.providerLoadPromise;
+	const showSettings = ready && !current && !hasModels;
+	hide('overview-model-actions', !showLoad && !showSettings);
+	hide('overview-model-load', !showLoad);
+	text('overview-model-load', failed ? 'Retry' : 'Load models');
+	hide('overview-model-settings', !showSettings);
+}
+
+function bindOverviewModelPicker() {
+	const picker = byId('overview-model-picker');
+	const popup = byId('overview-model-options');
+	const search = byId('overview-model-search');
+	const list = byId('overview-model-list');
+	let results = [];
+	let active = -1;
+	const activate = (index) => {
+		if (active >= 0) list.children[active]?.removeAttribute('data-active');
+		active = index;
+		const option = list.children[active];
+		if (option) {
+			option.dataset.active = '';
+			search.setAttribute('aria-activedescendant', option.id);
+			option.scrollIntoView({ block: 'nearest' });
+		} else search.removeAttribute('aria-activedescendant');
+	};
+	const renderMatches = () => {
+		const terms = search.value.trim().toLowerCase().split(/\s+/);
+		results = overviewModels().filter((model) => {
+			const label = `${model.name} ${model.id} ${model.service} ${model.provider}`.toLowerCase();
+			return terms.every((term) => label.includes(term));
+		});
+		const current = state.providerCurrentModel;
+		list.replaceChildren(...results.map((model, index) => {
+			const option = document.createElement('div');
+			option.id = `overview-model-option-${index}`;
+			option.setAttribute('role', 'option');
+			option.setAttribute('aria-selected', String(
+				model.provider === current?.provider && model.id === current.model
+			));
+			const name = document.createElement('span');
+			name.textContent = model.name;
+			const provider = document.createElement('small');
+			provider.textContent = model.service;
+			option.append(name, provider);
+			return option;
+		}));
+		activate(-1);
+		list.scrollTop = 0;
+		hide('overview-model-empty', results.length > 0);
+	};
+	const useModel = (index) => {
+		const model = results[index];
+		if (!model || picker.disabled || state.operationInFlight) return;
+		// Recheck the last reported inventory in case it changed while the picker was open.
+		const provider = providerById(model.provider);
+		if (!provider?.connected || provider.disabled || !provider.models?.some(({ id }) => id === model.id)) {
+			renderMatches();
+			return;
+		}
+		popup.hidePopover();
+		picker.focus();
+		const current = state.providerCurrentModel;
+		if (current?.provider !== model.provider || current.model !== model.id)
+			void applyDefaultModel(model.provider, model.id, false).finally(() => {
+				if (state.currentView === 'overview' && document.activeElement === document.body)
+					picker.focus();
+			});
+	};
+	popup.addEventListener('beforetoggle', ({ newState }) => {
+		const opening = newState === 'open';
+		search.setAttribute('aria-expanded', String(opening));
+		search.value = '';
+		if (opening) renderMatches();
+		else {
+			activate(-1);
+			results = [];
+			list.replaceChildren();
+		}
+	});
+	search.addEventListener('input', renderMatches);
+	search.addEventListener('keydown', (event) => {
+		if (event.isComposing) return;
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			popup.hidePopover();
+			picker.focus();
+		} else if (results.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+			event.preventDefault();
+			const next = event.key === 'ArrowDown' ? Math.min(active + 1, results.length - 1) :
+				active < 0 ? results.length - 1 : Math.max(active - 1, 0);
+			activate(next);
+		} else if (event.key === 'Enter') {
+			event.preventDefault();
+			if (active >= 0) useModel(active);
+		}
+	});
+	popup.addEventListener('focusout', (event) => {
+		if (event.relatedTarget && event.relatedTarget !== picker && !popup.contains(event.relatedTarget))
+			popup.hidePopover();
+	});
+	// Keep focus on the search input while the pointer selects an option.
+	list.addEventListener('mousedown', (event) => {
+		if (event.target.closest('[role="option"]')) event.preventDefault();
+	});
+	list.addEventListener('click', (event) => {
+		const option = event.target.closest('[role="option"]');
+		if (option) useModel([...list.children].indexOf(option));
+	});
 }
 
 function selectedModel() {
@@ -213,7 +364,8 @@ export function resetProviderState() {
 		'provider-endpoint-id',
 		'oauth-code',
 		'provider-search',
-		'provider-model-id'
+		'provider-model-id',
+		'overview-model-search'
 	]) {
 		if (byId(id)) byId(id).value = '';
 	}
@@ -245,11 +397,18 @@ function currentRequest(request, editor = false) {
 
 // Wrap provider actions locally: generic operation() treats readiness as a
 // global result, before this flow can check its instance/model ownership.
-async function providerOperation(progress, action, success, editor = true) {
+async function providerOperation(
+	progress,
+	action,
+	success,
+	editor = true,
+	statusTarget = byId(editor ? 'provider-form' : 'view-provider')
+) {
 	if (state.operationInFlight) return { ok: false };
 	const request = captureRequest();
-	const statusTarget = byId(editor ? 'provider-form' : 'view-provider');
-	const controls = all('#provider-editor input, #provider-editor select').map((control) => ({
+	const controls = all(
+		'#provider-editor input, #provider-editor select'
+	).map((control) => ({
 		control,
 		disabled: control.disabled
 	}));
@@ -347,17 +506,11 @@ function renderCurrentModel() {
 	text('provider-default-model', name || 'No model selected');
 	if (byId('provider-default-model')) byId('provider-default-model').title = current?.model || '';
 	text('change-provider-model', current ? 'Change model' : 'Choose model');
-	// Initial setup needs an explicit verification before finishing. For an
-	// already configured assistant, testing belongs to the model chooser.
-	hide(
-		'test-current-model',
-		!current ||
-			!(
-				state.awaitingSetupFinish ||
-				(state.currentSnapshot?.lifecycle?.state === 'known' &&
-					state.currentSnapshot.lifecycle.value === 'setup-incomplete')
-			)
+	const canTestCurrent = Boolean(
+		current && !provider?.disabled && instanceCapability('agent.readiness').supported
 	);
+	hide('test-current-model', !canTestCurrent);
+	hide('provider-current-test-cost', !canTestCurrent);
 	if (state.providerConfigurationIssue)
 		setStatus(
 			'provider-default-status',
@@ -395,7 +548,7 @@ function renderCurrentModel() {
 	else hide('provider-default-status', true);
 	if (byId('test-current-model'))
 		byId('test-current-model').disabled =
-			!current || provider?.disabled || state.operationInFlight || Boolean(state.activeOAuth);
+			!canTestCurrent || state.operationInFlight || Boolean(state.activeOAuth);
 	if (byId('change-provider-model'))
 		byId('change-provider-model').disabled = state.operationInFlight || Boolean(state.activeOAuth);
 	hide(
@@ -474,6 +627,28 @@ function renderEditorActions() {
 function updateModelControls() {
 	const editor = state.providerEditor;
 	const model = selectedModel();
+	const current = state.providerCurrentModel;
+	const candidate = (editor?.discoveredModels || providerById(editor?.provider)?.models)?.find(
+		(entry) => entry.id === model
+	);
+	const currentProvider = providerById(current?.provider);
+	const currentName = currentProvider?.models?.find((entry) => entry.id === current?.model)?.name;
+	hide(
+		'provider-candidate',
+		!!current && model === current.model && editor?.provider === current.provider
+	);
+	text(
+		'provider-compare-current',
+		current
+			? `${currentName || current.model} · ${currentProvider?.name || current.provider}`
+			: 'No model selected'
+	);
+	text(
+		'provider-compare-selected',
+		model
+			? `${candidate?.name || model} · ${providerById(editor?.provider)?.name || field('provider-endpoint-name') || editor?.provider || 'Provider not selected'}`
+			: 'Choose a model'
+	);
 	const disabled = state.operationInFlight || Boolean(state.activeOAuth);
 	if (byId('test-provider'))
 		byId('test-provider').disabled =
@@ -485,7 +660,9 @@ function updateModelControls() {
 	byId('save-provider-details').disabled = disabled || editor?.saved;
 	text(
 		'save-provider-details',
-		providerById(editor?.provider)?.disabled ? 'Save & re-enable provider connection' : 'Save changes'
+		providerById(editor?.provider)?.disabled
+			? 'Save & re-enable provider connection'
+			: 'Save changes'
 	);
 	if (byId('save-provider-endpoint')) byId('save-provider-endpoint').disabled = disabled || !model;
 	text(
@@ -915,6 +1092,7 @@ export function openProviderEditor(kind = 'add', id = '', options = {}) {
 		kind,
 		navigationOrigin: origin,
 		returnTarget:
+			options.returnTarget ||
 			returnTarget ||
 			(kind === 'edit'
 				? { provider: id }
@@ -1081,6 +1259,48 @@ export async function verifyProvider(
 	return state.lastReadiness?.ok === true;
 }
 
+async function applyDefaultModel(provider, model, editor) {
+	const request = captureRequest();
+	const statusTarget = editor ? byId('provider-form') : byId('overview-model');
+	const outcome = await providerOperation(
+		'Changing your agent’s default model',
+		() => state.api.operation('agent.selectModel', { provider, model }),
+		undefined,
+		editor,
+		statusTarget
+	);
+	if (!outcome.ok) return;
+	renderProviders(outcome.value);
+	if (
+		state.providerInventoryUnavailable ||
+		state.providerWriteUnconfirmed ||
+		state.providerCurrentModel?.provider !== provider ||
+		state.providerCurrentModel?.model !== model ||
+		state.providerConfigurationIssue ||
+		providerById(provider)?.disabled
+	) {
+		clearTest();
+		text(
+			'provider-editor-message',
+			'Your agent did not confirm this model as its default. Review its current settings and try again.'
+		);
+		notice('Your agent did not confirm the selected default model.', 'error', {
+			persist: true,
+			statusTarget
+		});
+		renderProviderSelection();
+		return;
+	}
+	notice(
+		'Default model changed for new conversations.',
+		'success',
+		{ statusTarget: editor ? byId(state.currentView === 'provider' ? 'view-provider' : 'model-settings') : statusTarget }
+	);
+	text('provider-editor-message', 'This is now your default model for new conversations.');
+	await refresh();
+	if (editor && currentRequest(request, true)) closeProviderEditor({ preserveTest: true });
+}
+
 async function saveKey() {
 	const provider = selectedId();
 	const key = field('provider-key');
@@ -1201,7 +1421,7 @@ async function saveEndpoint({ detailsOnly = false } = {}) {
 				'provider-editor-message',
 				detailsOnly
 					? 'Provider connection saved. Your default model is unchanged.'
-					: 'Provider connection saved. Choose Use model to set the default, or optionally test a response.'
+					: 'Provider connection saved. Test the model or set it as the default.'
 			);
 			updateModelControls();
 			return settings;
@@ -1285,8 +1505,15 @@ export function bindProvidersEvents() {
 		}
 	});
 	const on = (id, event, handler) => byId(id)?.addEventListener(event, handler);
+	bindOverviewModelPicker();
 	on('load-providers', 'click', () => void loadProviders(true, true));
 	on('provider-retry-load', 'click', () => void loadProviders(true, true));
+	on('overview-model-load', 'click', () => void loadProviders(false, true));
+	on('model-settings', 'detail-open', (event) => {
+		if (event.detail?.resetChildren !== false)
+			document.dispatchEvent(new CustomEvent('provider-route', { detail: null }));
+		void loadProviders(false);
+	});
 	on('add-provider-service', 'click', () => openProviderEditor('add'));
 	on('change-provider-model', 'click', () =>
 		openProviderEditor('change', state.providerCurrentModel?.provider || '')
@@ -1433,7 +1660,13 @@ export function bindProvidersEvents() {
 	on('save-provider-details', 'click', () => void saveEndpoint({ detailsOnly: true }));
 	on('test-current-model', 'click', () => {
 		const current = state.providerCurrentModel;
-		if (!current || state.operationInFlight || state.activeOAuth) return;
+		if (
+			!current ||
+			byId('test-current-model').disabled ||
+			state.operationInFlight ||
+			state.activeOAuth
+		)
+			return;
 		void verifyProvider(
 			'Testing current model response',
 			() => state.api.operation('agent.readiness', current),
@@ -1443,41 +1676,9 @@ export function bindProvidersEvents() {
 			}
 		);
 	});
-	on('use-provider-model', 'click', async () => {
-		const provider = selectedId();
-		const model = selectedModel();
+	on('use-provider-model', 'click', () => {
 		if (byId('use-provider-model').disabled) return;
-		const request = captureRequest();
-		const outcome = await providerOperation('Changing your agent’s default model', () =>
-			state.api.operation('agent.selectModel', { provider, model })
-		);
-		if (!outcome.ok) return;
-		renderProviders(outcome.value);
-		if (
-			state.providerInventoryUnavailable ||
-			state.providerWriteUnconfirmed ||
-			state.providerCurrentModel?.provider !== provider ||
-			state.providerCurrentModel?.model !== model ||
-			state.providerConfigurationIssue ||
-			providerById(provider)?.disabled
-		) {
-			clearTest();
-			text(
-				'provider-editor-message',
-				'Your agent did not confirm this model as its default. Review its current settings and try again.'
-			);
-			notice('Your agent did not confirm the selected default model.', 'error', { persist: true });
-			renderProviderSelection();
-			return;
-		}
-		notice(
-			'Default model changed. Existing conversations may keep their selected model.',
-			'success'
-		);
-		text('provider-editor-message', 'This is now your default model for new conversations.');
-		await refresh();
-		if (!currentRequest(request, true)) return;
-		closeProviderEditor({ preserveTest: true });
+		return applyDefaultModel(selectedId(), selectedModel(), true);
 	});
 	on('finish-provider-setup', 'click', () => {
 		const current = state.providerCurrentModel;
@@ -1507,10 +1708,8 @@ export function bindProvidersEvents() {
 			inputs[control.dataset.oauthKey] = control.value;
 		}
 		clearTest();
-		const outcome = await providerOperation(
-			'Opening provider sign-in',
-			() => state.api.operation('agent.oauthStart', { provider, method: method.index, inputs }),
-			'Sign-in opened. Finish it here before choosing a model.'
+		const outcome = await providerOperation('Opening provider sign-in', () =>
+			state.api.operation('agent.oauthStart', { provider, method: method.index, inputs })
 		);
 		if (!outcome.ok) return;
 		const result = outcome.value;

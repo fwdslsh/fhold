@@ -187,8 +187,10 @@ export async function runRecoveryOperation(
 	return withStackLock(state.dataDir, async () => {
 		const read = readStackConfig(homeDir);
 		if (!read.ok) throw new Error(read.error);
-		if (!packaging && !read.config.recovery.enabled)
+		if (!packaging && !read.config.recovery.enabled) {
+			if (action === 'inspect') return JSON.stringify({ state: 'disabled', healthy: false });
 			throw new Error('Enable and save recovery settings first.');
+		}
 		await assertProjectOwnership(read.config.deployment.projectName, state.stackDir);
 		const options = buildComposeOptions(state);
 		if (!packaging && action !== 'inspect') {

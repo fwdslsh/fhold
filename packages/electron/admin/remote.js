@@ -16,6 +16,87 @@ let recallOnly = false;
 let recallReview;
 let reviewRequest = 0;
 let progressRequest = 0;
+let connection;
+let pairingExpiry;
+
+function clearConnection() {
+	clearTimeout(pairingExpiry);
+	connection = undefined;
+	byId('remote-pairing-code').textContent = '';
+	byId('remote-pairing').hidden = true;
+	byId('remote-pairing-manual').hidden = true;
+	byId('remote-pairing-scan').hidden = true;
+	const canvas = byId('remote-pairing-qr');
+	canvas.width = 1;
+	canvas.height = 1;
+	byId('remote-copy-code').textContent = 'Copy code';
+	byId('remote-open-claude').hidden = true;
+	byId('remote-sign-in').hidden = true;
+}
+
+function drawPairingQr(rows) {
+	const canvas = byId('remote-pairing-qr');
+	const context = canvas.getContext('2d');
+	if (!context) return false;
+	// Four light modules around the symbol keep it readable on dark themes.
+	const margin = 4;
+	const cell = Math.floor(252 / (rows.length + 2 * margin));
+	canvas.width = canvas.height = cell * (rows.length + 2 * margin);
+	context.fillStyle = '#fff';
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	context.fillStyle = '#000';
+	rows.forEach((row, y) => {
+		for (let x = 0; x < row.length; x++)
+			if (row[x] === '1') context.fillRect((x + margin) * cell, (y + margin) * cell, cell, cell);
+	});
+	return true;
+}
+
+function showConnection(result) {
+	clearConnection();
+	connection = result;
+	byId('remote-guidance').hidden = true;
+	const stage = byId('remote-stage');
+	const retry = byId('remote-begin');
+	if (result.kind === 'codex-code') {
+		const remaining = result.expiresAt * 1000 - Date.now();
+		if (remaining <= 0) {
+			showConnection({ kind: 'unavailable' });
+			stage.textContent = 'This code expired.';
+			return;
+		}
+		const scan = result.qr && drawPairingQr(result.qr);
+		stage.textContent = scan || result.code ? '' : 'Could not display the pairing code.';
+		byId('remote-pairing-scan').hidden = !scan;
+		byId('remote-pairing-code').textContent = result.code || '';
+		byId('remote-pairing-manual').hidden = !result.code;
+		byId('remote-pairing').hidden = !scan && !result.code;
+		pairingExpiry = setTimeout(() => {
+			showConnection({ kind: 'unavailable' });
+			stage.textContent = 'This code expired.';
+		}, Math.min(remaining, 2_147_483_647));
+	} else if (result.kind === 'claude-link') {
+		stage.textContent = 'Claude Code is ready to connect.';
+		byId('remote-open-claude').hidden = false;
+	} else if (result.kind === 'sign-in-needed' || result.kind === 'approval-needed') {
+		const signIn = result.kind === 'sign-in-needed';
+		stage.textContent = signIn
+			? tool === 'claude' ? 'Sign in to Claude Code to connect.' : 'Sign in to Codex to pair a device.'
+			: 'Claude Code needs your approval for remote access.';
+		byId('remote-sign-in').textContent = signIn ? 'Sign in' : 'Review setup';
+		byId('remote-sign-in').hidden = false;
+	} else {
+		stage.textContent = tool === 'claude'
+			? 'Claude Code is not ready for remote access yet.'
+			: 'Codex could not issue a pairing code. Check that the Codex worker is running and signed in.';
+		retry.textContent = tool === 'claude' ? 'Check again' : 'Get a new code';
+		retry.hidden = !connectionOnly;
+		if (!connectionOnly) {
+			byId('remote-sign-in').textContent = 'Connect';
+			byId('remote-sign-in').hidden = false;
+		}
+	}
+}
 
 function renderSandboxHelp() {
 	byId('remote-sandbox-help').textContent =
@@ -38,6 +119,7 @@ function renderRecallStatus(review, error) {
 		recallStatusLabel(review),
 		review?.status === 'ready' ? 'success' : 'neutral'
 	);
+	byId('codex-recall-status').hidden = !review;
 	byId('codex-recall-guidance').textContent =
 		error ??
 		(review?.status === 'approval-needed'
@@ -56,6 +138,11 @@ export function renderRemoteStatus(snapshot) {
 	const available = remote?.support === 'supported' && remote.availability?.state === 'ready';
 	for (const name of ['claude', 'codex']) {
 		const enabled = snapshot.docker?.config?.assistant?.[`${name}Remote`];
+		for (const button of all(`[data-remote-shortcut="${name}"]`)) {
+			const label = button.querySelector('[data-remote-shortcut-label]');
+			if (label)
+				label.textContent = enabled ? (name === 'claude' ? 'Connect' : 'Pair device') : 'Set up';
+		}
 		setBadge(
 			byId(`${name}-remote-status`),
 			!available
@@ -67,11 +154,13 @@ export function renderRemoteStatus(snapshot) {
 						: 'Not reported',
 			'neutral'
 		);
-		// The step that applies now is the primary one: set up first, then connect.
-		for (const button of all(`[data-remote-enable="${name}"]`))
+		for (const button of all(`[data-remote-enable="${name}"]`)) {
 			button.className = enabled === true ? 'secondary' : 'primary';
+			button.textContent = enabled === true ? 'Sign in again' : 'Sign in & set up';
+		}
 		for (const button of all(`[data-remote-connect="${name}"]`)) {
 			button.className = enabled === true ? 'primary' : 'secondary';
+			button.hidden = enabled === false;
 			button.disabled = state.operationInFlight || !available;
 		}
 		for (const button of all(`[data-remote-disable="${name}"]`)) {
@@ -79,6 +168,16 @@ export function renderRemoteStatus(snapshot) {
 			button.disabled = state.operationInFlight || !available;
 		}
 	}
+}
+
+export function openRemoteShortcut(tool) {
+	if (state.operationInFlight || byId('remote-dialog').open || !['claude', 'codex'].includes(tool))
+		return;
+	const snapshot = state.currentSnapshot;
+	const capability = snapshot?.operations?.['agent.remote'];
+	if (capability?.support !== 'supported' || capability.availability?.state !== 'ready') return;
+	const configured = snapshot.docker?.config?.assistant?.[`${tool}Remote`] === true;
+	document.querySelector(`[data-remote-${configured ? 'connect' : 'enable'}="${tool}"]`)?.click();
 }
 
 async function loadRecall() {
@@ -192,9 +291,12 @@ function showProgress(progress) {
 		for (const id of ['remote-trust-field', 'remote-recall-field', 'remote-advanced'])
 			byId(id).hidden = true;
 	}
-	byId('remote-output').value = progress.output;
-	if (answering || progress.enabled || progress.error || progress.stage === 'connection')
-		byId('remote-output-details').open = true;
+	const showNativePrompt = !connectionOnly && !progress.connection && Boolean(progress.output.trim()) &&
+		(answering || progress.stage === 'sign-in' || Boolean(progress.error));
+	byId('remote-output').textContent = showNativePrompt ? progress.output : '';
+	byId('remote-output').hidden = !showNativePrompt;
+	byId('remote-prompts').hidden = !showNativePrompt && !answering;
+	if (progress.connection) showConnection(progress.connection);
 	byId('remote-output').scrollTop = byId('remote-output').scrollHeight;
 	byId('remote-send').disabled = !answering;
 	byId('remote-send').hidden = !answering;
@@ -215,6 +317,34 @@ function showProgress(progress) {
 
 export function bindRemoteEvents() {
 	byId('remote-sandbox').addEventListener('change', renderSandboxHelp);
+	byId('remote-copy-code').addEventListener('click', async () => {
+		if (connection?.kind !== 'codex-code' || !connection.code || connection.expiresAt <= Date.now() / 1000) return;
+		try {
+			await state.api.copyText(connection.code);
+			if (connection?.kind === 'codex-code') byId('remote-copy-code').textContent = 'Copied';
+		} catch {
+			byId('remote-stage').textContent = 'Could not copy the code. You can select it to copy manually.';
+		}
+	});
+	byId('remote-open-claude').addEventListener('click', async () => {
+		if (connection?.kind !== 'claude-link') return;
+		try {
+			await state.api.openExternal(connection.url);
+		} catch {
+			byId('remote-stage').textContent = 'Could not open Claude. Try opening it again.';
+		}
+	});
+	byId('remote-sign-in').addEventListener('click', () => {
+		if (starting || running) return;
+		const action = connection?.kind === 'unavailable' ? 'connect' : 'enable';
+		clearConnection();
+		byId('remote-dialog').close();
+		document.querySelector(`[data-remote-${action}="${tool}"]`)?.click();
+	});
+	byId('app-shell').addEventListener('click', (event) => {
+		const button = event.target.closest('[data-remote-shortcut]');
+		if (button && !button.disabled) openRemoteShortcut(button.dataset.remoteShortcut);
+	});
 	for (const button of all(
 		'[data-remote-enable], [data-remote-connect], [data-codex-recall-review]'
 	))
@@ -227,8 +357,8 @@ export function bindRemoteEvents() {
 				? 'Automatic knowledge recall for Codex'
 				: connectionOnly
 					? tool === 'claude'
-						? 'Open Claude remote access (experimental)'
-						: 'Get Codex pairing code (experimental)'
+						? 'Connect Claude Code'
+						: 'Pair a Codex device'
 					: tool === 'claude'
 						? 'Set up Claude remote access (experimental)'
 						: 'Enable Codex remote (experimental)';
@@ -242,7 +372,6 @@ export function bindRemoteEvents() {
 			byId('remote-begin').hidden = false;
 			byId('remote-begin').disabled = false;
 			byId('remote-advanced').hidden = connectionOnly || recallOnly || tool !== 'codex';
-			byId('remote-advanced').open = false;
 			byId('remote-sandbox-field').hidden = connectionOnly || recallOnly || tool !== 'codex';
 			byId('remote-recall-field').hidden = connectionOnly || tool !== 'codex';
 			byId('remote-recall-heading').hidden = recallOnly;
@@ -256,9 +385,10 @@ export function bindRemoteEvents() {
 				: connectionOnly
 					? 'Get fresh private connection details from the running agent.'
 					: 'Ready to begin. Startup settings stay unchanged until native setup succeeds.';
-			byId('remote-output').value = '';
+			clearConnection();
+			byId('remote-output').textContent = '';
+			byId('remote-output').hidden = true;
 			byId('remote-prompts').hidden = true;
-			byId('remote-output-details').open = false;
 			byId('remote-answer-field').hidden = true;
 			byId('remote-send').hidden = true;
 			byId('remote-guidance').textContent = recallOnly
@@ -266,7 +396,7 @@ export function bindRemoteEvents() {
 				: connectionOnly
 					? 'Use these details in a supported client. Do not share pairing codes or links.'
 					: 'Sign in through your browser, then approve any account or workspace prompts yourself.';
-			byId('remote-guidance').hidden = false;
+			byId('remote-guidance').hidden = connectionOnly;
 			for (const item of all('[data-remote-step]'))
 				item.setAttribute(
 					'aria-current',
@@ -275,8 +405,12 @@ export function bindRemoteEvents() {
 			byId('remote-steps').hidden = connectionOnly || recallOnly;
 			byId('remote-answer').value = '';
 			byId('remote-send').disabled = true;
-			byId('remote-cancel').textContent = 'Cancel';
+			byId('remote-cancel').textContent = connectionOnly ? 'Close' : 'Cancel';
 			byId('remote-dialog').showModal();
+			if (connectionOnly) {
+				byId('remote-form').requestSubmit();
+				byId('remote-begin').hidden = true;
+			}
 			if (!connectionOnly && tool === 'codex') void loadRecall();
 		});
 	byId('remote-form').addEventListener('submit', async (event) => {
@@ -293,11 +427,14 @@ export function bindRemoteEvents() {
 		)
 			return;
 		starting = true;
+		clearConnection();
 		const recallRequested = byId('remote-recall').checked;
 		byId('remote-recall').disabled = true;
 		setBusy(true);
-		byId('remote-prompts').hidden = recallOnly;
-		byId('remote-stage').textContent = 'Preparing Assistant…';
+		byId('remote-prompts').hidden = true;
+		byId('remote-stage').textContent = connectionOnly
+			? tool === 'claude' ? 'Checking Claude Code…' : 'Getting a pairing code…'
+			: 'Preparing Assistant…';
 		try {
 			if (!connectionOnly && !recallOnly && !(await state.api.confirmRestart('remote-setup'))) {
 				byId('remote-stage').textContent = 'Setup postponed. No containers were restarted.';
@@ -363,7 +500,8 @@ export function bindRemoteEvents() {
 			showProgress(progress);
 		} catch (error) {
 			setBusy(false);
-			byId('remote-stage').textContent = message(error);
+			if (connectionOnly) showConnection({ kind: 'unavailable' });
+			else byId('remote-stage').textContent = message(error);
 			byId('remote-cancel').disabled = false;
 			if (tool === 'codex' && !connectionOnly) {
 				byId('remote-recall').checked = false;
@@ -420,7 +558,8 @@ export function bindRemoteEvents() {
 		reviewRequest++;
 		recallReview = undefined;
 		byId('remote-answer').value = '';
-		byId('remote-output').value = '';
+		byId('remote-output').textContent = '';
+		clearConnection();
 		byId('remote-dialog').close();
 	};
 	byId('remote-cancel').addEventListener('click', cancel);

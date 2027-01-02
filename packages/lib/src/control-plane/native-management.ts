@@ -2,6 +2,7 @@ import type { NativeAgentAccess, NativeAgentService } from './native-agent.js';
 import { startNativePty, type NativePtyOptions, type NativePtySession } from './native-pty.js';
 import { editNativePreferenceJsonc, parseNativePreferenceDocument } from './provider-files.js';
 import { DISCOVER_MODELS, type NativeProviderSettingsPort } from './provider-settings.js';
+import { remoteWorkerStatus, readRemoteConnection } from './remote.js';
 
 const LINE_INPUT = `import { createInterface } from 'node:readline';
 const lines=createInterface({input:process.stdin});
@@ -215,13 +216,13 @@ export function createNativeManagement(
 			return session;
 		},
 		async remoteConnection(tool: 'claude' | 'codex') {
-			return run(
-				executeSource(
-					tool === 'codex' ? 'codex' : 'fhold-remote',
-					tool === 'codex' ? ['remote-control', 'pair', '--json'] : ['claude', 'logs']
-				),
-				{}
-			);
+			const status = await run(executeSource('fhold-remote', [tool, 'status']), {});
+			const blocked = remoteWorkerStatus(status);
+			if (blocked) return blocked;
+			return readRemoteConnection(tool, await run(executeSource(
+				tool === 'codex' ? 'codex' : 'fhold-remote',
+				tool === 'codex' ? ['remote-control', 'pair', '--json'] : ['claude', 'logs']
+			), {}));
 		},
 		async recoveryStatus() {
 			// status reads the already-sanitized runtime diagnostic; recovery storage

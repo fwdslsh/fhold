@@ -1,8 +1,10 @@
 import { applyAppPermissions, copyAccessKey, updateAppPermissions } from './access.js';
 import { saveConfigAndOfferRestart } from './configuration.js';
+import { openCodeChat } from './instance-presentation.js';
 import { render } from './snapshot.js';
-import { csv, isHealthy, isRunning, known } from './model.js';
+import { csv, known, serviceStatus } from './model.js';
 import { openDetail } from './navigation.js';
+import { openRemoteShortcut } from './remote.js';
 import { state } from './state.js';
 import {
 	all,
@@ -11,6 +13,7 @@ import {
 	operation,
 	setBadge,
 	setFormClean,
+	setIconButton,
 	setText,
 	showConnectionApp
 } from './ui.js';
@@ -30,9 +33,13 @@ export function renderPortalSecrets(snapshot) {
 			tokenEditor.dataset.target = target;
 		}
 		const editing = !ready || tokenEditor.dataset.editing === 'true';
+		tokenEditor.dataset.replacing = String(ready);
+		setText(`${portal}-setup-title`, ready ? 'Replace saved credentials' : 'Connect the bot');
 		tokenEditor.hidden = !editing;
 		byId(`${portal}-saved-token`).hidden = editing;
 		byId(`${portal}-configuration`).hidden = editing;
+		byId(`${portal}-user-access`).hidden =
+			editing || snapshot.operations?.['apps.portal.mapUser']?.support !== 'supported';
 		byId(`${portal}-connection`).querySelector('[data-cancel-portal-token]').hidden = !ready;
 	}
 }
@@ -44,81 +51,110 @@ function portalTokensReady(snapshot, portal) {
 	);
 }
 
-function appEntryStatus(id, description) {
+function appEntryStatus(id, description, action = '', setup = false) {
 	const entry = document.querySelector(`[data-detail-target="${id}"] > span`);
-	if (entry) entry.textContent = description;
+	if (!entry) return;
+	entry.textContent = description;
+	if (!action) return;
+	const button = entry.parentElement;
+	let cue = button.querySelector('.app-entry-action');
+	if (!cue) {
+		cue = document.createElement('span');
+		cue.className = 'app-entry-action';
+		button.append(cue);
+	}
+	cue.textContent = action;
+	button.dataset.appEntry = setup ? 'setup' : 'manage';
 }
 
-// A stopped or unhealthy app is a problem state on every page: the warning
-// tone, as on Services and Overview.
-const problemTone = (status) =>
-	status === 'Stopped' || status === 'Needs attention' ? 'warning' : 'neutral';
+function setEntryLaunch(id, label, available, launch) {
+	const entry = document.querySelector(`[data-detail-target="${id}"]`);
+	if (!entry) return;
+	let settings = entry.parentElement.querySelector(`[data-app-settings="${id}"]`);
+	if (!settings && !available) return;
+	if (!settings) {
+		const row = document.createElement('div');
+		row.className = 'app-launch-entry';
+		entry.before(row);
+		settings = document.createElement('button');
+		settings.type = 'button';
+		settings.dataset.appSettings = id;
+		setIconButton(settings, 'settings', `${label} settings`);
+		settings.addEventListener('click', () => openDetail(id));
+		entry.addEventListener(
+			'click',
+			(event) => {
+				if (settings.hidden) return;
+				event.stopImmediatePropagation();
+				launch();
+			},
+			{ capture: true }
+		);
+		row.append(entry, settings);
+	}
+	settings.hidden = !available;
+}
+
+function launchOpenCode() {
+	if (state.operationInFlight || !openCodeChat(state.currentSnapshot).available) return;
+	return operation('Opening OpenCode', () => state.api.openOpenCode(), 'OpenCode opened.');
+}
 
 export function renderConnectionStatus(snapshot) {
-	renderOverviewChatLink(snapshot);
+	renderOpenCodeActions(snapshot);
 	const services = known(snapshot.services);
 	const config = snapshot.docker?.config;
+	byId('mcp-availability-page').hidden = snapshot.operations?.['docker.saveConfig']?.support !== 'supported';
 	const connections = known(snapshot.apps?.connections);
 	const connectionError = connections?.error || snapshot.apps?.connections?.reason;
 	const assistant = services?.find((service) => service.name === 'assistant');
-	const openCodeStatus = connectionError
-		? 'App connections unavailable'
-		: !services
-			? 'Status unavailable'
-			: isHealthy(assistant)
-				? 'Running'
-				: isRunning(assistant)
-					? 'Needs attention'
-					: assistant
-						? 'Stopped'
-						: 'Runtime not reported';
-	setBadge(
-		byId('opencode-connection-status'),
+	const [openCodeStatus, openCodeTone] = connectionError
+		? ['App connections unavailable', 'neutral']
+		: assistant
+			? serviceStatus(assistant, { summary: true })
+			: [services ? 'Runtime not reported' : 'Status unavailable', 'neutral'];
+	setBadge(byId('opencode-connection-status'), openCodeStatus, openCodeTone);
+	const openCodeAvailable = openCodeChat(snapshot).available;
+	appEntryStatus(
+		'opencode-connection',
 		openCodeStatus,
-		!connectionError && isHealthy(assistant) ? 'success' : problemTone(openCodeStatus)
+		openCodeAvailable ? 'Open browser' : 'View connection'
 	);
-	appEntryStatus('opencode-connection', openCodeStatus);
+	setEntryLaunch('opencode-connection', 'OpenCode', openCodeAvailable, launchOpenCode);
 	const mcpStatus = config
 		? config.gateway.enabled
 			? 'Access enabled'
 			: 'Access disabled'
 		: 'Configuration unavailable';
 	setBadge(byId('mcp-connection-status'), mcpStatus, 'neutral');
-	appEntryStatus('mcp-connection', mcpStatus);
+	appEntryStatus('mcp-connection', mcpStatus, 'Connect an app', true);
 	for (const portal of ['discord', 'slack']) {
 		const settings = config?.portals?.[portal];
 		const service = services?.find((entry) => entry.name === portal);
-		const healthy = isHealthy(service);
-		const status = !services
+		const unobserved = !services
 			? 'Status unavailable'
-			: healthy
-				? 'Running'
-				: isRunning(service)
-					? 'Needs attention'
-					: service
-						? 'Stopped'
-						: settings?.enabled
-							? 'Enabled · runtime not reported'
-							: settings
-								? portalTokensReady(snapshot, portal)
-									? 'Disabled'
-									: 'Not configured'
-								: 'Configuration unavailable';
-		setBadge(
-			byId(`${portal}-connection-status`),
-			status,
-			healthy ? 'success' : problemTone(status)
-		);
-		appEntryStatus(`${portal}-connection`, status);
-		const users = known(snapshot.apps?.config)?.portalMappings?.[portal]?.users;
+			: settings?.enabled
+				? 'Enabled · runtime not reported'
+				: settings
+					? portalTokensReady(snapshot, portal)
+						? 'Disabled'
+						: 'Not configured'
+					: 'Configuration unavailable';
+		const [status, tone] = service
+			? serviceStatus(service, { summary: true })
+			: [unobserved, 'neutral'];
+		setBadge(byId(`${portal}-connection-status`), status, tone);
+		const tokenOperation = snapshot.operations?.['apps.portal.saveToken'];
+		const canSetUp =
+			tokenOperation?.support === 'supported' && tokenOperation.availability?.state === 'ready';
+		const ready = portalTokensReady(snapshot, portal);
 		appEntryStatus(
-			`${portal}-user-access`,
-			users
-				? Object.keys(users).length
-					? `${Object.keys(users).length} individual permission override${Object.keys(users).length === 1 ? '' : 's'}`
-					: 'Everyone uses the bot’s default permissions'
-				: 'Permissions not reported'
+			`${portal}-connection`,
+			status,
+			ready ? 'Manage bot' : canSetUp ? 'Set up bot' : 'View status',
+			!ready && canSetUp
 		);
+
 	}
 	const remote = snapshot.operations?.['agent.remote'];
 	const remoteAvailable = remote?.support === 'supported' && remote.availability?.state === 'ready';
@@ -143,19 +179,44 @@ export function renderConnectionStatus(snapshot) {
 					? 'MCP access enabled'
 					: 'MCP access disabled'
 				: 'MCP status unavailable'
-			: 'Desktop setup unavailable'
+			: 'Desktop setup unavailable',
+		desktop ? 'Connect desktop app' : 'View status',
+		desktop
 	);
-	appEntryStatus('claude-remote-page', remoteStatus('claude'));
-	appEntryStatus('codex-connection', remoteStatus('codex'));
+	for (const [id, tool] of [
+		['claude-remote-page', 'claude'],
+		['codex-connection', 'codex']
+	]) {
+		const configured = config?.assistant?.[`${tool}Remote`] === true;
+		appEntryStatus(
+			id,
+			remoteStatus(tool),
+			remoteAvailable
+				? configured
+					? tool === 'claude'
+						? 'Connect'
+						: 'Pair device'
+					: 'Set up'
+				: 'View status',
+			remoteAvailable && !configured
+		);
+		setEntryLaunch(id, tool === 'claude' ? 'Claude Code' : 'Codex', remoteAvailable, () =>
+			openRemoteShortcut(tool)
+		);
+	}
 	if (config?.assistant && snapshot.operations?.['apps.fhone.choosePort']?.support === 'supported')
-		appEntryStatus('fhone-connection', config.assistant.fhonePort ? 'Voice gateway enabled' : 'Voice gateway off');
+		appEntryStatus(
+			'fhone-connection',
+			config.assistant.fhonePort ? 'Voice gateway enabled' : 'Voice gateway off',
+			config.assistant.fhonePort ? 'Manage pairing' : 'Set up voice calls',
+			!config.assistant.fhonePort
+		);
 	const credentials = known(snapshot.apps?.config)?.credentials;
 	const count = credentials && Object.keys(credentials).length;
 	appEntryStatus(
 		'advanced-access',
-		credentials
-			? `${count} saved app connection${count === 1 ? '' : 's'}`
-			: 'App connections not reported'
+		credentials ? `${count} connection${count === 1 ? '' : 's'}` : 'App connections not reported',
+		'Manage'
 	);
 }
 
@@ -164,27 +225,16 @@ export function updateGuardianGuide() {
 	const config = state.currentSnapshot.docker?.config;
 	if (!config) {
 		setText('claude-guardian-help', 'This app configuration is not managed through this host.');
-		setText('mcp-guardian-help', 'This app configuration is not managed through this host.');
-		byId('mcp-guardian-help').hidden = false;
+
 		return;
 	}
 	const saved = config.gateway.enabled;
 	const pending = known(state.currentSnapshot.pendingChanges)?.pending;
-	const selected = byId('gateway').checked;
-	const guide =
-		selected !== saved
-			? 'Unsaved change. Save MCP settings to apply.'
-			: saved
-				? pending
-					? 'MCP access is enabled in settings. Saved changes apply at the next restart.'
-					: 'MCP access is enabled in settings. Your assistant must be running to connect.'
-				: 'MCP access is disabled.';
+	const guide = saved
+		? pending ? 'Saved changes apply at the next restart.' : ''
+		: 'Enable MCP access to connect Claude Desktop.';
 	setText('claude-guardian-help', guide);
 	byId('claude-service-setup').hidden = saved && !pending;
-	setText('mcp-service-guide', guide);
-	byId('mcp-service-setup').hidden = saved && !pending;
-	setText('mcp-guardian-help', selected !== saved ? guide : '');
-	byId('mcp-guardian-help').hidden = !byId('mcp-guardian-help').textContent;
 	for (const button of all('[data-enable-gateway]')) button.hidden = saved;
 }
 
@@ -197,21 +247,18 @@ export function updatePortalTokenFields() {
 	const snapshot = state.currentSnapshot;
 	for (const portal of ['discord', 'slack']) {
 		const botConfigured = snapshot && secretConfigured(snapshot, portal, `${portal}_bot_token`);
+		const appConfigured =
+			portal === 'slack' && snapshot && secretConfigured(snapshot, portal, 'slack_app_token');
 		const title = portal === 'discord' ? 'Discord' : 'Slack';
-		setText(
-			`${portal}-bot-token-label`,
-			`${title} bot token${botConfigured ? ' (saved; leave blank to keep)' : ''}`
-		);
+		setText(`${portal}-bot-token-label`, `${title} bot token${botConfigured ? ' (saved)' : ''}`);
 		if (portal === 'slack') {
-			const appConfigured = snapshot && secretConfigured(snapshot, portal, 'slack_app_token');
-			setText(
-				'slack-app-token-label',
-				`Slack app token${appConfigured ? ' (saved; leave blank to keep)' : ''}`
-			);
+			setText('slack-app-token-label', `Slack app token${appConfigured ? ' (saved)' : ''}`);
 		}
 		setText(
 			`${portal}-token-help`,
-			'Tokens are stored privately and never shown again. Blank fields keep saved tokens.'
+			botConfigured || appConfigured
+				? 'Leave a saved token blank to keep it.'
+				: 'Admin stores the token privately and never displays it again.'
 		);
 	}
 }
@@ -230,29 +277,21 @@ export function renderConnectionLinks(snapshot) {
 	const opencode = details.opencode;
 	const mcp = details.mcp;
 	const claude = details.claude;
-	const directLink = byId('direct-url');
-	directLink.textContent = 'Open OpenCode';
-	directLink.setAttribute('href', opencode?.url || 'about:blank');
-	directLink.hidden = !opencode?.url;
-	setText(
-		'opencode-connection-help',
+	renderOpenCodeActions(snapshot);
+	const openCodeHelp = byId('opencode-connection-help');
+	openCodeHelp.textContent =
 		details.error ||
-			opencode?.note ||
-			snapshot.apps?.connections?.reason ||
-			''
-	);
+		snapshot.apps?.connections?.reason ||
+		(!opencode?.url ? known(snapshot.deployment)?.guidance?.client || opencode?.note : '') ||
+		'';
+	openCodeHelp.hidden = !openCodeHelp.textContent;
 	setText('claude-url', claude?.url || 'Not connected');
 	setText('mcp-url', mcp?.url || 'Not connected');
 	setText('claude-extension-help', claude?.note || '');
 	const extensionLink = byId('claude-extension-download');
 	extensionLink.setAttribute('href', claude?.extension || 'about:blank');
 	extensionLink.hidden = !claude?.extension;
-	for (const id of [
-		'direct-url',
-		'claude-url',
-		'mcp-url',
-		'guardian-health-url-detail'
-	])
+	for (const id of ['claude-url', 'mcp-url', 'guardian-health-url-detail'])
 		for (const button of all(`[data-copy-field="${id}"]`))
 			button.disabled =
 				byId(id).hidden ||
@@ -270,22 +309,21 @@ export function renderConnectionDetails(snapshot) {
 
 // A saved URL survives stopping the runtime. Keep the Overview action tied
 // to observed state, including status-only refreshes, without probing the URL.
-function renderOverviewChatLink(snapshot) {
-	const url =
-		known(snapshot.apps?.connections)?.opencode?.url || known(snapshot.deployment)?.clientUrl || '';
-	const browser = snapshot.operations?.['agent.browserLink'];
-	const canOpen = browser?.support === 'supported' && browser.availability?.state === 'ready';
-	const assistant = known(snapshot.services)?.find((service) => service.name === 'assistant');
-	const stopped = ['exited', 'stopped'].includes(assistant?.state?.toLowerCase());
-	const link = byId('overview-opencode-link');
-	link.setAttribute('href', url || '#');
-	link.hidden = stopped || (!url && !canOpen);
+function renderOpenCodeActions(snapshot) {
+	const { url, available } = openCodeChat(snapshot);
+	for (const id of ['overview-opencode-link', 'direct-url']) {
+		const link = byId(id);
+		link.setAttribute('href', url || '#');
+		link.hidden = !available;
+	}
+	byId('opencode-endpoint').hidden = !url;
+	setText('opencode-server-address', url || '');
+	for (const button of all('[data-copy-field="direct-url"]'))
+		button.disabled = !url || state.operationInFlight;
 }
 
 export function renderNetworkDetails(snapshot) {
 	const links = known(snapshot.apps?.connections);
-	const deployment = known(snapshot.deployment);
-	const assistantUrl = links?.opencode?.url || deployment?.clientUrl || '';
 	let healthUrl = '';
 	if (links?.mcp?.url) {
 		try {
@@ -296,21 +334,12 @@ export function renderNetworkDetails(snapshot) {
 			healthUrl = url.toString();
 		} catch {}
 	}
-	const detail = byId('assistant-url-detail');
-	detail.textContent = assistantUrl;
-	detail.setAttribute('href', assistantUrl || 'about:blank');
-	detail.hidden = !assistantUrl;
-	renderOverviewChatLink(snapshot);
+	renderOpenCodeActions(snapshot);
 	setText('guardian-health-url-detail', healthUrl);
+	byId('mcp-health-endpoint').hidden = !healthUrl;
 	for (const button of all('[data-copy-field="guardian-health-url-detail"]'))
 		button.disabled = !healthUrl || state.operationInFlight;
-	setText(
-		'guardian-api-status',
-		links?.mcp?.url ? '' : 'Enable MCP access in Service settings to use these endpoints.'
-	);
-	byId('guardian-api-status').hidden = !byId('guardian-api-status').textContent;
 }
-
 
 export function bindConnectionsEvents() {
 	for (const portal of ['discord', 'slack'])
@@ -341,7 +370,7 @@ export function bindConnectionsEvents() {
 			});
 		});
 
-	for (const id of ['overview-opencode-link', 'direct-url', 'assistant-url-detail']) {
+	for (const id of ['overview-opencode-link', 'direct-url']) {
 		byId(id).addEventListener('click', async (event) => {
 			event.preventDefault();
 			if (state.operationInFlight) return;
@@ -357,13 +386,12 @@ export function bindConnectionsEvents() {
 			byId('gateway').checked = true;
 			state.dirtyForms.add('mcp-connections-form');
 			updateConditionalConnections();
-			const app = button.dataset.enableGateway === 'mcp' ? 'MCP' : 'Claude Desktop';
 			await saveConfigAndOfferRestart(
 				config,
 				'mcp-connections-form',
-				`Enabling ${app} access`,
-				`${app} access saved.`,
-				byId(`${button.dataset.enableGateway === 'mcp' ? 'mcp' : 'claude'}-connection-feedback`)
+				'Enabling MCP for Claude Desktop',
+				'MCP access saved.',
+				byId('claude-connection-feedback')
 			);
 		});
 	}

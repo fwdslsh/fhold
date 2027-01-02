@@ -28,6 +28,15 @@ class Control {
 	hidden = false;
 	textContent = '';
 	className = '';
+	classList = {
+		contains: (name: string) => this.className.split(/\s+/).includes(name),
+		toggle: (name: string, enabled: boolean) => {
+			const classes = new Set(this.className.split(/\s+/).filter(Boolean));
+			if (enabled) classes.add(name);
+			else classes.delete(name);
+			this.className = [...classes].join(' ');
+		}
+	};
 	open = false;
 	dataset: Record<string, string> = {};
 	children: Control[] = [];
@@ -217,6 +226,7 @@ beforeEach(() => {
 	imagePage.id = 'deployment-image-settings';
 	imagePage.append(new Control());
 	controls.set(imagePage.id, imagePage);
+	control('setup-start-step').append(new Control());
 	shortcuts = [...html.matchAll(/data-provider-shortcut="([^"]+)"/g)].map((match) => {
 		const button = new Control();
 		button.tagName = 'BUTTON';
@@ -261,6 +271,7 @@ beforeEach(() => {
 	globalThis.HTMLInputElement = Control as unknown as typeof HTMLInputElement;
 	globalThis.window = { confirm: () => false } as unknown as Window & typeof globalThis;
 	state.currentSnapshot = snapshot();
+	state.currentView = 'system';
 	operations = { 'agent.providers': async () => settings() };
 	state.api = {
 		snapshot: async () => state.currentSnapshot,
@@ -346,7 +357,7 @@ describe('Model-first provider manager', () => {
 	});
 	it('tests the exact selected model and changes the default only on explicit Use', async () => {
 		const calls: unknown[] = [];
-		state.currentView = 'provider';
+		state.currentView = 'system';
 		operations['agent.readiness'] = async (value: { provider: string; model: string }) => {
 			calls.push(value);
 			return { ok: true, ...value, response: 'FH_READY' };
@@ -374,7 +385,7 @@ describe('Model-first provider manager', () => {
 			{ provider: 'current-service', model: 'first-model' },
 			{ use: { provider: 'current-service', model: 'team/second-model' } }
 		]);
-		expect(state.currentView).toBe('provider');
+		expect(state.currentView).toBe('system');
 	});
 	it('reports a native result for a different model as unverified', async () => {
 		openProviderEditor('change', 'current-service');
@@ -390,7 +401,7 @@ describe('Model-first provider manager', () => {
 		expect(content(control('provider-status'))).toContain('different model');
 	});
 	it('invalidates passing readiness on failed recheck and never automatically advances management', async () => {
-		state.currentView = 'provider';
+		state.currentView = 'system';
 		openProviderEditor('change', 'current-service');
 		control('provider-model').value = 'first-model';
 		await verifyProvider('Pass', async () => ({
@@ -404,7 +415,7 @@ describe('Model-first provider manager', () => {
 		});
 		expect(state.lastReadiness.ok).toBe(false);
 		expect(content(control('provider-status'))).toContain('Test account denied');
-		expect(state.currentView).toBe('provider');
+		expect(state.currentView).toBe('system');
 	});
 	it('requires confirmation and sends an exact auth-only removal request', async () => {
 		const calls: unknown[] = [];

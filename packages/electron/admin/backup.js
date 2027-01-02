@@ -8,6 +8,8 @@ import {
 	prepareSetupTarget,
 	renderInstallationReadiness
 } from './instances.js';
+import { isRunning, known } from './model.js';
+import { requestStackAction } from './restart.js';
 import { loadProviders } from './providers.js';
 import { refresh, render } from './snapshot.js';
 import { state } from './state.js';
@@ -21,6 +23,7 @@ import {
 	setBadge,
 	setBusy,
 	setSkipTarget,
+	setTechnicalOutput,
 	setText,
 	showView
 } from './ui.js';
@@ -206,13 +209,28 @@ export async function chooseDirectory(purpose, inputId) {
 	}
 }
 
-export function updateBackupScope() {
+function fullExportBlocked(snapshot = state.currentSnapshot) {
+	return known(snapshot?.services)?.some((service) =>
+		typeof service.state === 'string' && (isRunning(service) ||
+			['paused', 'restarting', 'created', 'removing'].includes(service.state.toLowerCase()))
+	) ?? false;
+}
+
+export function updateBackupScope(snapshot = state.currentSnapshot) {
 	const full = byId('backup-scope').value === 'instance';
+	const blocked = full && fullExportBlocked(snapshot);
+	const canStop = instanceCapability('host.stop', snapshot).supported;
 	byId('backup-scope-help').textContent = full
 		? 'Conversations, credentials, permissions, plugins and active task settings. All writers must remain stopped.'
 		: 'Knowledge, workspace, selected settings and inactive task definitions. Conversations and remote sign-ins are not included.';
 	byId('backup-sensitive-options').hidden = full;
 	byId('backup-full-help').hidden = !full;
+	byId('backup-stop-row').hidden = !blocked;
+	byId('backup-stop-note').textContent = canStop
+		? 'Stop this assistant before exporting.'
+		: 'Stop this assistant on its host before exporting.';
+	byId('backup-stop-assistant').hidden = !canStop;
+	byId('export-backup').disabled = blocked || state.operationInFlight;
 	byId('export-backup').textContent = full ? 'Export entire assistant' : 'Export selected content';
 }
 
@@ -239,8 +257,8 @@ function updateInstanceRestoreFormat() {
 	setText(
 		'instance-restore-source-label',
 		checkpoint
-			? 'Assistant backup package folder on the selected host'
-			: 'Entire-assistant export folder on this computer'
+			? 'Source folder on the selected host'
+			: 'Source folder on this computer'
 	);
 	setText(
 		'instance-restore-source-help',
@@ -352,9 +370,7 @@ function showImportTaskChoice() {
 	byId('instance-import-progress').hidden = true;
 	byId('instance-restore-back').hidden = true;
 	byId('import-choice-back').hidden = true;
-	for (const note of all(
-		'#instance-import-section [data-install-requirements], #instance-import-section [data-setup-location]'
-	))
+	for (const note of all('#instance-import-section [data-install-requirements]'))
 		note.hidden = true;
 	byId('import-recover-choice').focus();
 }
@@ -392,21 +408,23 @@ export async function openInstanceImportTask() {
 	document.body.dataset.phase = 'instance_import';
 	setSkipTarget('instance-import-section');
 	notice('');
-	showImportTaskChoice();
+	showRestoreForm();
 	rememberNavigation();
 	return true;
+}
+
+function showRestoreForm() {
+	byId('import-task-choice').hidden = true;
+	showInstanceImportStep(false);
+	byId('instance-restore-source').focus();
+	void loadSetupHosts('instance-import-host');
+	void checkInstallationReadiness();
 }
 
 export function bindInstanceRestoreEvents() {
 	byId('begin-instance-import').addEventListener('click', () => openInstanceImportTask());
 	byId('import-choice-back').addEventListener('click', showImportTaskChoice);
-	byId('import-recover-choice').addEventListener('click', async () => {
-		byId('import-task-choice').hidden = true;
-		showInstanceImportStep(false);
-		await loadSetupHosts('instance-import-host');
-		await checkInstallationReadiness();
-		byId('instance-restore-source').focus();
-	});
+	byId('import-recover-choice').addEventListener('click', showRestoreForm);
 	byId('instance-import-host').addEventListener('change', async () => {
 		const fields = ['instance-restore-source', 'instance-restore-home', 'instance-restore-backups'];
 		if (
@@ -603,7 +621,14 @@ export function bindBackupEvents() {
 		invalidateRestorePreview();
 		byId('restore-source').focus();
 	});
-	byId('backup-scope').addEventListener('change', updateBackupScope);
+	byId('backup-scope').addEventListener('change', () => updateBackupScope());
+	byId('backup-stop-assistant').addEventListener('click', async () => {
+		if (byId('backup-scope').value !== 'instance' || !fullExportBlocked()) return;
+		const result = await requestStackAction('host.stop', byId('backup-stop-row'));
+		updateBackupScope();
+		if (result && !fullExportBlocked() && byId('backup-destination').checkVisibility?.())
+			byId('backup-destination').focus();
+	});
 	byId('choose-backup-destination').addEventListener(
 		'click',
 		() => void chooseDirectory('backup', 'backup-destination')
@@ -616,9 +641,35 @@ export function bindBackupEvents() {
 
 	byId('backup-form').addEventListener('submit', async (event) => {
 		event.preventDefault();
+		if (state.operationInFlight || !instanceCapability('data.backup').supported) return;
 		const destination = byId('backup-destination').value.trim();
 		const full = byId('backup-scope').value === 'instance';
-		if (full && !(await state.api.confirmRestart('instance-export'))) return;
+		if (full) {
+			if (fullExportBlocked()) return;
+			const target = selectedTarget();
+			let confirmed;
+			setBusy(true);
+			try {
+				confirmed = await state.api.confirmRestart('instance-export');
+			} catch (error) {
+				notice(message(error), 'error', { persist: true, statusTarget: byId('backup-form') });
+			} finally {
+				setBusy(false);
+			}
+			if (!confirmed) return;
+			if (
+				target !== selectedTarget() ||
+				fullExportBlocked() ||
+				byId('backup-scope').value !== 'instance' ||
+				byId('backup-destination').value.trim() !== destination
+			) {
+				notice('Export choices changed. Review them and confirm again.', 'error', {
+					persist: true,
+					statusTarget: byId('backup-form')
+				});
+				return;
+			}
+		}
 		const result = await operation(
 			full ? 'Exporting entire assistant' : 'Exporting selected content',
 			() =>
@@ -643,7 +694,7 @@ export function bindBackupEvents() {
 			{ statusTarget: byId('backup-form') }
 		);
 		if (!result) return;
-		byId('backup-result').value = JSON.stringify(result, null, 2);
+		setTechnicalOutput('backup-result', JSON.stringify(result, null, 2));
 		byId('backup-summary').className = 'inline-status success';
 		byId('backup-summary').hidden = false;
 		byId('backup-summary').replaceChildren();

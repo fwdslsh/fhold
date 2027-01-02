@@ -97,7 +97,8 @@ export function httpsAgentBindings(options: Options): Pick<
 				return {
 					tool: input.tool,
 					stage: 'connection',
-					output: await selected.remoteConnection(input.tool),
+					connection: await selected.remoteConnection(input.tool),
+					output: '',
 					running: false,
 					enabled: true
 				};

@@ -1,4 +1,4 @@
-import { readinessResult } from './model.js';
+import { isRunning, known, readinessResult } from './model.js';
 import { loadProviders, renderReadiness } from './providers.js';
 import { renderRuntimeControls } from './runtime.js';
 import { refresh, render } from './snapshot.js';
@@ -36,11 +36,23 @@ export function setIconButton(button, icon, label) {
 }
 
 export function message(error) {
-	return error instanceof Error ? error.message : String(error);
+	return (error instanceof Error ? error.message : String(error)).replace(
+		/^Error invoking remote method (?:'admin:[\w-]+'|admin:[\w-]+): (?:Error: )?/,
+		''
+	);
 }
 
 export function setText(id, value) {
 	byId(id).textContent = value;
+}
+
+export function setTechnicalOutput(id, value = '') {
+	const output = byId(id);
+	output.value = value;
+	const disclosure = output.closest?.('details.technical-disclosure');
+	if (!disclosure) return;
+	disclosure.hidden = !value;
+	if (!value) disclosure.open = false;
 }
 
 export function setBadge(element, text, tone = 'neutral') {
@@ -89,7 +101,7 @@ function actionStatus(source, value, tone) {
 	status.setAttribute('aria-live', tone === 'error' ? 'assertive' : 'polite');
 	status.hidden = !value;
 	status.textContent = value;
-	// Keep the outcome at its action, not in the unrelated mobile sidebar.
+	// Keep the outcome beside the action that produced it.
 	// Do not move keyboard focus or scroll for background/progress messages.
 	if (value && tone === 'error' && status.getClientRects().length)
 		status.scrollIntoView({ block: 'nearest' });
@@ -292,7 +304,11 @@ export function formDraft(form) {
 	const values = {};
 	for (const control of form.elements ||
 		form.querySelectorAll('input[id], select[id], textarea[id]')) {
-		if (!control.id || !['INPUT', 'SELECT', 'TEXTAREA'].includes(control.tagName)) continue;
+		if (
+			!control.id ||
+			control.hasAttribute('data-transient') ||
+			!['INPUT', 'SELECT', 'TEXTAREA'].includes(control.tagName)
+		) continue;
 		values[control.id] =
 			control instanceof HTMLInputElement && ['checkbox', 'radio'].includes(control.type)
 				? { checked: control.checked }
@@ -345,9 +361,15 @@ export function showView(name, options = {}) {
 			: undefined;
 	const ready = lifecycle === 'ready' || lifecycle === 'deployed';
 	if (!ready && name !== 'provider') return;
+	if (ready && name === 'provider' && !state.awaitingSetupFinish) return;
 	const enteringKnowledge = name === 'knowledge' && state.currentView !== name;
 	if (options.reset === true) resetDetails(byId(`view-${name}`));
-	if (state.currentView !== name) byId('notice').hidden = true;
+	if (state.currentView !== name) {
+		byId('overview-model-options')?.hidePopover?.();
+		byId('notice').hidden = true;
+		for (const input of all(`#view-${state.currentView} input[data-transient]`))
+			input.value = '';
+	}
 	state.currentView = name;
 	document.body.dataset.activeView = name;
 	byId('knowledge-fields').hidden = name !== 'knowledge';
@@ -363,15 +385,7 @@ export function showView(name, options = {}) {
 	if (overview) {
 		setText('overview-name', 'Overview');
 	}
-	setText('view-kicker', lifecycle === 'setup-incomplete' ? 'SETUP IN PROGRESS' : meta.kicker);
 	setText('view-title', lifecycle === 'setup-incomplete' ? 'Connect your AI' : meta.title);
-	setText(
-		'view-description',
-		lifecycle === 'setup-incomplete'
-			? 'Choose a provider and verify that your agent can respond.'
-			: meta.description
-	);
-	byId('view-description').hidden = !byId('view-description').textContent;
 	renderLocation();
 	if (options.history !== false) rememberNavigation();
 	if (options.focus === true) {
@@ -379,7 +393,8 @@ export function showView(name, options = {}) {
 		const heading = [...view.querySelectorAll('h2[tabindex="-1"]')].find((node) =>
 			node.checkVisibility?.()
 		);
-		(heading || byId(overview ? 'overview-name' : 'view-title')).focus();
+		const focusTarget = heading || byId(name === 'knowledge' ? 'main-content' : overview ? 'overview-name' : 'view-title');
+		focusTarget.focus();
 		byId('workspace').scrollTo({ top: 0, left: 0 });
 		byId('app-shell').scrollIntoView({ block: 'start' });
 	}
@@ -388,6 +403,14 @@ export function showView(name, options = {}) {
 	if (enteringKnowledge && instanceCapability('data.knowledgeUi').supported)
 		void openKnowledgeTask();
 	if (name === 'provider' && lifecycle !== 'not-installed') void loadProviders(false);
+	if (
+		overview &&
+		state.api?.operation &&
+		!state.providerLoadError &&
+		known(state.currentSnapshot?.services)?.some(
+			(service) => service.name === 'assistant' && isRunning(service)
+		)
+	) void loadProviders(false);
 }
 
 async function openKnowledgeTask() {
@@ -395,24 +418,56 @@ async function openKnowledgeTask() {
 	state.knowledgeOpening = true;
 	byId('instance-picker').disabled = true;
 	const status = byId('knowledge-status');
+	const retry = byId('knowledge-retry');
+	const retryFocused = document.activeElement === retry;
 	status.hidden = false;
 	status.setAttribute('role', 'status');
 	setText('knowledge-message', 'Opening knowledge…');
 	byId('knowledge-message').className = 'loading-status';
-	byId('knowledge-retry').hidden = true;
+	if (retryFocused) {
+		status.tabIndex = -1;
+		status.focus({ preventScroll: true });
+	}
+	retry.hidden = true;
 	byId('knowledge-viewport').hidden = true;
 	try {
 		await state.api.openKnowledge();
+		if (!instanceCapability('data.knowledgeUi').supported) return;
+		if (document.activeElement === status)
+			document.querySelector('[data-view="knowledge"]').focus({ preventScroll: true });
 		status.hidden = true;
 		byId('knowledge-viewport').hidden = false;
 	} catch (error) {
+		if (!instanceCapability('data.knowledgeUi').supported) return;
 		status.setAttribute('role', 'alert');
 		setText('knowledge-message', message(error));
 		byId('knowledge-message').className = 'error-note';
-		byId('knowledge-retry').hidden = false;
+		retry.hidden = false;
+		if (document.activeElement === status) retry.focus({ preventScroll: true });
 	} finally {
 		state.knowledgeOpening = false;
 		byId('instance-picker').disabled = state.operationInFlight;
+	}
+}
+
+export function renderKnowledgeAvailability(snapshot) {
+	const capability = instanceCapability('data.knowledgeUi', snapshot);
+	const note = byId('knowledge-fields-unavailable');
+	const wasUnavailable = !note.hidden;
+	note.hidden = capability.supported;
+	note.textContent = capability.supported
+		? ''
+		: capability.reason || 'Knowledge is unavailable on this host.';
+	if (!capability.supported) {
+		// The native view measures this slot. Hide it before showing the unavailable state.
+		byId('knowledge-viewport').hidden = true;
+		byId('knowledge-status').hidden = true;
+	} else if (
+		wasUnavailable &&
+		state.currentView === 'knowledge' &&
+		!byId('app-shell').hidden
+	) {
+		void openKnowledgeTask();
 	}
 }
 

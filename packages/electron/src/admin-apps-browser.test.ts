@@ -59,7 +59,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			if (!process.env.FH_ADMIN_APPS_EVIDENCE) return;
 			mkdirSync(process.env.FH_ADMIN_APPS_EVIDENCE, { recursive: true });
 			await page.screenshot({
-				path: join(process.env.FH_ADMIN_APPS_EVIDENCE, name + '.png'),
+				path: join(process.env.FH_ADMIN_APPS_EVIDENCE, `${name}.png`),
 				fullPage: true
 			});
 		};
@@ -71,27 +71,28 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			await open('opencode-connection');
 			const layout = await page.evaluate(() => {
 				return {
-					left: document
-						.querySelector('#opencode-connection .task-title')!
-						.getBoundingClientRect().left,
+					left: document.querySelector('#opencode-connection .task-title')!.getBoundingClientRect()
+						.left,
 					formTopMargin: getComputedStyle(
 						document.querySelector('#opencode-network-form > .field-grid')!
 					).marginTop
 				};
 			});
 			expect(layout.formTopMargin).toBe('0px');
-			expect(await page.locator('#opencode-network-form').isVisible()).toBe(false);
-			await page.locator('[data-detail-target="opencode-network-page"]').click();
+			expect(await page.locator('[data-detail-target="opencode-network-page"]').count()).toBe(0);
 			expect(await page.locator('#opencode-network-form').isVisible()).toBe(true);
 			const networkLeft = await page
 				.locator('#assistant-bind')
 				.evaluate((el) => el.getBoundingClientRect().left);
 			expect(Math.abs(networkLeft - layout.left)).toBeLessThan(1);
+			await screenshot(`opencode-network-inline-${width}`);
 		}
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.locator('[data-view="connections"]:visible').first().click();
 		const discordEntry = page.locator('[data-detail-target="discord-connection"]');
 		expect(await discordEntry.innerText()).toContain('Enabled · runtime not reported');
+		expect(await discordEntry.locator('.app-entry-action').innerText()).toBe('Manage bot');
+		await screenshot('apps-index-desktop');
 		expect(await page.locator('[data-detail-target="mcp-connection"]').innerText()).toContain(
 			'Access enabled'
 		);
@@ -111,10 +112,13 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			'Enabled · runtime not reported'
 		);
 		expect(await page.locator('#discord-connection form:visible').count()).toBe(1);
-		expect(
-			await summary.evaluate((el) => el.nextElementSibling?.hasAttribute('data-navigation-index'))
-		).toBe(true);
+		expect(await page.locator('#discord-user-access').isVisible()).toBe(true);
 		await screenshot('discord-overview-desktop');
+		const accessRegion = await page.locator('#discord-access-page').boundingBox();
+		const permissionsRegion = await page.locator('#discord-permissions-page').boundingBox();
+		if (!accessRegion || !permissionsRegion)
+			throw new Error('Bot configuration sections are not visible');
+		expect(permissionsRegion.x).toBeGreaterThan(accessRegion.x + accessRegion.width);
 		expect(await page.locator('#discord-token-editor').isVisible()).toBe(false);
 		expect(await page.locator('#discord-configuration').isVisible()).toBe(true);
 		const accessFields = await page
@@ -185,6 +189,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		).toBe(true);
 		await page.locator('#discord-users').fill('12345');
 		await page.evaluate('window.qa.secrets.discord.discord_bot_token=false;window.qa.refresh()');
+		expect(await discordEntry.locator('.app-entry-action').textContent()).toBe('Set up bot');
 		expect(await page.locator('#discord-connections-form').isVisible()).toBe(false);
 		expect(await page.locator('#discord-connection').isVisible()).toBe(true);
 		await screenshot('discord-first-credentials');
@@ -221,11 +226,11 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 			'tokens were saved privately, but their status could not be refreshed'
 		);
 		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-token-form")')).toBe(false);
-		await page.evaluate('window.qa.failSnapshot=false');
+		await page.evaluate('window.qa.failSnapshot=false;window.qa.refresh()');
 		expect(await page.evaluate('window.qa.state.dirtyForms.has("discord-connections-form")')).toBe(
 			true
 		);
-		await open('discord-user-access');
+		expect(await page.locator('#discord-user-access').isVisible()).toBe(true);
 		await page.locator('[data-add-person-permissions="discord"]').click();
 		expect(await page.locator('#permissions-dialog').isVisible()).toBe(true);
 		expect(await page.locator('#person-id').isVisible()).toBe(true);
@@ -233,9 +238,11 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 		for (const width of [390, 320]) {
 			await page.setViewportSize({ width, height: 844 });
 			await page.locator('[data-view="connections"]').click();
+			await screenshot(`apps-index-${width}`);
 			await page.locator('[data-detail-target="slack-connection"]').click();
 			expect(await page.locator('#slack-connections-form').isVisible()).toBe(true);
-			await screenshot('slack-overview-' + width);
+			expect(await page.locator('#slack-policy-full + span small').isVisible()).toBe(true);
+			await screenshot(`slack-overview-${width}`);
 			await page.locator('#slack-users').fill('U12345,U67890');
 			await save('slack-connections-form');
 			expect(await page.evaluate('window.qa.config.portals.slack.access.users')).toEqual([
@@ -243,32 +250,33 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindConfigurationEvent
 				'U67890'
 			]);
 			expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
-			await screenshot('slack-access-' + width);
+			await screenshot(`slack-access-${width}`);
 			await page
 				.locator('#page-location button')
 				.filter({ hasText: /Back to Apps$/ })
 				.click();
 		}
 		await open('mcp-connection');
-		const badge = page.locator('#a2a-heading .card-label');
-		expect(await badge.isVisible()).toBe(true);
-		expect(await badge.innerText()).toBe('Experimental');
-		expect(await page.locator('#mcp-connection > h2').innerText()).not.toContain('Experimental');
 		expect(await page.evaluate('document.documentElement.scrollWidth <= innerWidth')).toBe(true);
 		expect(await page.locator('#mcp-permissions-form').isVisible()).toBe(true);
 		await save('mcp-permissions-form');
 		expect(await page.evaluate('window.qa.calls.at(-1).name')).toBe('apps.credentials.create');
 		expect(await page.locator('#mcp-connect-details').isVisible()).toBe(true);
 		expect(await page.locator('#mcp-access-summary').isHidden()).toBe(true);
+		expect(await page.evaluate(() => {
+			const connection = document.querySelector('#mcp-connect-details')!;
+			const settings = document.querySelector('#mcp-availability-page')!;
+			return Boolean(settings.compareDocumentPosition(connection) & Node.DOCUMENT_POSITION_FOLLOWING);
+		})).toBe(true);
 		await screenshot('mcp-overview-320');
 		await page.locator('[data-copy-client-key="mcp"]').click();
 		await page.waitForFunction(() => (window as any).qa.copied === 'synthetic-key');
-		await open('mcp-availability-page');
+		expect(await page.locator('#mcp-connections-form').isVisible()).toBe(true);
 		await page.locator('#gateway').uncheck();
 		const beforeDisable = await page.evaluate('window.qa.saves.length');
 		await save('mcp-connections-form');
 		expect(await page.evaluate('window.qa.saves.length')).toBe(beforeDisable);
-		await open('mcp-network-page');
+		expect(await page.locator('#mcp-network-form').isVisible()).toBe(true);
 		await page.locator('#gateway-port').fill(String(config.assistant.port));
 		await save('mcp-network-form');
 		expect(await page.evaluate('window.qa.saves.length')).toBe(beforeDisable);
@@ -368,8 +376,8 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());sho
 				};
 			}, trigger);
 
-		// A2: each OpenCode notice appears beside the control that caused it.
-		await page.locator('[data-detail-target="opencode-connection"]').click();
+		// Each OpenCode notice appears beside the control that caused it.
+		await page.locator('[data-app-settings="opencode-connection"]').click();
 		await page.locator('[data-copy-field="direct-url"]').click();
 		await idle();
 		expect(await page.evaluate(() => (window as any).qa.copied)).toEqual(['http://127.0.0.1:3810']);
@@ -383,13 +391,15 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());sho
 		await page.locator('[data-copy-field="direct-url"]').click();
 		await idle();
 		expect(await visibleNotices()).toContain('Copied.');
-		await page.locator('[data-detail-target="opencode-network-page"]').click();
-		expect(await page.locator('#opencode-network-form').isVisible()).toBe(true);
+		await page.locator('[data-view="connections"]').click();
 		expect(await visibleNotices()).toEqual([]);
+		await page.locator('[data-app-settings="opencode-connection"]').click();
+		expect(await page.locator('#opencode-network-form').isVisible()).toBe(true);
 
 		// A3: the shared editor footer; Save waits for a change and Cancel restores it.
 		const footer = page.locator('#opencode-network-form .form-actions button');
-		expect(await footer.allInnerTexts()).toEqual(['Cancel', 'Save changes']);
+		expect(await footer.allInnerTexts()).toEqual(['Discard edits', 'Save changes']);
+		expect(await footer.nth(0).isDisabled()).toBe(true);
 		expect(await footer.nth(1).isDisabled()).toBe(true);
 		const savedPort = await page.locator('#assistant-port').inputValue();
 		await page.locator('#assistant-port').fill('4999');
@@ -408,16 +418,16 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());sho
 			};
 			qa.refresh();
 		});
-		for (const [pageId, name] of [
-			['opencode-network-page', 'opencode-network'],
-			['mcp-network-page', 'mcp-network']
+		for (const [pageId, selection, name] of [
+			['opencode-connection', 'opencode-network-page', 'opencode-network'],
+			['mcp-connection', 'mcp-network-page', 'mcp-network']
 		]) {
 			await page.evaluate((id) => (window as any).qa.open(id), pageId);
 			const note = page.locator(`#${name}-fields-unavailable`);
 			expect(await note.isVisible()).toBe(true);
 			expect(await note.innerText()).toBe('This host cannot save network settings.');
 			expect(await page.locator(`#${name}-form`).isVisible()).toBe(false);
-			expect(await page.locator(`#${pageId} :is(input, button[type=submit]):visible`).count()).toBe(
+			expect(await page.locator(`#${selection} :is(input, button[type=submit]):visible`).count()).toBe(
 				0
 			);
 			expect(await page.locator(`#${name}-fields`).getAttribute('aria-describedby')).toBe(
@@ -425,11 +435,12 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());sho
 			);
 		}
 
-		// K1: the failed status sits inside the page gutter, as an error.
+		// The failed status sits inside the page gutter, as an error.
 		for (const width of [1280, 900]) {
 			await page.setViewportSize({ width, height: width === 1280 ? 800 : 640 });
 			await page.locator('[data-view="knowledge"]:visible').first().click();
 			await page.locator('#knowledge-retry').waitFor({ state: 'visible' });
+			expect(await page.locator('#knowledge-heading').isVisible()).toBe(true);
 			const shell = await page.evaluate(() => {
 				const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
 				return {
@@ -449,6 +460,17 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());sho
 			expect(await page.locator('#knowledge-message').innerText()).toBe(
 				'Synthetic knowledge failure'
 			);
+			if (width === 900) {
+				await page.evaluate(() => {
+					(window as any).qa.failKnowledge = false;
+				});
+				await page.locator('#knowledge-retry').click();
+				await page.locator('#knowledge-viewport').waitFor({ state: 'visible' });
+				expect(await page.locator('#knowledge-heading').isHidden()).toBe(true);
+				const viewport = await page.locator('#knowledge-viewport').boundingBox();
+				expect(viewport?.height).toBeGreaterThan(400);
+				expect(viewport?.width).toBeGreaterThan(630);
+			}
 			await page.locator('[data-view="connections"]:visible').first().click();
 		}
 		// K1: the unavailable note replaces the knowledge page.
@@ -461,8 +483,25 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();render(snapshot());sho
 			qa.refresh();
 		});
 		await page.locator('[data-view="knowledge"]:visible').first().click();
+		expect(await page.locator('#knowledge-heading').isVisible()).toBe(true);
 		expect(await page.locator('#knowledge-fields-unavailable').innerText()).toBe(
 			'This host cannot open knowledge.'
+		);
+		await page.evaluate(() => {
+			const qa = (window as any).qa;
+			for (const key of [
+				'apps.credentials.create',
+				'apps.credentials.updatePolicy',
+				'apps.credentials.revealKey'
+			])
+				qa.operations[key] = { support: 'unsupported', reason: 'App connections unavailable' };
+			qa.refresh();
+		});
+		await page.locator('[data-view="connections"]:visible').first().click();
+		await page.locator('[data-detail-target="claude-desktop-page"]').click();
+		expect(await page.locator('#claude-credential').isHidden()).toBe(true);
+		expect(await page.locator('#claude-desktop-fields-unavailable').innerText()).toBe(
+			'App connections unavailable'
 		);
 		expect(errors).toEqual([]);
 	} finally {

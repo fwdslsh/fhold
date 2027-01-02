@@ -3,6 +3,7 @@ import {
 	hostingProvider,
 	hostingConnectionSetup,
 	openInstanceSession,
+	instanceKey,
 	LOCAL_CONNECTION,
 	parseHostingConnection,
 	connectionEndpoint,
@@ -25,13 +26,14 @@ import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { AdminInstances, adminInstanceRef } from './admin-instances.js';
+import { AdminInstances, adminInstanceRef, adminTarget } from './admin-instances.js';
 import electronUpdater from 'electron-updater';
 import { AdminSettingsStore } from './admin-settings.js';
 import { AdminUpdates } from './admin-updates.js';
 import { AdminDesktop } from './admin-desktop.js';
 import { AdminKnowledge } from './admin-knowledge.js';
 import { pendingChangeSummary } from './admin-pending-summary.js';
+import { adminRemoteProgress } from './admin-pairing.js';
 
 import {
 	ADMIN_CHANNELS,
@@ -111,6 +113,7 @@ function selectedConnection(id: string) {
 	const target = instances.welcome().selectedInstance;
 	return target?.kind === 'hosted' && target.ref.connectionId === id;
 }
+
 async function hostingInfo(id: string) {
 	const provider = hostingProvider(instances.hosting.connection(id));
 	// Local Docker uses the native folder picker and directory provisioning.
@@ -184,6 +187,9 @@ const NO_INPUT_OPERATIONS: ReadonlySet<string> = new Set(NO_INPUT_OPERATION_NAME
 function invokeAdminOperation(name: unknown, value: unknown, context: unknown): Promise<unknown> {
 	if (typeof name !== 'string' || !(ADMIN_OPERATIONS as readonly string[]).includes(name))
 		throw new Error('Unknown instance operation.');
+	if (name === 'agent.remote')
+		return invoke(session().agent.remote, parseInput(name, value), confirmationContext(context))
+			.then(adminRemoteProgress);
 	let operation: unknown = session();
 	for (const key of name.split('.')) operation = (operation as Record<string, unknown>)[key];
 	let input: unknown;
@@ -228,6 +234,17 @@ export async function runAdminAction(action: StackAction) {
 				? { state: 'submitted' as const, step: action, reference: result.reference }
 				: { state: result.state, step: action, message: result.reason };
 	return { snapshot: await adminSnapshot(), outcome };
+}
+
+async function openPairedBrowser(target: ComposedInstanceSession, stillSelected = () => true) {
+	const { url } = await invoke(target.agent.browserLink, undefined);
+	if (!stillSelected()) throw new Error('The selected instance changed. Try again.');
+	try {
+		await shell.openExternal(externalAdminUrl(url));
+	} catch {
+		// OS launcher errors may include the private one-use link.
+		throw new Error('Could not open your browser. Check your default browser and try again.');
+	}
 }
 
 export function registerAdminIpc(): void {
@@ -437,15 +454,7 @@ export function registerAdminIpc(): void {
 	});
 	handleAdmin(ADMIN_CHANNELS.openOpenCode, async () => {
 		const selected = session();
-		const { url } = await invoke(selected.agent.browserLink, undefined);
-		if (activeSession?.api !== selected)
-			throw new Error('The selected instance changed. Try again.');
-		try {
-			await shell.openExternal(externalAdminUrl(url));
-		} catch {
-			// OS launcher errors may include the private one-use link.
-			throw new Error('Could not open your browser. Check your default browser and try again.');
-		}
+		await openPairedBrowser(selected, () => activeSession?.api === selected);
 	});
 	handleAdmin(ADMIN_CHANNELS.update, async (_event, value) => {
 		const outcome = await invoke(
@@ -557,6 +566,67 @@ export function registerAdminIpc(): void {
 	});
 	handle(ADMIN_CHANNELS.welcome, () => {
 		return instances.welcome();
+	});
+	handle(ADMIN_CHANNELS.setAssistantPinned, (_event, target: unknown, pinned: unknown) =>
+		instances.setPinned(target, pinned)
+	);
+	handle(ADMIN_CHANNELS.openAssistantChat, async (_event, value: unknown) => {
+		requireSwitchable();
+		const ref = adminInstanceRef(adminTarget(value));
+		if (ref.kind === 'azure-container-apps')
+			throw new Error('Open this assistant to see its available connections.');
+		const connection = instances.hosting.connection(ref.connectionId);
+		return instances.runConnection(async () => {
+			const inventory = await hostingProvider(connection).listInstances();
+			const current = inventory.find((item) => instanceKey(item.ref) === instanceKey(ref));
+			if (current?.inventoryStatus?.state !== 'running')
+				throw new Error('This assistant is no longer reported running. Refresh its status and try again.');
+			const target = openInstanceSession(connection, ref);
+			try {
+				await openPairedBrowser(target);
+				return true;
+			} finally {
+				await target.close().catch(() => {});
+			}
+		});
+	});
+	handle(ADMIN_CHANNELS.updateAssistant, async (event, value: unknown, reference: unknown) => {
+		if (typeof reference !== 'string' || !reference || reference.length > 512 || /[\r\n\0]/.test(reference))
+			throw Error('Refresh the assistant list to check for updates.');
+		requireSwitchable();
+		const ref = adminInstanceRef(adminTarget(value));
+		const connection = instances.hosting.connection(ref.connectionId);
+		return instances.runConnection(async () => {
+			const location = ref.kind === 'local-docker' ? ref.homeDir
+				: ref.kind === 'ssh-docker' ? ref.remoteHome : ref.resourceId;
+			const prompt = interruptionPrompt('update');
+			const result = await showOwnedDialog(event, {
+				...prompt,
+				type: 'question',
+				defaultId: 0,
+				cancelId: 0,
+				noLink: true,
+				detail: `${connection.label}\n${location}\n\nImage: ${reference}\n\n${prompt.detail} If the assistant is stopped, updating starts it.`
+			}, dialog.showMessageBox);
+			if (result.response !== 1) return undefined;
+			if (connectionEndpoint(instances.hosting.connection(ref.connectionId)) !== connectionEndpoint(connection))
+				throw Error('The host connection changed. Check the assistant list and try again.');
+
+			// A row is only a recent observation. Resolve the exact target again
+			// after confirmation, before opening a session that can mutate it.
+			const key = instanceKey(ref);
+			const current = (await hostingProvider(connection).listInstances())
+				.find((item) => instanceKey(item.ref) === key);
+			if (current?.inventoryStatus?.updateReference !== reference)
+				return { state: 'unknown', step: 'check-update', message: 'The available update changed. Check the refreshed list.' } as const;
+
+			const targetSession = openInstanceSession(connection, ref);
+			try {
+				return await invoke(targetSession.host.deployment.update, {}, { confirmed: true });
+			} finally {
+				await targetSession.close().catch(() => {});
+			}
+		});
 	});
 	handle(ADMIN_CHANNELS.installationReadiness, (_event, id?: string) => {
 		// Read-only host checks can run before any installation folder is selected.

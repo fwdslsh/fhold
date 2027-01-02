@@ -44,7 +44,7 @@ function preferencesUnavailable(error) {
 	byId('admin-settings-retry').hidden = !error;
 	const status = byId('admin-update-status');
 	status.hidden = false;
-	status.textContent = error ? `Could not check update status. ${message(error)}` : 'Loading update status…';
+	status.textContent = error ? `Could not load update settings. ${message(error)}` : 'Loading update settings…';
 	status.className = error ? 'error-note' : 'help-text';
 	status.setAttribute('role', error ? 'alert' : 'status');
 }
@@ -93,7 +93,7 @@ function desktopStatusText(updateBlocked) {
 		: 'Added to the application menu.';
 	return desktopStatus.replacesExistingCopy
 		? 'A copy of Admin already exists.'
-		: 'Open Admin from your application menu.';
+		: 'Add a shortcut to open Admin from the application menu.';
 }
 
 function renderDesktop() {
@@ -334,6 +334,9 @@ export function bindAdminSettingsEvents() {
 		const { update } = state.appSettingsSnapshot;
 		dismissedUpdate = `${update.availableVersion}:${update.phase}`;
 		byId('admin-update-notice').hidden = true;
+		const settings = all('[data-admin-settings]').find((button) => button.checkVisibility());
+		const main = all('main[tabindex]').find((page) => page.checkVisibility());
+		(settings || main)?.focus({ preventScroll: true });
 	});
 	state.api.onAppUpdate?.(renderAdminSettings);
 	void loadPreferences();

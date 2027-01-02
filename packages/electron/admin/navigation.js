@@ -44,7 +44,7 @@ export function rememberNavigation({ replace = false } = {}) {
 		.filter((page) => !page.closest('[data-detail-page][hidden]'))
 		.at(-1)?.id;
 	const editor =
-		state.currentView === 'provider' && !state.providerEditor?.suspended
+		(state.currentView === 'provider' || detail === 'model-settings') && !state.providerEditor?.suspended
 			? state.providerEditor
 			: undefined;
 	const route = {
@@ -119,7 +119,7 @@ function display(scope, selected) {
 	scope.dispatchEvent(new CustomEvent('detail-change', { detail: { id: selected?.id || null } }));
 }
 
-export function openDetail(id, { focus = true, resetChildren = true } = {}) {
+export function openDetail(id, { focus = true, resetChildren = true, replaceHistory = false } = {}) {
 	const page = document.getElementById(id);
 	if (!page?.hasAttribute('data-detail-page')) return;
 	const scope = page.parentElement;
@@ -131,17 +131,13 @@ export function openDetail(id, { focus = true, resetChildren = true } = {}) {
 	display(scope, page);
 	page.dispatchEvent(new CustomEvent('detail-open', { detail: { resetChildren } }));
 	renderLocation();
-	if (focus) rememberNavigation();
+	if (focus) rememberNavigation({ replace: replaceHistory });
 	if (focus) {
 		page.querySelector('h2').focus({ preventScroll: true });
-		const location = document.getElementById('page-location') || page;
+		const location =
+			document.querySelector('#page-breadcrumb:not([hidden]), #page-location:not([hidden])') ||
+			page;
 		location.scrollIntoView({ block: 'start' });
-		const header = document.querySelector('.app-header');
-		if (header && getComputedStyle(header).position === 'sticky') {
-			const overlap =
-				location.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 8;
-			if (overlap < 0) window.scrollBy({ top: overlap });
-		}
 	}
 }
 
@@ -293,7 +289,10 @@ export function bindDetailNavigation(showView) {
 					}
 				} else openDetail(route.detail, { focus: !preserveScroll });
 			}
-			if (!route.library && !route.setup && route.view === 'provider')
+			if (
+				!route.library && !route.setup &&
+				(route.view === 'provider' || route.detail === 'model-settings')
+			)
 				document.dispatchEvent(
 					new CustomEvent('provider-route', { detail: route.providerEditor || null })
 				);
@@ -355,15 +354,21 @@ export function renderLocation() {
 		items.push({ title: page.dataset.title, action: () => openDetail(page.id) });
 	const parent = items.at(-1);
 	const previous = globalThis.history?.state?.fholdPrevious;
-	const canReturn = previous?.instance === instanceKey() && history.state.fholdIndex > 0;
+	const previousPage = previous?.detail ? document.getElementById(previous.detail) : null;
+	// An explicit parent link moves up the page hierarchy. Its in-app Back
+	// control should not immediately take the user down to the child they left.
+	const canReturn =
+		previous?.instance === instanceKey() &&
+		history.state.fholdIndex > 0 &&
+		!selected.at(-1).contains(previousPage);
 	const previousTitle = previous?.settings
 		? 'Admin settings'
 		: previous?.library
 			? 'Assistants'
 			: previous?.providerEditor
 				? 'Model settings'
-				: previous?.detail
-					? document.getElementById(previous.detail)?.dataset.title
+				: previousPage
+					? previousPage.dataset.title
 					: viewMeta[previous?.view]?.title;
 	// Two or more levels down, the breadcrumb is the way up. Back stays only when
 	// it leads somewhere the breadcrumb does not: a different entry point.
@@ -401,9 +406,16 @@ export function renderLocation() {
 		`Back to ${canReturn && previousTitle ? previousTitle : parent.title}`
 	);
 	element.addEventListener('click', () => {
-		if (canReturn)
-			returnToNavigation({ instance: instanceKey(), index: history.state.fholdIndex - 1 });
-		else parent.action();
+		if (canReturn) {
+			const previousView = document.getElementById(`view-${previous.view}`);
+			const shortcut = previousView?.querySelector(
+				`[data-section-target="${selected.at(-1).id}"]`
+			);
+			returnToNavigation(
+				{ instance: instanceKey(), index: history.state.fholdIndex - 1 },
+				shortcut
+			);
+		} else parent.action();
 	});
 	location.append(element);
 }

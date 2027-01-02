@@ -166,7 +166,10 @@ export {
 	disableRemote,
 	remoteBrowserUrls,
 	remoteTool,
-	type CodexSandbox
+	type CodexSandbox,
+	type RemoteConnection,
+	type RemoteTool,
+	type RemoteProgress
 } from './control-plane/remote.js';
 export {
 	acquireStackLock,

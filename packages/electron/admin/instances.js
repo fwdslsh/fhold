@@ -1,13 +1,15 @@
 import { refresh, showFatalError } from './snapshot.js';
 import { state } from './state.js';
-import { all, byId, message, notice, setBusy, setSkipTarget, setText } from './ui.js';
-import { targetLocation, loadSetupHosts, changeSetupHost } from './hosting.js';
+import { all, byId, message, notice, setBusy, setSkipTarget, setText, showView } from './ui.js';
+import { targetKey, targetLocation, loadSetupHosts, changeSetupHost } from './hosting.js';
 import { chooseManagedDirectory } from './directories.js';
 import { resetProviderState } from './providers.js';
 import { renderInstallPlacement } from './provisioning.js';
 import { loadInstanceLibrary, renderInstanceLibrary } from './library.js';
-import { rememberNavigation, navigationOrigin, returnToNavigation } from './navigation.js';
+import { openDetail, rememberNavigation, navigationOrigin, returnToNavigation } from './navigation.js';
 import { renderPhase } from './runtime.js';
+import { instanceCapability } from './instance-presentation.js';
+import { requestStackAction } from './restart.js';
 
 let setupOrigin;
 
@@ -184,7 +186,6 @@ function bindInlineValidation() {
 					(input.validity.patternMismatch && input.title ? input.title : input.validationMessage)
 			);
 			byId(errorId).hidden = false;
-			if (byId('install-advanced').contains(input)) byId('install-advanced').open = true;
 			if (
 				byId('install-form').querySelector('input:invalid, select:invalid, textarea:invalid') ===
 				input
@@ -206,10 +207,6 @@ export function renderInstallationReadiness(readiness) {
 	state.installationReadiness = readiness;
 	byId('install-cloud-retry').hidden =
 		state.installOptions?.kind !== 'azure-container-apps' || readiness?.ok === true;
-	for (const location of all('[data-setup-location]')) {
-		location.hidden = !state.installConnection || state.installConnection.id === 'local';
-		location.textContent = `On ${state.installConnection?.label || 'this computer'}`;
-	}
 	const ready = readiness?.ok === true;
 	const failed = readiness?.ok === false;
 	for (const requirements of all('[data-install-requirements]')) {
@@ -287,7 +284,6 @@ export async function prepareInstallTarget() {
 				: { kind: 'local', homeDir, name: byId('install-instance-name').value.trim() }
 		);
 	} catch (error) {
-		byId('install-advanced').open = true;
 		byId('install-home').focus();
 		throw error;
 	}
@@ -314,6 +310,7 @@ export function restoreInstanceSurface(library, { focus = true, replaceHistory =
 }
 
 export function renderWelcome(welcome, { replaceHistory = false } = {}) {
+	state.pinnedAssistants = welcome.pinnedInstances || [];
 	state.importContentAfterInstall = false;
 	state.instancesDirectory = welcome.instancesDirectory || '';
 	suggestInstanceHome();
@@ -342,7 +339,7 @@ export async function showInstanceLibrary() {
 	}
 }
 
-export async function openInstance(target) {
+export async function openInstance(target, action) {
 	if (state.operationInFlight || !confirmInstanceSwitch()) return;
 	setBusy(true);
 	try {
@@ -352,7 +349,10 @@ export async function openInstance(target) {
 		// Reload all renderer modules: no forms, keys, OAuth or restore previews
 		// from the previously managed instance survive a switch. Keep the library
 		// as its own history entry, separate from opening the selected assistant.
-		globalThis.history?.pushState(null, '');
+		globalThis.history?.pushState(
+			action ? { assistantShortcut: { action, target: targetKey(target) } } : null,
+			''
+		);
 		window.location.reload();
 	} catch (error) {
 		showInstanceError(error);
@@ -452,10 +452,6 @@ export function bindInstanceEvents() {
 	});
 	byId('install-instance-name').addEventListener('input', suggestInstanceHome);
 	byId('install-home').addEventListener('input', suggestInstanceHome);
-	for (const field of all('#install-advanced input'))
-		field.addEventListener('invalid', () => {
-			byId('install-advanced').open = true;
-		});
 	bindInlineValidation();
 	byId('choose-instance').addEventListener('click', async () => {
 		if (state.operationInFlight) return;
@@ -492,7 +488,10 @@ export function bindInstanceEvents() {
 }
 
 export async function initializeAdmin() {
-	const restoreLibrary = Boolean(globalThis.history?.state?.fholdNavigation?.library);
+	const entry = globalThis.history?.state;
+	const restoreLibrary = Boolean(entry?.fholdNavigation?.library);
+	const shortcut = entry?.assistantShortcut;
+	if (shortcut) globalThis.history.replaceState(null, '');
 	byId('retry-startup').hidden = true;
 	byId('retry-snapshot').hidden = false;
 	byId('error-choose-instance').hidden = false;
@@ -500,9 +499,13 @@ export async function initializeAdmin() {
 	try {
 		const welcome = await state.api.welcome();
 		state.recentInstances = welcome.recentInstances;
+		state.pinnedAssistants = welcome.pinnedInstances || [];
 		state.instancesDirectory = welcome.instancesDirectory || '';
-		if (welcome.selectedInstance && !restoreLibrary) await refresh();
-		else {
+		if (welcome.selectedInstance && !restoreLibrary) {
+			await refresh();
+			if (shortcut?.target === targetKey(welcome.selectedInstance))
+				await openAssistantShortcut(shortcut.action);
+		} else {
 			renderWelcome(welcome, { replaceHistory: restoreLibrary });
 		}
 	} catch (error) {
@@ -511,5 +514,32 @@ export async function initializeAdmin() {
 		byId('retry-startup').hidden = false;
 		byId('retry-snapshot').hidden = true;
 		byId('error-choose-instance').hidden = true;
+	}
+}
+
+async function openAssistantShortcut(action) {
+	const snapshot = state.currentSnapshot;
+	if (!snapshot || byId('app-shell').hidden) return;
+	if (action === 'logs') {
+		if (!instanceCapability('host.logs').supported) {
+			notice('Logs are unavailable for this assistant.', 'warning', { persist: true });
+			return;
+		}
+		showView('system', { history: false, reset: true });
+		if (state.currentView === 'system') openDetail('recent-logs', { replaceHistory: true });
+	}
+	if (action === 'start') {
+		const assistant = snapshot.services?.state === 'known'
+			? snapshot.services.value.find((service) => service.name === 'assistant')
+			: undefined;
+		const deployment = snapshot.deployment;
+		const stopped = snapshot.identity?.ref?.kind === 'azure-container-apps'
+			? deployment?.state === 'known' && deployment.value.state === 'Stopped'
+			: ['exited', 'stopped', 'created', 'dead'].includes(assistant?.state?.toLowerCase());
+		if (!instanceCapability('host.start').supported || !stopped) {
+			notice('Start is no longer available from the assistant list. Check the service status.', 'warning', { persist: true });
+			return;
+		}
+		await requestStackAction('host.start', byId('overview-start'));
 	}
 }

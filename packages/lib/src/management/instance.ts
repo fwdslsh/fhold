@@ -226,10 +226,9 @@ export function localInstanceManagement(
 			const tool = value.tool;
 			const current = state();
 			if (value.action === 'connection') {
-				const output = await remoteConnection(current, tool);
+				const connection = await remoteConnection(current, tool);
 				if (closed) throw new Error('This instance session was closed.');
-				for (const url of remoteBrowserUrls(output)) options.openUrl?.(url);
-				return { tool, stage: 'connection', output, running: false, enabled: true };
+				return { tool, stage: 'connection', connection, output: '', running: false, enabled: true };
 			}
 			if (value.action === 'enable') {
 				if (context.confirmed !== true)

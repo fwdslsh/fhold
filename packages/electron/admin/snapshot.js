@@ -1,8 +1,7 @@
 import { resetDetails, renderNavigationCapabilities } from './navigation.js';
 import { renderFhone } from './configuration.js';
 import { renderCredentials, renderMappings } from './access.js';
-import { resetCustody } from './custody.js';
-import { renderConnectionKeys } from './keys.js';
+import { renderCustodyChatAction, resetCustody } from './custody.js';
 import {
 	renderConnectionDetails,
 	renderNetworkDetails,
@@ -32,9 +31,11 @@ import {
 	captureDirtyForms,
 	message,
 	notice,
+	renderKnowledgeAvailability,
 	restoreDirtyForms,
 	setFormClean,
 	setSkipTarget,
+	setTechnicalOutput,
 	showView
 } from './ui.js';
 
@@ -49,9 +50,6 @@ export function render(snapshot, options = {}) {
 	const phase = lifecycle(snapshot);
 	state.currentSnapshot = snapshot;
 	state.currentConfig = snapshot.docker?.config || null;
-	byId('assistant-edition').value = state.currentConfig
-		? (state.currentConfig.assistant.edition ?? 'aio')
-		: '';
 	if (!sameInstance) {
 		state.currentView = phase === 'ready' || phase === 'deployed' ? 'overview' : 'provider';
 		for (const view of document.querySelectorAll('[data-view-panel]')) resetDetails(view);
@@ -64,12 +62,13 @@ export function render(snapshot, options = {}) {
 		resetProviderState();
 		state.deploymentSettings = null;
 		byId('deployment-edit-form').hidden = true;
-		byId('scheduling-edit-form').hidden = true;
-		byId('workers-edit-form').hidden = true;
 		byId('keepalive-edit-form').hidden = true;
-		byId('runtime-recovery-details').value = 'No backup operation has run for this assistant.';
-		byId('recovery-maintenance-details').value =
-			'No maintenance operation has run for this assistant.';
+		for (const id of [
+			'runtime-recovery-details',
+			'recovery-initialize-details',
+			'recovery-maintenance-details',
+			'backup-result'
+		]) setTechnicalOutput(id);
 		byId('runtime-recovery-connection-string').value = '';
 	}
 	state.renderingSnapshot = true;
@@ -88,11 +87,12 @@ export function render(snapshot, options = {}) {
 	}
 	renderInstancePicker(snapshot);
 	renderPhase(phase);
+	renderKnowledgeAvailability(snapshot);
 	renderInstanceCapabilities(snapshot);
 	renderNavigationCapabilities(snapshot);
 	renderFhone();
 	renderInstanceDetails(snapshot);
-	renderPlatformAccess(snapshot);
+	renderPlatformAccess();
 	renderConnectionDetails(snapshot);
 	renderProviderAvailability(snapshot);
 	renderServices(snapshot);
@@ -102,9 +102,9 @@ export function render(snapshot, options = {}) {
 	// Compose settings form below.
 	renderCredentials(snapshot);
 	renderMappings(snapshot);
-	renderConnectionKeys(snapshot);
 	renderPortalSecrets(snapshot);
 	renderNetworkDetails(snapshot);
+	renderCustodyChatAction(snapshot);
 	renderRecovery(snapshot);
 	updateRecoveryFields();
 	if (phase === 'not-installed') {
@@ -194,6 +194,8 @@ export async function refresh({ statusOnly = false } = {}) {
 				};
 				renderServices(state.currentSnapshot);
 				renderFhone();
+				renderKnowledgeAvailability(state.currentSnapshot);
+				renderProviderAvailability();
 			} else render(snapshot);
 		} catch (error) {
 			if (statusOnly && (state.operationInFlight || state.currentSnapshot !== previous)) return;

@@ -20,7 +20,7 @@ import {
 	requireInstall
 } from '@fhold/lib';
 import { reviewCodexRecall, changeCodexRecall } from '@fhold/lib';
-import type { CodexSandbox, CodexRecallReview } from '@fhold/lib';
+import type { CodexSandbox, CodexRecallReview, RemoteConnection, RemoteTool } from '@fhold/lib';
 
 import { execAssistant } from './lifecycle.js';
 
@@ -34,6 +34,17 @@ export function describeRecall(review: CodexRecallReview): string {
 			)
 			.join('\n')
 	);
+}
+
+export function describeRemoteConnection(tool: RemoteTool, connection?: RemoteConnection): string {
+	if (connection?.kind === 'codex-code')
+		return `Codex pairing code: ${connection.code ?? connection.pairingCode}
+Keep this code private.`;
+	if (connection?.kind === 'claude-link') return `Claude connection: ${connection.url}`;
+	if (connection?.kind === 'sign-in-needed') return `Sign in with fhold remote setup ${tool}.`;
+	if (connection?.kind === 'approval-needed')
+		return `Complete native trust and remote access approval with fhold remote setup ${tool}.`;
+	return `Pairing is not ready. Check fhold remote status ${tool}.`;
 }
 
 async function guideRecall(
@@ -119,7 +130,9 @@ export async function enableRemote(
 					displayed = progress.output;
 				}
 				if (options.browser === false) return;
-				for (const url of remoteBrowserUrls(progress.output)) {
+				const urls = remoteBrowserUrls(progress.output);
+				if (progress.connection?.kind === 'claude-link') urls.push(progress.connection.url);
+				for (const url of urls) {
 					if (opened.has(url)) continue;
 					opened.add(url);
 					const [binary, ...args] =
@@ -129,7 +142,7 @@ export async function enableRemote(
 								? ['rundll32.exe', 'url.dll,FileProtocolHandler', url]
 								: ['xdg-open', url];
 					execFile(binary, args, { timeout: 10_000 }, (error) => {
-						if (error) console.log('Open the native sign-in link above in your browser.');
+						if (error) console.log('Open the link printed by fhold in your browser.');
 					});
 				}
 			}
@@ -148,9 +161,8 @@ export async function enableRemote(
 		try {
 			const result = await session.done;
 			if (result.error) throw new Error(result.error);
-			console.log(
-				`\n${tool} remote startup enabled. Pairing details are above; use a supported client and verify a real tool request. To refresh: fhold remote ${tool === 'codex' ? 'pair' : 'logs'} ${tool}.`
-			);
+			console.log(`\n${tool} remote startup enabled.`);
+			console.log(describeRemoteConnection(tool, result.connection));
 		} finally {
 			reader.off('line', input);
 			reader.off('SIGINT', cancel);

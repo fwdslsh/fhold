@@ -12,7 +12,8 @@ import {bindUiEvents, captureDirtyForms, restoreDirtyForms} from './ui.js';
 import {bindConfigurationEvents, loadDeploymentSettings} from './configuration.js';
 import {bindRecoveryEvents, renderRecovery} from './recovery.js';
 import {bindCustodyEvents} from './custody.js';
-import {bindKeyEvents, renderConnectionKeys} from './keys.js';
+import {bindKeyEvents} from './keys.js';
+import {renderCredentials} from './access.js';
 import {bindBackupEvents} from './backup.js';
 import {openDetail} from './navigation.js';
 const known=value=>({state:'known',value});
@@ -20,26 +21,27 @@ const operations=Object.fromEntries(['host.deployment.inspect','host.deployment.
 const settings={enabled:true,destination:'file:///backup',authentication:'connection-string',clientId:'',instanceId:'synthetic',intervalSeconds:60,maxUnsavedSeconds:300,operationTimeoutSeconds:60};
 const snapshot={identity:{ref:{kind:'ssh-docker',connectionId:'lab',remoteHome:'/old'},name:'Synthetic',location:'/old'},operations,lifecycle:known('ready'),pendingChanges:known({pending:false}),services:known([{name:'assistant',state:'running'}]),deployment:known({warnings:[]}),agent:{access:{state:'not-inspected'}},apps:{config:known({credentials:{bot:{policy:'read'}},portalMappings:{discord:{default:'bot',users:{}},slack:{users:{}}},portalSecrets:{}})},data:{recovery:known({digest:'saved-digest',settings,selection:{paths:[],sqlite:[],excludePaths:[],externalMounts:[],recoverMounts:[]}})}};
 const deployment={environment:{FH_KEEPALIVE_MODE:'off',FH_KEEPALIVE_URL:'',FH_KEEPALIVE_AUTH:'none',FH_TIMEZONE:'UTC'},containers:[{name:'assistant',image:'fhold:1.0.0'}],pending:{environment:{FH_TIMEZONE:'Europe/London'}}};
-window.qa={state,snapshot,deployment,calls:[],open:openDetail,confirm:true,failRead:false,renderRecovery,loadDeploymentSettings};
+window.qa={state,snapshot,deployment,calls:[],credentials:[],open:openDetail,confirm:true,failRead:false,renderRecovery,loadDeploymentSettings};
 state.currentSnapshot=snapshot;state.currentView='system';
-state.api={snapshot:async()=>{if(window.qa.failRead)throw Error('Synthetic read failure');return snapshot;},confirmRestart:async action=>{window.qa.calls.push({confirm:action});await window.qa.confirmGate;return window.qa.confirm;},action:async action=>{window.qa.calls.push({lifecycle:action});return {};},operation:async(name,input,context)=>{
+state.api={snapshot:async()=>{if(window.qa.failRead)throw Error('Synthetic read failure');return snapshot;},confirmRestart:async action=>{window.qa.calls.push({confirm:action});await window.qa.confirmGate;return window.qa.confirm;},action:async action=>{window.qa.calls.push({lifecycle:action});if(action==='stop')snapshot.services.value=[{name:'assistant',state:'stopped'}];return {snapshot};},operation:async(name,input,context)=>{
 window.qa.calls.push({name,input:input?.action==='set-secret'?{action:input.action,name:input.name}:structuredClone(input),context});
 if(name==='host.deployment.inspect')return structuredClone(deployment);
 if(name==='host.deployment.prepare'){for(const key of input.reset?.environment||[])delete deployment.pending.environment[key];Object.assign(deployment.pending.environment,input.environment);return structuredClone(deployment);}
 if(name==='data.recovery.inspect')return snapshot.data.recovery.value;
 if(name==='data.recovery.status')return window.qa.unknownBackup?{state:'stopped'}:{state:'ready',durable:true,lastPublishedAt:1733313600000};
+if(name==='data.recovery.restore'&&window.qa.failRestore)throw Error('Synthetic backup is unreachable.');
 if(name==='data.recovery.package')return {instanceId:'synthetic',createdAt:1733313600000,previewDigest:'source-digest',files:3,totalBytes:100,selection:{paths:[],sqlite:[]},warnings:[],restored:input.operation==='import'};
 if(name==='data.backup')return {...(input.full?{scope:'instance',entryCount:1,totalBytes:100,destination:input.destination,manifestPath:input.destination+'/fhold-backup.json'}:{files:['one']}),warnings:['External mounted drive is not included.']};
 if(name==='agent.custody'){
- if(input.action==='inspect')return {enabled:true,tasks:['probe'],grants:['probe']};
- if(input.action==='set-secret'){window.qa.secretCleared=document.querySelector('#custody-secret-value').value==='';return {saved:true};}
+ if(input.action==='inspect')return {enabled:true,tasks:['probe'],grants:['probe'],credentials:window.qa.credentials};
+ if(input.action==='set-secret'){window.qa.secretCleared=document.querySelector('#custody-secret-value').value==='';window.qa.credentials.push(input.name);return {saved:true};}
  if(input.action==='save-task')return {saved:true};
  return {review:{name:input.name,task:'version: 5-beta.1',script:'#!/bin/sh\\nprintf safe',command:'akm run tasks/admin-probe',digest:'immutable-digest',approved:input.name==='probe'}};
 }
 return true;}};
-window.qa.render=(value)=>{const drafts=captureDirtyForms();state.currentSnapshot=value;renderRecovery(value);renderConnectionKeys(value);restoreDirtyForms(drafts);};
+window.qa.render=(value)=>{const drafts=captureDirtyForms();state.currentSnapshot=value;renderRecovery(value);renderCredentials(value);restoreDirtyForms(drafts);};
 for(const id of ['loading-state','instance-welcome','install-section','instance-import-section'])document.getElementById(id).hidden=true;
-document.body.dataset.phase='ready';document.querySelector('#app-shell').hidden=false;document.querySelector('#view-system').hidden=false;
+document.body.dataset.phase='ready';document.querySelector('#app-shell').hidden=false;document.querySelector('#view-system').hidden=false;document.querySelector('#active-assistant-name').textContent=snapshot.identity.name;
 bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents();bindKeyEvents();bindBackupEvents();window.qa.render(snapshot);window.qa.ready=true;
 `;
 	const renderer = await launchAdminRenderer(bootstrap, {
@@ -56,17 +58,40 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		const open = async (id) => {
 			await page.evaluate(async (id) => {
 				const { showView } = await import('./ui.js');
-				showView(id === 'connection-keys' ? 'connections' : 'system');
+				showView(id === 'advanced-access' ? 'connections' : 'system', { reset: true });
 				window.qa.open(id);
 			}, id);
 			await page.waitForFunction('!window.qa.state.operationInFlight');
 		};
+		await page.evaluate(() => {
+			window.qa.snapshot.data.recovery.value.settings.enabled = false;
+			window.qa.render(window.qa.snapshot);
+		});
+		await open('backup-recovery');
+		expect(await page.locator('#backup-health').innerText()).toBe('Off');
+		expect(await page.locator('#refresh-backup-health').isHidden()).toBe(true);
+		expect(await page.locator('#backup-saved-summary').isHidden()).toBe(true);
+		expect(await page.locator('#backup-restore-current').isHidden()).toBe(true);
+		expect(await page.locator('#backup-secondary-action').isVisible()).toBe(true);
+		expect(await page.locator('#backup-recovery [role=alert]:visible').count()).toBe(0);
+		expect(await page.evaluate(() => window.qa.calls.filter((call) => call.name?.startsWith('data.recovery')))).toEqual([]);
+		const evidence = process.env.FH_ADMIN_SYSTEM_CAPTURE;
+		if (evidence) {
+			await page.setViewportSize({ width: 1280, height: 900 });
+			await page.screenshot({ path: join(evidence, 'backup-off-desktop.png') });
+			await page.setViewportSize({ width: 390, height: 844 });
+			await page.screenshot({ path: join(evidence, 'backup-off-mobile.png') });
+		}
+		await page.evaluate(() => {
+			window.qa.snapshot.data.recovery.value.settings.enabled = true;
+			window.qa.render(window.qa.snapshot);
+		});
 		await open('backup-recovery');
 		expect(await page.locator('#backup-health').textContent()).toContain('Last successful backup:');
-		expect(await page.locator('#backup-primary-action').textContent()).toBe(
+		expect(await page.locator('#backup-primary-action').textContent()).toBe('Backup settings');
+		expect(await page.locator('#backup-secondary-action strong').textContent()).toBe(
 			'Save a backup package'
 		);
-		expect(await page.locator('#backup-secondary-action').textContent()).toBe('Backup settings');
 		expect(await page.locator('#backup-schedule-summary').textContent()).toBe(
 			'Every 1 minute while the assistant runs'
 		);
@@ -81,12 +106,12 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 				.locator('#backup-recovery [data-section-target="recovery-maintenance"]')
 				.isVisible()
 		).toBe(true);
-		await page.locator('#backup-primary-action').click();
+		await page.locator('#backup-secondary-action').click();
 		expect(await page.locator('#checkpoint-packages').isVisible()).toBe(true);
 		// Two levels down, the breadcrumb is the one way up; no duplicate Back link.
 		expect(await page.locator('#page-location').isVisible()).toBe(false);
 		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
-		await page.locator('#backup-secondary-action').click();
+		await page.locator('#backup-primary-action').click();
 		expect(await page.locator('#runtime-recovery').isVisible()).toBe(true);
 		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
 		await page.evaluate(() => window.qa.renderRecovery(window.qa.snapshot));
@@ -101,8 +126,9 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 				failure: 'Synthetic destination is full.'
 			});
 		});
-		expect(await page.locator('#backup-primary-action').textContent()).toBe(
-			'Review backup settings'
+		expect(await page.locator('#backup-primary-action').textContent()).toBe('Backup settings');
+		expect(await page.locator('#backup-secondary-action strong').textContent()).toBe(
+			'Save a backup package'
 		);
 		expect(await page.locator('#backup-health').textContent()).toContain(
 			'Synthetic destination is full.'
@@ -130,8 +156,20 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		).toBeLessThan(1);
 		await page.locator('#cancel-recovery-edits').click();
 		expect(await page.locator('#runtime-recovery-directory').inputValue()).toBe('/backup');
+		await page.evaluate(() => {
+			window.qa.snapshot.services.value = [];
+			window.qa.render(window.qa.snapshot);
+		});
+		expect(await page.locator('#restore-runtime-recovery').isEnabled()).toBe(false);
+		await page.evaluate(() => {
+			window.qa.snapshot.services.value = [{ name: 'assistant', state: 'running' }];
+			window.qa.render(window.qa.snapshot);
+		});
 		await open('recovery-maintenance');
 		expect(await page.locator('#recovery-stop').isVisible()).toBe(true);
+		expect(await page.locator('#restore-runtime-recovery').isVisible()).toBe(false);
+		const restoreDetails = page.locator('details:has(#recovery-maintenance-details)');
+		expect(await restoreDetails.isVisible()).toBe(false);
 		expect(await page.locator('#initialize-recovery').isVisible()).toBe(false);
 		if (process.env.FH_ADMIN_SYSTEM_CAPTURE)
 			await page.screenshot({
@@ -147,7 +185,26 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 			window.qa.snapshot.services.value = [{ name: 'assistant', state: 'stopped' }];
 			window.qa.render(window.qa.snapshot);
 		});
+		expect(await page.locator('#recovery-start').textContent()).toBe('Start normally');
 		expect(await page.locator('#recovery-start').isVisible()).toBe(true);
+		expect(await page.locator('#restore-runtime-recovery').isEnabled()).toBe(true);
+		await page.evaluate(() => (window.qa.failRestore = true));
+		await page.locator('#restore-runtime-recovery').click();
+		await page.getByRole('alert').filter({ hasText: 'Synthetic backup is unreachable.' }).waitFor();
+		expect(await page.locator('#recovery-start').isEnabled()).toBe(true);
+		expect(await restoreDetails.isVisible()).toBe(false);
+		await page.evaluate(() => (window.qa.confirm = false));
+		await page.locator('#recovery-start').click();
+		expect(await page.evaluate(() => window.qa.calls.filter((c) => c.lifecycle))).toEqual([]);
+		await page.evaluate(() => {
+			window.qa.confirm = true;
+			window.qa.failRestore = false;
+		});
+		await page.locator('#restore-runtime-recovery').click();
+		await page.getByRole('button', { name: 'Start this assistant', exact: true }).last().waitFor();
+		expect(await page.locator('#restore-runtime-recovery').isVisible()).toBe(false);
+		expect(await restoreDetails.isVisible()).toBe(true);
+		expect(await page.evaluate(() => document.activeElement?.id)).toBe('recovery-start');
 		expect(await page.locator('#initialize-recovery').isEnabled()).toBe(true);
 		await page.evaluate(() => {
 			window.qa.unknownBackup = true;
@@ -198,20 +255,61 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		).toBe('source-digest');
 		await open('keepalive-settings');
 		await page.locator('#deployment-keepalive-mode').selectOption('always');
-		await page.locator('#keepalive-edit-form button', { hasText: 'Cancel' }).click();
+		await page.locator('#discard-runtime-edits').click();
 		expect(await page.locator('#deployment-keepalive-mode').inputValue()).toBe('off');
 		expect(await page.evaluate(() => window.qa.deployment.pending.environment.FH_TIMEZONE)).toBe(
 			'Europe/London'
 		);
-		await open('connection-keys');
-		await page.locator('#key-rotation-credential').selectOption('bot');
-		expect(await page.locator('#key-rotation-impact').textContent()).toContain('Discord bot');
-		await page.evaluate(() => (window.qa.failRead = true));
-		await page.locator('#key-rotation-form button[type=submit]').click();
-		await page.waitForFunction('!document.querySelector("#rotated-key-details").hidden');
-		expect(await page.locator('#key-rotation-form').textContent()).toContain(
-			'The key was replaced'
+		await page.evaluate(async () => {
+			const { deployment, loadDeploymentSettings } = window.qa;
+			deployment.environment.FH_KEEPALIVE_MODE = 'confirmed';
+			deployment.pending.environment.FH_KEEPALIVE_URL = 'https://assistant.example/api/info';
+			deployment.pending.environment.FH_KEEPALIVE_AUTH = 'opencode';
+			await loadDeploymentSettings();
+		});
+		const mode = page.locator('#deployment-keepalive-mode');
+		const url = page.locator('#deployment-keepalive-url');
+		const saveKeepalive = page.locator('#keepalive-edit-form button[type=submit]');
+		await url.fill('ftp://assistant.example/api/info');
+		await saveKeepalive.click();
+		await page.getByRole('alert').filter({ hasText: 'Enter an HTTP(S) URL' }).waitFor();
+		expect(await page.evaluate(() => document.activeElement?.id)).toBe('deployment-keepalive-url');
+		expect(await page.evaluate(() => window.qa.calls.filter((c) =>
+			c.name === 'host.deployment.prepare'
+		))).toEqual([]);
+		await mode.selectOption('off');
+		expect(await url.isVisible()).toBe(false);
+		expect(await url.isDisabled()).toBe(true);
+		await saveKeepalive.click();
+		await page.waitForFunction(() =>
+			window.qa.deployment.pending.environment.FH_KEEPALIVE_MODE === 'off'
 		);
+		expect(await page.evaluate(() => window.qa.calls.find((c) =>
+			c.name === 'host.deployment.prepare'
+		).input)).toEqual({
+			reset: { fields: [], environment: ['FH_KEEPALIVE_MODE', 'FH_TIMEZONE'] },
+			environment: { FH_KEEPALIVE_MODE: 'off', FH_TIMEZONE: 'Europe/London' }
+		});
+		expect(await page.evaluate(() => window.qa.deployment.pending.environment)).toEqual({
+			FH_TIMEZONE: 'Europe/London',
+			FH_KEEPALIVE_URL: 'https://assistant.example/api/info',
+			FH_KEEPALIVE_AUTH: 'opencode',
+			FH_KEEPALIVE_MODE: 'off'
+		});
+		await open('advanced-access');
+		await page.evaluate(() => (window.qa.failRead = true));
+		let rotationPrompt;
+		page.removeAllListeners('dialog');
+		page.once('dialog', async (dialog) => {
+			rotationPrompt = dialog.message();
+			await dialog.accept();
+		});
+		const replaceKey = page.getByRole('button', { name: 'Replace key for bot' });
+		await replaceKey.click();
+		await page.getByRole('alert').filter({ hasText: 'Key replaced. Use Copy key' }).waitFor();
+		expect(rotationPrompt).toContain('Discord bot');
+		expect(await page.getByRole('button', { name: 'Copy key for bot' }).isVisible()).toBe(true);
+		page.on('dialog', (dialog) => dialog.accept());
 		expect(
 			await page.evaluate(
 				() => window.qa.calls.filter((c) => c.name === 'apps.credentials.rotate').length
@@ -222,22 +320,20 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		expect(await page.locator('#custody-task-list .collection-identity strong').textContent()).toBe(
 			'probe'
 		);
-		expect(await page.locator('#custody-task-list .collection-identity small').textContent()).toBe(
-			'Approved'
-		);
+		expect(await page.getByRole('button', { name: 'Copy run request for probe' }).isVisible()).toBe(true);
+		await page.locator('#custody-manage-credentials').click();
 		await page.locator('#custody-add-credential').click();
 		await page.locator('#custody-secret-name').fill('service');
 		await page.locator('#custody-secret-value').fill('synthetic-canary');
 		await page.locator('#custody-secret-form button[type=submit]').click();
 		await page.waitForFunction('window.qa.secretCleared');
 		expect(await page.locator('body').textContent()).not.toContain('synthetic-canary');
-		await page.locator('#custody-use-credential').click();
+		await page.getByRole('button', { name: 'Use credential service in a task' }).click();
 		expect(await page.locator('#custody-task-credential').inputValue()).toBe('service');
 		await page.locator('#custody-task-discard').click();
-		// Discard returns through history to the credential page; let that finish.
-		await page.locator('#custody-secret-form').waitFor({ state: 'visible' });
+		await page.locator('#custody-credentials-panel').waitFor({ state: 'visible' });
 		await open('custody-panel');
-		await page.locator('#custody-task-list button[aria-label="Review probe"]').click();
+		await page.locator('#custody-task-list button[aria-label="Open probe"]').click();
 		await page.locator('#custody-revise').click();
 		expect(await page.locator('#custody-panel [data-action-status]').count()).toBe(0);
 		expect(await page.locator('#custody-task-name').inputValue()).toBe('');
@@ -253,6 +349,27 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 			'External mounted drive is not included.'
 		);
 		await page.locator('#backup-scope').selectOption('instance');
+		const exportBackup = page.locator('#export-backup');
+		expect(await exportBackup.isEnabled()).toBe(true);
+		await page.evaluate(async () => {
+			const { renderRuntimeControls } = await import('./runtime.js');
+			const { snapshot } = window.qa;
+			snapshot.services.value = [{ name: 'assistant', state: 'paused' }];
+			renderRuntimeControls(snapshot);
+			window.qa.confirm = false;
+		});
+		expect(await exportBackup.isDisabled()).toBe(true);
+		await page.getByRole('button', { name: 'Stop assistant', exact: true }).click();
+		expect(await exportBackup.isDisabled()).toBe(true);
+		expect(await page.evaluate(() => window.qa.calls.filter((c) => c.lifecycle))).toEqual([]);
+		await page.evaluate(() => (window.qa.confirm = true));
+		await page.getByRole('button', { name: 'Stop assistant', exact: true }).click();
+		await page.waitForFunction(() => !document.getElementById('export-backup').disabled);
+		expect(await page.locator('#backup-destination').inputValue()).toBe('/export');
+		expect(await page.evaluate(() => window.qa.calls.filter((c) => c.lifecycle))).toEqual([
+			{ lifecycle: 'stop' }
+		]);
+		expect(await page.evaluate(() => window.qa.calls.filter((c) => c.input?.full))).toEqual([]);
 		await page.locator('#export-backup').click();
 		await page.waitForFunction(
 			'document.querySelector("#backup-summary").textContent.includes("1 entire-assistant items exported.")'
@@ -271,21 +388,19 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 			'backup-recovery',
 			'recovery-initialize',
 			'runtime-recovery',
-			'recovery-coverage',
-			'recovery-expert',
 			'recovery-maintenance',
 			'checkpoint-import-page',
 			'checkpoint-packages',
 			'keepalive-settings',
-			'deployment-image-settings',
-			'deployment-scheduling',
-			'deployment-workers',
-			'connection-keys',
+			'runtime-services',
+			'advanced-access',
 			'custody-panel'
 		]) {
 			await open(id);
-			if (['recovery-coverage', 'recovery-expert'].includes(id))
-				expect(await page.locator('.automatic-backup-observation').isVisible()).toBe(false);
+			if (id === 'runtime-recovery') {
+				expect(await page.locator('#recovery-coverage').isVisible()).toBe(true);
+				expect(await page.locator('#recovery-expert').isVisible()).toBe(true);
+			}
 			expect(
 				await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
 				`${id} fits a 320px viewport`

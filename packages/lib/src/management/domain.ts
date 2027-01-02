@@ -46,6 +46,7 @@ export function interruptionPrompt(action: unknown, effect?: HostingActionEffect
 			'restart',
 			'stop',
 			'update',
+			'refresh-installation',
 			'apply',
 			'remote-setup',
 			'recovery-init',
@@ -118,6 +119,12 @@ export function interruptionPrompt(action: unknown, effect?: HostingActionEffect
 			detail:
 				'Native sign-in runs first. Completing setup may restart containers to apply saved settings. Active work and connections may be interrupted. Your data is kept. Cancelling sign-in does not change startup settings or restart containers.',
 			buttons: ['Set up later', 'Continue setup']
+		};
+	if (action === 'refresh-installation')
+		return {
+			message: 'Refresh this installation?',
+			detail: 'Refresh managed files and recreate the containers using the bundled images and any operator-pinned images. Active work may be interrupted.',
+			buttons: ['Cancel', 'Refresh installation']
 		};
 	if (action === 'update')
 		return {

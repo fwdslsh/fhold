@@ -121,7 +121,7 @@ it('shows all connected hosts progressively, deduplicates recents and filters by
 	const loading = loadInstanceLibrary({ defaultInstance: local, recentInstances: [local] });
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	expect(control('recent-instances').children).toHaveLength(1);
-	expect(control('recent-instances').children[0].disabled).toBe(false);
+	expect(control('recent-instances').children[0].children[0].children[0].disabled).toBe(false);
 	expect(control('instance-discovery-errors').children[0].textContent).toContain(
 		'Sign in required'
 	);
@@ -138,13 +138,14 @@ it('shows all connected hosts progressively, deduplicates recents and filters by
 	control('instance-search').value = 'APRIL KRANG';
 	renderInstanceLibrary();
 	expect(control('recent-instances').children).toHaveLength(1);
-	expect(control('recent-instances').children[0].getAttribute('aria-label')).toContain('Krang');
-	expect(control('recent-instances').children[0].getAttribute('aria-label')).toContain(
+	const choice = control('recent-instances').children[0].children[0].children[0];
+	expect(choice.getAttribute('aria-label')).toContain('Krang');
+	expect(choice.getAttribute('aria-label')).toContain(
 		'/remote/april'
 	);
-	expect(control('recent-instances').children[0].title).toBe('/remote/april');
+	expect(choice.title).toBe('/remote/april');
 	expect(
-		control('recent-instances').children[0].children.some(
+		choice.children.some(
 			(item) => item.textContent === 'Open assistant'
 		)
 	).toBe(false);
@@ -155,9 +156,10 @@ it('shows all connected hosts progressively, deduplicates recents and filters by
 	control('instance-search').value = 'missing';
 	renderInstanceLibrary();
 	expect(control('instance-empty').hidden).toBe(false);
-	expect(control('instance-empty-title').textContent).toBe('Some hosts could not be checked');
-	expect(control('instance-empty-help').textContent).toContain('incomplete');
-	expect(control('instance-empty-help').textContent).not.toContain('below');
+	expect(control('instance-empty-title').textContent).toBe('No matching assistants');
+	expect(control('instance-empty-help').textContent).toBe('No matches in the hosts checked so far.');
+	expect(control('instance-clear-search').hidden).toBe(false);
+	expect(control('instance-empty-add-host').hidden).toBe(true);
 });
 
 it('ignores a discovery result from before a library refresh', async () => {
@@ -215,7 +217,7 @@ it('shows Azure instances and deduplicates case-insensitive resource IDs against
 	control('instance-search').value = 'cloud lab';
 	renderInstanceLibrary();
 	expect(control('recent-instances').children).toHaveLength(1);
-	expect(control('recent-instances').children[0].dataset.homeDir).toBe(ref.resourceId);
+	expect(control('recent-instances').children[0].children[0].children[0].dataset.homeDir).toBe(ref.resourceId);
 });
 // @ts-expect-error: untyped JavaScript module.
 import { chooseManagedDirectory } from '../admin/directories.js';
@@ -243,6 +245,7 @@ import {
 	captureDirtyForms,
 	notice,
 	operation,
+	renderKnowledgeAvailability,
 	restoreDirtyForms,
 	setFormClean,
 	showConnectionApp,
@@ -387,7 +390,16 @@ class Control {
 		this.listeners.get(event.type)?.(event);
 		return true;
 	}
-	classList = { contains: (name: string) => this.className.split(' ').includes(name) };
+	classList = {
+		contains: (name: string) => this.className.split(' ').includes(name),
+		toggle: (name: string, force = !this.classList.contains(name)) => {
+			const classes = new Set(this.className.split(/\s+/).filter(Boolean));
+			if (force) classes.add(name);
+			else classes.delete(name);
+			this.className = [...classes].join(' ');
+			return force;
+		}
+	};
 	append(...children: Control[]) {
 		for (const child of children) {
 			child.parentElement = this;
@@ -538,6 +550,7 @@ function normalizedSnapshot({
 			'host.logs': supported(),
 			'host.console': supported(),
 			'agent.providers': supported(),
+			'agent.readiness': supported(),
 			'agent.remote': supported(),
 			'agent.codexRecall': supported(),
 			'apps.credentials.create': supported(),
@@ -634,14 +647,8 @@ beforeEach(() => {
 			return fields;
 		})
 	);
-	selector(
-		'#install-advanced input',
-		control('install-home'),
-		control('install-assistant-port'),
-		control('install-gateway-port')
-	);
 	state.installationReadiness = { ok: true };
-	selector('[data-update-instance]', control('update-stack'), control('overview-update'));
+	selector('[data-update-instance]', control('update-stack'), control('overview-update'), control('refresh-installation'));
 	control('install-automatic-ports').checked = true;
 	control('install-edition').value = 'aio';
 	control('assistant-edition').value = 'aio';
@@ -755,6 +762,45 @@ describe('Admin static security boundary', () => {
 		expect(control('install-continuation-title').textContent).toContain('unknown');
 		expect(control('install-configure').hidden).toBe(true);
 	});
+	it('locks cloud submission while finding the accepted operation after a lost response', async () => {
+		const preview = cloudSetup();
+		const continuations = [{ ref: preview.ref, state: 'running', reference: 'saved-operation' }];
+		let finishLookup!: (value: { continuations: typeof continuations }) => void;
+		const lookup = new Promise<{ continuations: typeof continuations }>((resolve) => {
+			finishLookup = resolve;
+		});
+		let startLookup!: () => void;
+		const lookupStarted = new Promise<void>((resolve) => {
+			startLookup = resolve;
+		});
+		let previews = 0;
+		let installs = 0;
+		state.api = {
+			provisioningPreview: async () => {
+				previews++;
+				return preview;
+			},
+			provisioningInstall: async () => {
+				installs++;
+				throw Error('Connection interrupted');
+			},
+			provisioningOptions: () => {
+				startLookup();
+				return lookup;
+			}
+		};
+		await submitCloudInstall();
+		control('install-cloud-confirm').checked = true;
+		const submission = submitCloudInstall();
+		await lookupStarted;
+		await submitCloudInstall();
+		finishLookup({ continuations });
+		await submission;
+		expect(previews).toBe(1);
+		expect(installs).toBe(1);
+		expect(control('install-continuation-reference').textContent).toBe('saved-operation');
+		expect(control('install-configure').hidden).toBe(true);
+	});
 	it('ignores a cloud preview that finishes after another setup connection was selected', async () => {
 		const preview = cloudSetup();
 		let release: (value: typeof preview) => void = () => {};
@@ -865,8 +911,8 @@ describe('Admin static security boundary', () => {
 		expect(control('restart-stack').disabled).toBe(true);
 		expect(control('provider-fields').disabled).toBe(true);
 		expect(control('provider-agent-access').hidden).toBe(false);
-		showView('provider');
-		expect(control('view-provider').hidden).toBe(false);
+		showView('overview');
+		expect(control('view-overview').hidden).toBe(false);
 		showView('connections');
 		expect(control('view-connections').hidden).toBe(false);
 		showView('system');
@@ -900,11 +946,11 @@ describe('Admin static security boundary', () => {
 			}
 		};
 		bindConnectionsEvents();
-		renderInstanceCapabilities(snapshot);
+		renderKnowledgeAvailability(snapshot);
 		showView('knowledge');
 		expect(control('view-knowledge').hidden).toBe(false);
 		expect(control('knowledge-fields').hidden).toBe(false);
-		expect(control('knowledge-fields').disabled).toBe(false);
+		expect(control('knowledge-fields-unavailable').hidden).toBe(true);
 		expect(opened).toBe(1);
 		showView('knowledge');
 		expect(opened).toBe(1);
@@ -916,8 +962,8 @@ describe('Admin static security boundary', () => {
 		expect(opened).toBe(2);
 		await Promise.resolve();
 		state.currentSnapshot = normalizedSnapshot();
-		renderInstanceCapabilities(normalizedSnapshot());
-		expect(control('knowledge-fields').disabled).toBe(true);
+		renderKnowledgeAvailability(state.currentSnapshot);
+		expect(control('knowledge-viewport').hidden).toBe(true);
 		expect(control('knowledge-fields-unavailable').hidden).toBe(false);
 		showView('overview');
 		expect(control('knowledge-fields').hidden).toBe(true);
@@ -967,10 +1013,8 @@ describe('Admin static security boundary', () => {
 		expect(link.getAttribute('href')).toBe('#');
 		await link.listeners.get('click')?.({ currentTarget: link, preventDefault() {} });
 		expect(opened).toBe(1);
-		for (const id of ['direct-url', 'assistant-url-detail']) {
-			await control(id).listeners.get('click')?.({ preventDefault() {} });
-		}
-		expect(opened).toBe(3);
+		await control('direct-url').listeners.get('click')?.({ preventDefault() {} });
+		expect(opened).toBe(2);
 	});
 	it('keeps remote status failures in the selected remote view, with no local fallback', async () => {
 		state.currentSnapshot = normalizedSnapshot({
@@ -1047,7 +1091,7 @@ describe('Admin static security boundary', () => {
 		for (const [, operation] of html.matchAll(/data-instance-feature="(apps\.[^"]+)"/g))
 			expect(isManagementOperation(operation)).toBe(true);
 		renderInstanceCapabilities(normalizedSnapshot());
-		for (const id of ['mcp-fields', 'keys-fields', 'discord-fields', 'slack-fields'])
+		for (const id of ['mcp-fields', 'discord-fields', 'slack-fields'])
 			expect(control(id).disabled).toBe(false);
 		renderInstanceCapabilities(
 			normalizedSnapshot({
@@ -1059,7 +1103,7 @@ describe('Admin static security boundary', () => {
 				}
 			})
 		);
-		for (const id of ['mcp-fields', 'keys-fields', 'discord-fields', 'slack-fields'])
+		for (const id of ['mcp-fields', 'discord-fields', 'slack-fields'])
 			expect(control(id).disabled).toBe(true);
 		// Saved identities remain readable; creation, policy edits and key
 		// disclosure are gated separately by renderCredentials.
@@ -1231,7 +1275,7 @@ describe('Admin static security boundary', () => {
 		expect(control('instance-import-choices').hidden).toBe(false);
 		await cancelSetupTask();
 	});
-	it('gives every backup settings page the shared Cancel and Save changes footer', () => {
+	it('uses one backup settings footer for the entire form', () => {
 		const start = html.indexOf('<form id="runtime-recovery-form"');
 		const form = html.slice(start, html.indexOf('</form>', start));
 		const footers = [...form.matchAll(/<div class="form-actions[^>]*>(.*?)<\/div>/g)].map((match) =>
@@ -1240,12 +1284,10 @@ describe('Admin static security boundary', () => {
 				/\sdata-draft-action\b/.test(button[1])
 			])
 		);
-		expect(footers).toHaveLength(3);
-		for (const footer of footers)
-			expect(footer).toEqual([
-				['Cancel', false],
-				['Save changes', true]
-			]);
+		expect(footers).toEqual([[
+			['Discard edits', true],
+			['Save changes', true]
+		]]);
 	});
 	it('keeps the storage connection string in a password field', () => {
 		expect(html).toContain('id="runtime-recovery-connection-string" type="password"');
@@ -1254,8 +1296,8 @@ describe('Admin static security boundary', () => {
 		const start = html.indexOf('<section id="view-system"');
 		const system = html.slice(start, html.indexOf('</main>', start));
 		const ids = [
-			'backup-recovery',
 			'deployment-image-settings',
+			'backup-recovery',
 			'installation-details',
 			'recent-logs',
 			'custody-panel'
@@ -1315,7 +1357,7 @@ describe('Admin static security boundary', () => {
 		await initializeAdmin();
 		expect(control('instance-welcome').hidden).toBe(false);
 		expect(control('app-shell').hidden).toBe(true);
-		expect(control('recent-instances').children.map((row) => row.children[0].textContent)).toEqual([
+		expect(control('recent-instances').children.map((row) => row.children[0].children[0].children[0].textContent)).toEqual([
 			'april',
 			'may'
 		]);
@@ -1380,15 +1422,17 @@ describe('Admin static security boundary', () => {
 
 	it('shows the compatible default once and never opens an unavailable recent row', async () => {
 		const target = { kind: 'local', homeDir: '/default', name: 'april', available: true };
+		const pinned = { kind: 'local', homeDir: '/pinned', available: false };
 		renderWelcome({
 			defaultInstance: target,
+			pinnedInstances: [pinned],
 			recentInstances: [target, { kind: 'local', homeDir: '/gone', available: false }]
 		});
-		const rows = control('recent-instances').children;
+		const rows = control('recent-instances').children.map((row) => row.children[0].children[0]);
 		expect(rows.length).toBe(2);
-		expect(rows[0].getAttribute('aria-label')).toBe('Open april on This computer, /default');
-		expect(rows[1].disabled).toBe(true);
-		expect(rows[1].children.find((child) => child.className === 'instance-meta')?.textContent).toBe(
+		expect(rows[1].getAttribute('aria-label')).toBe('Open april on This computer, /default');
+		expect(rows[0].disabled).toBe(true);
+		expect(control('recent-instances').children[0].children[0].children[1].children[0].textContent).toBe(
 			'Unavailable'
 		);
 		state.api = {
@@ -1396,7 +1440,7 @@ describe('Admin static security boundary', () => {
 				throw new Error('Unavailable folder must not open.');
 			}
 		};
-		await rows[1].listeners.get('click')?.({});
+		await rows[0].listeners.get('click')?.({});
 		expect(state.operationInFlight).toBe(false);
 		// New and browse actions stay in the rail across repeated renders.
 		renderWelcome({ defaultInstance: { ...target, available: false }, recentInstances: [] });
@@ -1632,17 +1676,10 @@ describe('Admin static security boundary', () => {
 		await submit?.({ preventDefault() {} });
 		expect(control('install-home').value).toBe('/already-installed');
 		expect(control('notice-message').textContent).toBe('Choose an empty folder.');
-		expect(control('install-advanced').open).toBe(true);
 		expect(control('install-home').focused).toBe(true);
 		state.operationInFlight = true;
 		await submit?.({ preventDefault() {} });
 		expect(calls).toBe(1);
-	});
-	it('reveals the optional folder location when native form validation requires it', () => {
-		bindInstanceEvents();
-		control('install-home').listeners.get('invalid')?.({});
-		expect(control('install-advanced').open).toBe(true);
-		expect(html).toMatch(/<details id="install-advanced"[^>]*>/);
 	});
 	it('requires Docker readiness before installing and refreshes quietly without clearing errors', async () => {
 		const requirements = control('install-requirements');
@@ -1709,8 +1746,8 @@ describe('Admin static security boundary', () => {
 		expect(control('install-gateway-port').value).toBe('3930');
 		expect(control('install-automatic-ports').checked).toBe(false);
 	});
-	it('hides port controls in Advanced and keeps automatic and manual install choices separate', async () => {
-		expect(html).toContain('<details id="install-advanced" class="disclosure">');
+	it('keeps automatic and manual install choices separate', async () => {
+		expect(html).toContain('class="field-grid two-column install-manual-ports"');
 		expect(html).toContain('id="install-automatic-ports" type="checkbox" checked');
 		const config = {
 			deployment: { projectName: 'agent' },
@@ -1794,7 +1831,7 @@ describe('Admin static security boundary', () => {
 		expect(control('setup-recovery').hidden).toBe(false);
 		expect(control('provider-connection').hidden).toBe(true);
 		expect(control('setup-runtime').textContent).toBe('Agent startup needs attention.');
-		expect(control('view-title').textContent).toBe('Start your agent');
+		expect(control('view-title').textContent).toBe('Start your assistant');
 	});
 
 	it('reports deployed platform state without treating it as native agent readiness or startup failure', () => {
@@ -1927,12 +1964,13 @@ describe('Admin static security boundary', () => {
 				}
 			}
 		});
+		snapshot.operations['apps.credentials.rotate'] = supported();
 		state.currentSnapshot = snapshot;
 		renderCredentials(snapshot);
 		const row = control('saved-access').children[0];
 		expect(row.children).toHaveLength(2);
 		expect(row.children[0].textContent).toBe('guest — Chat only');
-		expect(row.children[1].children[0].textContent).toBe('Manage');
+		expect(row.children[1].children[0].textContent).toBe('Permissions');
 		expect(row.children[1].children[0].dataset.manageSavedAccess).toBe('guest');
 		expect(row.children[1].children[1].textContent).toBe('Copy key');
 		const dialog = html.slice(
@@ -1940,7 +1978,7 @@ describe('Admin static security boundary', () => {
 			html.indexOf('<dialog id="remote-dialog"')
 		);
 		expect(dialog).not.toMatch(/Copy (?:access )?key|Rotate|Remove access|id="credential-key"/);
-		expect(html).toContain('id="key-rotation-credential"');
+		expect(row.children[1].children[2].dataset.rotateSavedAccess).toBe('guest');
 	});
 	it('saves an existing client policy through the normalized credential operation only', async () => {
 		const snapshot = normalizedSnapshot({
@@ -2028,7 +2066,7 @@ describe('Admin static security boundary', () => {
 		expect(html).toContain('data-title="Claude Code"');
 		for (const tool of ['claude', 'codex']) {
 			const button = new Control();
-			button.dataset.remoteConnect = tool;
+			button.dataset.remoteEnable = tool;
 			selector('[data-remote-enable], [data-remote-connect], [data-codex-recall-review]', button);
 			bindRemoteEvents();
 			button.listeners.get('click')?.({});
@@ -2066,7 +2104,7 @@ describe('Admin static security boundary', () => {
 		expect(control('remote-trust').checked).toBe(false);
 		expect(control('remote-sandbox-field').hidden).toBe(true);
 		expect(control('remote-prompts').hidden).toBe(true);
-		expect(control('remote-advanced').open).toBe(false);
+		expect(control('remote-advanced').hidden).toBe(true);
 		expect(control('remote-send').hidden).toBe(true);
 		await control('remote-form').listeners.get('submit')?.({ preventDefault() {} });
 		expect(calls).toBe(0);
@@ -2425,7 +2463,7 @@ describe('Admin instance picker and automatic status', () => {
 			else Reflect.deleteProperty(globalThis, 'history');
 		}
 	});
-	it('puts the named instance picker in the header and keeps the sidebar for navigation', () => {
+	it('keeps the named instance picker in the header and one assistant navigation region', () => {
 		const snapshot = emptySnapshot();
 		state.recentInstances = [
 			{ kind: 'local', homeDir: snapshot.identity.ref.homeDir, name: 'old-name' },
@@ -2434,13 +2472,13 @@ describe('Admin instance picker and automatic status', () => {
 		];
 		render(snapshot);
 		expect(control('active-assistant-name').textContent).toBe('personal-agent');
-		const sidebarStart = html.indexOf('<aside class="sidebar">');
-		const sidebar = html.slice(sidebarStart, html.indexOf('</aside>', sidebarStart));
-		expect(sidebar).not.toContain('id="instance-picker"');
 		const headerStart = html.indexOf('<header class="app-header"');
-		expect(html.slice(headerStart, html.indexOf('</header>', headerStart))).toContain(
-			'aria-label="All assistants"'
-		);
+		const header = html.slice(headerStart, html.indexOf('</header>', headerStart));
+		expect(header).toContain('id="instance-picker"');
+		expect(header).toContain('aria-label="All assistants"');
+		expect(header).toContain('id="active-assistant-name"');
+		expect(header).not.toContain('id="primary-nav"');
+		expect(html.match(/aria-label="fhold settings"/g)).toHaveLength(1);
 		expect(html).toContain('<title>fhold Admin</title>');
 		expect(html).not.toContain('id="overview-home"');
 	});
@@ -2675,13 +2713,14 @@ describe('Admin instance picker and automatic status', () => {
 		expect(imageInRow(1)).toBe('prior-release');
 		expect(snapshot.services.value[0].name).toBe('guardian');
 		expect(control('update-image-tag').textContent).toBe('');
-		expect(control('update-stack').disabled).toBe(false);
+		expect(control('update-stack').hidden).toBe(true);
+		expect(control('refresh-installation').disabled).toBe(false);
 		renderServices(
 			withServices(snapshot, [{ name: 'assistant', state: 'running', health: 'healthy' }])
 		);
 		expect(imageInRow(0)).toBe('Not reported');
 		renderServices({ ...snapshot, docker: { ...snapshot.docker, updateImageTag: undefined } });
-		expect(control('update-stack').hidden).toBe(false);
+		expect(control('refresh-installation').hidden).toBe(false);
 		expect(control('update-image-tag').textContent).toBe('');
 	});
 	it('offers updates only from native candidates and clears stale update controls when targets change', () => {
@@ -2727,8 +2766,7 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('update-stack').hidden).toBe(true);
 	});
 	it('hides unsupported lifecycle controls but preserves temporary availability and clears obsolete reasons', () => {
-		for (const action of ['start', 'restart', 'stop'])
-			selector(`[data-action="host.${action}"]`, control(`overview-${action}`));
+		selector('[data-action="host.start"]', control('overview-start'));
 		const snapshot = normalizedSnapshot({
 			services: [{ name: 'assistant', state: 'running', health: 'healthy' }]
 		});
@@ -2736,8 +2774,6 @@ describe('Admin instance picker and automatic status', () => {
 		for (const action of ['start', 'restart', 'stop']) {
 			expect(control(`${action}-stack`).hidden).toBe(true);
 			expect(control(`${action}-stack`).disabled).toBe(true);
-			expect(control(`overview-${action}`).hidden).toBe(true);
-			expect(control(`overview-${action}`).disabled).toBe(true);
 		}
 		expect(control('runtime-action-help').hidden).toBe(true);
 		const unavailable = {
@@ -2751,17 +2787,13 @@ describe('Admin instance picker and automatic status', () => {
 		for (const action of ['restart', 'stop']) {
 			expect(control(`${action}-stack`).hidden).toBe(false);
 			expect(control(`${action}-stack`).disabled).toBe(true);
-			expect(control(`overview-${action}`).hidden).toBe(false);
-			expect(control(`overview-${action}`).disabled).toBe(true);
-			expect(control(`overview-${action}`).title).toBe('Reconnect to the host.');
 		}
 		expect(control('runtime-action-help').textContent).toBe('Reconnect to the host.');
 		expect(control('runtime-action-help').hidden).toBe(false);
 		renderServices(snapshot);
 		expect(control('restart-stack').hidden).toBe(false);
 		expect(control('restart-stack').disabled).toBe(false);
-		expect(control('overview-restart').hidden).toBe(false);
-		expect(control('overview-restart').disabled).toBe(false);
+		expect(control('overview-start').hidden).toBe(true);
 		expect(control('runtime-action-help').hidden).toBe(true);
 		expect(control('runtime-action-help').textContent).toBe('');
 	});
@@ -2780,7 +2812,7 @@ describe('Admin instance picker and automatic status', () => {
 		expect(control('stop-stack').hidden).toBe(false);
 		expect(control('start-stack').hidden).toBe(false);
 	});
-	it('keeps Docker managed-file updates available and compares exact native cloud image candidates', () => {
+	it('offers an installation refresh separately from real Docker and cloud image updates', () => {
 		const snapshot = runtimeSnapshot();
 		snapshot.docker!.updateImageTag = '0.4.1203-beta';
 		const current = [
@@ -2798,7 +2830,8 @@ describe('Admin instance picker and automatic status', () => {
 			}
 		];
 		renderServices(withServices(snapshot, current));
-		expect(control('update-stack').hidden).toBe(false);
+		expect(control('update-stack').hidden).toBe(true);
+		expect(control('refresh-installation').hidden).toBe(false);
 		expect(control('update-image-tag').hidden).toBe(true);
 		renderServices({
 			...withServices(snapshot, current),
@@ -2807,7 +2840,7 @@ describe('Admin instance picker and automatic status', () => {
 				updateImageTag: 'assistant: 0.4.1203-beta, guardian: 0.4.1202-beta, portal: 0.4.1201-beta'
 			}
 		});
-		expect(control('update-stack').hidden).toBe(false);
+		expect(control('refresh-installation').hidden).toBe(false);
 		expect(control('update-image-tag').textContent).toBe('');
 		renderServices(
 			withServices(snapshot, [
@@ -2815,16 +2848,16 @@ describe('Admin instance picker and automatic status', () => {
 				{ ...current[1], image: 'fwdslsh/fhold-guardian:0.4.1202-beta' }
 			])
 		);
-		expect(control('update-stack').hidden).toBe(false);
+		expect(control('refresh-installation').hidden).toBe(false);
 		renderServices(
 			withServices(snapshot, [{ name: 'assistant', state: 'running', health: 'healthy' }])
 		);
-		expect(control('update-stack').hidden).toBe(false);
+		expect(control('refresh-installation').hidden).toBe(false);
 		renderServices({
 			...withServices(snapshot, [{ ...current[0], image: 'fwdslsh/fhold-assistant:beta' }]),
 			docker: { ...snapshot.docker!, updateImageTag: 'beta' }
 		});
-		expect(control('update-stack').hidden).toBe(false);
+		expect(control('refresh-installation').hidden).toBe(false);
 		const reference = 'fwdslsh/fhold-assistant:0.4.1203-beta';
 		const candidate = { reference, source: 'native deployment' };
 		const cloud = normalizedSnapshot({ operations: { 'host.deployment.update': supported() } });
@@ -2961,8 +2994,10 @@ describe('Admin instance picker and automatic status', () => {
 			],
 			[[{ name: 'assistant', state: 'exited', health: '' }], 'Stopped', 'warning'],
 			[[{ name: 'assistant', state: 'stopped', health: '' }], 'Stopped', 'warning'],
-			[[{ name: 'assistant', state: 'restarting', health: '' }], 'Needs attention', 'warning'],
-			[[], 'Stopped', 'warning']
+			[[{ name: 'assistant', state: 'restarting', health: '' }], 'Restarting', 'warning'],
+			[[{ name: 'assistant', state: 'running', health: 'starting' }], 'Starting', 'neutral'],
+			[[], 'Status not reported', 'neutral'],
+			[[{ name: 'guardian', state: 'running', health: 'healthy' }], 'Status not reported', 'neutral']
 		] as const) {
 			renderServices(withServices(snapshot, [...services]));
 			expect(control('assistant-summary').textContent).toBe(label);
@@ -3349,7 +3384,6 @@ describe('Admin runtime recovery controls', () => {
 		expect(control('system-services-summary').textContent).toBe(
 			'Saved changes to apply. 1 of 2 services running.'
 		);
-		expect(control('system-deployment-summary').textContent).not.toContain('apply');
 		expect(control('backup-primary-action').textContent).toBe('Set up automatic backups');
 		expect(control('backup-schedule-summary').textContent).toBe('Automatic backups off');
 		snapshot.data.recovery.value.settings.enabled = true;
@@ -3359,11 +3393,8 @@ describe('Admin runtime recovery controls', () => {
 		snapshot.pendingChanges = { state: 'unavailable', reason: 'Draft status unavailable.' };
 		render(snapshot);
 		expect(control('system-services-summary').textContent).toBe('Host did not respond.');
-		expect(control('system-deployment-summary').textContent).toBe(
-			'Choose images and host availability.'
-		);
 		expect(control('system-backup-summary').textContent).toContain('not checked');
-		expect(control('backup-primary-action').textContent).toBe('Review backup settings');
+		expect(control('backup-primary-action').textContent).toBe('Backup settings');
 		expect(control('backup-schedule-summary').textContent).toBe(
 			'Every 61 seconds while the assistant runs'
 		);
@@ -3459,6 +3490,7 @@ describe('Admin runtime recovery controls', () => {
 		);
 		for (const services of [
 			known([{ name: 'assistant', state: 'Scaled to zero' }]),
+			known([]),
 			{ state: 'unavailable', reason: 'Connection unavailable' }
 		]) {
 			snapshot.services = services;
@@ -3710,7 +3742,7 @@ describe('Admin runtime recovery controls', () => {
 		]) {
 			renderRecoveryStatus(status);
 			expect(control('runtime-recovery-status').children[0].textContent).toBe(
-				'Agent is running; backups need attention.'
+				'Backups need attention.'
 			);
 			expect(control('runtime-recovery-status').className).not.toContain('success');
 		}
@@ -3763,7 +3795,7 @@ describe('Admin renderer behavior', () => {
 		await loadDeploymentSettings();
 		bindConfigurationEvents();
 		control('deployment-timezone').value = 'UTC';
-		await control('scheduling-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+		await control('keepalive-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 		expect(draft).toEqual({
 			container: 'guardian',
 			cpu: 0.5,
@@ -3846,10 +3878,8 @@ describe('Admin renderer behavior', () => {
 		control('deployment-timezone-remove').checked = false;
 		await control('deployment-timezone-remove').listeners.get('change')?.({});
 		expect(control('deployment-timezone').disabled).toBe(false);
-		control('deployment-claude').value = '';
-		await control('scheduling-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 		control('deployment-claude').value = '0';
-		await control('workers-edit-form').listeners.get('submit')?.({ preventDefault() {} });
+		await control('keepalive-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 		expect(draft).toEqual({
 			availability: 'on-demand',
 			environment: { FH_SCHEDULER_ENABLED: null, FH_CODEX_REMOTE: null }
@@ -3886,13 +3916,14 @@ describe('Admin renderer behavior', () => {
 		await loadDeploymentSettings();
 		expect(control('deployment-keepalive-mode').value).toBe('off');
 		expect(control('deployment-keepalive-url').value).toBe('');
+		expect(control('deployment-keepalive-url').disabled).toBe(true);
 		expect(control('deployment-keepalive-auth').disabled).toBe(true);
 		expect(control('deployment-keepalive-auth-current').textContent).toContain('not inspectable');
 		bindConfigurationEvents();
 		await control('keepalive-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 		expect(prepared).toEqual({
-			reset: { fields: [], environment: ['FH_KEEPALIVE_MODE', 'FH_KEEPALIVE_URL'] },
-			environment: { FH_KEEPALIVE_MODE: null, FH_KEEPALIVE_URL: null }
+			reset: { fields: [], environment: ['FH_KEEPALIVE_MODE'] },
+			environment: { FH_KEEPALIVE_MODE: null }
 		});
 	});
 	it('keeps ambiguous Assistant fields disabled while allowing an explicit sidecar image change', async () => {
@@ -3939,7 +3970,7 @@ describe('Admin renderer behavior', () => {
 		]);
 	});
 	for (const kind of ['local-docker', 'ssh-docker', 'azure-container-apps']) {
-		it(`uses separate editors with the same host-neutral deployment API for ${kind}`, async () => {
+		it(`saves scheduling, startup and keep-alive together through the same API for ${kind}`, async () => {
 			const snapshot = normalizedSnapshot({ config: defaultStackConfig() });
 			snapshot.identity.ref.kind = kind;
 			snapshot.pendingChanges = known({ pending: true });
@@ -3996,43 +4027,19 @@ describe('Admin renderer behavior', () => {
 				{
 					reset: {
 						fields: [],
-						environment: ['FH_KEEPALIVE_MODE', 'FH_KEEPALIVE_URL', 'FH_KEEPALIVE_AUTH']
+						environment: ['FH_KEEPALIVE_MODE', 'FH_KEEPALIVE_URL', 'FH_KEEPALIVE_AUTH',
+							'FH_TIMEZONE', 'FH_CLAUDE_REMOTE']
 					},
 					environment: {
 						FH_KEEPALIVE_MODE: 'confirmed',
 						FH_KEEPALIVE_URL: 'https://assistant.example/api/info',
-						FH_KEEPALIVE_AUTH: 'opencode'
+						FH_KEEPALIVE_AUTH: 'opencode',
+						FH_TIMEZONE: 'Asia/Tokyo',
+						FH_CLAUDE_REMOTE: '0'
 					}
 				},
 				'apply'
 			]);
-			calls.length = 0;
-			control('deployment-timezone').value = 'Asia/Tokyo';
-			control('deployment-claude').value = '0';
-			await control('scheduling-edit-form').listeners.get('submit')?.({ preventDefault() {} });
-			expect(calls).toEqual([
-				{
-					reset: {
-						fields: [],
-						environment: [
-							'FH_TIMEZONE',
-							...(kind === 'azure-container-apps' ? ['FH_SCHEDULER_ENABLED'] : [])
-						]
-					},
-					environment: { FH_TIMEZONE: 'Asia/Tokyo' }
-				},
-				'apply'
-			]);
-			calls.length = 0;
-			control('deployment-claude').value = '0';
-			await control('workers-edit-form').listeners.get('submit')?.({ preventDefault() {} });
-			expect(calls[0]).toEqual({
-				reset: {
-					fields: [],
-					environment: ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE']
-				},
-				environment: { FH_CLAUDE_REMOTE: '0' }
-			});
 			expect(control('runtime-pending-note').hidden).toBe(false);
 		});
 	}
@@ -4106,7 +4113,7 @@ describe('Admin renderer behavior', () => {
 			})
 		};
 		bindRuntimeEvents();
-		await control('update-stack').listeners.get('click')?.({});
+		await control('refresh-installation').listeners.get('click')?.({});
 		expect(control('notice-message').textContent).toContain('unknown');
 		expect(control('notice-message').textContent).toContain('operation-1');
 		await requestStackAction('host.start');
@@ -4179,9 +4186,8 @@ describe('Admin renderer behavior', () => {
 	it('groups settings by task and removes the duplicate overview catalog', () => {
 		expect([...html.matchAll(/data-view="([^"]+)"/g)].map((match) => match[1])).toEqual([
 			'overview',
-			'provider',
-			'knowledge',
 			'connections',
+			'knowledge',
 			'system'
 		]);
 		expect(html).toContain('data-view="system"');
@@ -4210,7 +4216,7 @@ describe('Admin renderer behavior', () => {
 			expect(html).toContain(`data-copy-field="${id}"`);
 			expect(html).toContain(`<code id="${id}">`);
 		}
-		const link = html.match(/<a\b[^>]*id="assistant-url-detail"[^>]*>/)?.[0];
+		const link = html.match(/<a\b[^>]*id="direct-url"[^>]*>/)?.[0];
 		expect(link).toContain('href="about:blank"');
 		expect(link).toContain('target="_blank"');
 		expect(link).toContain('rel="noreferrer"');
@@ -4227,7 +4233,7 @@ describe('Admin renderer behavior', () => {
 	});
 
 	it('renders an authenticated browser action and copyable dialable Guardian endpoints', async () => {
-		const link = control('assistant-url-detail');
+		const link = control('direct-url');
 		link.hidden = true;
 		const copy = new Control();
 		copy.dataset.copyField = 'mcp-url';
@@ -4248,8 +4254,8 @@ describe('Admin renderer behavior', () => {
 				}
 			})
 		);
-		expect(link.textContent).toBe('http://192.0.2.10:3810');
-		expect(link.getAttribute('href')).toBe(link.textContent);
+		expect(control('opencode-server-address').textContent).toBe('http://192.0.2.10:3810');
+		expect(link.getAttribute('href')).toBe('http://192.0.2.10:3810');
 		expect(link.hidden).toBe(false);
 		expect(link.getAttribute('tabindex')).toBeNull();
 		renderConnectionDetails(
@@ -4263,7 +4269,7 @@ describe('Admin renderer behavior', () => {
 		);
 		expect(control('mcp-url').textContent).toBe('http://[::1]:3830/mcp');
 		expect(control('guardian-health-url-detail').textContent).toBe('');
-		expect(control('guardian-api-status').textContent).toContain('Enable MCP access');
+		expect(control('mcp-health-endpoint').hidden).toBe(true);
 		await copy.listeners.get('click')?.({});
 		expect(copied).toEqual(['http://[::1]:3830/mcp']);
 		renderNetworkDetails(
@@ -4276,8 +4282,7 @@ describe('Admin renderer behavior', () => {
 		);
 		expect(link.getAttribute('href')).toBe('http://[::1]:3810');
 		expect(control('guardian-health-url-detail').textContent).toBe('http://127.0.0.1:3830/health');
-		expect(control('guardian-api-status').textContent).toBe('');
-		expect(control('guardian-api-status').hidden).toBe(true);
+		expect(control('mcp-health-endpoint').hidden).toBe(false);
 	});
 
 	it('offers the matching public MCPB download and hides unavailable links', () => {
@@ -4614,7 +4619,7 @@ describe('Admin renderer behavior', () => {
 
 describe('Admin form ownership and capability regressions', () => {
 	it('does not report a postponed or successful apply when confirmation itself fails', async () => {
-		const form = control('assistant-edition-form');
+		const form = control('deployment-edit-form');
 		state.currentSnapshot = normalizedSnapshot({ config: defaultStackConfig(), pending: true });
 		state.api = {
 			confirmRestart: async () => {
@@ -4627,7 +4632,7 @@ describe('Admin form ownership and capability regressions', () => {
 		expect(status.getAttribute('role')).toBe('alert');
 	});
 	it('retains the initiating form through native confirmation and quiet follow-up', async () => {
-		const form = control('assistant-edition-form');
+		const form = control('deployment-edit-form');
 		state.currentSnapshot = normalizedSnapshot({ config: defaultStackConfig(), pending: true });
 		state.api = {
 			confirmRestart: async () => {
@@ -4654,32 +4659,45 @@ describe('Admin form ownership and capability regressions', () => {
 		notice('', 'success', { statusTarget: form });
 		expect(status.hidden).toBe(true);
 	});
-	it('saves edition independently for local and SSH config providers without applying it', async () => {
+	it('saves the edition and tag as one pending image without applying it', async () => {
 		bindConfigurationEvents();
 		for (const ref of [
 			{ kind: 'local-docker', homeDir: '/personal-agent' },
 			{ kind: 'ssh-docker', connectionId: 'lab', homeDir: '/personal-agent' }
 		]) {
 			const config = defaultStackConfig();
-			const snapshot = normalizedSnapshot({ ref, config, pending: true });
+			const snapshot = normalizedSnapshot({
+				ref, config, pending: true, operations: { 'host.deployment.prepare': supported() }
+			});
 			render(snapshot);
-			control('assistant-edition').value = 'slim';
+			const deployment = {
+				environment: {},
+				containers: [{ name: 'assistant', image: 'fwdslsh/fhold-assistant:0.5.0-beta.3' }],
+				assistantEditions: [{ id: 'slim', repository: 'fwdslsh/fhold-assistant-slim' }]
+			};
+			state.deploymentSettings = deployment;
+			control('deployment-container').value = 'assistant';
+			control('assistant-edition').value = 'fwdslsh/fhold-assistant-slim';
+			control('deployment-image').value = '0.5.0-beta.3';
+			control('deployment-availability').disabled = true;
 			let saved: unknown;
 			let actions = 0;
 			state.api = {
-				saveConfig: async (input: { config: ReturnType<typeof defaultStackConfig> }) => {
-					saved = input;
-					return normalizedSnapshot({ ref, config: input.config, pending: true });
+				operation: async (key: string, patch: unknown) => {
+					if (key === 'host.deployment.prepare') saved = patch;
+					return deployment;
 				},
+				snapshot: async () => snapshot,
 				confirmRestart: async () => false,
 				action: async () => {
 					actions++;
 				}
 			};
-			await control('assistant-edition-form').listeners.get('submit')?.({ preventDefault() {} });
+			await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 			expect(saved).toEqual({
-				baseConfig: config,
-				config: { ...config, assistant: { ...config.assistant, edition: 'slim' } }
+				reset: { fields: ['image'], environment: [] },
+				container: 'assistant',
+				image: 'fwdslsh/fhold-assistant-slim:0.5.0-beta.3'
 			});
 			expect(actions).toBe(0);
 		}
@@ -4688,12 +4706,11 @@ describe('Admin form ownership and capability regressions', () => {
 				ref: { kind: 'azure-container-apps', connectionId: 'cloud', resourceId: '/resource/agent' }
 			})
 		);
-		expect(control('assistant-edition').value).toBe('');
 		let saves = 0;
 		state.api.saveConfig = async () => {
 			saves++;
 		};
-		await control('assistant-edition-form').listeners.get('submit')?.({ preventDefault() {} });
+		await control('deployment-edit-form').listeners.get('submit')?.({ preventDefault() {} });
 		expect(saves).toBe(0);
 	});
 	it('does not include unsaved edition changes in a network save', async () => {

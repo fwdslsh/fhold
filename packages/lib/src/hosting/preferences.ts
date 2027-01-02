@@ -87,6 +87,7 @@ export type HostingPreferences = {
 	version: 1;
 	connections: HostingConnection[];
 	recent: InstanceRef[];
+	pinned?: InstanceRef[];
 	deployment?: Record<
 		string,
 		{
@@ -115,6 +116,13 @@ export class HostingPreferencesStore {
 		if (new Set(connections.map((item) => item.id)).size !== connections.length)
 			throw new Error('Hosting connection names must be unique.');
 		const recent = input.recent.map(parseInstanceRef);
+		const pinned = Array.isArray(input.pinned) ? input.pinned.flatMap((item) => {
+			try {
+				return [parseInstanceRef(item)];
+			} catch {
+				return [];
+			}
+		}) : [];
 		return {
 			version: 1,
 			connections,
@@ -124,6 +132,7 @@ export class HostingPreferencesStore {
 						recent.findIndex((other) => instanceKey(other) === instanceKey(item)) === index
 				)
 				.slice(0, 20),
+			...(pinned.length ? { pinned } : {}),
 			...(input.deployment &&
 			typeof input.deployment === 'object' &&
 			!Array.isArray(input.deployment)
@@ -188,6 +197,17 @@ export class HostingPreferencesStore {
 			)
 			.slice(0, 20);
 		this.write(data);
+	}
+	setPinned(ref: InstanceRef, pin: boolean): InstanceRef[] {
+		const data = this.read();
+		const key = instanceKey(ref);
+		const previous = data.pinned ?? [];
+		if (previous.some((item) => instanceKey(item) === key) === pin) return previous;
+		data.pinned = pin
+			? [ref, ...previous]
+			: previous.filter((item) => instanceKey(item) !== key);
+		this.write(data);
+		return data.pinned;
 	}
 	deployment(ref: InstanceRef): NonNullable<HostingPreferences['deployment']>[string] {
 		const deployments = this.read().deployment;
@@ -386,6 +406,7 @@ export class HostingPreferencesStore {
 	}
 	private forgetConnectionTargets(data: HostingPreferences, id: string): void {
 		data.recent = data.recent.filter((item) => item.connectionId !== id);
+		if (data.pinned) data.pinned = data.pinned.filter((item) => item.connectionId !== id);
 		data.installations = (data.installations ?? []).filter(
 			(item) => item?.ref?.connectionId !== id
 		);

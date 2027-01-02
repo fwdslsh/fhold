@@ -1,6 +1,6 @@
 {
   "name": "fhold",
-  "version": "0.5.0-beta.3",
+  "version": "0.5.0-beta.4",
   "private": true,
   "license": "MIT",
   "packageManager": "bun@1.5.0",
@@ -49,7 +49,7 @@
     "format": "biome format --write package.json .github/release-manifest.json packages plugins scripts/*.mjs scripts/*.ts containers/assistant/*.mjs containers/assistant/recovery/*.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11"
+    "@biomejs/biome": "^2.6.12"
   },
   "overrides": {
     "@discordjs/rest": "2.6.3",
