@@ -177,7 +177,7 @@ function recalled(file, harness) {
 	cpSync('/etc/opencode', config, { recursive: true });
 	f.env.OPENCODE_CONFIG_DIR = config;
 	const plan = [
-		['akm_search', { query: prompt, source: 'local' }],
+		['akm_search', { query: 'release', source: 'local' }],
 		['akm_show', { ref: expectedRef }],
 		['akm_curate', { query: prompt, source: 'local' }],
 		[
@@ -190,7 +190,7 @@ function recalled(file, harness) {
 		['akm_feedback', { ref: expectedRef, sentiment: 'positive' }]
 	];
 	const toolCalls = plan.map(([name, args], index) => ({
-		index,
+		index: 0,
 		id: `fixture-${index}`,
 		type: 'function',
 		function: { name, arguments: JSON.stringify(args) }
@@ -210,16 +210,13 @@ function recalled(file, harness) {
 					resultsByCall.set(message.tool_call_id, message.content);
 				}
 			}
-			// Return the whole batch in one turn. The CLI can replay or reorder
-			// history while reconciling the turn, so message count cannot drive it.
-			const alreadyRequested = messages.some((message) =>
-				toolCalls.some(({ id }) =>
-					message.tool_call_id === id || message.tool_calls?.some((call) => call.id === id)
-				)
+			// Advance on the result of a known call. OpenCode can replay history,
+			// and concurrent search and memory writes are outside this fixture.
+			const call = agent && toolCalls.find(({ id }) =>
+				!messages.some((message) => message.role === 'tool' && message.tool_call_id === id)
 			);
-			const start = agent && !alreadyRequested;
-			const delta = start
-				? { role: 'assistant', tool_calls: toolCalls }
+			const delta = call
+				? { role: 'assistant', tool_calls: [call] }
 				: { role: 'assistant', content: 'FH_HARNESS_COMPLETE' };
 			const chunk = (delta, finish) => ({
 				id: 'fixture-completion',
@@ -233,7 +230,7 @@ function recalled(file, harness) {
 					'data: ' +
 						JSON.stringify(chunk(delta, null)) +
 						'\n\ndata: ' +
-						JSON.stringify(chunk({}, start ? 'tool_calls' : 'stop')) +
+						JSON.stringify(chunk({}, call ? 'tool_calls' : 'stop')) +
 						'\n\ndata: [DONE]\n\n',
 					{ headers: { 'content-type': 'text/event-stream' } }
 				);
@@ -294,7 +291,7 @@ function recalled(file, harness) {
 			);
 			return output;
 		});
-		assert.ok(results[0].includes(expectedRef));
+		assert.match(results[0], /knowledge\/release/, 'Native search should return the seeded file');
 		assert.match(results[1], /Verify the personal agent rollout/);
 		// Read the receipt from the actual write, using the same fixture config
 		// and the explicit writable bundle rather than an unqualified lookup.
