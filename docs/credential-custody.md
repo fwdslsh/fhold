@@ -97,23 +97,29 @@ container replacement; it does not change local usage capture or task grants.
 
 ### Admin
 
-With the overlay enabled and Assistant running, open **System → Private task
-access → Load private task access**. This experimental panel works with local
-Docker and SSH-managed Docker; it is unavailable for ACA.
+With the overlay enabled and Assistant running, open **Tasks & credentials**
+from Overview or System. The feature works with local Docker and SSH-managed
+Docker. Azure Container Apps shows an unavailable state.
 
-1. Enter a credential name and value. **Save credential** sends it over the
+1. Choose **Add credential**, then enter a new name and its value.
+   **Save credential** sends it over the
    existing host transport and Docker stdin to native `akm secret set`. It
    initializes the private AKM home if needed. The password field clears on
    submission, including failure, and values are never returned in snapshots,
-   logs or a reveal action. Saving the same name rotates its value for all
-   tasks using that name.
+   logs or a reveal action. To rotate a value, choose **Replace** next to that
+   credential. Every task using the credential picks up the new value on its
+   next run.
    Admin selects the local private bundle explicitly, even if the private
    account has a different default write target.
-2. Create a new task draft with a credential name and a shell script beginning
-   with `#!/bin/sh`. The native AKM V5 task binds that credential to `CREDENTIAL`
-   for its single script step. Never paste the credential value into the script.
-3. Review the exact saved task and script, check the review acknowledgement,
-   and choose **Approve task**. A changed definition requires another review.
+2. Choose **New task**. Pick a saved credential or enter a new credential
+   name and secret value in the same form as the POSIX shell script. Check what
+   the script runs and where it sends data, then choose **Save and allow**.
+   **Save draft** saves the task with access off. Admin supplies the shell
+   header if omitted and AKM supplies the secret through `CREDENTIAL`.
+   Keep the value in the secret field.
+3. For a saved draft, **Copy AKM definition** copies the generated task for
+   inspection. **Allow assistant to run** is available after review. In either
+   flow, Admin grants access to the exact saved script and credential binding.
    Before writing the grant, Admin runs native `akm doctor explain` as the
    private account. Admin checks that AKM resolves the exact reviewed task
    file. AKM validates the task and its referenced assets without executing
@@ -124,8 +130,11 @@ Docker and SSH-managed Docker; it is unavailable for ACA.
    its credential; the operator still reviews its behavior. Native CLI usage
    bookkeeping follows that account's settings. Unlike `akm doctor` health
    inspection, `doctor explain` does not accept a `--read-only` flag.
-   Copy the displayed command to the Assistant. Approval permits repeated use.
-4. **Revoke task access** removes the native sudo grant for future invocations;
+   **Use in chat** from the task list copies a ready-to-paste request and opens
+   OpenCode. If chat is unavailable from Admin, **Copy chat request** copies
+   the same request from the task. **Copy task command** copies the exact invocation.
+   Access permits repeated use.
+4. **Revoke access** removes the native sudo grant for future invocations;
    it does not terminate already-running tasks or delete credentials.
    The task list also offers revocation when a definition or script is missing
    or unreadable, so damaged task files do not prevent removing a grant.

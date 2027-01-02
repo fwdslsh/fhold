@@ -13,6 +13,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 	const output = process.env.FH_ADMIN_UX_OUTPUT || temporary;
 	mkdirSync(output, { recursive: true });
 	let config = defaultStackConfig('/synthetic/review');
+	config.assistant.timezone = 'America/Chicago';
 	config.assistant.keepalive = {
 		mode: 'off',
 		url: 'https://original.example/api/info',
@@ -112,19 +113,15 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		expect(await page.locator('#deployment-keepalive-mode').inputValue()).toBe('off');
 		expect(await page.locator('#deployment-keepalive-auth').inputValue()).toBe('opencode');
 		expect(await page.locator('#keepalive-connection-fields').isVisible()).toBe(false);
-		// The footer is always present; Save waits for an unsaved change.
-		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(true);
-		expect(await page.locator('#keepalive-edit-form [type=submit]').isDisabled()).toBe(true);
-		expect(await page.locator('#keepalive-edit-form [type=submit]').innerText()).toBe('Save changes');
-		expect(
-			await page.getByRole('button', { name: 'Cancel', exact: true }).and(page.locator('#keepalive-edit-form button')).isEnabled()
-		).toBe(true);
+		expect(await page.locator('#keepalive-edit-form .form-actions').isHidden()).toBe(true);
 		// A response must preserve even edits made after the refresh began.
 		let releaseInspection;
 		inspectionGate = new Promise((resolve) => {
 			releaseInspection = resolve;
 		});
-		await page.locator('#load-keepalive-settings').click();
+		await page.evaluate(() => {
+			void import('./configuration.js').then(({ loadDeploymentSettings }) => loadDeploymentSettings());
+		});
 		await page.waitForFunction(() => document.body.dataset.busy === 'true');
 		await page.locator('#deployment-keepalive-mode').selectOption('always');
 		await page.locator('#deployment-keepalive-url').fill('https://pending.example/api/info');
@@ -158,14 +155,19 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		expect(await page.locator('#keepalive-edit-form [data-draft-action]').first().isDisabled()).toBe(
 			true
 		);
-		expect(await page.locator('#keepalive-edit-form [type=submit]').isVisible()).toBe(true);
+		expect(await page.locator('#keepalive-edit-form [type=submit]').isHidden()).toBe(true);
 		expect(await page.locator('#discard-keepalive').isVisible()).toBe(true);
 		await page.locator('#deployment-keepalive-url').fill('https://original.example/api/info');
+		await page.locator('#keepalive-edit-form [type=submit]').click();
+		await idle();
+		expect(record.draft).toEqual({
+			environment: { FH_TIMEZONE: 'UTC', FH_KEEPALIVE_MODE: 'always' }
+		});
 		await page.locator('#deployment-keepalive-mode').selectOption('off');
 		await page.locator('#keepalive-edit-form [type=submit]').click();
 		await idle();
 		expect(record.draft).toEqual({ environment: { FH_TIMEZONE: 'UTC' } });
-		expect(await page.locator('#keepalive-pending').isVisible()).toBe(false);
+		expect(await page.locator('#keepalive-pending').isVisible()).toBe(true);
 		// Explicit discard cancels safely and only removes this editor's pending values.
 		await page.locator('#deployment-keepalive-mode').selectOption('confirmed');
 		await page.locator('#keepalive-edit-form [type=submit]').click();
@@ -176,7 +178,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		page.once('dialog', (dialog) => dialog.accept());
 		await page.locator('#discard-keepalive').click();
 		await idle();
-		expect(record.draft).toEqual({ environment: { FH_TIMEZONE: 'UTC' } });
+		expect(record.draft).toBeUndefined();
 		// A failed activation retains the pending draft and exposes the error; success refreshes the form.
 		await page.locator('#deployment-keepalive-mode').selectOption('confirmed');
 		await page.locator('#keepalive-edit-form [type=submit]').click();
@@ -188,13 +190,13 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		await page.locator('#start-stack').click();
 		await idle();
 		expect(record.draft.environment.FH_KEEPALIVE_MODE).toBe('confirmed');
-		expect(await page.locator('.runtime-panel [data-action-status]').textContent()).toContain(
+		expect(await page.locator('.runtime-panel > [data-action-status]').textContent()).toContain(
 			'Synthetic activation failed'
 		);
 		expect(await page.locator('#deployment-keepalive-current').textContent()).toContain(
 			'confirmed'
 		);
-		expect(await page.locator('#keepalive-pending').textContent()).toContain('not active');
+		expect(await page.locator('#keepalive-pending').textContent()).toContain('next start or restart');
 		failed = false;
 		await page.locator('#start-stack').click();
 		await idle();
@@ -231,7 +233,7 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 		confirmed = false;
 		await page.locator('[data-view="connections"]').click();
 		await page.locator('[data-detail-target="fhone-connection"]').click();
-		const gateway = page.getByRole('switch', { name: 'Voice gateway' });
+		const gateway = page.getByRole('switch', { name: 'Allow voice calls' });
 		const pair = page.locator('#fhone-pair');
 		await gateway.check();
 		await page.locator('#fhone-apply').waitFor();
@@ -277,6 +279,26 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 			renderNavigationCapabilities({ operations: { 'apps.fhone.choosePort': { support: 'unsupported' } } });
 		});
 		expect(await page.locator('[data-detail-target="fhone-connection"]').evaluate((row) => row.hidden)).toBe(true);
+		confirmed = false;
+		await invokeOperation(ops.prepare, { environment: { FH_TIMEZONE: 'Etc/UTC' } });
+		await page.locator('[data-view=system]').click();
+		await page.locator('[data-detail-target=runtime-services]').click();
+		await idle();
+		await page.locator('#assistant-edition').selectOption('fwdslsh/fhold-assistant-slim');
+		await page.locator('#deployment-image').fill('0.5.0-beta.3');
+		await page.locator('#deployment-edit-form [type=submit]').click();
+		await idle();
+		expect(record.draft).toMatchObject({
+			container: 'assistant', image: 'fwdslsh/fhold-assistant-slim:0.5.0-beta.3',
+			environment: { FH_TIMEZONE: 'Etc/UTC' }
+		});
+		expect(config.assistant.edition).not.toBe('slim');
+		expect(await page.locator('#deployment-container').isDisabled()).toBe(true);
+		page.once('dialog', (dialog) => dialog.accept());
+		await page.locator('#discard-deployment').click();
+		await idle();
+		expect(record.draft).toEqual({ environment: { FH_TIMEZONE: 'Etc/UTC' } });
+		expect(await page.locator('#deployment-container').isEnabled()).toBe(true);
 		await page.setViewportSize({ width: 390, height: 844 });
 		// Failed discovery is not an empty success; retry only the failed host.
 		await page.evaluate(async () => {
@@ -314,9 +336,8 @@ it('preserves edits, removes reverted pending values and refreshes saved setting
 	}
 }, 30000);
 
-// Review fixes for System: problem states in words with a mark, one title for the
-// image page and its row, a timezone chosen from the runtime's list, and a retry
-// beside a failed read.
+// The same view owns service status and images. Scheduling and worker
+// settings each recover from an unavailable read where the action occurred.
 it('names stopped and unhealthy services, validates the timezone and retries a failed read', async () => {
 	const bootstrap = `
 import {state} from './state.js';
@@ -328,11 +349,11 @@ import {openDetail} from './navigation.js';
 const known=value=>({state:'known',value});
 const ready={support:'supported',availability:{state:'ready'}};
 const snapshot={identity:{ref:{kind:'local-docker',homeDir:'/synthetic/system'},name:'Sample',location:'/synthetic/system'},lifecycle:known('ready'),deployment:known({warnings:[]}),pendingChanges:known({pending:false}),
-services:known([{name:'assistant',state:'exited'},{name:'guardian',state:'running',health:'unhealthy'},{name:'discord',state:'running',health:'healthy'},{name:'slack',state:'running',health:'starting'}]),
-operations:Object.fromEntries(['host.deployment.inspect','host.deployment.prepare'].map(key=>[key,ready])),
+services:known([{name:'assistant',state:'exited',image:'fwdslsh/fhold-assistant:0.5.0-beta.3'},{name:'guardian',state:'running',health:'unhealthy',image:'fwdslsh/fhold-guardian:0.5.0-beta.1'},{name:'discord',state:'running',health:'healthy',image:'fwdslsh/fhold-portal:0.5.0-beta.1'},{name:'slack',state:'running',health:'starting',image:'fwdslsh/fhold-portal:0.5.0-beta.1'}]),
+operations:Object.fromEntries(['host.deployment.inspect','host.deployment.prepare','host.start','host.stop','host.restart'].map(key=>[key,ready])),
 agent:{access:{state:'not-inspected'}},apps:{config:known({credentials:{},portalMappings:{discord:{users:{}},slack:{users:{}}},portalSecrets:{discord:{},slack:{}}}),connections:{state:'not-inspected'},status:{state:'not-inspected'}},data:{},docker:{homeDir:'/synthetic/system',configPath:'/synthetic/system/state/stack.json'}};
-const deployment={environment:{FH_TIMEZONE:'UTC',FH_SCHEDULER_ENABLED:'1'},containers:[{name:'assistant',image:'fhold:1.0.0'}],unavailable:{availability:'Use Start and Stop on this host.'}};
-window.qa={state,open:openDetail,failRead:true,reads:0,patches:[]};
+const deployment={environment:{FH_TIMEZONE:'UTC',FH_SCHEDULER_ENABLED:'1'},containers:[{name:'assistant',image:'fwdslsh/fhold-assistant:0.5.0-beta.3'},{name:'guardian',image:'fwdslsh/fhold-guardian:0.5.0-beta.1'}],assistantEditions:[{id:'aio',repository:'fwdslsh/fhold-assistant'},{id:'slim',repository:'fwdslsh/fhold-assistant-slim'}],unavailable:{availability:'Use Start and Stop on this host.'}};
+window.qa={state,open:openDetail,failRead:false,reads:0,patches:[]};
 state.api={snapshot:async()=>snapshot,confirmRestart:async()=>false,operation:async(name,input)=>{
 if(name==='host.deployment.inspect'){window.qa.reads++;if(window.qa.failRead)throw Error('Saved service settings could not be read.');return structuredClone(deployment);}
 if(name==='host.deployment.prepare'){window.qa.patches.push(input);return structuredClone(deployment);}
@@ -348,21 +369,38 @@ bindUiEvents();bindConfigurationEvents();bindRuntimeEvents();render(snapshot);sh
 		await page.waitForFunction(() => window.ready);
 		const idle = () => page.waitForFunction(() => document.body.dataset.busy === 'false');
 
-		// The index row and its page share one title before any settings are read.
-		const imageRow = page.locator('[data-detail-target=deployment-image-settings]');
-		expect(await imageRow.locator('strong').innerText()).toBe('Container images');
-		expect(
-			await page.locator('#deployment-image-settings h2').evaluate((node) => node.textContent)
-		).toBe('Container images');
-		expect(
-			await page.locator('[data-detail-target=deployment-edition] span').innerText()
-		).not.toContain('AIO');
-		expect(
-			(await page.locator('[data-detail-target=recent-logs] span').innerText()).length
-		).toBeGreaterThan(0);
+		expect(await page.locator('[data-detail-target=deployment-image-settings], [data-detail-target=deployment-edition]').count()).toBe(0);
+		const logsRow = page.locator('[data-detail-target=recent-logs]');
+		expect(await logsRow.isVisible()).toBe(true);
+		expect(await logsRow.locator('strong').innerText()).toBe('Recent logs');
+		expect(await logsRow.locator('span').textContent()).toBe('');
 
 		// Problem states are worded, toned and marked at least as strongly as Healthy.
 		await page.locator('[data-detail-target=runtime-services]').click();
+		await idle();
+		expect(await page.locator('#runtime-services #deployment-image-heading').innerText()).toBe('Container images');
+		expect(await page.locator('#runtime-services #assistant-edition').isVisible()).toBe(true);
+		expect(await page.locator('#runtime-services form:visible').count()).toBe(1);
+		expect(await page.locator('#refresh-installation').isVisible()).toBe(false);
+		const capture = process.env.FH_ADMIN_UX_OUTPUT;
+		for (const width of [1280, 720, 390, 320]) {
+			await page.setViewportSize({ width, height: 850 });
+			expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+			if (width < 900) {
+				const items = await page.locator('#primary-nav button').evaluateAll((buttons) =>
+					buttons.map((button) => ({ left: button.offsetLeft, height: button.offsetHeight })));
+				expect(new Set(items.map((item) => item.left)).size).toBe(1);
+				expect(items.every((item) => item.height >= 44)).toBe(true);
+				expect(await page.locator('#primary-nav [aria-current=page]').innerText()).toBe('System');
+			}
+			if (capture) await page.screenshot({ path: join(capture, `services-${width}.png`) });
+		}
+		await page.locator('#deployment-container').selectOption('guardian');
+		expect(await page.locator('#assistant-edition').isVisible()).toBe(false);
+		expect(await page.locator('#deployment-image').inputValue()).toBe('0.5.0-beta.1');
+		await page.locator('#deployment-container').selectOption('assistant');
+		expect(await page.locator('#assistant-edition').isVisible()).toBe(true);
+		await page.setViewportSize({ width: 1280, height: 800 });
 		const badges = await page.locator('#services .service').evaluateAll((rows) =>
 			rows.map((row) => {
 				const badge = row.querySelector('.status-badge');
@@ -383,34 +421,28 @@ bindUiEvents();bindConfigurationEvents();bindRuntimeEvents();render(snapshot);sh
 		]);
 		expect(await page.locator('#services').innerText()).not.toMatch(/exited|unhealthy|running/);
 
-		// A failed read on Remote workers shows one error and a retry beside it.
+		// Combined runtime settings have one error and one retry for a failed read.
+		await page.evaluate(() => { window.qa.failRead = true; });
 		await page.locator('#page-location').getByRole('button', { name: 'Back to System' }).click();
-		await page.locator('[data-detail-target=deployment-workers]').click();
+		await page.locator('[data-detail-target=keepalive-settings]').click();
 		await idle();
-		expect(await page.locator('#deployment-workers [role=alert]:visible').allInnerTexts()).toEqual([
+		expect(await page.locator('#keepalive-settings [role=alert]:visible').allInnerTexts()).toEqual([
 			'Saved service settings could not be read.'
 		]);
-		expect(await page.locator('#workers-retry').isVisible()).toBe(true);
-
-		// A failed read on Scheduling shows one error and a retry beside it.
-		await page.locator('#page-location').getByRole('button', { name: 'Back to System' }).click();
-		await page.locator('[data-detail-target=deployment-scheduling]').click();
-		await idle();
-		expect(await page.locator('#deployment-scheduling [role=alert]:visible').allInnerTexts()).toEqual([
-			'Saved service settings could not be read.'
-		]);
-		expect(await page.locator('#scheduling-edit-form').isVisible()).toBe(false);
+		expect(await page.locator('#load-keepalive-settings').isVisible()).toBe(true);
+		expect(await page.locator('#keepalive-edit-form').isVisible()).toBe(true);
 		await page.evaluate(() => {
 			window.qa.failRead = false;
 		});
-		await page.locator('#scheduling-retry').click();
+		await page.locator('#load-keepalive-settings').click();
 		await idle();
-		// One failed read on each of the two pages above, then this retry.
+		// Services now loads its inline image settings along with the service list.
 		expect(await page.evaluate(() => window.qa.reads)).toBe(3);
-		expect(await page.locator('#scheduling-retry').isVisible()).toBe(false);
-		expect(await page.locator('#workers-retry-row').isHidden()).toBe(true);
-		expect(await page.locator('#deployment-scheduling [role=alert]:visible').count()).toBe(0);
-		expect(await page.locator('#scheduling-edit-form').isVisible()).toBe(true);
+		expect(await page.locator('#runtime-settings-retry').isHidden()).toBe(true);
+		expect(await page.locator('#keepalive-settings [role=alert]:visible').count()).toBe(0);
+		expect(await page.locator('#keepalive-edit-form').isVisible()).toBe(true);
+		expect(await page.locator('#keepalive-edit-form legend').allInnerTexts()).toEqual(['Scheduling', 'Keep-alive', 'Start with the assistant']);
+		if (capture) await page.screenshot({ path: join(capture, 'runtime-settings-1280.png') });
 
 		// The timezone comes from the runtime's IANA list and is checked before saving.
 		const timezone = page.locator('#deployment-timezone');
@@ -427,7 +459,7 @@ bindUiEvents();bindConfigurationEvents();bindRuntimeEvents();render(snapshot);sh
 			await timezone.fill(wrong);
 			expect(await timezone.evaluate((field) => field.validity.valid)).toBe(false);
 		}
-		await page.locator('#scheduling-edit-form [type=submit]').click();
+		await page.locator('#keepalive-edit-form [type=submit]').click();
 		expect(await page.evaluate(() => window.qa.patches)).toEqual([]);
 		// The message stays under the field until the value is corrected.
 		expect(await page.locator('#deployment-timezone-error').textContent()).toContain(
@@ -436,7 +468,7 @@ bindUiEvents();bindConfigurationEvents();bindRuntimeEvents();render(snapshot);sh
 		await timezone.fill('America/Chicago');
 		expect(await timezone.evaluate((field) => field.validity.valid)).toBe(true);
 		expect(await page.locator('#deployment-timezone-error').isHidden()).toBe(true);
-		await page.locator('#scheduling-edit-form [type=submit]').click();
+		await page.locator('#keepalive-edit-form [type=submit]').click();
 		await idle();
 		expect(await page.evaluate(() => window.qa.patches.map((patch) => patch.environment))).toEqual([
 			{ FH_TIMEZONE: 'America/Chicago' }

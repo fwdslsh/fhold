@@ -54,11 +54,8 @@ export const state = createAdminState();
 
 export const managedFormIds = [
 	'custody-task-form',
-	'assistant-edition-form',
 	'keepalive-edit-form',
 	'deployment-edit-form',
-	'scheduling-edit-form',
-	'workers-edit-form',
 	'mcp-connections-form',
 	'discord-connections-form',
 	'slack-connections-form',
@@ -79,29 +76,9 @@ export const policyLabels = {
 };
 
 export const viewMeta = {
-	overview: {
-		kicker: 'PERSONAL AGENT',
-		title: 'Overview',
-		description: 'Your agent and its connections, at a glance.'
-	},
-	provider: {
-		kicker: 'AI CONNECTION',
-		title: 'AI model',
-		description: ''
-	},
-	connections: {
-		kicker: 'YOUR APPS',
-		title: 'Apps',
-		description: ''
-	},
-	knowledge: {
-		kicker: 'KNOWLEDGE',
-		title: 'Knowledge',
-		description: 'Browse and manage your assistant’s knowledge with AKM.'
-	},
-	system: {
-		kicker: 'SYSTEM',
-		title: 'System',
-		description: ''
-	}
+	overview: { title: 'Overview' },
+	provider: { title: 'AI model' },
+	connections: { title: 'Apps' },
+	knowledge: { title: 'Knowledge' },
+	system: { title: 'System' }
 };

@@ -1,4 +1,6 @@
 import { expect, it } from 'bun:test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { launchAdminRenderer } from './admin-browser-harness.js';
 import { defaultStackConfig } from '@fhold/lib';
 
@@ -18,7 +20,10 @@ type QaWindow = Window & {
 		refresh(): void;
 		copied?: string;
 		failSnapshot?: boolean;
+		staleSnapshot?: boolean;
+		failAfterMapping?: boolean;
 		finishRemote?: boolean;
+		opencodeOpens: number;
 		progressReads: number;
 	};
 };
@@ -28,6 +33,7 @@ it('completes reconnect, partial credential writes, bot configuration and remote
 	config.credentials['existing-desktop'] = { id: 'existing-desktop', policy: 'read' };
 	config.gateway.enabled = true;
 	config.assistant.claudeRemote = true;
+	config.assistant.codexRemote = false;
 	const script = `
 import {state} from './state.js';
 import {render} from './snapshot.js';
@@ -39,12 +45,13 @@ import {openDetail} from './navigation.js';
 const known=value=>({state:'known',value:structuredClone(value)});
 const ready={support:'supported',availability:{state:'ready'}};
 const config=${JSON.stringify(config)};
-const operations=Object.fromEntries(['docker.saveConfig','apps.portal.saveToken','apps.portal.mapUser','apps.credentials.create','apps.credentials.updatePolicy','apps.credentials.revealKey','agent.remote','host.restart'].map(name=>[name,ready]));
+const operations=Object.fromEntries(['docker.saveConfig','apps.portal.saveToken','apps.portal.mapUser','apps.credentials.create','apps.credentials.updatePolicy','apps.credentials.revealKey','agent.remote','agent.codexRecall','host.restart'].map(name=>[name,ready]));
 const secrets={discord:{discord_bot_token:false},slack:{slack_bot_token:true,slack_app_token:true}};
-const qa=window.qa={config,operations,secrets,state,calls:[],saves:[],confirmations:[],open:openDetail,progressReads:0};
-const snapshot=()=>({identity:{ref:{kind:'local-docker',homeDir:'/synthetic-task-flows'},name:'Sample',location:'/synthetic-task-flows'},lifecycle:known('ready'),deployment:known({warnings:[]}),services:known([]),operations,pendingChanges:known({pending:false}),agent:{access:{state:'not-inspected'}},apps:{config:known({credentials:config.credentials,portalMappings:Object.fromEntries(['discord','slack'].map(portal=>[portal,{default:config.portals[portal].credential,users:{}}])),portalSecrets:secrets}),connections:known({mcp:{url:'http://127.0.0.1:8787/mcp'}}),status:known({})},docker:{homeDir:'/synthetic-task-flows',configPath:'/synthetic-task-flows/state/stack.json',config:structuredClone(config)}});
+const portalUsers={discord:{},slack:{}};
+const qa=window.qa={config,operations,secrets,state,calls:[],saves:[],confirmations:[],open:openDetail,progressReads:0,opencodeOpens:0};
+const snapshot=()=>({identity:{ref:{kind:'local-docker',homeDir:'/synthetic-task-flows'},name:'Sample',location:'/synthetic-task-flows'},lifecycle:known('ready'),deployment:known({warnings:[]}),services:known([]),operations,pendingChanges:known({pending:false}),agent:{access:{state:'not-inspected'}},apps:{config:known({credentials:config.credentials,portalMappings:Object.fromEntries(['discord','slack'].map(portal=>[portal,{default:config.portals[portal].credential,users:portalUsers[portal]}])),portalSecrets:secrets}),connections:known({opencode:{url:'http://127.0.0.1:3810'},mcp:{url:'http://127.0.0.1:8787/mcp'}}),status:known({})},docker:{homeDir:'/synthetic-task-flows',configPath:'/synthetic-task-flows/state/stack.json',config:structuredClone(config)}});
 qa.refresh=()=>render(snapshot());
-state.api={snapshot:async()=>{if(qa.failSnapshot)throw Error('Synthetic snapshot unavailable');return snapshot();},saveConfig:async input=>{qa.saves.push(structuredClone(input));await qa.saveGate;Object.assign(config,structuredClone(input.config));return snapshot();},confirmRestart:async action=>{qa.confirmations.push(action);return action==='remote-setup';},copyText:async text=>qa.copied=text,operation:async(name,input)=>{qa.calls.push({name,input});if(name==='apps.credentials.create'){if(config.credentials[input.username])throw Error('Duplicate identity');config.credentials[input.username]={policy:input.policy};return {username:input.username};}if(name==='apps.credentials.updatePolicy'){config.credentials[input.username].policy=input.policy;return {updated:true};}if(name==='apps.credentials.revealKey')return {key:'synthetic-private-key'};if(name==='apps.portal.mapUser')return {saved:true};if(name==='apps.portal.saveToken'){secrets[input.portal][input.portal+'_bot_token']=true;return {saved:true};}if(name==='agent.remote'){if(input.action==='enable')return {running:true,stage:'starting',output:''};if(input.action==='progress'){qa.progressReads++;if(qa.progressReads===1)throw Error('Synthetic transport interruption');return {running:!qa.finishRemote,enabled:!!qa.finishRemote,stage:qa.finishRemote?'connection':'account',output:''};}if(input.action==='cancel'){throw Error('Synthetic cancellation transport failure');}if(input.action==='disable'){config.assistant[input.tool+'Remote']=false;return {saved:true};}}throw Error('Unexpected operation '+name);}};
+state.api={snapshot:async()=>{if(qa.failSnapshot)throw Error('Synthetic snapshot unavailable');return qa.staleSnapshot ? structuredClone(state.currentSnapshot) : snapshot();},saveConfig:async input=>{qa.saves.push(structuredClone(input));await qa.saveGate;Object.assign(config,structuredClone(input.config));return snapshot();},confirmRestart:async action=>{qa.confirmations.push(action);return action==='remote-setup';},copyText:async text=>qa.copied=text,openOpenCode:async()=>{qa.opencodeOpens++;},operation:async(name,input)=>{qa.calls.push({name,input});if(name==='apps.credentials.create'){if(config.credentials[input.username])throw Error('Duplicate identity');config.credentials[input.username]={policy:input.policy};return {username:input.username};}if(name==='apps.credentials.updatePolicy'){config.credentials[input.username].policy=input.policy;return {updated:true};}if(name==='apps.credentials.revealKey')return {key:'synthetic-private-key'};if(name==='apps.portal.mapUser'){portalUsers[input.portal][input.userId]=input.username;qa.failSnapshot=qa.failAfterMapping;return {saved:true};}if(name==='apps.portal.saveToken'){secrets[input.portal][input.portal+'_bot_token']=true;return {saved:true};}if(name==='agent.codexRecall')return {status:'approval-needed',hooks:[]};if(name==='agent.remote'){if(input.action==='enable')return {running:true,stage:'starting',output:''};if(input.action==='progress'){qa.progressReads++;if(qa.progressReads===1)throw Error('Synthetic transport interruption');return {running:!qa.finishRemote,enabled:!!qa.finishRemote,stage:qa.finishRemote?'connection':'account',output:''};}if(input.action==='cancel'){throw Error('Synthetic cancellation transport failure');}if(input.action==='disable'){config.assistant[input.tool+'Remote']=false;return {saved:true};}}throw Error('Unexpected operation '+name);}};
 bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();render(snapshot());showView('connections');qa.ready=true;
 `;
 	const renderer = await launchAdminRenderer(script);
@@ -59,6 +66,34 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 			page.evaluate((id) => (window as unknown as QaWindow).qa.open(id), id);
 		const idle = () =>
 			page.waitForFunction(() => !(window as unknown as QaWindow).qa.state.operationInFlight);
+		const evidence = process.env.FH_ADMIN_APPS_EVIDENCE;
+		if (evidence) {
+			mkdirSync(evidence, { recursive: true });
+			await page.screenshot({ path: join(evidence, 'apps-active-shortcuts-desktop.png') });
+		}
+		await page.setViewportSize({ width: 390, height: 844 });
+		if (evidence) await page.screenshot({ path: join(evidence, 'apps-active-shortcuts-390.png') });
+		await page.locator('[data-detail-target="opencode-connection"]').click();
+		await idle();
+		expect(await page.evaluate(() => (window as unknown as QaWindow).qa.opencodeOpens)).toBe(1);
+		expect(await page.locator('#opencode-connection').isVisible()).toBe(false);
+		await page.getByRole('button', { name: 'OpenCode settings', exact: true }).click();
+		expect(await page.locator('#opencode-connection').isVisible()).toBe(true);
+		await page.locator('[data-view="connections"]').click();
+		for (const [detail, dialogTitle, trust] of [
+			['claude-remote-page', 'Connect Claude Code', false],
+			['codex-connection', 'Enable Codex remote', true]
+		] as const) {
+			const shortcut = page.locator(`[data-detail-target="${detail}"]`);
+			await shortcut.click();
+			expect(await page.locator('#remote-heading').innerText()).toContain(dialogTitle);
+			expect(await page.locator('#remote-trust-field').isVisible()).toBe(trust);
+			expect(await page.locator(`#${detail}`).isVisible()).toBe(false);
+			await page.locator('#remote-cancel').click();
+			expect(await shortcut.evaluate((el) => el === document.activeElement)).toBe(true);
+		}
+		expect(await page.evaluate(() => (window as unknown as QaWindow).qa.confirmations)).toEqual([]);
+		await page.setViewportSize({ width: 1280, height: 900 });
 		await open('claude-desktop-page');
 		await page.locator('#claude-credential').selectOption('existing-desktop');
 		await page.locator('[data-copy-client-key="claude"]').click();
@@ -89,11 +124,15 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		});
 		await page.locator('#save-claude-permissions').click();
 		await idle();
-		expect(await page.locator('#claude-credential').inputValue()).toBe('claude-desktop');
 		expect(await page.locator('#claude-connection-feedback').innerText()).toContain('was saved');
+		expect(await page.locator('[data-copy-client-key="claude"]').isVisible()).toBe(false);
+		expect(await page.locator('#save-claude-permissions').innerText()).toBe(
+			'Check saved connection'
+		);
 		await page.evaluate(() => {
 			const q = (window as unknown as QaWindow).qa;
 			q.failSnapshot = false;
+			q.staleSnapshot = true;
 			q.operations['apps.credentials.updatePolicy'] = {
 				support: 'supported',
 				availability: { state: 'ready' }
@@ -101,11 +140,24 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		});
 		await page.locator('#save-claude-permissions').click();
 		await idle();
+		expect(await page.locator('#claude-connection-feedback').innerText()).toContain(
+			'could not be confirmed'
+		);
+		expect(await page.locator('#save-claude-permissions').innerText()).toBe(
+			'Check saved connection'
+		);
+		await page.evaluate(() => {
+			(window as unknown as QaWindow).qa.staleSnapshot = false;
+		});
+		await page.locator('#save-claude-permissions').click();
+		await idle();
+		expect(await page.locator('#claude-credential').inputValue()).toBe('claude-desktop');
+		expect(await page.locator('[data-copy-client-key="claude"]').isVisible()).toBe(true);
 		expect(
 			await page.evaluate(
 				() =>
-					(window as unknown as QaWindow).qa.calls.filter(
-						(x) => x.name === 'apps.credentials.create'
+					(window as unknown as QaWindow).qa.calls.filter((x) =>
+						['apps.credentials.create', 'apps.credentials.updatePolicy'].includes(x.name)
 					).length
 			)
 		).toBe(1);
@@ -122,21 +174,16 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 			(window as unknown as QaWindow).qa.config.gateway.enabled = false;
 			(window as unknown as QaWindow).qa.refresh();
 		});
-		await page.locator('[data-enable-gateway="mcp"]').click();
+		await page.locator('#gateway').check();
+		await page.locator('#mcp-connections-form button[type=submit]').click();
 		await idle();
-		expect(await page.locator('#mcp-connection-feedback').innerText()).toContain(
-			'MCP access saved'
-		);
-		expect(await page.locator('#mcp-connection-feedback').isVisible()).toBe(true);
+		expect(await page.locator('#mcp-connections-form').innerText()).toContain('MCP settings saved');
 		await page.evaluate(() => {
 			(window as unknown as QaWindow).qa.saves.length = 0;
 			(window as unknown as QaWindow).qa.confirmations.length = 0;
 		});
 		await open('advanced-access');
-		await page.locator('[data-detail-target="connection-keys"]').click();
-		expect(await page.locator('#view-connections #connection-keys').isVisible()).toBe(true);
-		await page.locator('#page-breadcrumb li:nth-last-child(2) a').filter({ hasText: /^Saved app connections$/ }).click();
-		await page.locator('#saved-access').waitFor({ state: 'visible' });
+		expect(await page.locator('[data-rotate-saved-access]').count()).toBe(0);
 		expect(await page.locator('#saved-access').isVisible()).toBe(true);
 		await page.locator('[data-new-saved-access]').click();
 		await page.locator('#saved-access-name').fill('new-person-access');
@@ -151,8 +198,9 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		const permissionFailure = page.locator('#permissions-form > [data-action-status]');
 		expect(await permissionFailure.getAttribute('role')).toBe('alert');
 		expect(await permissionFailure.innerText()).toContain(
-			'was created, but its status could not be refreshed'
+			'was saved. Its current permissions could not be confirmed'
 		);
+		expect(await page.locator('#save-permissions').innerText()).toBe('Check saved permissions');
 		expect(await page.locator('#permissions-dialog [role="alert"]:visible').count()).toBe(1);
 		// Every dialog keeps its footer inside the dialog and the window, with the
 		// result beside it, while only the body scrolls.
@@ -205,8 +253,8 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		expect(
 			await page.evaluate(
 				() =>
-					(window as unknown as QaWindow).qa.calls.filter(
-						(x) => x.name === 'apps.credentials.create'
+					(window as unknown as QaWindow).qa.calls.filter((x) =>
+						['apps.credentials.create', 'apps.credentials.updatePolicy'].includes(x.name)
 					).length
 			)
 		).toBe(1);
@@ -224,9 +272,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		expect(await permissionFailure.isVisible()).toBe(false);
 		await page.locator('#cancel-permissions').click();
 		await open('discord-connection');
-		expect(await page.locator('#discord-connection [data-navigation-index] > button').count()).toBe(
-			1
-		);
+		expect(await page.locator('#discord-user-access').isVisible()).toBe(false);
 		expect(await page.locator('#discord-configuration').isVisible()).toBe(false);
 		await page.locator('#discord-bot-token').fill('synthetic-bot-token');
 		await page.locator('#discord-token-form button[type=submit]').click();
@@ -234,6 +280,7 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 		expect(await page.locator('#discord-bot-token').inputValue()).toBe('');
 		expect(await page.locator('#discord-token-editor').isVisible()).toBe(false);
 		expect(await page.locator('#discord-configuration').isVisible()).toBe(true);
+		expect(await page.locator('#discord-user-access').isVisible()).toBe(true);
 		await page.locator('[data-edit-portal-token="discord"]').click();
 		await page.locator('#discord-bot-token').fill('discard-this-token');
 		await page.locator('[data-cancel-portal-token="discord"]').click();
@@ -276,6 +323,30 @@ bindUiEvents();bindConnectionsEvents();bindAccessEvents();bindRemoteEvents();ren
 				'window.qa.config.credentials[window.qa.config.portals.discord.credential].policy'
 			)
 		).toBe('read');
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.locator('[data-add-person-permissions="discord"]').click();
+		await page.locator('#person-id').fill('12345');
+		await page.evaluate(() => {
+			(window as unknown as QaWindow).qa.failAfterMapping = true;
+		});
+		await page.locator('#save-permissions').click();
+		await idle();
+		expect(await permissionFailure.innerText()).toContain('assignment could not be confirmed');
+		expect(await page.locator('#save-permissions').innerText()).toBe('Check saved permissions');
+		await page.evaluate(() => {
+			(window as unknown as QaWindow).qa.failSnapshot = false;
+		});
+		await page.locator('#save-permissions').click();
+		await idle();
+		expect(await page.locator('#permissions-dialog').isVisible()).toBe(false);
+		expect(await page.locator('#discord-mappings').innerText()).toContain('Discord user 12345');
+		expect(
+			await page.evaluate(() => {
+				const q = (window as unknown as QaWindow).qa;
+				return q.calls.filter(({ name }) => name === 'apps.portal.mapUser').length;
+			})
+		).toBe(1);
+		await page.setViewportSize(viewport);
 		await open('claude-remote-page');
 		expect(await page.locator('[data-remote-disable="claude"]').isVisible()).toBe(true);
 		await page.locator('[data-remote-disable="claude"]').click();

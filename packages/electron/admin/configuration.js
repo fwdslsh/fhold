@@ -1,5 +1,5 @@
 import { instanceCapability } from './instance-presentation.js';
-import { isRunning, known } from './model.js';
+import { friendlyServiceName, isRunning, known } from './model.js';
 import { offerRestart } from './restart.js';
 import { refresh, render } from './snapshot.js';
 import { state } from './state.js';
@@ -32,11 +32,10 @@ export function deploymentOutcomeNotice(outcome, statusTarget) {
 }
 
 const keepaliveKeys = ['FH_KEEPALIVE_MODE', 'FH_KEEPALIVE_URL', 'FH_KEEPALIVE_AUTH'];
+const runtimeKeys = [...keepaliveKeys, 'FH_TIMEZONE', 'FH_SCHEDULER_ENABLED', 'FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE'];
 const editorKeys = {
-	'keepalive-edit-form': keepaliveKeys,
-	'deployment-edit-form': [],
-	'scheduling-edit-form': ['FH_TIMEZONE', 'FH_SCHEDULER_ENABLED'],
-	'workers-edit-form': ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE']
+	'keepalive-edit-form': runtimeKeys,
+	'deployment-edit-form': []
 };
 
 // Show native values without interpreting an unreported/custom value as a default.
@@ -54,13 +53,68 @@ function selectSetting(id, value) {
 	field.value = value ?? '';
 }
 
-// The index row and the page carry one title, known before the settings load.
 export function renderImageSettingsTitle(hasAvailability) {
-	const imageTitle = hasAvailability ? 'Images and availability' : 'Container images';
-	byId('deployment-image-settings').dataset.title = imageTitle;
-	byId('deployment-image-settings').querySelector('h2').textContent = imageTitle;
-	const imageCard = document.querySelector('[data-detail-target="deployment-image-settings"]');
-	if (imageCard) imageCard.querySelector('strong').textContent = imageTitle;
+	byId('deployment-image-heading').textContent = hasAvailability ? 'Images and availability' : 'Container images';
+}
+
+const editionLabels = {
+	aio: 'All-in-one',
+	slim: 'OpenCode only (Slim)',
+	claude: 'Claude edition',
+	codex: 'Codex edition'
+};
+
+function describeEdition(settings) {
+	const choice = settings?.assistantEditions?.find((item) => item.repository === byId('assistant-edition').value)?.id;
+	const help = byId('assistant-edition-help');
+	help.textContent = {
+		aio: 'OpenCode, Claude Code and Codex.',
+		claude: 'OpenCode and Claude Code. Requires a local build.',
+		codex: 'OpenCode and Codex. Requires a local build.'
+	}[choice] || '';
+	help.hidden = !help.textContent;
+}
+
+function imageReference(settings, name) {
+	return settings.containers.find((item) => item.name === name)?.image || '';
+}
+
+function renderImageFields(settings) {
+	const name = byId('deployment-container').value;
+	const reference = settings.pending?.container === name && settings.pending.image
+		? settings.pending.image : imageReference(settings, name);
+	const field = byId('deployment-image');
+	const editions = name === 'assistant' ? settings.assistantEditions || [] : [];
+	const [, tag = ''] = reference.split(/:(?=[^/:]+$)/);
+	const repository = reference.slice(0, reference.length - tag.length - 1);
+	setOptions(
+		byId('assistant-edition'),
+		editions.map((item) => ({ value: item.repository, label: editionLabels[item.id] || item.id })),
+		repository
+	);
+	byId('deployment-edition').hidden = editions.length === 0;
+	byId('assistant-edition').disabled = editions.length === 0;
+	describeEdition(settings);
+	byId('deployment-image-label').textContent = settings.assistantEditions ? 'Image tag' : 'Image';
+	field.value = settings.assistantEditions ? tag : reference;
+	if (settings.assistantEditions) field.pattern = String.raw`[A-Za-z0-9_][A-Za-z0-9_.\-]{0,127}`;
+	else field.removeAttribute('pattern');
+	field.title = settings.assistantEditions ? 'Enter a Docker image tag, such as 0.5.0-beta.3.' : '';
+	const help = byId('deployment-image-help');
+	help.textContent = name === 'portal' && settings.assistantEditions
+		? 'Discord and Slack use this image.'
+		: settings.assistantEditions ? '' : settings.imageHelp || '';
+	help.hidden = !help.textContent;
+}
+
+function selectedImage(settings) {
+	const value = byId('deployment-image').value.trim();
+	if (!settings.assistantEditions) return value;
+	const name = byId('deployment-container').value;
+	const repository = name === 'assistant'
+		? byId('assistant-edition').value
+		: imageReference(settings, name).replace(/:[^/:]+$/, '');
+	return value && repository ? `${repository}:${value}` : '';
 }
 
 let timezoneNames;
@@ -94,8 +148,8 @@ export async function loadDeploymentSettings({ quiet = false, statusTarget } = {
 	);
 	if (!settings) {
 		// Nothing to show on these pages yet: offer the read again beside its error.
-		if (!quiet && !state.deploymentSettings)
-			for (const id of ['scheduling', 'workers']) byId(`${id}-retry-row`).hidden = false;
+		if (statusTarget?.id === 'keepalive-settings') byId('runtime-settings-retry').hidden = false;
+		if (statusTarget?.id === 'deployment-image-settings') byId('deployment-retry-row').hidden = false;
 		if (quiet) {
 			byId('keepalive-pending').hidden = false;
 			byId('deployment-current').hidden = false;
@@ -106,6 +160,8 @@ export async function loadDeploymentSettings({ quiet = false, statusTarget } = {
 		}
 		return;
 	}
+	byId('deployment-retry-row').hidden = true;
+	byId('runtime-settings-retry').hidden = true;
 	renderDeploymentSettings(settings);
 	if (!quiet && settings.operation) deploymentOutcomeNotice(settings.operation);
 }
@@ -132,10 +188,7 @@ function renderDeploymentSettings(settings) {
 			? 'none'
 			: (pending.FH_KEEPALIVE_AUTH ?? settings.environment.FH_KEEPALIVE_AUTH)
 	);
-	for (const key of ['MODE', 'URL', 'AUTH']) {
-		const field = byId(`deployment-keepalive-${key.toLowerCase()}`);
-		field.disabled = Boolean(settings.unavailable?.[`FH_KEEPALIVE_${key}`]);
-	}
+	byId('deployment-keepalive-mode').disabled = Boolean(settings.unavailable?.FH_KEEPALIVE_MODE);
 	byId('deployment-keepalive-current').textContent =
 		settings.unavailable?.FH_KEEPALIVE_MODE ||
 		(settings.environment.FH_KEEPALIVE_MODE
@@ -147,22 +200,24 @@ function renderDeploymentSettings(settings) {
 		settings.unavailable?.FH_KEEPALIVE_AUTH ||
 		`Saved: ${authNames[settings.environment.FH_KEEPALIVE_AUTH] || 'Not reported'}.`;
 	byId('deployment-keepalive-auth-current').hidden = !settings.unavailable?.FH_KEEPALIVE_AUTH;
-	const keepalivePending = keepaliveKeys.some((key) =>
+	const runtimePending = runtimeKeys.some((key) =>
 		Object.hasOwn(settings.pending?.environment || {}, key)
 	);
-	byId('keepalive-pending').textContent = keepalivePending
-		? 'Saved, not active. Starting or restarting from System → Services applies all saved settings.'
+	byId('keepalive-pending').textContent = runtimePending
+		? 'Saved for the next start or restart.'
 		: '';
-	byId('keepalive-pending').hidden = !keepalivePending;
-	byId('keepalive-pending').className = keepalivePending ? 'inline-status warning' : 'help-text';
+	byId('keepalive-pending').hidden = !runtimePending;
 	setOptions(
 		byId('deployment-container'),
 		settings.containers.map((item) => ({
 			value: item.name,
-			label: item.name
+			label: item.name === 'portal'
+				? 'Discord and Slack' : friendlyServiceName(item.name)
 		})),
 		settings.pending?.container
 	);
+	byId('deployment-container').disabled = Boolean(settings.pending?.image);
+	byId('deployment-container-help').hidden = !settings.pending?.image;
 	selectSetting('deployment-availability', settings.pending?.availability ?? settings.availability);
 	const availabilityReason =
 		settings.unavailable?.availability ||
@@ -170,19 +225,8 @@ function renderDeploymentSettings(settings) {
 	byId('deployment-availability').disabled = Boolean(availabilityReason);
 	byId('deployment-availability-field').hidden = Boolean(availabilityReason);
 	renderImageSettingsTitle(!availabilityReason);
-	const imageCard = document.querySelector('[data-detail-target="deployment-image-settings"]');
-	if (imageCard) {
-		imageCard.querySelector('span').textContent = availabilityReason
-			? 'Choose the image used by each container.'
-			: 'Choose container images and when this assistant runs.';
-	}
 	byId('deployment-availability-help').textContent = availabilityReason;
-	byId('deployment-image').value =
-		settings.pending?.image ||
-		settings.containers.find((item) => item.name === byId('deployment-container').value)?.image ||
-		'';
-	byId('deployment-image-help').textContent =
-		settings.imageHelp || 'Use a full image reference. Unrelated containers are unchanged.';
+	renderImageFields(settings);
 	byId('deployment-timezone').value = Object.hasOwn(pending, 'FH_TIMEZONE')
 		? (pending.FH_TIMEZONE ?? '')
 		: (settings.environment.FH_TIMEZONE ?? '');
@@ -206,42 +250,24 @@ function renderDeploymentSettings(settings) {
 				: `Saved: ${settings.environment[name] === '1' ? 'enabled' : 'disabled'}`);
 		byId(`deployment-${field}-current`).hidden = !settings.unavailable?.[name];
 	}
-	byId('deployment-current').textContent = settings.pending
-		? 'Saved changes are not active yet.'
-		: '';
+	byId('deployment-current').textContent = '';
 	renderFhone();
-	byId('deployment-current').hidden = !settings.pending;
+	byId('deployment-current').hidden = true;
 	byId('discard-deployment').disabled =
-		!settings.pending || !instanceCapability('host.deployment.discard').supported;
+		!(settings.pending?.image || settings.pending?.availability) ||
+		!instanceCapability('host.deployment.prepare').supported;
 	byId('discard-deployment').hidden = byId('discard-deployment').disabled;
 	for (const id of Object.keys(editorKeys)) byId(id).hidden = false;
-	for (const id of ['scheduling', 'workers']) {
-		if (document.activeElement === byId(`${id}-retry`))
-			byId(`deployment-${id}`).querySelector('h2').focus();
-		byId(`${id}-retry-row`).hidden = true;
-	}
 	byId('discard-keepalive').disabled =
-		!keepalivePending || !instanceCapability('host.deployment.prepare').supported;
+		!runtimePending || !instanceCapability('host.deployment.prepare').supported;
 	byId('discard-keepalive').hidden = byId('discard-keepalive').disabled;
 	restoreDirtyForms(drafts);
-	for (const [formId, keys] of Object.entries(editorKeys)) {
-		const form = byId(formId);
-		let status = form.querySelector('[data-editor-pending]');
-		if (!status) {
-			status = document.createElement('p');
-			status.dataset.editorPending = '';
-			status.className = 'help-text';
-			status.setAttribute('role', 'status');
-			form.prepend(status);
-		}
-		const hasPending =
-			keys.some((key) => Object.hasOwn(settings.pending?.environment || {}, key)) ||
-			(formId === 'deployment-edit-form' &&
-				(settings.pending?.image || settings.pending?.availability));
-		status.hidden = !hasPending || formId === 'keepalive-edit-form';
-		status.textContent = hasPending
-			? 'Saved for this task; not applied to the running deployment.'
-			: '';
+	// Restoring an unsubmitted draft can select a different container than the
+	// deployment baseline. Rebuild its fields, then restore the typed values.
+	if (drafts['deployment-edit-form']) {
+		renderImageFields(settings);
+		restoreDirtyForms({ 'deployment-edit-form': drafts['deployment-edit-form'] });
+		describeEdition(settings);
 	}
 	renderDeploymentRemovals();
 	renderKeepaliveHelp();
@@ -267,28 +293,50 @@ function renderDeploymentRemovals() {
 	}
 }
 
-function renderKeepaliveHelp() {
-	const mode =
+function editedKeepaliveMode() {
+	return (
 		byId('deployment-keepalive-mode').value ||
-		state.deploymentSettings?.environment.FH_KEEPALIVE_MODE;
+		state.deploymentSettings?.environment.FH_KEEPALIVE_MODE
+	);
+}
+
+function validateHeartbeatUrl() {
+	const field = byId('deployment-keepalive-url');
+	const value = field.value.trim();
+	const url = !field.disabled && value && URL.canParse(value) ? new URL(value) : null;
+	field.setCustomValidity(
+		field.disabled || !value || (url && ['http:', 'https:'].includes(url.protocol) &&
+			!url.username && !url.password && !url.hash)
+			? ''
+			: 'Enter an HTTP(S) URL without a username, password or fragment.'
+	);
+}
+
+function renderKeepaliveHelp() {
+	const mode = editedKeepaliveMode();
+	const active = Boolean(mode) && mode !== 'off';
 	const descriptions = {
-		off: 'Never sends heartbeats. This is the default. Work may stop if your host scales the assistant to zero.',
+		off: 'Default. Your host may scale the assistant to zero even while it’s working.',
 		confirmed:
-			'Sends only while work is confirmed. Stops if activity tracking is lost, allowing scale-to-zero even if unobserved work is running.',
+			'Stops sending if activity tracking is lost. Your host may scale to zero during unobserved work.',
 		aggressive:
-			'Sends while busy or when activity tracking is lost. An observation outage can keep the assistant online and incurring charges.',
+			'An activity tracking outage can keep the assistant online and increase hosting charges.',
 		always:
-			'Sends continuously, even while idle. Can keep an on-demand assistant online and incurring charges.'
+			'Can keep an on-demand assistant online and incurring charges even while idle.'
 	};
 	byId('deployment-keepalive-current').hidden =
 		!state.deploymentSettings?.unavailable?.FH_KEEPALIVE_MODE &&
 		mode === state.deploymentSettings?.environment.FH_KEEPALIVE_MODE &&
 		!Object.hasOwn(state.deploymentSettings?.pending?.environment || {}, 'FH_KEEPALIVE_MODE');
 	byId('deployment-keepalive-help').textContent =
-		descriptions[mode] || 'Choose a supported mode to replace this unrecognized setting.';
-	byId('keepalive-connection-fields').hidden = !mode || mode === 'off';
-	byId('deployment-keepalive-url').required =
-		Boolean(mode) && mode !== 'off' && !byId('deployment-keepalive-url').disabled;
+		descriptions[mode] ||
+		(mode ? 'Choose a supported mode to replace this unrecognized setting.' : '');
+	byId('keepalive-connection-fields').hidden = !active;
+	for (const key of ['URL', 'AUTH'])
+		byId(`deployment-keepalive-${key.toLowerCase()}`).disabled =
+			!active || Boolean(state.deploymentSettings?.unavailable?.[`FH_KEEPALIVE_${key}`]);
+	byId('deployment-keepalive-url').required = !byId('deployment-keepalive-url').disabled;
+	validateHeartbeatUrl();
 }
 
 export async function saveConfigAndOfferRestart(
@@ -390,18 +438,18 @@ function bindFhone() {
 
 export function bindConfigurationEvents() {
 	bindFhone();
-	for (const formId of [...Object.keys(editorKeys), 'assistant-edition-form']) {
+	for (const formId of Object.keys(editorKeys)) {
 		const form = byId(formId);
 		const cancel = document.createElement('button');
 		cancel.type = 'button';
 		cancel.className = 'secondary';
-		cancel.textContent = 'Cancel';
+		cancel.textContent = 'Discard edits';
+		cancel.id = formId === 'deployment-edit-form' ? 'discard-image-edits' : 'discard-runtime-edits';
 		form.querySelector('[type="submit"]').dataset.draftAction = '';
 		cancel.addEventListener('click', () => {
 			if (state.operationInFlight || !state.dirtyForms.has(formId)) return;
 			setFormClean(formId);
-			if (formId === 'assistant-edition-form') render(state.currentSnapshot);
-			else if (state.deploymentSettings) renderDeploymentSettings(state.deploymentSettings);
+			if (state.deploymentSettings) renderDeploymentSettings(state.deploymentSettings);
 			notice('Unsaved edits discarded. Saved settings are unchanged.', 'success', {
 				statusTarget: form
 			});
@@ -409,24 +457,9 @@ export function bindConfigurationEvents() {
 		form.querySelector('.form-actions, .button-row').prepend(cancel);
 		setFormDirty(formId, state.dirtyForms.has(formId));
 	}
-	byId('assistant-edition-form').addEventListener('submit', async (event) => {
-		event.preventDefault();
-		if (
-			state.operationInFlight ||
-			!state.currentConfig ||
-			!instanceCapability('docker.saveConfig').supported
-		)
-			return;
-		const config = structuredClone(state.currentConfig);
-		config.assistant.edition = byId('assistant-edition').value;
-		await saveConfigAndOfferRestart(
-			config,
-			'assistant-edition-form',
-			'Saving Assistant edition',
-			'Edition saved. Running services have not changed.'
-		);
-	});
 	byId('deployment-keepalive-mode').addEventListener('change', renderKeepaliveHelp);
+	byId('deployment-keepalive-url').addEventListener('input', validateHeartbeatUrl);
+	inlineValidation(byId('keepalive-edit-form'));
 	byId('deployment-timezone-remove').addEventListener('change', renderDeploymentRemovals);
 	const zones = Intl.supportedValuesOf?.('timeZone') || [];
 	timezoneNames = new Map(zones.map((zone) => [zone.toLowerCase(), zone]));
@@ -438,38 +471,29 @@ export function bindConfigurationEvents() {
 		})
 	);
 	byId('deployment-timezone').addEventListener('input', validateTimezone);
-	inlineValidation(byId('scheduling-edit-form'));
-	for (const id of ['scheduling', 'workers'])
-		byId(`${id}-retry`).addEventListener(
-			'click',
-			() => void loadDeploymentSettings({ statusTarget: byId(`deployment-${id}`) })
-		);
 	byId('deployment-container').addEventListener('change', () => {
 		const settings = state.deploymentSettings;
-		if (!settings) return;
-		byId('deployment-image').value =
-			settings.pending?.image && settings.pending?.container === byId('deployment-container').value
-				? settings.pending.image
-				: settings.containers.find((item) => item.name === byId('deployment-container').value)
-						?.image || '';
+		if (settings) renderImageFields(settings);
 	});
+	byId('assistant-edition').addEventListener('change', () => describeEdition(state.deploymentSettings));
 	for (const id of [
-		'deployment-image-settings',
-		'deployment-scheduling',
-		'deployment-workers',
+		'runtime-services',
 		'fhone-connection',
 		'keepalive-settings'
 	])
 		byId(id).addEventListener('detail-open', () => {
 			if (!state.operationInFlight)
-				void loadDeploymentSettings(
-					['deployment-scheduling', 'deployment-workers', 'fhone-connection'].includes(id)
-						? { statusTarget: byId(id) }
-						: undefined
-				);
+				void loadDeploymentSettings({
+					statusTarget: byId(id === 'runtime-services' ? 'deployment-image-settings' : id)
+				});
 		});
-	byId('load-deployment-settings').addEventListener('click', () => void loadDeploymentSettings());
-	byId('load-keepalive-settings').addEventListener('click', () => void loadDeploymentSettings());
+	byId('load-deployment-settings').addEventListener('click', () =>
+		void loadDeploymentSettings({ statusTarget: byId('deployment-image-settings') })
+	);
+	inlineValidation(byId('deployment-edit-form'));
+	byId('load-keepalive-settings').addEventListener('click', () =>
+		void loadDeploymentSettings({ statusTarget: byId('keepalive-settings') })
+	);
 	for (const formId of Object.keys(editorKeys))
 		byId(formId).addEventListener('submit', async (event) => {
 			event.preventDefault();
@@ -482,8 +506,10 @@ export function bindConfigurationEvents() {
 			const submitted = JSON.stringify(formDraft(byId(formId)));
 			const keepalive = formId === 'keepalive-edit-form';
 			const deployment = formId === 'deployment-edit-form';
-			const scheduling = formId === 'scheduling-edit-form';
-			const ownedEnvironment = editorKeys[formId].filter(
+			const editableKeys = keepalive && byId('keepalive-connection-fields').hidden
+				? runtimeKeys.filter((key) => key !== 'FH_KEEPALIVE_URL' && key !== 'FH_KEEPALIVE_AUTH')
+				: editorKeys[formId];
+			const ownedEnvironment = editableKeys.filter(
 				(key) => !state.deploymentSettings.unavailable?.[key]
 			);
 			const patch = {
@@ -491,7 +517,7 @@ export function bindConfigurationEvents() {
 					fields: deployment
 						? ['image', ...(!byId('deployment-availability').disabled ? ['availability'] : [])]
 						: [],
-					environment: ownedEnvironment
+					environment: []
 				}
 			};
 			if (
@@ -501,16 +527,13 @@ export function bindConfigurationEvents() {
 				byId('deployment-availability').value !== state.deploymentSettings.availability
 			)
 				patch.availability = byId('deployment-availability').value;
-			if (
-				deployment &&
-				byId('deployment-image').value.trim() &&
-				byId('deployment-image').value.trim() !==
-					state.deploymentSettings.containers.find(
-						(item) => item.name === byId('deployment-container').value
-					)?.image
-			) {
-				patch.image = byId('deployment-image').value.trim();
-				patch.container = byId('deployment-container').value;
+			if (deployment) {
+				const name = byId('deployment-container').value;
+				const image = selectedImage(state.deploymentSettings);
+				if (image && image !== imageReference(state.deploymentSettings, name)) {
+					patch.image = image;
+					patch.container = name;
+				}
 			}
 			const environment = {};
 			for (const key of keepalive ? ['MODE', 'AUTH'] : []) {
@@ -540,7 +563,7 @@ export function bindConfigurationEvents() {
 						? null
 						: heartbeatUrl.value.trim();
 			if (
-				scheduling &&
+				keepalive &&
 				!byId('deployment-timezone').disabled &&
 				byId('deployment-timezone').value.trim() &&
 				byId('deployment-timezone').value.trim() !==
@@ -548,7 +571,7 @@ export function bindConfigurationEvents() {
 			)
 				environment.FH_TIMEZONE = byId('deployment-timezone').value.trim();
 			if (
-				scheduling &&
+				keepalive &&
 				!state.deploymentSettings.unavailable?.FH_TIMEZONE &&
 				byId('deployment-timezone-remove').checked
 			)
@@ -570,6 +593,10 @@ export function bindConfigurationEvents() {
 							: byId(`deployment-${field}`).value;
 			}
 			if (Object.keys(environment).length) patch.environment = environment;
+			patch.reset.environment = ownedEnvironment.filter((key) =>
+				Object.hasOwn(environment, key) ||
+				Object.hasOwn(state.deploymentSettings.pending?.environment || {}, key)
+			);
 			const saved = await operation(
 				'Saving pending deployment changes',
 				() => state.api.operation('host.deployment.prepare', patch),
@@ -586,15 +613,16 @@ export function bindConfigurationEvents() {
 		if (state.operationInFlight || !instanceCapability('host.deployment.prepare').supported) return;
 		if (
 			!window.confirm(
-				'Discard saved keep-alive changes and unsaved edits in this editor? Other pending deployment changes are kept.'
+				'Discard the saved scheduling, startup and keep-alive settings?'
 			)
 		)
 			return;
 		const saved = await operation(
-			'Discarding pending keep-alive changes',
+			'Discarding saved runtime settings',
 			() =>
-				state.api.operation('host.deployment.prepare', { reset: { environment: keepaliveKeys } }),
-			'Pending keep-alive changes discarded.'
+				state.api.operation('host.deployment.prepare', { reset: { environment: runtimeKeys } }),
+			'Saved runtime settings discarded.',
+			{ statusTarget: byId('keepalive-edit-form') }
 		);
 		if (saved) {
 			setFormClean('keepalive-edit-form');
@@ -603,25 +631,18 @@ export function bindConfigurationEvents() {
 		}
 	});
 	byId('discard-deployment').addEventListener('click', async () => {
-		if (state.operationInFlight || !instanceCapability('host.deployment.discard').supported) return;
-		if (
-			!window.confirm(
-				'Discard the saved deployment draft and unsaved keep-alive, image, scheduling and worker edits? Assistant configuration and running resources are unchanged. If an earlier apply stopped the assistant, use Start to bring it back online.'
-			)
-		)
-			return;
+		if (state.operationInFlight || !instanceCapability('host.deployment.prepare').supported) return;
+		if (!window.confirm('Discard saved image and availability changes?')) return;
 		const discarded = await operation(
-			'Discarding pending changes',
-			async () => {
-				await state.api.operation('host.deployment.discard');
-				await refresh();
-				return true;
-			},
-			'Pending changes discarded. Deployment resources are unchanged.'
+			'Discarding saved settings',
+			() => state.api.operation('host.deployment.prepare', { reset: { fields: ['image', 'availability'] } }),
+			'Saved changes discarded.',
+			{ statusTarget: byId('deployment-edit-form') }
 		);
 		if (discarded) {
-			for (const formId of Object.keys(editorKeys)) setFormClean(formId);
-			await loadDeploymentSettings({ quiet: true });
+			setFormClean('deployment-edit-form');
+			renderDeploymentSettings(discarded);
+			await refresh();
 		}
 	});
 	for (const app of ['opencode', 'mcp']) {

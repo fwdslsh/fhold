@@ -4,6 +4,7 @@ import { rpcManagementBindings } from '../management/instance-session.js';
 import { runHostingProcess, type HostingProcess } from '../control-plane/process.js';
 import { checkSshConnection } from './ssh-check.js';
 import { createSshHelperResolver } from '../control-plane/ssh-helper.js';
+import type { InstanceInventoryStatus } from '../dto/hosting.js';
 import {
 	HOSTING_WIRE_VERSION,
 	sshArgs,
@@ -61,10 +62,33 @@ export function sshDockerProvider(
 		const ref = parseInstanceRef(value.ref);
 		if (ref.kind !== 'local-docker')
 			throw new Error('The remote host returned a non-Docker target.');
+		const status = 'inventoryStatus' in value ? value.inventoryStatus as Partial<InstanceInventoryStatus> | undefined : undefined;
+		const candidate = status?.issue;
+		let issue: InstanceInventoryStatus['issue'];
+		if (candidate?.kind === 'paused') issue = { kind: 'paused' };
+		if (candidate?.kind === 'unhealthy' && Array.isArray(candidate.services)) {
+			const services = candidate.services.slice(0, 20).filter(
+				(name) => typeof name === 'string' && /^[a-zA-Z0-9_.-]{1,80}$/.test(name)
+			);
+			if (services.length) issue = { kind: 'unhealthy', services };
+		}
+		const inventoryStatus = status &&
+			['running', 'stopped', 'starting', 'attention'].includes(status.state || '') &&
+			typeof status.observedAt === 'string' && Number.isFinite(Date.parse(status.observedAt))
+			? {
+				state: status.state!,
+				observedAt: status.observedAt,
+				...(typeof status.image === 'string' && status.image.length <= 512 ? { image: status.image } : {}),
+				...(issue ? { issue } : {}),
+				...(typeof status.updateReference === 'string' && status.updateReference.length <= 512
+					? { updateReference: status.updateReference } : {})
+			}
+			: undefined;
 		return {
 			name: value.name,
 			location: ref.homeDir,
-			ref: { kind: 'ssh-docker', connectionId: connection.id, remoteHome: ref.homeDir }
+			ref: { kind: 'ssh-docker', connectionId: connection.id, remoteHome: ref.homeDir },
+			...(inventoryStatus ? { inventoryStatus } : {})
 		};
 	}
 	const provider: HostingProvider = {

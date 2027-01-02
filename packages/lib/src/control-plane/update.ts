@@ -4,16 +4,83 @@ import { join } from 'node:path';
 import { createFholdState, customComposeFile, mergeEnvContent, stackEnvFile, writeFileAtomic } from './foundation.js';
 import { withStackLock } from './lock.js';
 import { applyHomeSeed, MANAGED_FILES, preflightHomeSeed, readSeedFile } from './seed.js';
-import { readStackConfig, stackConfigEnv } from './stack-config.js';
+import { readStackConfig, stackConfigEnv, type StackConfig } from './stack-config.js';
 import { ensureRuntime, requireInstall } from './state.js';
 import { buildComposeArgs, composeConfigJson, composePs, ensureDockerReady, parseComposePsRows, runComposeStreaming, runDocker } from './docker.js';
 import { buildComposeOptions } from './compose.js';
 import { activateComposeCommand, assertRecoveryImage } from './activation.js';
 import { FH_RELEASE_VERSION, FH_IMAGE_VERSIONS } from './release.js';
+import { compareVersions, parseSemver } from './release-version.mjs';
 import { parseStackConfig, writeStackConfig } from './stack-config.js';
 import { assertSafePortablePath, nativePreferencesFile } from './provider-files.js';
 import { clearRestartRequired, requireRestart } from './restart-status.js';
 import { readInstallation, writeInstallation } from './instance-backup.js';
+
+const imageComponents = { assistant: 'assistant', guardian: 'guardian', discord: 'portal', slack: 'portal' } as const;
+
+function managedUpdateConfig(state: ReturnType<typeof createFholdState>, current: StackConfig) {
+	const managedImages = existsSync(join(state.homeDir, 'state', 'installation.json'))
+		? readInstallation(state.homeDir).managedImages
+		: {};
+	const config = structuredClone(current);
+	for (const component of ['assistant', 'guardian', 'portal'] as const)
+		if (config.deployment.images[component] === managedImages[component])
+			config.deployment.images[component] = FH_IMAGE_VERSIONS[component];
+	return { config, managedImages };
+}
+
+function stageUpdateCompose(state: ReturnType<typeof createFholdState>, config: StackConfig, staging: string) {
+	const candidateCompose = join(staging, 'stack.compose.yml');
+	const candidateEnv = join(staging, 'stack.env');
+	writeFileAtomic(candidateCompose, readSeedFile('system/stack/stack.compose.yml'));
+	const fhone = config.assistant.fhonePort ? [join(staging, 'fhone.compose.yml')] : [];
+	for (const file of fhone) writeFileAtomic(file, readSeedFile('system/stack/fhone.compose.yml'));
+	writeFileAtomic(candidateEnv, mergeEnvContent(readFileSync(stackEnvFile(state.homeDir), 'utf8'), {
+		...stackConfigEnv(config),
+		FH_OPENCODE_PREFERENCES_FILE: nativePreferencesFile(state.homeDir)
+	}));
+	return {
+		...buildComposeOptions(state),
+		files: [candidateCompose, ...fhone, ...(existsSync(customComposeFile(state.homeDir)) ? [customComposeFile(state.homeDir)] : [])],
+		envFiles: [candidateEnv]
+	};
+}
+
+/** Compare active services to the same resolved Compose image plan used by updateHome. */
+export async function observeManagedImageUpdates(
+	state: ReturnType<typeof createFholdState>,
+	current: StackConfig,
+	services: ReadonlyArray<{ name: string; image?: string }>
+): Promise<Map<string, { reference: string; source: string }>> {
+	const candidates = new Map<string, { reference: string; source: string }>();
+	const { config } = managedUpdateConfig(state, current);
+	const pending = services.filter(({ name, image }) => {
+		const component = imageComponents[name as keyof typeof imageComponents];
+		if (!component || !image) return false;
+		const tag = current.deployment.images[component];
+		const target = config.deployment.images[component];
+		return parseSemver(tag) && parseSemver(target) && compareVersions(target, tag) > 0;
+	});
+	if (!pending.length) return candidates;
+	const staging = mkdtempSync(join(tmpdir(), 'fhold-update-preview-'));
+	try {
+		const compose = stageUpdateCompose(state, config, staging);
+		const resolved = await composeConfigJson(compose);
+		if (!resolved.ok) return candidates;
+		const definitions = (resolved.config as { services?: Record<string, { image?: unknown; profiles?: string[] }> }).services;
+		for (const service of pending) {
+			const definition = definitions?.[service.name];
+			if (!definition || (definition.profiles && !definition.profiles.some((profile) => compose.profiles?.includes(profile)))) continue;
+			const component = imageComponents[service.name as keyof typeof imageComponents];
+			const reference = definition.image;
+			if (typeof reference === 'string' && reference.endsWith(`:${config.deployment.images[component]}`) && reference !== service.image)
+				candidates.set(service.name, { reference, source: 'bundled release' });
+		}
+		return candidates;
+	} finally {
+		rmSync(staging, { recursive: true, force: true });
+	}
+}
 
 /** Ordinary managed-file update, not native-data rollback or a migration engine. */
 export async function updateHome(options: { homeDir?: string; start: boolean; pull?: boolean }): Promise<{ receipt: string; activated: boolean }> {
@@ -35,26 +102,12 @@ export async function updateHome(options: { homeDir?: string; start: boolean; pu
 			if (localImages && options.pull === true) throw new Error('This installation uses locally built images. Build the reviewed images locally; --pull is unavailable for this namespace.');
 			const shouldPull = options.pull ?? !localImages;
 				for (const path of ['state/stack.env', 'state/installation.json', 'state/update-receipts']) assertSafePortablePath(state.homeDir, path, true);
-			const managedImages = existsSync(join(state.homeDir, 'state', 'installation.json')) ? readInstallation(state.homeDir).managedImages : {};
-			const candidateConfig = structuredClone(read.config);
-			for (const component of ['assistant', 'guardian', 'portal'] as const) {
-				if (candidateConfig.deployment.images[component] === managedImages[component]) candidateConfig.deployment.images[component] = FH_IMAGE_VERSIONS[component];
-			}
+			const { config: candidateConfig, managedImages } = managedUpdateConfig(state, read.config);
 			const parsedCandidate = parseStackConfig(candidateConfig);
 			if (!parsedCandidate.ok) throw new Error(parsedCandidate.error);
 			preflightHomeSeed(state.homeDir);
 			staging = mkdtempSync(join(tmpdir(), 'fhold-update-candidate-'));
-			const candidateCompose = join(staging, 'stack.compose.yml');
-			const candidateEnv = join(staging, 'stack.env');
-			writeFileAtomic(candidateCompose, readSeedFile('system/stack/stack.compose.yml'));
-			const fhone = candidateConfig.assistant.fhonePort ? [join(staging, 'fhone.compose.yml')] : [];
-			for (const file of fhone) writeFileAtomic(file, readSeedFile('system/stack/fhone.compose.yml'));
-			writeFileAtomic(candidateEnv, mergeEnvContent(readFileSync(stackEnvFile(state.homeDir), 'utf8'), {
-				...stackConfigEnv(candidateConfig),
-				FH_OPENCODE_PREFERENCES_FILE: nativePreferencesFile(state.homeDir)
-			}));
-			const existing = buildComposeOptions(state);
-			const candidate = { ...existing, files: [candidateCompose, ...fhone, ...(existsSync(customComposeFile(state.homeDir)) ? [customComposeFile(state.homeDir)] : [])], envFiles: [candidateEnv] };
+			const candidate = stageUpdateCompose(state, candidateConfig, staging);
 			// Compose config is a local CLI operation and does not contact the daemon.
 			const resolved = await composeConfigJson(candidate);
 			if (!resolved.ok) throw new Error(`Candidate Compose configuration failed: ${resolved.stderr}`);

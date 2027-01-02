@@ -105,6 +105,10 @@ export function dockerDeploymentOperations(
 				name,
 				image: `${config.deployment.imageNamespace}/${name === 'assistant' ? assistantImage(config.assistant.edition) : `fhold-${name}`}:${tag}`
 			})),
+			assistantEditions: ASSISTANT_EDITIONS.map((id) => ({
+				id,
+				repository: `${config.deployment.imageNamespace}/${assistantImage(id)}`
+			})),
 			environment: {
 				...keepaliveEnvironment(config.assistant.keepalive),
 				FH_TIMEZONE: config.assistant.timezone,
@@ -118,8 +122,6 @@ export function dockerDeploymentOperations(
 				FH_SCHEDULER_ENABLED:
 					'Scheduling overrides are configured in this instance’s custom Compose file.'
 			},
-			imageHelp:
-				'Use the current repository with a new tag. Portal is shared by Discord and Slack; custom Compose overrides remain unchanged.',
 			pending: store.deployment(ref).draft
 		};
 	}

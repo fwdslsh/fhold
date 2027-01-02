@@ -246,7 +246,6 @@ function editConnection(connection) {
 		byId(`hosting-${field}`).value = value ?? '';
 	byId('hosting-id').readOnly = !!connection;
 	byId('hosting-provider').disabled = !!connection;
-	byId('hosting-advanced').open = false;
 	providerFields();
 	byId('hosting-load-scopes').hidden = true;
 	if (connection?.kind === 'azure-container-apps') void discoverAzure();
@@ -285,13 +284,16 @@ function renderConnectionList() {
 		buttons.className = 'button-row compact';
 		for (const [label, action] of [
 			['Edit', () => editConnection(connection)],
-			['Check', () => checkConnection(connection)]
+			['Test', () => checkConnection(connection)]
 		]) {
 			const button = document.createElement('button');
 			button.type = 'button';
 			button.className = 'secondary';
 			button.textContent = label;
-			button.setAttribute('aria-label', `${label} ${connection.label}`);
+			button.setAttribute(
+				'aria-label',
+				label === 'Edit' ? `Edit ${connection.label}` : `Test connection to ${connection.label}`
+			);
 			if (label === 'Edit') button.dataset.editConnection = connection.id;
 			button.addEventListener('click', () => void action());
 			buttons.append(button);
@@ -324,19 +326,12 @@ async function checkConnection(connection, { saved = false } = {}) {
 			!result.ok
 		);
 		const details = byId('hosting-check-details');
-		const checks = document.createElement('details');
-		checks.className = 'connection-diagnostics';
-		checks.open = !result.ok;
-		const summary = document.createElement('summary');
-		summary.textContent = 'Check details';
-		checks.append(summary);
-		for (const check of result.checks) {
+		for (const check of result.checks.filter(({ ok }) => !ok)) {
 			const line = document.createElement('p');
-			line.className = check.ok ? 'help-text' : 'error-note';
+			line.className = 'error-note';
 			line.textContent = `${check.name}: ${check.detail}`;
-			checks.append(line);
+			details.append(line);
 		}
-		details.append(checks);
 	});
 }
 async function removeConnection(connection) {

@@ -15,6 +15,7 @@ import { activateComposeCommand, deactivateComposeCommand } from './activation.j
 import { assistantEndpoint } from './opencode.js';
 import type { HostingAction, HostingLogOptions, HostingSnapshot } from '../dto/hosting.js';
 import { capabilities } from '../dto/hosting.js';
+import { observeManagedImageUpdates } from './update.js';
 
 export async function inspectLocalInstance(homeDir: string): Promise<HostingSnapshot> {
 	const state = createFholdState(homeDir);
@@ -32,6 +33,10 @@ export async function inspectLocalInstance(homeDir: string): Promise<HostingSnap
 	const config = readStackConfig(state.homeDir);
 	if (!config.ok) throw new Error(config.error);
 	const result = await composePs(buildComposeOptions(state));
+	const rows = result.ok ? await completeContainerImages(parseComposePsRows(result.stdout)) : [];
+	const candidates = await observeManagedImageUpdates(
+		state, config.config, rows.map((row) => ({ name: row.service, image: row.image }))
+	).catch(() => undefined);
 	return {
 		ref: { kind: 'local-docker', connectionId: 'local', homeDir: state.homeDir },
 		name: config.config.deployment.projectName,
@@ -42,21 +47,22 @@ export async function inspectLocalInstance(homeDir: string): Promise<HostingSnap
 		clientUrl: assistantEndpoint(state.homeDir),
 		warnings: result.ok ? [] : [result.stderr || 'Docker status is unavailable.'],
 		...(!result.ok ? { serviceError: result.stderr || 'Docker status is unavailable.' } : {}),
-		services: result.ok
-			? await Promise.all(
-					(await completeContainerImages(parseComposePsRows(result.stdout))).map(async (row) => ({
+		services: await Promise.all(
+					rows.map(async (row) => ({
 						name: row.service,
 						image: row.image,
 						state: row.state,
 						health: row.health,
 						id: row.id,
 						exitCode: row.exitCode,
+						...(candidates?.has(row.service)
+							? { imageProvenance: { updateCandidate: candidates.get(row.service) } }
+							: {}),
 						...(row.service === 'assistant' && row.state === 'running' && row.id
 							? { warnings: await containerWarnings(row.id) }
 							: {})
 					}))
 				)
-			: []
 	};
 }
 

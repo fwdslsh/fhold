@@ -24,6 +24,10 @@ import { mutateStack } from './operations.js';
 
 export type RemoteTool = 'claude' | 'codex';
 export type CodexSandbox = StackConfig['assistant']['codexSandbox'];
+export type RemoteConnection =
+	| { kind: 'claude-link'; url: string }
+	| { kind: 'codex-code'; code?: string; pairingCode?: string; expiresAt: number }
+	| { kind: 'sign-in-needed' | 'approval-needed' | 'unavailable' };
 export type RemoteProgress = {
 	tool: RemoteTool;
 	stage: string;
@@ -31,6 +35,7 @@ export type RemoteProgress = {
 	running: boolean;
 	enabled: boolean;
 	error?: string;
+	connection?: RemoteConnection;
 };
 export type RemoteEnableSession = {
 	snapshot(): RemoteProgress;
@@ -67,38 +72,71 @@ export function remoteBrowserUrls(text: string): string[] {
 	return [...result];
 }
 
-/** Private native pairing output, never written to a host log or new credential store. */
-export async function remoteConnection(state: FholdState, value: unknown): Promise<string> {
+export function readRemoteConnection(tool: RemoteTool, output: string): RemoteConnection {
+	if (tool === 'claude') {
+		const url = remoteBrowserUrls(output).reverse().find((value) => new URL(value).pathname.startsWith('/code/'));
+		return url ? { kind: 'claude-link', url } : { kind: 'unavailable' };
+	}
+	try {
+		const response = JSON.parse(output) as {
+			manualPairingCode?: unknown;
+			pairingCode?: unknown;
+			expiresAt?: unknown;
+		};
+		const code = typeof response.manualPairingCode === 'string' &&
+			/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(response.manualPairingCode)
+			? response.manualPairingCode : undefined;
+		const pairingCode = typeof response.pairingCode === 'string' &&
+			/^[!-~]{1,512}$/.test(response.pairingCode)
+			? response.pairingCode : undefined;
+		if (
+			(code || pairingCode) &&
+			typeof response.expiresAt === 'number' &&
+			Number.isSafeInteger(response.expiresAt) &&
+			response.expiresAt > Date.now() / 1000
+		)
+			return { kind: 'codex-code', code, pairingCode, expiresAt: response.expiresAt };
+	} catch {
+		/* Never relay unexpected output from a credential-bearing command. */
+	}
+	return { kind: 'unavailable' };
+}
+
+export function remoteWorkerStatus(output: string): RemoteConnection | undefined {
+	try {
+		const { state } = JSON.parse(output);
+		if (state === 'sign-in-needed' || state === 'approval-needed') return { kind: state };
+		if (state === 'process-running') return undefined;
+	} catch {
+		/* Missing or invalid worker state cannot establish a live connection. */
+	}
+	return { kind: 'unavailable' };
+}
+
+/** Return the actionable native state and only the pairing data used by Admin. */
+export async function remoteConnection(state: FholdState, value: unknown): Promise<RemoteConnection> {
 	const tool = remoteTool(value);
 	requireInstall(state.homeDir);
 	const compose = buildComposeOptions(state);
 	await assertProjectOwnership(composeProjectName(compose), state.stackDir);
-	const result = await runDocker(
+	const exec = (args: string[]) => runDocker(
 		[
 			'compose',
 			...buildComposeCliArgs(state),
 			'exec',
 			'-T',
 			'assistant',
-			...(tool === 'codex'
-				? ['codex', 'remote-control', 'pair', '--json']
-				: ['fhold-remote', 'claude', 'logs'])
+			...args
 		],
 		{ env: composeProcessEnvironment(buildComposeOptions(state).envFiles), timeoutMs: 10_000 }
 	);
-	if (!result.ok)
-		throw new Error(
-			'Native pairing is not ready. Check private remote logs and account/client availability.'
-		);
-	const output = result.stdout.slice(-65_536);
-	if (
-		tool === 'claude' &&
-		!remoteBrowserUrls(output).some((url) => new URL(url).pathname.startsWith('/code/'))
-	)
-		throw new Error(
-			'Claude has not produced a background connection link. Check private remote logs.'
-		);
-	return output;
+	const status = await exec(['fhold-remote', tool, 'status']);
+	const blocked = remoteWorkerStatus(status.ok ? status.stdout : '');
+	if (blocked) return blocked;
+	const result = await exec(tool === 'codex'
+		? ['codex', 'remote-control', 'pair', '--json']
+		: ['fhold-remote', 'claude', 'logs']);
+	return result.ok ? readRemoteConnection(tool, result.stdout.slice(-65_536)) : { kind: 'unavailable' };
 }
 
 /** Save startup intent only. Runtime changes belong to explicit lifecycle apply. */
@@ -263,21 +301,34 @@ export async function beginRemoteEnable(
 				progress.enabled = true;
 				ensureRuntime(state);
 				await activateComposeCommand(state, ['up', '-d', '--wait'], { lock });
+				if ((await runningAssistantId(state)) === runtimeId) {
+					// A successful sign-in on an already enabled worker leaves its
+					// supervisor waiting for the signed-out retry interval.
+					const args = buildComposeCliArgs(state);
+					const env = composeProcessEnvironment(buildComposeOptions(state).envFiles);
+					const status = await runDocker(
+						['compose', ...args, 'exec', '-T', 'assistant', 'fhold-remote', tool, 'status'],
+						{ env, timeoutMs: 5_000 }
+					);
+					if (status.ok && remoteWorkerStatus(status.stdout)?.kind === 'sign-in-needed')
+						await runDocker(
+							['compose', ...args, 'exec', '-T', 'assistant', 'fhold-remote', tool, 'restart'],
+							{ env, timeoutMs: 5_000 }
+						);
+				}
 			});
 			progress.stage = 'pairing';
 			publish();
 			const pairingDeadline = Date.now() + 20_000;
 			while (true) {
 				if (cancelled) throw new Error('Setup cancelled after startup settings were applied.');
-				try {
-					const output = await remoteConnection(state, tool);
-					progress.output = `${progress.output}\nBackground connection:\n${output}`.slice(-65_536);
-					publish();
+				const connection = await remoteConnection(state, tool);
+				if (connection.kind !== 'unavailable' || Date.now() >= pairingDeadline) {
+					progress.connection = connection;
+					progress.output = '';
 					break;
-				} catch (error) {
-					if (Date.now() >= pairingDeadline) throw error;
-					await new Promise((resolve) => setTimeout(resolve, 500));
 				}
+				await new Promise((resolve) => setTimeout(resolve, 500));
 			}
 			if (cancelled) throw new Error('Setup cancelled after startup settings were applied.');
 			progress.enabled = true;

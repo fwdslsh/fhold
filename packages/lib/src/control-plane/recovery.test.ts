@@ -69,6 +69,15 @@ describe('managed runtime recovery', () => {
 		expect(recoverySnapshot(home).settings.enabled).toBe(false);
 		expect(readFileSync(join(home, 'state/stack.json'))).toEqual(before);
 	});
+	it('reports disabled recovery from an inspection without contacting Docker', async () => {
+		const { home, root } = await fixture();
+		process.env.FH_DOCKER_BIN = join(root, 'no-docker');
+		expect(JSON.parse(await runRecoveryOperation(home, 'inspect'))).toEqual({
+			state: 'disabled',
+			healthy: false
+		});
+		await expect(runRecoveryOperation(home, 'restore', true)).rejects.toThrow('Enable and save recovery settings first.');
+	});
 	it('accepts older installed Compose defaults with recovery off or on without rewriting them', async () => {
 		const { home, root } = await fixture();
 		const compose = join(home, 'system/stack/stack.compose.yml');

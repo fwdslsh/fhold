@@ -12,7 +12,9 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { installHome } from './install.js';
-import { updateHome } from './update.js';
+import { observeManagedImageUpdates, updateHome } from './update.js';
+import { createFholdState } from './foundation.js';
+import { writeInstallation } from './instance-backup.js';
 import { MANAGED_FILES, SEEDED_FILES, skeletonRoot } from './seed.js';
 import { readStackConfig, writeStackConfig } from './stack-config.js';
 import { FH_IMAGE_VERSIONS } from './release.js';
@@ -35,6 +37,28 @@ async function fixture() {
 	expect(JSON.parse(readFileSync(join(home, 'state/installation.json'), 'utf8')).managedImages).toEqual(FH_IMAGE_VERSIONS);
 	return { root, home };
 }
+
+test('preview offers a bundled image only when Compose would change an observed managed service', async () => {
+	const { home } = await fixture();
+	const state = createFholdState(home);
+	const current = readStackConfig(home);
+	if (!current.ok) throw Error(current.error);
+	const newest = FH_IMAGE_VERSIONS.assistant;
+	const prefix = `${current.config.deployment.imageNamespace}/fhold-assistant:`;
+	const services = [{ name: 'assistant', image: `${prefix}${newest}` }];
+	expect((await observeManagedImageUpdates(state, current.config, services)).size).toBe(0);
+	// Also run in the mixed-version distribution fixture, whose Assistant is 0.4.1104-beta.
+	const prior = '0.4.1103-beta';
+	current.config.deployment.images.assistant = prior;
+	writeStackConfig(home, current.config);
+	writeInstallation(home, { product: 'fhold', homeDir: home, release: prior, managedImages: { assistant: prior } });
+	services[0].image = `${prefix}${prior}`;
+	expect((await observeManagedImageUpdates(state, current.config, services)).get('assistant')?.reference).toBe(`${prefix}${newest}`);
+	expect((await observeManagedImageUpdates(state, current.config, [{ name: 'assistant', image: `${prefix}${newest}` }])).size).toBe(0);
+	writeFileSync(join(home, 'config/stack/custom.compose.yml'), `services:\n  assistant:\n    image: ${prefix}${prior}\n`);
+	expect((await observeManagedImageUpdates(state, current.config, services)).size).toBe(0);
+	expect(readStackConfig(home)).toEqual(current);
+}, 35_000);
 
 test('update preserves operator Compose customizations instead of treating recommendations as a veto', async () => {
 	const { home } = await fixture();

@@ -12,6 +12,7 @@ import type {
 import type { AdminSettings } from './admin-settings.js';
 import type { AdminAppSnapshot } from './admin-updates.js';
 import type { DesktopStatus } from './admin-desktop.js';
+import type { AdminRemoteProgress } from './admin-pairing.js';
 
 export type AdminSnapshot = InstanceSnapshot;
 
@@ -19,6 +20,7 @@ export type StackAction = 'start' | 'restart' | 'stop';
 export type InterruptingAction =
 	| StackAction
 	| 'update'
+	| 'refresh-installation'
 	| 'apply'
 	| 'remote-setup'
 	| 'recovery-init'
@@ -34,6 +36,7 @@ export type AdminWelcome = {
 	defaultInstance: AdminInstance & { name?: string; available: boolean };
 	instancesDirectory: string;
 	recentInstances: AdminWelcomeInstance[];
+	pinnedInstances?: AdminWelcomeInstance[];
 	selectedInstance?: AdminTarget;
 	preferenceError?: string;
 };
@@ -91,7 +94,7 @@ type Callable<N extends AdminOperation> = Extract<
 	{ support: 'supported' }
 >;
 export type AdminOperationInput<N extends AdminOperation> = Parameters<Callable<N>['invoke']>[0];
-export type AdminOperationResult<N extends AdminOperation> = Awaited<
+export type AdminOperationResult<N extends AdminOperation> = N extends 'agent.remote' ? AdminRemoteProgress : Awaited<
 	ReturnType<Callable<N>['invoke']>
 >;
 
@@ -156,6 +159,9 @@ export type AdminApi = {
 	hostingInstances(connectionId: string): Promise<InstanceSummary[]>;
 	welcome(): Promise<AdminWelcome>;
 	openInstance(target: AdminTarget): Promise<void>;
+	setAssistantPinned(target: AdminTarget, pinned: boolean): Promise<AdminWelcomeInstance[]>;
+	openAssistantChat(target: AdminTarget): Promise<boolean>;
+	updateAssistant(target: AdminTarget, expectedReference: string): Promise<DeploymentOutcome | undefined>;
 	prepareNewInstance(target: AdminTarget & { name?: string }): Promise<void>;
 	closeInstance(): Promise<void>;
 	installationReadiness(connectionId?: string): Promise<{ ok: boolean; message?: string }>;
@@ -205,6 +211,9 @@ export const ADMIN_CHANNELS = {
 	hostingInstances: 'admin:hosting-instances',
 	welcome: 'admin:welcome',
 	openInstance: 'admin:open-instance',
+	setAssistantPinned: 'admin:set-assistant-pinned',
+	openAssistantChat: 'admin:open-assistant-chat',
+	updateAssistant: 'admin:update-assistant',
 	prepareNewInstance: 'admin:prepare-new-instance',
 	closeInstance: 'admin:close-instance',
 	installationReadiness: 'admin:installation-readiness',

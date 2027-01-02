@@ -118,9 +118,21 @@ test('discovery finds managed Compose homes anywhere and stopped root/child/home
 	mkdirSync(join(foreign, 'system', 'stack'), { recursive: true });
 	const listed = await listLocalInstances(
 		[join(directory, 'stacks')],
-		async () => `${custom}/system/stack\n${foreign}/system/stack\n${custom}/system/stack`
+		async () => [
+			[`${custom}/system/stack`, 'custom', 'assistant', 'running', 'Up 3 minutes (unhealthy)', 'fhold:1'],
+			[`${custom}/system/stack`, 'foreign', 'assistant', 'exited', 'Exited', 'fhold:1'],
+			[`${foreign}/system/stack`, 'foreign', 'assistant', 'running', 'Up 1 day', 'foreign:1'],
+			[`${rootsHome}/system/stack`, 'nested', 'assistant', 'exited', 'Exited', 'fhold:1']
+		].map((row) => JSON.stringify(row)).join('\n')
 	);
 	expect(listed.map((item) => item.name).sort()).toEqual(['custom', 'nested']);
+	expect(listed.find((item) => item.name === 'custom')?.inventoryStatus).toMatchObject({
+		state: 'attention',
+		image: 'fhold:1',
+		issue: { kind: 'unhealthy', services: ['assistant'] }
+	});
+	expect(listed.find((item) => item.name === 'nested')?.inventoryStatus?.state).toBe('stopped');
+	expect(Number.isFinite(Date.parse(listed[0]?.inventoryStatus?.observedAt || ''))).toBe(true);
 	expect(
 		(
 			await listLocalInstances([join(directory, 'stacks')], async () => {

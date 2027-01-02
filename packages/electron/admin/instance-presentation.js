@@ -15,6 +15,16 @@ function observedLifecycleCapability(operationKey, snapshot) {
 	return known(snapshot.deployment)?.lifecycleCapabilities?.[action] || { state: 'ready' };
 }
 
+export function openCodeChat(snapshot) {
+	const url =
+		known(snapshot?.apps?.connections)?.opencode?.url || known(snapshot?.deployment)?.clientUrl;
+	const browser = snapshot?.operations?.['agent.browserLink'];
+	const canOpen = browser?.support === 'supported' && browser.availability?.state === 'ready';
+	const assistant = known(snapshot?.services)?.find((service) => service.name === 'assistant');
+	const stopped = ['exited', 'stopped'].includes(assistant?.state?.toLowerCase());
+	return { url, available: !stopped && Boolean(url || canOpen) };
+}
+
 export function instancePresentation(snapshot) {
 	const deployment = known(snapshot.deployment) || {};
 	return {
@@ -32,7 +42,12 @@ export function instanceCapability(operationKey, snapshot = state.currentSnapsho
 	if (!snapshot) return { supported: false, reason: 'Open an assistant first.' };
 	const operation = snapshot.operations?.[operationKey];
 	if (!operation)
-		return { supported: false, reason: 'This operation is not available for this instance.' };
+		return {
+			supported: false,
+			reason: operationKey === 'data.knowledgeUi'
+				? 'Knowledge is unavailable on this host.'
+				: 'This operation is not available for this instance.'
+		};
 	if (operation.support !== 'supported') return { supported: false, reason: operation.reason };
 	if (operation.availability.state !== 'ready')
 		return { supported: false, reason: operation.availability.reason };
@@ -62,7 +77,6 @@ export function renderInstanceCapabilities(snapshot) {
 export function renderInstanceDetails(snapshot) {
 	const view = instancePresentation(snapshot);
 	setText('home', view.path);
-	setText('instance-name', view.name);
 	setText('config-path', view.docker?.configPath || 'Not managed through this host');
 	const deployment = view.deployment;
 	const portal = byId('deployment-portal');
@@ -130,18 +144,7 @@ export function selectedLogOptions() {
 	return Object.keys(options).length ? options : undefined;
 }
 
-export function renderPlatformAccess(snapshot) {
-	const deployment = instancePresentation(snapshot).deployment;
-	for (const id of ['overview-opencode-link', 'direct-url', 'assistant-url-detail']) {
-		const link = byId(id);
-		link.hidden = !deployment.clientUrl;
-		link.href = deployment.clientUrl || 'about:blank';
-		if (id === 'direct-url') link.textContent = 'Open OpenCode';
-	}
-	setText(
-		'opencode-connection-help',
-		deployment.guidance?.client || ''
-	);
+export function renderPlatformAccess() {
 	for (const id of [
 		'mcp-connection-status',
 		'discord-connection-status',
@@ -151,13 +154,8 @@ export function renderPlatformAccess(snapshot) {
 		'codex-recall-status'
 	])
 		setBadge(byId(id), 'Not inspected');
-	setBadge(
-		byId('opencode-connection-status'),
-		deployment.clientUrl ? 'Address available' : 'Address not reported'
-	);
 	for (const id of [
 		'claude-guardian-help',
-		'mcp-guardian-help',
 		'claude-policy-help',
 		'mcp-policy-help',
 		'discord-policy-help',

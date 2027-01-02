@@ -64,6 +64,11 @@ export function adminTarget(value: unknown): AdminTarget {
 	}
 	return localInstance(value);
 }
+function targetFromRef(ref: InstanceRef): AdminTarget {
+	return ref.kind === 'local-docker'
+		? localInstance({ kind: 'local', homeDir: ref.homeDir })
+		: { kind: 'hosted', ref };
+}
 function describeInstance(target: AdminTarget): AdminWelcomeInstance {
 	if (target.kind === 'hosted')
 		return {
@@ -105,13 +110,7 @@ export class AdminInstances {
 	) {
 		this.defaultInstance = localInstance({ kind: 'local', homeDir: defaultHome });
 		try {
-			this.recent = hosting
-				.read()
-				.recent.map((ref) =>
-					ref.kind === 'local-docker'
-						? localInstance({ kind: 'local', homeDir: ref.homeDir })
-						: { kind: 'hosted', ref }
-				);
+			this.recent = hosting.read().recent.map(targetFromRef);
 		} catch {
 			this.recent = [];
 			this.preferenceError =
@@ -122,13 +121,29 @@ export class AdminInstances {
 	}
 
 	welcome(): AdminWelcome {
+		let pinned: InstanceRef[] | undefined;
+		try {
+			pinned = this.hosting.read().pinned;
+		} catch {
+			// A damaged preference file should still leave the library usable.
+		}
 		return {
 			defaultInstance: describeInstance(this.defaultInstance) as AdminWelcome['defaultInstance'],
 			instancesDirectory: dirname(resolveFholdHome(defaultFholdHome())),
 			recentInstances: this.recent.map(describeInstance),
+			...(pinned?.length ? { pinnedInstances: pinned.map(targetFromRef).map(describeInstance) } : {}),
 			...(this.selected ? { selectedInstance: this.selected } : {}),
 			...(this.preferenceError ? { preferenceError: this.preferenceError } : {})
 		};
+	}
+
+	setPinned(value: unknown, pinned: unknown): AdminWelcomeInstance[] {
+		if (typeof pinned !== 'boolean') throw Error('Choose whether to pin this assistant.');
+		const target = adminTarget(value);
+		const ref = adminInstanceRef(target);
+		if (pinned && target.kind === 'hosted')
+			openHostingInstance(this.hosting.connection(ref.connectionId), ref);
+		return this.hosting.setPinned(ref, pinned).map(targetFromRef).map(describeInstance);
 	}
 
 	current(): AdminTarget {

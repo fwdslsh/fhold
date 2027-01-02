@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { remoteBrowserUrls, remoteTool, beginRemoteEnable, remoteConnection } from './remote.js';
+import { remoteBrowserUrls, remoteTool, beginRemoteEnable, remoteConnection, readRemoteConnection, remoteWorkerStatus } from './remote.js';
 import { createFholdState } from './foundation.js';
 import { changeCodexRecall, reviewCodexRecall } from './codex-recall.js';
 import { defaultStackConfig, readStackConfig, writeStackConfig } from './stack-config.js';
@@ -36,6 +36,24 @@ if [ "$1" = inspect ]; then printf '%s\\n' '${JSON.stringify({ 'com.docker.compo
 }
 
 describe('native remote setup boundaries', () => {
+	it('keeps the two native pairing credentials while dropping unrelated metadata', () => {
+		const expiresAt = Math.ceil(Date.now() / 1000) + 300;
+		const output = { manualPairingCode: 'DEMO-1234', pairingCode: 'fixture-private', environmentId: 'fixture-host', expiresAt };
+		expect(readRemoteConnection('codex', JSON.stringify(output))).toEqual({
+			kind: 'codex-code', code: 'DEMO-1234', pairingCode: 'fixture-private', expiresAt
+		});
+		expect(readRemoteConnection('codex', JSON.stringify({ ...output, expiresAt: 1 }))).toEqual({ kind: 'unavailable' });
+		expect(readRemoteConnection('codex', JSON.stringify({ ...output, manualPairingCode: '' }))).toEqual({
+			kind: 'codex-code', code: undefined, pairingCode: 'fixture-private', expiresAt
+		});
+		expect(readRemoteConnection('codex', JSON.stringify({ ...output, pairingCode: 'invalid\ncode' }))).toEqual({
+			kind: 'codex-code', code: 'DEMO-1234', pairingCode: undefined, expiresAt
+		});
+		expect(remoteWorkerStatus('{"state":"sign-in-needed"}')).toEqual({ kind: 'sign-in-needed' });
+		expect(remoteWorkerStatus('{"state":"approval-needed"}')).toEqual({ kind: 'approval-needed' });
+		expect(remoteWorkerStatus('{"state":"process-running"}')).toBeUndefined();
+		expect(readRemoteConnection('claude', 'Connect at https://claude.com/code/session-fixture\n')).toEqual({ kind: 'claude-link', url: 'https://claude.com/code/session-fixture' });
+	});
 	it('opens only complete vendor sign-in and pairing URLs, not arbitrary native output', () => {
 		expect(remoteBrowserUrls('https://claude.com/cai/oauth/authorize?state=private\n')).toEqual([
 			'https://claude.com/cai/oauth/authorize?state=private'

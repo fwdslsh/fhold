@@ -21,6 +21,24 @@ export function isHealthy(service) {
 	return isRunning(service) && (!service.health || service.health.toLowerCase() === 'healthy');
 }
 
+export const converseStarting = 'Converse plugin is warming up; the next health check will retry.';
+
+export function serviceStatus(service, { summary = false } = {}) {
+	if (isHealthy(service))
+		return service.warnings?.some((warning) => warning !== converseStarting)
+			? ['Running · needs attention', 'warning']
+			: [summary ? 'Running' : 'Healthy', 'success'];
+	const serviceState = service.state?.toLowerCase() || '';
+	if (isRunning(service))
+		return service.health?.toLowerCase() === 'starting'
+			? ['Starting', 'neutral']
+			: [summary ? 'Needs attention' : 'Unhealthy', 'warning'];
+	if (['exited', 'stopped', 'dead', 'created'].includes(serviceState)) return ['Stopped', 'warning'];
+	if (serviceState === 'restarting') return ['Restarting', 'warning'];
+	if (serviceState === 'paused') return ['Paused', 'warning'];
+	return [[service.state, service.health].filter(Boolean).join(' · ') || 'Not reported', 'neutral'];
+}
+
 export function friendlyServiceName(name) {
 	if (name === 'assistant') return 'Personal Assistant';
 	if (name === 'guardian') return 'Protected access';

@@ -41,6 +41,8 @@ const snapshot = {
 	services: known([{ name: 'assistant', state: 'running', health: 'healthy', running: true }]),
 	operations: {
 		'agent.providers': { support: 'supported', availability: { state: 'ready' } },
+		'agent.readiness': { support: 'supported', availability: { state: 'ready' } },
+		'agent.selectModel': { support: 'supported', availability: { state: 'ready' } },
 		'agent.remote': { support: 'supported', availability: { state: 'ready' } },
 		'agent.codexRecall': { support: 'supported', availability: { state: 'ready' } },
 		'host.start': { support: 'supported', availability: { state: 'ready' } },
@@ -141,6 +143,15 @@ const pointerClick = async (selector: string) => {
 	)) as { x: number; y: number };
 	await page.mouse.click(point.x, point.y);
 };
+const openAdvancedModelSettings = async () => {
+	await pointerClick('[data-view="system"]');
+	await pointerClick('[data-detail-target="model-settings"]');
+	await idle();
+};
+const openModelEditor = async () => {
+	await pointerClick('#change-provider-model');
+	await idle();
+};
 const value = async (selector: string, value: string, event = 'input') => {
 	await evaluate(
 		`(()=>{const control=document.querySelector(${JSON.stringify(selector)});control.value=${JSON.stringify(value)};control.dispatchEvent(new Event(${JSON.stringify(event)},{bubbles:true}));})()`
@@ -176,7 +187,7 @@ beforeAll(async () => {
 	await page.goto(renderer.url);
 	await page.waitForFunction('window.providerQaReady === true', undefined, { timeout: 10_000 });
 	await evaluate(`(async()=>{
-		const {state}=await import('./state.js');const {render}=await import('./snapshot.js');const {showView,bindUiEvents}=await import('./ui.js');const providers=await import('./providers.js');
+		const {state}=await import('./state.js');const {render}=await import('./snapshot.js');const {bindUiEvents}=await import('./ui.js');const providers=await import('./providers.js');
 		const account=(id,extra={})=>({id,name:id,source:'api',authenticated:false,connected:false,configured:false,models:[{id:'first-model',name:'First model'},{id:'team/second-model',name:'Second model'}],authMethods:[{index:0,type:'api',label:'API key'}],...extra});
 		window.providerQa={state,providers,calls:[],confirmations:[],confirmRemoval:false,failCheck:false,settings:{providers:[account('current-service',{authenticated:true,connected:true}),account('alphabetical-first',{authenticated:true,connected:true}),account('openai'),account('opencode',{source:'custom',connected:true}),account('uncommon-provider'),account('orphan',{authenticated:true,models:[]}),account('oauth-provider',{authMethods:[{index:0,type:'oauth',label:'Browser'}]})],currentModel:{provider:'current-service',model:'team/second-model'}}};
 		const qa=window.providerQa;window.confirm=prompt=>{qa.confirmations.push(prompt);return qa.confirmRemoval;};
@@ -192,8 +203,9 @@ beforeAll(async () => {
 			'agent.selectModel':async value=>{qa.calls.push({operation:'use',...value});if(!qa.rejectUse)qa.settings.currentModel={...value};return structuredClone(qa.settings);},
 			'agent.removeProvider':async value=>{qa.calls.push({operation:'remove',...value});const item=qa.settings.providers.find(item=>item.id===value.provider);if(value.endpoint){item.disabled=true;item.connected=false;item.models=[];}else item.authenticated=false;return structuredClone(qa.settings);},
 };
-		window.openAdminDetail=(await import('./navigation.js')).openDetail;bindUiEvents();render(${JSON.stringify(snapshot)});showView('provider');providers.bindProvidersEvents();await providers.loadProviders(false,true);
+		window.openAdminDetail=(await import('./navigation.js')).openDetail;bindUiEvents();providers.bindProvidersEvents();render(${JSON.stringify(snapshot)});await providers.loadProviders(false);
 	})()`);
+	await openAdvancedModelSettings();
 	await evaluate(axe.source);
 }, 30_000);
 
@@ -236,8 +248,8 @@ it('renders Overview status and transient results at their owners', async () => 
 			"!document.querySelector('.runtime-actions').contains(document.querySelector('#update-stack')) && document.querySelector('#runtime-services').contains(document.querySelector('#update-stack'))"
 		)
 	).toBe(true);
-	expect(await evaluate("document.querySelector('#update-stack').textContent.trim()")).toBe(
-		'Update'
+	expect(await evaluate("document.querySelector('#refresh-installation').textContent.trim()")).toBe(
+		'Refresh installation'
 	);
 	expect(
 		await evaluate("document.querySelector('.overview-actions [data-view-target=connections]')")
@@ -266,7 +278,7 @@ it('renders Overview status and transient results at their owners', async () => 
 		await new Promise(resolve=>setTimeout(resolve,NOTICE_DURATION+200));
 	})()`);
 	expect(
-		await evaluate("document.querySelector('#view-overview > [data-action-status]').hidden")
+		await evaluate("document.querySelector('.overview-launch > [data-action-status]').hidden")
 	).toBe(true);
 	expect(
 		await evaluate("document.querySelector('.runtime-panel > [data-action-status]').hidden")
@@ -292,7 +304,7 @@ it('renders Overview status and transient results at their owners', async () => 
 	expect(await evaluate("document.querySelector('.sidebar .brand-mark')")).toBeNull();
 	expect(
 		await evaluate(
-			"!!document.querySelector('.app-header #instance-picker') && !document.querySelector('.sidebar #instance-picker') && document.querySelector('#active-assistant-name').checkVisibility() && document.querySelector('#instance-picker').getAttribute('aria-label') === 'All assistants' && document.querySelector('#instance-picker').textContent.trim() === ''"
+			"!!document.querySelector('.app-header #instance-picker + #active-assistant-name') && document.querySelector('#active-assistant-name').checkVisibility() && document.querySelector('#instance-picker').getAttribute('aria-label') === 'All assistants'"
 		)
 	).toBe(true);
 	await evaluate(
@@ -331,7 +343,7 @@ it('renders Overview status and transient results at their owners', async () => 
 	);
 	expect(
 		await evaluate(
-			"!document.querySelector('#update-stack').hidden && document.querySelector('#update-stack').disabled"
+			"!document.querySelector('#refresh-installation').hidden && document.querySelector('#refresh-installation').disabled"
 		)
 	).toBe(true);
 	expect(await evaluate("document.querySelector('#runtime-version-help').hidden")).toBe(true);
@@ -361,7 +373,7 @@ it('renders Overview status and transient results at their owners', async () => 
 	expect(await evaluate("document.querySelector('#assistant-summary').textContent")).toBe(
 		'Status unavailable'
 	);
-	expect(await evaluate("document.querySelector('#update-stack').disabled")).toBe(false);
+	expect(await evaluate("document.querySelector('#refresh-installation').disabled")).toBe(false);
 	await capture('overview-unavailable.png');
 }, 60_000);
 
@@ -371,13 +383,44 @@ it('keeps component drafts and System backup navigation in the actual renderer',
 	await evaluate(
 		`(async()=>{const {state}=await import('./state.js');const {render}=await import('./snapshot.js');state.currentView='connections';render(window.overviewQa,{preserveDirty:false});})()`
 	);
+	for (const width of [320, 390, 1120]) {
+		await page.setViewportSize({ width, height: 780 });
+		const geometry = await page.evaluate(() => {
+			const settings = document.querySelector<HTMLButtonElement>(
+				'[data-app-settings="opencode-connection"]'
+			)!;
+			const row = (id: string) =>
+				document.querySelector<HTMLElement>(`[data-detail-target="${id}"]`)!;
+			const rightEdge = (id: string) =>
+				row(id).querySelector('.app-entry-action')!.getBoundingClientRect().right;
+			return {
+				actionOffset: Math.abs(rightEdge('opencode-connection') - rightEdge('claude-desktop-page')),
+				rowOffset: Math.abs(settings.parentElement!.getBoundingClientRect().right -
+					row('claude-desktop-page').getBoundingClientRect().right),
+				settingsWidth: settings.getBoundingClientRect().width
+			};
+		});
+		expect(geometry.actionOffset).toBeLessThan(1);
+		expect(geometry.rowOffset).toBeLessThan(1);
+		expect(geometry.settingsWidth).toBeGreaterThanOrEqual(44);
+		if (width === 390) await capture('apps-aligned-client-rows-390.png');
+	}
 	await capture('apps-desktop.png');
-	for (const app of ['opencode', 'claude-desktop', 'claude-remote', 'codex', 'discord', 'slack', 'mcp']) {
+	for (const app of [
+		'opencode',
+		'claude-desktop',
+		'claude-remote',
+		'codex',
+		'discord',
+		'slack',
+		'mcp'
+	]) {
 		const id = app.startsWith('claude') ? `${app}-page` : `${app}-connection`;
 		if (app.startsWith('claude')) {
-			// Opened from its own row of the Apps index, like every other app.
+			// Installed harnesses have a launch action with a separate settings control.
 			await pointerClick('[data-view="connections"]');
-			await pointerClick(`[data-detail-target="${id}"]`);
+			const settings = `[data-app-settings="${id}"]`;
+			await pointerClick(await page.locator(settings).isVisible() ? settings : `[data-detail-target="${id}"]`);
 		} else await evaluate(`window.openAdminDetail('${id}')`);
 		await capture(`app-${app}-desktop.png`);
 		if (app.startsWith('claude')) {
@@ -388,13 +431,11 @@ it('keeps component drafts and System backup navigation in the actual renderer',
 				await evaluate(`document.querySelector('#${id}').parentElement.id === 'view-connections'`)
 			).toBe(true);
 			expect(await evaluate("document.querySelector('#page-breadcrumb').hidden")).toBe(true);
-			expect(
-				await evaluate("document.querySelector('#page-location button').textContent")
-			).toBe('←Back to Apps');
-			await evaluate("document.querySelector('#page-location button').click()");
-			await waitRenderer(
-				"document.querySelector('#view-connections > nav').checkVisibility()"
+			expect(await evaluate("document.querySelector('#page-location button').textContent")).toBe(
+				'←Back to Apps'
 			);
+			await evaluate("document.querySelector('#page-location button').click()");
+			await waitRenderer("document.querySelector('#view-connections > nav').checkVisibility()");
 			expect(await evaluate(`document.querySelector('#${id}').hidden`)).toBe(true);
 			expect(
 				await evaluate(
@@ -403,34 +444,18 @@ it('keeps component drafts and System backup navigation in the actual renderer',
 			).toBe(app === 'claude-desktop' ? 'Claude Desktop' : 'Claude Code');
 		}
 	}
-	// Two levels down, the breadcrumb's parent link is the way back up.
-	await evaluate("window.openAdminDetail('discord-user-access')");
-	expect(
-		await evaluate(
-			"[...document.querySelectorAll('#page-breadcrumb li')].map(item=>item.textContent)"
-		)
-	).toEqual(['Apps', 'Discord', 'Per-person permissions']);
-	await evaluate("document.querySelector('#page-breadcrumb li:nth-last-child(2) a').click()");
-	await waitRenderer(
-		"document.activeElement === document.querySelector('#discord-connection > h2')"
-	);
-	expect(
-		await evaluate("document.activeElement === document.querySelector('#discord-connection > h2')")
-	).toBe(true);
 	// Back retains drafts and restores focus. Snapshot refreshes keep the editor open.
 	await pointerClick('[data-view="connections"]');
 	await pointerClick('[data-detail-target="discord-connection"]');
 	expect(
-		await evaluate(
-			"document.activeElement === document.querySelector('#discord-connection > h2')"
-		)
+		await evaluate("document.activeElement === document.querySelector('#discord-connection > h2')")
 	).toBe(true);
 	expect(await evaluate("document.querySelector('#view-connections > nav').hidden")).toBe(true);
 	expect(
 		await evaluate(
 			"[...document.querySelectorAll('#view-connections details > summary')].map(item=>item.textContent)"
 		)
-	).toEqual(['Discord setup requirements', 'Slack setup requirements']);
+	).toEqual(['Get a Discord bot token', 'Get Slack app and bot tokens']);
 	expect(
 		await evaluate(
 			"document.querySelectorAll('#view-connections details input, #view-connections details select, #view-connections details form').length"
@@ -473,7 +498,7 @@ it('keeps component drafts and System backup navigation in the actual renderer',
 	await keypress('Enter');
 	await waitRenderer("document.querySelector('#backup-recovery').hidden");
 	expect(await evaluate("!document.querySelector('#backup-recovery').hidden")).toBe(false);
-	for (const view of ['overview', 'provider', 'connections', 'system']) {
+	for (const view of ['overview', 'connections', 'system']) {
 		await page.emulateMedia({ colorScheme: 'light' });
 		await evaluate(`import('./ui.js').then(({showView})=>showView(${JSON.stringify(view)}))`);
 		// Admin's existing palette is fixed dark, including on light OS
@@ -481,12 +506,14 @@ it('keeps component drafts and System backup navigation in the actual renderer',
 		await capture(`${view}-light-preference-desktop.png`);
 	}
 	await page.emulateMedia({ colorScheme: 'dark' });
-	await evaluate("import('./ui.js').then(({showView})=>showView('system'))");
-	for (const section of ['installation-details', 'import-export', 'runtime-recovery']) {
+	await evaluate("import('./ui.js').then(({showView})=>showView('system', {reset:true}))");
+	expect(await evaluate("document.querySelector('#installation-details').checkVisibility()")).toBe(true);
+	await capture('system-installation-details-desktop.png');
+	for (const section of ['import-export', 'runtime-recovery']) {
 		await evaluate(`window.openAdminDetail(${JSON.stringify(section)})`);
 		await capture(`system-${section}-desktop.png`);
 	}
-	for (const view of ['overview', 'provider', 'knowledge', 'connections', 'system']) {
+	for (const view of ['overview', 'knowledge', 'connections', 'system']) {
 		await evaluate(`import('./ui.js').then(({showView})=>showView(${JSON.stringify(view)}))`);
 		if (view === 'knowledge') {
 			expect(
@@ -499,9 +526,7 @@ it('keeps component drafts and System backup navigation in the actual renderer',
 		for (const width of [320, 360, 375, 414, 480, 640, 768, 1024, 1280, 1440]) {
 			await page.setViewportSize({ width, height: 900 });
 			expect(
-				await evaluate(
-					'document.documentElement.scrollWidth<=document.documentElement.clientWidth'
-				)
+				await evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth')
 			).toBe(true);
 			if ([320, 768, 1280].includes(width)) await capture(`${view}-${width}.png`);
 		}
@@ -550,9 +575,7 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 	}
 	await keypress('Tab', true);
 	expect(
-		await evaluate(
-			"document.querySelector('#permissions-dialog').contains(document.activeElement)"
-		)
+		await evaluate("document.querySelector('#permissions-dialog').contains(document.activeElement)")
 	).toBe(true);
 	await keypress('Escape');
 	expect(await evaluate("document.querySelector('#permissions-dialog').open")).toBe(false);
@@ -561,7 +584,8 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 	await keypress('Escape');
 	expect(await evaluate("document.querySelector('#remote-directory-dialog').open")).toBe(false);
 	await evaluate(`(async()=>{const {state}=await import('./state.js');const {render}=await import('./snapshot.js');
-		render(${JSON.stringify(snapshot)},{preserveDirty:false});(await import('./ui.js')).showView('provider');})()`);
+		render(${JSON.stringify(snapshot)},{preserveDirty:false});})()`);
+	await openAdvancedModelSettings();
 	expect(await evaluate("document.querySelector('#provider-default-service').textContent")).toBe(
 		'current-service'
 	);
@@ -574,9 +598,9 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 	);
 	expect(await count('test')).toBe(0);
 	await capture('model-current-unverified.png');
-	await pointerClick('#change-provider-model');
+	await openModelEditor();
 	await pointerClick('#cancel-provider-editor');
-	await waitRenderer("document.querySelector('#view-provider').checkVisibility()");
+	await waitRenderer("document.querySelector('#model-settings').checkVisibility()");
 
 	await evaluate(
 		"window.providerQa.providers.renderProviders({providers:[],inventoryUnavailable:true,configurationIssue:'Preferences were saved, but the current inventory could not be read.',write:{saved:true,effective:'unconfirmed'}})"
@@ -597,13 +621,42 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 		)
 	).toBe(true);
 	expect(await evaluate("document.querySelector('#instance-page-header').hidden")).toBe(false);
-	await click('#change-provider-model');
+	await page.setViewportSize({ width: 390, height: 844 });
+	expect(
+		await evaluate("document.querySelector('#provider-current-test-cost').checkVisibility()")
+	).toBe(true);
+	await pointerClick('#test-current-model');
+	await idle();
+	expect(
+		await evaluate("window.providerQa.calls.filter(call=>call.operation==='test').at(-1)")
+	).toEqual({
+		operation: 'test',
+		provider: 'current-service',
+		model: 'team/second-model'
+	});
+	expect(await count('use')).toBe(0);
+	expect(await evaluate("document.querySelector('#provider-editor').hidden")).toBe(true);
+	await capture('model-test-current-390.png');
+	await page.setViewportSize({ width: 1120, height: 780 });
+	await openModelEditor();
+	expect(
+		await evaluate("document.querySelector('#provider-compare-current').textContent")
+	).toContain('Second model');
+	expect(await evaluate("document.querySelector('#provider-candidate').hidden")).toBe(true);
 	await click('#test-provider');
 	expect(
 		await evaluate("window.providerQa.calls.filter(call=>call.operation==='test').at(-1)")
 	).toEqual({ operation: 'test', provider: 'current-service', model: 'team/second-model' });
 	expect(await count('use')).toBe(0);
 	await capture('model-current-pass.png');
+	await page.setViewportSize({ width: 390, height: 844 });
+	expect(
+		await evaluate(
+			"document.querySelector('.provider-model-review').getBoundingClientRect().top >= document.querySelector('#provider-model-fields').getBoundingClientRect().bottom"
+		)
+	).toBe(true);
+	await capture('model-selection-390.png');
+	await page.setViewportSize({ width: 1120, height: 780 });
 	await evaluate('window.providerQa.failCheck=true');
 	await click('#test-provider');
 	expect(
@@ -611,6 +664,58 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 	).toContain('could not respond');
 	await capture('model-current-fail.png');
 	await evaluate('window.providerQa.failCheck=false');
+	await click('#cancel-provider-editor');
+	await page.setViewportSize({ width: 390, height: 844 });
+	await pointerClick('[data-view="overview"]');
+	const picker = page.locator('#overview-model-picker');
+	const filter = page.locator('#overview-model-search');
+	await picker.click();
+	expect(await filter.evaluate((input) => document.activeElement === input)).toBe(true);
+	expect(await filter.getAttribute('aria-expanded')).toBe('true');
+	const results = page.getByRole('listbox', { name: 'Available models' });
+	expect(await results.getByRole('option').filter({ hasText: 'openai' }).count()).toBe(0);
+	await filter.fill('not in this catalog');
+	expect(await page.locator('#overview-model-empty').isVisible()).toBe(true);
+	await filter.press('Enter');
+	expect(await count('use')).toBe(0);
+	await filter.fill('alphabetical-first');
+	expect(await results.getByRole('option').count()).toBe(2);
+	await filter.press('ArrowDown');
+	expect(await count('use')).toBe(0);
+	const mobileBounds = await page.locator('#overview-model-options').boundingBox();
+	expect(mobileBounds).not.toBeNull();
+	expect(mobileBounds!.x).toBeGreaterThanOrEqual(0);
+	expect(mobileBounds!.x + mobileBounds!.width).toBeLessThanOrEqual(390);
+	await capture('model-filter-390.png');
+	await filter.press('Escape');
+	expect(await page.locator('#overview-model-options').isVisible()).toBe(false);
+	expect(await picker.evaluate((button) => document.activeElement === button)).toBe(true);
+	await picker.click();
+	await filter.fill('alphabetical-first team/second-model');
+	await filter.press('ArrowDown');
+	await filter.press('Enter');
+	await idle();
+	expect(await evaluate('window.providerQa.settings.currentModel')).toEqual({
+		provider: 'alphabetical-first',
+		model: 'team/second-model'
+	});
+	expect(await page.locator('#overview-model-provider').textContent()).toBe('alphabetical-first');
+	expect(await evaluate("document.querySelector('#provider-editor').hidden")).toBe(true);
+	await page.setViewportSize({ width: 1120, height: 780 });
+	await picker.click();
+	await filter.fill('current-service team/second-model');
+	await results.getByRole('option').click();
+	await idle();
+	expect(await evaluate('window.providerQa.settings.currentModel')).toEqual({
+		provider: 'current-service',
+		model: 'team/second-model'
+	});
+	expect(await count('use')).toBe(2);
+	expect(await page.locator('#overview-model-name').textContent()).toBe('Second model');
+	await openAdvancedModelSettings();
+	expect(await page.locator('#model-settings').isVisible()).toBe(true);
+	await openModelEditor();
+	expect(await page.locator('#provider-model-step').isVisible()).toBe(true);
 	await click('#cancel-provider-editor');
 	await click('#add-provider-service');
 	await capture('model-service-choices.png');
@@ -640,9 +745,7 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 	expect(await evaluate("document.querySelector('#provider-editor-title').textContent")).toBe(
 		'Connect openai'
 	);
-	expect(await evaluate("document.querySelector('#provider-connection-choice').hidden")).toBe(
-		true
-	);
+	expect(await evaluate("document.querySelector('#provider-connection-choice').hidden")).toBe(true);
 	expect(await evaluate("document.querySelector('#provider-account-help').hidden")).toBe(true);
 	await capture('model-cloud-key.png');
 	const beforeKey = await count('test');
@@ -699,14 +802,14 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 		provider: 'openai',
 		model: 'team/second-model'
 	});
-	expect(await evaluate('window.providerQa.state.currentView')).toBe('provider');
+	expect(await evaluate('window.providerQa.state.currentView')).toBe('system');
 	expect(await evaluate("document.querySelector('#provider-editor').hidden")).toBe(true);
 	await capture('model-default-after-use.png');
 	for (const preset of ['ollama', 'lmstudio', 'llama.cpp', 'custom']) {
 		await click('#add-provider-service');
 		expect(
 			await evaluate(
-				"[...document.querySelectorAll('#view-provider > [data-action-status]')].filter(node=>node.checkVisibility()).length"
+				"[...document.querySelectorAll('#model-settings > [data-action-status]')].filter(node=>node.checkVisibility()).length"
 			)
 		).toBe(0);
 		await click(`[data-provider-shortcut="${preset}"]`);
@@ -721,9 +824,7 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 			await evaluate("document.querySelector('#provider-local-url-help').checkVisibility()")
 		).toBe(true);
 		await value('#provider-base-url', 'http://192.0.2.30:1234/v1');
-		expect(await evaluate("document.querySelector('#provider-local-url-help').hidden")).toBe(
-			true
-		);
+		expect(await evaluate("document.querySelector('#provider-local-url-help').hidden")).toBe(true);
 		expect(await evaluate("document.querySelector('#provider-connection-choice').hidden")).toBe(
 			true
 		);
@@ -754,9 +855,7 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 		expect(await count('test')).toBe(beforeTest);
 		expect(await count('endpoint-save')).toBe(beforeSave);
 		expect(
-			await evaluate(
-				"[...document.querySelector('#provider-model').options].map(item=>item.value)"
-			)
+			await evaluate("[...document.querySelector('#provider-model').options].map(item=>item.value)")
 		).toContain('team/local-model');
 		await value('#provider-model', 'team/local-model', 'change');
 		if (preset === 'custom') await evaluate('window.providerQa.failCheck=true');
@@ -780,9 +879,7 @@ it('keeps provider dialogs, sign-in and model choices native', async () => {
 			expect(
 				String(await evaluate("document.querySelector('#provider-editor-message').textContent"))
 			).toContain('saved');
-			expect(await evaluate("document.querySelector('#use-provider-model').disabled")).toBe(
-				false
-			);
+			expect(await evaluate("document.querySelector('#use-provider-model').disabled")).toBe(false);
 			await capture('model-custom-saved-response-failed.png');
 			await evaluate('window.providerQa.failCheck=false');
 		}
@@ -975,8 +1072,8 @@ it('keeps mobile wayfinding and model task context', async () => {
 	// the user's place, and choosing an existing connection stays in the model task.
 	for (const width of [320, 390]) {
 		await page.setViewportSize({ width, height: 844 });
-		await pointerClick('[data-view="provider"]');
-		await pointerClick('#change-provider-model');
+		await openAdvancedModelSettings();
+		await openModelEditor();
 		expect(
 			await evaluate(`(() => {
 				const footer=document.querySelector('.provider-task-actions');
@@ -1009,7 +1106,7 @@ it('keeps mobile wayfinding and model task context', async () => {
 		expect(await evaluate("document.querySelector('#page-location').textContent")).toContain(
 			'Apps'
 		);
-		await pointerClick('[data-view="provider"]');
+		await openAdvancedModelSettings();
 		await pointerClick('#add-provider-service');
 		expect(await evaluate("document.querySelector('#provider-model').value")).toBe(modelDraft);
 		expect(await evaluate("document.querySelector('#provider-editor').checkVisibility()")).toBe(
@@ -1019,9 +1116,9 @@ it('keeps mobile wayfinding and model task context', async () => {
 		expect(
 			await evaluate("document.querySelector('#instance-page-header').checkVisibility()")
 		).toBe(true);
-		expect(
-			await evaluate("document.querySelector('#discord-connection').checkVisibility()")
-		).toBe(false);
+		expect(await evaluate("document.querySelector('#discord-connection').checkVisibility()")).toBe(
+			false
+		);
 		await pointerClick('[data-detail-target="discord-connection"]');
 		expect(
 			await evaluate("document.querySelector('#discord-configuration').checkVisibility()")
@@ -1033,10 +1130,10 @@ it('keeps mobile wayfinding and model task context', async () => {
 			)
 		).toBe(true);
 		expect(await evaluate('document.documentElement.scrollWidth<=innerWidth')).toBe(true);
-		await pointerClick('[data-view="provider"]');
+		await openAdvancedModelSettings();
 		await pointerClick('#add-provider-service');
 		await capture(`mobile-model-navigation-${width}.png`);
-		expect(await evaluate("document.querySelector('#page-location').hidden")).toBe(true);
+		expect(await evaluate("document.querySelector('#page-location').textContent")).toContain('System');
 		await pointerClick('#cancel-provider-editor');
 		expect(
 			await evaluate("document.querySelector('#provider-current-model').checkVisibility()")
@@ -1044,7 +1141,7 @@ it('keeps mobile wayfinding and model task context', async () => {
 	}
 	await page.setViewportSize({ width: 1120, height: 780 });
 	await evaluate(
-		`(async()=>{const {showView}=await import('./ui.js');showView('provider');window.providerQa.setup=false;window.providerQa.settings.currentModel=undefined;await window.providerQa.providers.loadProviders(false,true);})()`
+		`(async()=>{window.providerQa.setup=false;window.providerQa.settings.currentModel=undefined;await window.providerQa.providers.loadProviders(false,true);})()`
 	);
 	await capture('model-no-default.png');
 	expect(await evaluate("document.querySelector('#test-current-model').disabled")).toBe(true);
@@ -1068,9 +1165,7 @@ it('keeps mobile wayfinding and model task context', async () => {
 	).toBe(true);
 	await capture('model-narrow-200pct-error.png');
 	expect(
-		await evaluate(
-			"!!document.querySelector('#provider-result,#automatic-memory,#agent-timezone')"
-		)
+		await evaluate("!!document.querySelector('#provider-result,#automatic-memory,#agent-timezone')")
 	).toBe(false);
 }, 60_000);
 
@@ -1149,7 +1244,7 @@ it('recovers from an installer retry race without duplicate installs', async () 
 			docker:{...window.overviewQa.docker,homeDir:'/opt/stacks/agent',configPath:'/opt/stacks/agent/state/stack.json'}
 		});
 	})()`);
-	for (const view of ['overview', 'provider', 'knowledge', 'connections', 'system']) {
+	for (const view of ['overview', 'knowledge', 'connections', 'system']) {
 		await pointerClick(`[data-view="${view}"]`);
 		await capture(`ssh-${view}-desktop.png`);
 	}
@@ -1224,15 +1319,13 @@ it('uses the same screens for every hosting connection', async () => {
 	expect(await evaluate("document.querySelector('#notice-message').textContent")).toBe(
 		'submitted: Azure accepted start. Agent readiness remains unverified.'
 	);
-	expect(
-		await evaluate("document.querySelector('#runtime-status-detail').textContent")
-	).toContain('readiness remains unverified');
+	expect(await evaluate("document.querySelector('#runtime-status-detail').textContent")).toContain(
+		'readiness remains unverified'
+	);
 	await capture('aca-overview-desktop.png');
-	const expectedNavigation = ['overview', 'provider', 'knowledge', 'connections', 'system'];
+	const expectedNavigation = ['overview', 'connections', 'knowledge', 'system'];
 	expect(
-		await evaluate(
-			"[...document.querySelectorAll('[data-view]')].map(button=>button.dataset.view)"
-		)
+		await evaluate("[...document.querySelectorAll('[data-view]')].map(button=>button.dataset.view)")
 	).toEqual(expectedNavigation);
 	expect(
 		await evaluate(`({
@@ -1241,7 +1334,7 @@ it('uses the same screens for every hosting connection', async () => {
 		system:[...document.querySelectorAll('#view-system > [data-detail-page]')].map(section=>section.id)
 	})`)
 	).toEqual(managementStructure);
-	for (const view of ['provider', 'knowledge', 'connections', 'system']) {
+	for (const view of ['knowledge', 'connections', 'system']) {
 		await pointerClick(`[data-view="${view}"]`);
 		expect(await evaluate(`!document.querySelector('#view-${view}').hidden`)).toBe(true);
 		await capture(`aca-${view}-desktop.png`);
@@ -1263,7 +1356,7 @@ it('uses the same screens for every hosting connection', async () => {
 		)
 	).toBe(true);
 	await capture('aca-export-unavailable.png');
-	await pointerClick('[data-view="provider"]');
+	await openAdvancedModelSettings();
 	expect(
 		await evaluate(
 			"document.querySelector('#provider-fields').hidden && !document.querySelector('#provider-agent-access').hidden"
@@ -1293,7 +1386,7 @@ it('uses the same screens for every hosting connection', async () => {
 	await capture('aca-overview-narrow.png');
 	for (const width of [320, 620, 1120]) {
 		await page.setViewportSize({ width, height: 900 });
-		for (const view of ['overview', 'provider', 'knowledge', 'connections', 'system']) {
+		for (const view of ['overview', 'knowledge', 'connections', 'system']) {
 			await evaluate(`import('./ui.js').then(({showView})=>showView('${view}'))`);
 			expect(
 				await evaluate(
@@ -1381,7 +1474,9 @@ it('keeps app settings independent of the selected instance', async () => {
 	);
 	await click('#admin-desktop-install');
 	expect(await page.locator('#admin-desktop-install').isHidden()).toBe(true);
-	expect(await page.locator('#admin-desktop-status').textContent()).toBe('Added to the application menu.');
+	expect(await page.locator('#admin-desktop-status').textContent()).toBe(
+		'Added to the application menu.'
+	);
 	await evaluate("window.appQa.openSettings('connections')");
 	expect(await evaluate("document.querySelector('#admin-desktop-install').textContent")).toBe(
 		'Replace menu copy'
@@ -1406,7 +1501,7 @@ it('keeps app settings independent of the selected instance', async () => {
 		await keypress('Tab');
 		expect(await evaluate('document.activeElement.id')).toBe(id);
 	}
-	for (const label of ['Edit Krang', 'Check Krang']) {
+	for (const label of ['Edit Krang', 'Test connection to Krang']) {
 		await keypress('Tab');
 		expect(await evaluate('document.activeElement.getAttribute("aria-label")')).toBe(label);
 	}
@@ -1452,32 +1547,38 @@ it('keeps app settings independent of the selected instance', async () => {
 		await evaluate("document.querySelector('#admin-settings-message').getAttribute('role')")
 	).toBe('status');
 	await page.locator('#admin-update-action').press('Enter');
-	await waitRenderer("document.querySelector('#admin-update-action').textContent === 'Install update'");
-	expect(await evaluate("document.querySelector('#admin-update-action').textContent")).toBe('Install update');
+	await waitRenderer(
+		"document.querySelector('#admin-update-action').textContent === 'Install update'"
+	);
+	expect(await evaluate("document.querySelector('#admin-update-action').textContent")).toBe(
+		'Install update'
+	);
 	expect(await evaluate('document.activeElement.id')).toBe('admin-update-action');
 	expect(await page.locator('#admin-desktop-install').isHidden()).toBe(true);
 	expect(await evaluate('window.appQa.installs')).toBe(0);
 	await capture('admin-settings-update-ready.png');
 	await page.setViewportSize({ width: 320, height: 700 });
 	expect(await evaluate('document.documentElement.scrollWidth')).toBe(320);
-	expect(await evaluate(`Math.abs(document.querySelector('#admin-settings-back').getBoundingClientRect().right -
-		document.querySelector('#admin-settings > header').getBoundingClientRect().right)`)).toBeLessThan(1);
+	expect(
+		await evaluate(`Math.abs(document.querySelector('#admin-settings-back').getBoundingClientRect().right -
+		document.querySelector('#admin-settings > header').getBoundingClientRect().right)`)
+	).toBeLessThan(1);
 	await capture('admin-settings-update-ready-narrow.png');
 	await click('#admin-update-action');
 	expect(await evaluate('window.appQa.installs')).toBe(1);
 	await page.setViewportSize({ width: 1120, height: 780 });
-	await click('button[aria-label="Check Krang"]');
-	expect(
-		await evaluate("document.querySelector('#hosting-manager-status').textContent")
-	).toContain('needs attention');
+	await click('button[aria-label="Test connection to Krang"]');
+	expect(await evaluate("document.querySelector('#hosting-manager-status').textContent")).toContain(
+		'needs attention'
+	);
 	expect(await evaluate("document.querySelector('#hosting-check-details button')===null")).toBe(
 		true
 	);
 	await evaluate('window.connectionQa.checkFails=false');
-	await click('button[aria-label="Check Krang"]');
-	expect(
-		await evaluate("document.querySelector('#hosting-manager-status').textContent")
-	).toContain('ready');
+	await click('button[aria-label="Test connection to Krang"]');
+	expect(await evaluate("document.querySelector('#hosting-manager-status').textContent")).toContain(
+		'ready'
+	);
 	await pointerClick('button[aria-label="Edit Krang"]');
 	expect(
 		await evaluate(
@@ -1485,10 +1586,12 @@ it('keeps app settings independent of the selected instance', async () => {
 		)
 	).toBe(true);
 	await page.locator('#hosting-edit-cancel').click();
-	expect(await evaluate(`({
+	expect(
+		await evaluate(`({
 		focus: document.activeElement.id || document.activeElement.getAttribute('aria-label') || document.activeElement.tagName,
 		formClosed: document.querySelector('#hosting-add-form').hidden
-	})`)).toEqual({ focus: 'Edit Krang', formClosed: true });
+	})`)
+	).toEqual({ focus: 'Edit Krang', formClosed: true });
 	await pointerClick('button[aria-label="Edit Krang"]');
 	await capture('hosting-connection-editor-desktop.png');
 	expect(await evaluate("document.querySelector('#hosting-id').readOnly")).toBe(true);
@@ -1674,7 +1777,10 @@ it('walks the assistant library and creation controls', async () => {
 			"[...document.querySelectorAll('#instance-create-actions > button')].every(button=>button.getBoundingClientRect().height<100)"
 		)
 	).toBe(true);
-	expect(await evaluate("document.querySelector('#recent-instances .instance-meta')")).toBeNull();
+	await waitRenderer("document.querySelector('#instance-checking').hidden");
+	expect(await evaluate("document.querySelector('#recent-instances .instance-runtime-state').textContent"))
+		.toBe('Status unavailable');
+	expect(await evaluate("document.querySelector('#recent-instances time.instance-last-checked')")).toBeNull();
 	expect(
 		await evaluate(
 			"[...document.querySelectorAll('#recent-instances .instance-choice')].every(card=>card.title===card.dataset.homeDir && card.getAttribute('aria-label').includes(card.dataset.homeDir))"
@@ -1700,13 +1806,16 @@ it('walks the assistant library and creation controls', async () => {
 	});
 	await capture('instances-ssh-open-error.png');
 	await click('#begin-new-instance');
+	expect(await page.locator('#install-home').isVisible()).toBe(true);
+	expect(await page.locator('#install-assistant-port').isVisible()).toBe(false);
+	await page.locator('#install-automatic-ports').uncheck();
+	expect(await page.locator('#install-assistant-port').isVisible()).toBe(true);
+	await page.locator('#install-automatic-ports').check();
 	await value('#install-host', 'krang', 'change');
 	expect(await evaluate("document.querySelector('#install-home').value")).toBe(
 		'/opt/stacks/personal-agent'
 	);
-	expect(
-		await evaluate("document.querySelector('#install-section [data-setup-location]').textContent")
-	).toBe('On Krang lab');
+	expect(await page.locator('#install-host option:checked').textContent()).toContain('Krang lab');
 	expect(await evaluate('window.instanceQa.prepares.length')).toBe(0);
 	await capture('instances-new-ssh-desktop.png');
 	await page.setViewportSize({ width: 620, height: 900 });
@@ -1725,7 +1834,6 @@ it('walks the assistant library and creation controls', async () => {
 		`(async()=>{const {state}=await import('./state.js');const {renderWelcome}=await import('./instances.js');state.installConnection=undefined;renderWelcome(window.instanceQaWelcome);})()`
 	);
 	await click('#begin-instance-import');
-	await click('#import-recover-choice');
 	expect(await evaluate("document.querySelector('#instance-restore-back').hidden")).toBe(true);
 	await value('#instance-restore-source', '/home/user/fhold/backups/april-export');
 	await value('#instance-restore-home', '/home/user/fhold/instances/restored-agent');
@@ -1820,14 +1928,12 @@ it('walks the assistant library and creation controls', async () => {
 	expect(await evaluate("document.querySelector('#install-storage-name').value")).toMatch(
 		/^[a-z0-9]{3,24}$/
 	);
-	await evaluate("document.querySelector('#install-advanced').open=false");
 	await value('#install-region', '');
 	await value('#install-timezone', '');
 	await click('#install');
 	expect(await evaluate('document.activeElement.id')).toBe('install-region');
 	expect(await evaluate('window.cloudInstallQa.previews.length')).toBe(0);
 	await value('#install-region', 'centralus');
-	await click('#install-options-back');
 	await click('#install');
 	expect(await evaluate('document.activeElement.id')).toBe('install-timezone');
 	await value('#install-timezone', 'America/Chicago');
@@ -1836,9 +1942,8 @@ it('walks the assistant library and creation controls', async () => {
 	expect(await evaluate('window.cloudInstallQa.previews.length')).toBe(1);
 	expect(await evaluate('window.cloudInstallQa.installs.length')).toBe(0);
 	await capture('instances-cloud-default-review-desktop.png');
-	await click('[data-install-option="resources"]');
+	await click('#install-edit');
 	await value('#install-environment-name', 'assistant-environment');
-	await click('#install-options-back');
 	await click('[data-install-option="backups"]');
 	await value('#install-storage-name', 'assistantstore');
 	await click('#install-options-back');
@@ -1915,7 +2020,7 @@ it('walks the assistant library and creation controls', async () => {
 		bindConfigurationEvents();render(window.cloudAccessQa);
 		window.openAdminDetail('keepalive-settings');
 	})()`);
-	await click('#load-keepalive-settings');
+	await idle();
 	await value('#deployment-keepalive-mode', 'confirmed', 'change');
 	expect(await evaluate("document.querySelector('#keepalive-edit-form').checkValidity()")).toBe(
 		false
@@ -1923,9 +2028,9 @@ it('walks the assistant library and creation controls', async () => {
 	await value('#deployment-keepalive-url', 'https://assistant.example/api/info');
 	await value('#deployment-keepalive-auth', 'opencode');
 	for (const [mode, wording] of [
-		['off', 'Never'],
+		['off', 'scale the assistant to zero'],
 		['confirmed', 'unobserved work'],
-		['aggressive', 'incurring charges'],
+		['aggressive', 'increase hosting charges'],
 		['always', 'even while idle']
 	]) {
 		await value('#deployment-keepalive-mode', mode, 'change');
@@ -1973,38 +2078,32 @@ it('walks the assistant library and creation controls', async () => {
 			window.cloudDraftQa.prepared=[];window.cloudDraftQa.confirmations=[];
 			window.cloudDraftQa.settings={containers:[{name:'assistant',image:'fwdslsh/fhold-assistant:0.4.1001'}],environment:{FH_TIMEZONE:'America/Chicago',FH_CLAUDE_REMOTE:'1',FH_CODEX_REMOTE:'1'},unavailable:{availability:'Automatic scale-to-zero is not available on this host. Use Start and Stop.',FH_SCHEDULER_ENABLED:'Scheduling overrides are configured in this instance’s custom Compose file.'}};
 			window.cloudAccessQa={...window.cloudAccessQa,identity:{name:'Test assistant',location:'/synthetic/instance',ref:{kind:${JSON.stringify(kind)},connectionId:'synthetic',homeDir:'/synthetic/instance',remoteHome:'/synthetic/instance'}}};
-			render(window.cloudAccessQa);(await import('./ui.js')).showView('system');window.openAdminDetail('deployment-image-settings');
+			render(window.cloudAccessQa);(await import('./ui.js')).showView('system');window.openAdminDetail('runtime-services');
 		})()`);
-		await click('#load-deployment-settings');
+		await idle();
 		await click('#page-location button');
-		await click('[data-detail-target="deployment-scheduling"]');
+		await click('[data-detail-target="keepalive-settings"]');
+		await idle();
 		expect(await evaluate("document.querySelector('#deployment-fields').disabled")).toBe(false);
 		expect(await evaluate("document.querySelector('#deployment-schedule').disabled")).toBe(true);
 		expect(await evaluate("document.querySelector('#deployment-availability').disabled")).toBe(
 			true
 		);
 		await value('#deployment-timezone', 'Asia/Tokyo');
-		await click('#scheduling-edit-form button[type="submit"]');
+		await value('#deployment-claude', '0');
+		await click('#keepalive-edit-form button[type="submit"]');
 		expect(parseDeploymentPatch(await evaluate('window.cloudDraftQa.prepared[0]'))).toEqual({
-			environment: { FH_TIMEZONE: 'Asia/Tokyo' },
+			environment: { FH_TIMEZONE: 'Asia/Tokyo', FH_CLAUDE_REMOTE: '0' },
 			reset: {
 				fields: [],
-				environment: ['FH_TIMEZONE']
+				environment: ['FH_TIMEZONE', 'FH_CLAUDE_REMOTE']
 			}
 		});
 		expect(await evaluate('window.cloudDraftQa.confirmations')).toEqual(['apply']);
-		await evaluate("document.querySelector('#page-location button').click()");
-		await click('[data-detail-target="deployment-workers"]');
-		await value('#deployment-claude', '0');
-		await click('#workers-edit-form button[type="submit"]');
-		expect(parseDeploymentPatch(await evaluate('window.cloudDraftQa.prepared[1]'))).toEqual({
-			environment: { FH_CLAUDE_REMOTE: '0' },
-			reset: { fields: [], environment: ['FH_CLAUDE_REMOTE', 'FH_CODEX_REMOTE'] }
-		});
 		expect(await evaluate('window.cloudDraftQa.applied')).toBe(0);
 		expect(
 			await evaluate(
-				"document.querySelector('#workers-edit-form [data-action-status]').textContent"
+				"document.querySelector('#keepalive-edit-form [data-action-status]').textContent"
 			)
 		).toContain('Saved for the next start or restart.');
 		await capture(`${kind}-deployment-settings-desktop.png`);
@@ -2038,26 +2137,20 @@ it('backs up and acts by capability without Docker settings', async () => {
 	})()`);
 	expect(await evaluate("document.querySelector('#inspect-recovery').disabled")).toBe(false);
 	expect(await evaluate("document.querySelector('#runtime-recovery-form').hidden")).toBe(false);
-	expect(
-		await evaluate('window.backupQa.calls.filter(call=>call.action==="inspect").length')
-	).toBe(1);
-	expect(await evaluate('window.backupQa.calls.filter(call=>call.action==="save").length')).toBe(
-		0
+	expect(await evaluate('window.backupQa.calls.filter(call=>call.action==="inspect").length')).toBe(
+		1
 	);
+	expect(await evaluate('window.backupQa.calls.filter(call=>call.action==="save").length')).toBe(0);
 	await click('#inspect-recovery');
 	expect(await evaluate("document.querySelector('#runtime-recovery-directory').value")).toBe(
 		'/recovery/agent'
 	);
 	expect(await evaluate("document.querySelector('#initialize-recovery').disabled")).toBe(false);
-	expect(await evaluate("document.querySelector('#restore-runtime-recovery').disabled")).toBe(
-		true
-	);
+	expect(await evaluate("document.querySelector('#restore-runtime-recovery').disabled")).toBe(true);
 	expect(
 		await evaluate("document.querySelector('#runtime-recovery-offline-availability').textContent")
 	).toContain('offline Job');
-	expect(await evaluate("document.querySelector('#choose-recovery-directory').hidden")).toBe(
-		true
-	);
+	expect(await evaluate("document.querySelector('#choose-recovery-directory').hidden")).toBe(true);
 	expect(
 		await evaluate("document.querySelector('#runtime-recovery-credential-status').textContent")
 	).toContain('no Blob credential');
@@ -2070,9 +2163,7 @@ it('backs up and acts by capability without Docker settings', async () => {
 	await value('#runtime-recovery-interval-unit', '1');
 	await value('#runtime-recovery-interval', '90');
 	await click('#save-recovery-settings');
-	expect(await evaluate('window.backupQa.calls.filter(call=>call.action==="save").length')).toBe(
-		1
-	);
+	expect(await evaluate('window.backupQa.calls.filter(call=>call.action==="save").length')).toBe(1);
 	expect(
 		await evaluate('window.backupQa.calls.find(call=>call.action==="save").settings.destination')
 	).toBe('file:///recovery/100%25%20complete/%E6%97%A5%E6%9C%AC%E8%AA%9E');
@@ -2127,9 +2218,7 @@ it('backs up and acts by capability without Docker settings', async () => {
 	await capture('checkpoint-package-import-320.png');
 }, 60_000);
 
-it('keeps Docker Update completion in Services', async () => {
-	// Docker Update remains available for managed files and custom images;
-	// completion belongs to the stable Services panel.
+it('keeps a Docker installation refresh and its result in Installation details', async () => {
 	await evaluate(`(async()=>{
 		const {state}=await import('./state.js');const {render}=await import('./snapshot.js');
 		state.currentView='overview';state.dirtyForms.clear();
@@ -2140,23 +2229,23 @@ it('keeps Docker Update completion in Services', async () => {
 		render(before,{preserveDirty:false});
 	})()`);
 	await pointerClick('[data-view=system]');
-	await pointerClick('[data-detail-target=runtime-services]');
-	await click('#update-stack');
+	expect(await evaluate("document.querySelector('#installation-details').checkVisibility()")).toBe(true);
+	await click('#refresh-installation');
 	expect(await evaluate('window.updateFeedbackQa.calls')).toBe(1);
 	expect(
 		await evaluate(
-			"!document.querySelector('#update-stack').hidden && !document.querySelector('#update-stack').disabled"
+			"!document.querySelector('#refresh-installation').hidden && !document.querySelector('#refresh-installation').disabled"
 		)
 	).toBe(true);
 	expect(
 		await evaluate(
-			"document.querySelector('.runtime-panel > [data-action-status]')?.checkVisibility()"
+			"document.querySelector('#installation-details > [data-action-status]')?.checkVisibility()"
 		)
 	).toBe(true);
 	expect(
-		await evaluate("document.querySelector('.runtime-panel > [data-action-status]').textContent")
-	).toContain('Services updated');
-	await capture('overview-update-complete-320.png');
+		await evaluate("document.querySelector('#installation-details > [data-action-status]').textContent")
+	).toContain('Installation refreshed');
+	await capture('installation-refresh-complete-320.png');
 	await evaluate(
 		`import('./snapshot.js').then(({showFatalError})=>showFatalError(Error('The selected folder is not an fhold instance. Choose another instance, or check the folder and try again.')))`
 	);

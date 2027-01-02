@@ -19,7 +19,21 @@ export type HostingCapabilities = Record<
 	HostingAction | 'settings' | 'transfer',
 	{ supported: boolean; reason?: string }
 >;
-export type InstanceSummary = { ref: InstanceRef; name: string; location: string };
+export type InstanceInventoryStatus = {
+	state: 'running' | 'deployed' | 'stopped' | 'starting' | 'attention';
+	observedAt: string;
+	image?: string;
+	issue?:
+		| { kind: 'unhealthy'; services: string[] }
+		| { kind: 'paused' | 'deployment-failed' | 'deployment-canceled' };
+	updateReference?: string;
+};
+export type InstanceSummary = {
+	ref: InstanceRef;
+	name: string;
+	location: string;
+	inventoryStatus?: InstanceInventoryStatus;
+};
 export type HostingLogOptions = {
 	tail?: number;
 	type?: 'system' | 'console';
@@ -89,6 +103,7 @@ export type DeploymentPatch = {
 };
 export type DeploymentSettings = {
 	containers: Array<{ name: string; image: string }>;
+	assistantEditions?: Array<{ id: string; repository: string }>;
 	availability?: 'always' | 'on-demand';
 	environment: Record<string, string>;
 	/** Field-level reasons; the common form retains unavailable controls in place. */

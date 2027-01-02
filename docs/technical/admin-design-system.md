@@ -132,8 +132,8 @@ context; active work must never appear completed optimistically.
 
 Use the available workspace width with consistent page gutters and left-aligned
 headers. Keep reading measures on explanatory text, not a centered width cap on
-the whole screen. The assistant library uses cards for assistants across locations,
-with compact New, Import and Open folder actions above the list. The header assistant button opens that browsing flow without
+the whole screen. The assistant library lists assistants across locations, with New, Import and
+Open folder actions above the list. The header assistant button opens the library without
 discarding drafts; only selecting another assistant asks to discard unsaved work.
 This includes authored task scripts; credential values must never become persisted drafts.
 
@@ -156,22 +156,23 @@ Prefer clear control names to paragraphs explaining how to use controls. Retain
 brief consequences for cost, credential access, destructive operations and
 irreversible choices. Keep optional technical detail out of the primary task flow.
 
-Every selected instance uses the same navigation: Overview, AI model,
-Knowledge, Apps and System. Knowledge retains its native embedded AKM browser,
+Every selected instance uses the same navigation: Overview, Apps, Knowledge
+and System. Knowledge retains its native embedded AKM browser,
 header and full-height layout. Card styles belong to management content, not
 the embedded browser or its shell. Hosting providers never replace the navigation or page layout.
-At 900px and narrower the sidebar stays in place as an icon rail: the same five
-destinations in the same order, 44px targets, each with its accessible name and
-a tooltip. The header and navigation do not overlay the scrolling workspace.
-CSS sizes the rail; do not measure it in JavaScript or compensate with guessed
-content padding. Settings restores both document and
+The header shows the assistant name beside the assistant picker and the Admin
+settings button. The desktop sidebar shows icons and labels. At 900px and
+narrower it becomes an icon rail with accessible names and tooltips.
+Targets are at least 44px high. Both layouts reserve space alongside the
+workspace.
+Settings restores both document and
 workspace scroll positions; selecting a primary tab starts its page at the top.
 Every
 tab selection opens its task index. Unsubmitted drafts remain available; a suspended
 model connection flow exposes Resume connection setup. Browser Back retraces task
 locations. The model editor has an explicit Cancel action for uncommitted changes.
-A compact header names the assistant and offers an icon-only home destination, without
-a Back arrow. Back moves within a task and preserves its draft. Cancel closes an
+The assistant name is the control that opens the assistant library. Back moves
+within a task and preserves its draft. Cancel closes an
 unsubmitted editor or ends an in-progress operation; it is never hidden in a
 breadcrumb. Once authentication or another native write completes, use Done rather
 than implying Cancel can undo it. Done also closes autosaved Admin settings. Destination links are named
@@ -181,6 +182,8 @@ view that is the Back link. Two or more levels below, it is the breadcrumb:
 `navigation.js` builds it from the nesting of `data-detail-page` elements and
 their `data-title`, as a `nav` named Breadcrumb holding an ordered list, with
 ancestors as links and the current page marked `aria-current="page"`. The
+current item stays available to assistive technology and the heading shows
+the page name. The
 breadcrumb replaces Back there, so a page never has two controls for the same
 destination; Back appears with it only when the page was opened from somewhere
 outside its own trail, and then returns there. Changing an existing model uses a connection
@@ -198,42 +201,43 @@ explicit native target beside service versions; missing candidates produce no
 placeholder action. A platform status is not native-agent readiness.
 Logs and installation details remain under System, not on a separate cloud page.
 
-- **Assistant library:** full-width searchable cards across all connected hosts,
-  with host and location on each card. No home navigation rail or global refresh
-  action. Failed discovery explains incomplete results and offers a scoped retry.
+- **Assistant library:** a full-width searchable list across all connected hosts,
+  with the host on each row and the location available when needed. Failed
+  discovery explains incomplete results and offers a scoped retry.
   The selected assistant picker belongs in the workspace header. There is no
   host browser. New/import select a destination host inside their own forms;
-  saved hosts are managed in Admin settings. The count of listed assistants is
-  visible above the list, and while hosts are still being read a
-  `loading-status` beside it says how many (“Checking 2 hosts…”). A failed read
+  saved hosts are managed in Admin settings. A live region announces the search
+  result count. While hosts are still being read, the list shows a
+  `loading-status` such as “Checking 2 hosts…”. A failed read
   is an `error-note` naming its host, or no host when the host list itself could
   not be read. A search with no result offers Clear search, not Add host.
-  Show paths on library cards only to disambiguate duplicate names on the same host. Keep full locations searchable and available in instance details.
+  Show paths only to disambiguate duplicate names on the same host. Keep full
+  locations searchable and available in instance details.
   New, Import and Open folder share one row with columns sized to their labels, including on narrow
   screens; accessible names retain their full purpose. Paths are
   bounded to two visual lines, with full values preserved for search and access.
-- **Overview:** expose the common actions: OpenCode web, Claude Code remote access,
-  Codex pairing, private tasks and credentials, updates, service controls and logs.
-  Use one connection/action list and one service-maintenance area; two columns on
-  desktop and reading order on phones. Keep update targets beside their action,
-  separate from restart/stop. Model selection belongs on Model, backups in System.
-  Do not repeat the assistant name, paths or the full service table. Observed
-  running state does not prove authentication or native-agent readiness. Errors
-  link to their owning task; no background probes or paid tests populate this page.
+- **Overview:** show observed assistant status and installed version beside
+  OpenCode, available updates and Start when stopped. Offer direct shortcuts to
+  Claude Code, Codex, private tasks, service diagnostics and logs. The default
+  model picker shows the current selection and filters the reported models by
+  name, model ID or connected provider. Clicking a result or pressing Enter
+  on a highlighted result changes the default for new conversations.
+  Only read the provider inventory automatically when the assistant is observed
+  running. Point service warnings to their owning task.
 - **System → Services:** owns start, restart, stop and update, observed service
   versions and service warnings. Preserve native confirmations and custom image
-  pins. Overview exposes Start/Restart/Stop and Logs shortcuts using these same
-  operations, availability checks and confirmations. Docker's cohort label is
-  not an exact update target.
-- **AI model:** the selected model and provider with one Change model action, followed
-  by Provider connections with Add and Edit. The editor replaces both sections; destructive
-  connection actions belong inside Edit. One centralized loading/access/error state
+  pins. Docker's cohort label is not an exact update target.
+- **System → Model settings:** manage providers and credentials, select a model
+  from another provider or enter a custom model ID. The provider editor replaces
+  the model and connection sections. Keep the same provider workflow for initial
+  setup. Destructive connection actions belong inside Edit. One centralized loading/access/error state
   replaces the entire form when settings cannot be read. Unknown inventory is never
   presented as an empty configuration. Preserve drafts across transient failures;
   restore focus to the action that opened the editor. Use concise status results
   rather than tutorial text, while retaining usage-cost and security consequences.
-  Never imply saved sign-in proves readiness. Optional paid testing belongs in
-  the model chooser; initial setup also exposes verification before finishing.
+  Never imply saved sign-in proves readiness. Test the current model from its
+  summary or the candidate model in the chooser. Initial setup exposes
+  verification before finishing.
   Editing an existing endpoint saves its name, address or key directly without entering model selection or changing its models/default. New endpoints still require an initial model.
 - **Knowledge:** AKM owns its embedded settings, including its library and its
   own model connections. These do not configure OpenCode's conversational
@@ -242,9 +246,10 @@ Logs and installation details remain under System, not on a separate cloud page.
 - **Apps:** one inventory ordered OpenCode, Claude, Codex, Discord, Slack, MCP.
   Entries show observed native status and open their task directly, with Apps as
   the return destination. Configured bots open their configuration without a
-  summary page and another Edit action. Client apps show useful access details. Credential replacement,
-  permissions and network administration are focused editing tasks, not a stack
-  of simultaneously open forms. New bot configuration starts with credential entry;
+  summary page and another Edit action. Show OpenCode and MCP network fields
+  alongside their addresses. Show per-person permissions on the bot page and
+  key replacement on each saved connection’s row. Each change retains its own save
+  and confirmation boundary. MCP access has one enable control on its own page. New bot configuration starts with credential entry;
   configured bots show saved credentials with an explicit Replace action. Access
   and default permissions share one configuration form and save. Show native
   allowlists together: populated lists intersect, IDs within one list are
@@ -272,9 +277,9 @@ Logs and installation details remain under System, not on a separate cloud page.
   tools, images/availability, scheduling and workers as separate editors;
   each save owns only its fields. Display known saved/pending values in controls,
   not a “Keep current” selection with the real value in another paragraph.
-  Automatic backup coverage and expert parameters use focused child pages
-  within the existing native save boundary. Save commits that shared form from
-  any child page; Back preserves the draft. Do not label unsaved navigation Done.
+  Backup schedule, coverage and recovery options share one visible form and
+  one Save action. Back preserves the draft. Discard edits resets the form.
+  Keep backup credential entry separate.
   Friendly duration units must retain
   exact native seconds. Never rebase a dirty draft's conflict-check baseline
   merely because a background read observed newer settings.
@@ -344,6 +349,11 @@ does not establish good visual hierarchy or successful live management. IPC is
 synthetic in this walkthrough; native AppImage startup and real SSH/Azure/provider
 readiness are separate qualifications. Build and smoke the final AppImage, and
 keep its exact commit identity with the rendered evidence.
+
+Prefer inline content for fields and short results that belong to the same task.
+Reserve disclosure controls for long technical output and rarely needed
+instructions. The default model picker uses the native HTML popover with
+a keyboard-operated listbox. [WAI-ARIA combobox pattern](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) and [MDN Popover API](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API/Using).
 
 Task return follows the actual entry path. A detail opened from Overview returns
 to Overview; the same detail opened from a hub returns to that hub. Cancel exits

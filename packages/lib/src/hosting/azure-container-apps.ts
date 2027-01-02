@@ -25,6 +25,7 @@ import {
 	type HostingConnection,
 	type HostingProvider,
 	type HostingSnapshot,
+	type InstanceSummary,
 	type InstanceRef
 } from './types.js';
 
@@ -270,17 +271,31 @@ export function azureContainerAppsProvider(
 				'list',
 				...scope,
 				'--query',
-				'[].{id:id,name:name,tags:{fhold:tags.fhold},properties:{template:{containers:properties.template.containers[].{name:name,image:image}}}}'
+				'[].{id:id,name:name,tags:{fhold:tags.fhold},properties:{runningStatus:properties.runningStatus,provisioningState:properties.provisioningState,template:{containers:properties.template.containers[].{name:name,image:image}}}}'
 			]);
 			if (!Array.isArray(apps)) throw new Error('Azure did not return an instance list.');
+			const observedAt = new Date().toISOString();
 			return apps
 				.map(appDocument)
 				.filter(recognized)
-				.map((app) => ({
-					ref: appRef(app),
-					name: app.name,
-					location: app.id
-				}));
+				.map((app): InstanceSummary => {
+					const running = app.properties.runningStatus?.toLowerCase();
+					const provisioning = app.properties.provisioningState?.toLowerCase();
+					const state = ['failed', 'canceled'].includes(provisioning || '')
+						? 'attention'
+						: running === 'stopped' ? 'stopped'
+							: ['inprogress', 'creating', 'updating'].includes(provisioning || '') ? 'starting'
+								: running === 'running' ? 'deployed' : undefined;
+					const image = app.properties.template?.containers?.find((item) => item.name === 'assistant')?.image;
+					const issue = provisioning === 'failed' ? { kind: 'deployment-failed' as const }
+						: provisioning === 'canceled' ? { kind: 'deployment-canceled' as const } : undefined;
+					return {
+						ref: appRef(app),
+						name: app.name,
+						location: app.id,
+						...(state ? { inventoryStatus: { state, observedAt, image, issue } } : {})
+					};
+				});
 		},
 		async selectInstance(selector) {
 			if (selector.startsWith('/')) {

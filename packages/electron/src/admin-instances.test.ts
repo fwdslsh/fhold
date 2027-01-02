@@ -50,6 +50,31 @@ function installed(home: string) {
 }
 
 describe('Admin instance selection', () => {
+	it('keeps pins in the native profile without switching assistants', () => {
+		const { profile, home } = fixture();
+		const instances = new AdminInstances(profile, home);
+		const local = { kind: 'local', homeDir: home } as const;
+		const remote = {
+			kind: 'hosted',
+			ref: { kind: 'ssh-docker', connectionId: 'lab', remoteHome: '/opt/stacks/research' }
+		} as const;
+		installed(home);
+		instances.hosting.saveConnection({ kind: 'ssh-docker', id: 'lab', host: 'lab', roots: ['/opt/stacks'] });
+		instances.open(local);
+		instances.setPinned(local, true);
+		instances.setPinned(remote, true);
+		instances.setPinned(remote, true);
+		expect(instances.current()).toEqual(local);
+		expect(instances.welcome().recentInstances.map((item) => item.kind)).toEqual(['local']);
+		expect(new AdminInstances(profile, home).welcome().pinnedInstances?.map((item) => item.kind))
+			.toEqual(['hosted', 'local']);
+		instances.hosting.updateConnection('lab', { kind: 'ssh-docker', id: 'lab', host: 'new-lab', roots: ['/opt/stacks'] });
+		expect(new AdminInstances(profile, home).welcome().pinnedInstances?.map((item) => item.kind))
+			.toEqual(['local']);
+		instances.setPinned(local, false);
+		expect(new AdminInstances(profile, home).welcome().pinnedInstances).toBeUndefined();
+	});
+
 	it('forgetting a removed/retargeted host closes its view and drops only its recents', () => {
 		const {profile,home} = fixture(); const instances = new AdminInstances(profile,home);
 		instances.hosting.saveConnection({kind:'ssh-docker',id:'lab',host:'lab',roots:[]});
