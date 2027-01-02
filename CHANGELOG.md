@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## 0.5.0-beta.4 — Assistant management in Admin
+
+- Admin lists assistants across connected hosts. See observed health, which
+  service needs attention, current image and update target. Pin assistants
+  and open OpenCode, view logs, start, or update from the list where supported.
+- Switch models from connected providers on Overview. Manage providers and
+  custom models in System.
+- Set up tasks and decide whether the assistant may run the exact script from
+  the task editor. Manage and rotate credentials separately.
+- Simplify remote pairing, app setup, deployment controls and backup recovery.
+  Codex pairing shows the pairing code and a locally rendered QR.
+- Assistant includes AKM CLI and Web 0.10.270102 and OpenCode plugin 0.10.270104.
+  AIO includes the matching Claude Code and Codex plugins. Updated Claude Code,
+  Codex, Discord.js, Electron and tar. OpenCode remains at 2.2.6.
+  [AKM release](https://github.com/itlackey/akm/releases/tag/v0.10.270102) ·
+  [Plugin release](https://github.com/itlackey/akm-plugins/releases/tag/v0.10.270104)
+
+Includes Assistant AIO, Assistant Slim, Guardian and Portal images for Linux
+amd64 and arm64, plus Linux CLI and Admin downloads and the Claude Desktop
+extension.
+
 ## 0.5.0-beta.3 — Assistant health and keep-alive ownership
 
 - AKM Web RPC health belongs to the managed OpenCode server. Standalone
