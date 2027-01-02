@@ -133,10 +133,10 @@ async function waitFor(probe, label, diagnostics = []) {
 	throw new Error(`Timed out: ${label}; fixtures retained at ${root}\n${detail}`);
 }
 
-function launch(f, argv) {
+function launch(f, argv, timeout) {
 	const log = join(f.dir, 'harness.log');
 	const output = openSync(log, 'w', 0o600);
-	const proc = Bun.spawn(argv, { cwd: f.cwd, env: f.env, stdout: output, stderr: output });
+	const proc = Bun.spawn(argv, { cwd: f.cwd, env: f.env, stdout: output, stderr: output, timeout });
 	return { proc, log, close: () => closeSync(output) };
 }
 
@@ -255,29 +255,17 @@ function recalled(file, harness) {
 		},
 		permissions: [{ action: '*', resource: '*', effect: 'allow' }]
 	});
-	const { proc, log, close } = launch(f, [
-		'opencode',
-		'run',
-		'--standalone',
-		'--model',
-		'fixture/model',
-		'--agent',
-		'build',
-		'--format',
-		'json',
-		prompt
-	]);
+	const { proc, log, close } = launch(
+		f,
+		['opencode', 'run', '--standalone', '--model', 'fixture/model', '--agent', 'build', '--format', 'json', prompt],
+		60_000
+	);
 	try {
-		const completed = await waitFor(
-			() => requests.find((body) => {
-				const calls = body.messages.filter((message) => message.role === 'tool');
-				return calls.length === plan.length &&
-					calls.every((call, index) => call.tool_call_id === `fixture-${index}`);
-			}),
-			'OpenCode native recall and five tools',
-			[log]
-		);
+		const exitCode = await proc.exited;
+		const transcript = readFileSync(log, 'utf8');
+		assert.equal(exitCode, 0, transcript.slice(-8_192));
 		const first = requests[0];
+		assert.ok(first, 'OpenCode never sent a tool-enabled request to the fixture');
 		assert.ok(
 			first.messages.some(
 				(message) =>
@@ -287,20 +275,31 @@ function recalled(file, harness) {
 		);
 		const advertised = first.tools.map((tool) => tool.function.name);
 		for (const [name] of plan) assert.ok(advertised.includes(name), 'Missing native tool: ' + name);
-		const results = completed.messages.filter((message) => message.role === 'tool');
-		assert.equal(results.length, 5);
-		for (const [index, result] of results.entries()) {
-			assert.doesNotMatch(
-				JSON.stringify(result.content),
-				/"ok"\\s*:\\s*false|Tool execution failed|not found/i,
-				'Native ' + plan[index][0] + ' failed'
+		// Use the native results after the conversation exits. Provider history can
+		// replay or reorder tool messages, independently of which tools actually ran.
+		const completedCalls = transcript
+			.split('\n')
+			.filter((line) => line.startsWith('{'))
+			.map((line) => JSON.parse(line))
+			.filter((event) => event.type === 'tool_use' && event.part.state.status === 'completed');
+		const results = plan.map(([name], index) => {
+			const call = completedCalls.find(
+				({ part }) => part.tool === name && part.id === `fixture-${index}`
 			);
-		}
-		assert.ok(JSON.stringify(results[0].content).includes(expectedRef));
-		assert.match(JSON.stringify(results[1].content), /Verify the personal agent rollout/);
+			assert.ok(call, `Native ${name} did not finish: ${transcript.slice(-8_192)}`);
+			const output = call.part.state.output;
+			assert.doesNotMatch(
+				output,
+				/"ok"\s*:\s*false|Tool execution failed|not found/i,
+				`Native ${name} failed`
+			);
+			return output;
+		});
+		assert.ok(results[0].includes(expectedRef));
+		assert.match(results[1], /Verify the personal agent rollout/);
 		// Read the receipt from the actual write, using the same fixture config
 		// and the explicit writable bundle rather than an unqualified lookup.
-		const receipt = JSON.parse(results[3].content);
+		const receipt = JSON.parse(results[3]);
 		assert.equal(receipt.ok, true, JSON.stringify(receipt));
 		const memory = 'memories/harness-verification';
 		assert.equal(receipt.ref, memory);
