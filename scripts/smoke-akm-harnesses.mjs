@@ -15,6 +15,7 @@ import {
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { OpenCode } from '/opt/fhold/tools/node_modules/@opencode/client/dist/promise/index.js';
 import { withCodexControl, withCodexRecall, reviewRecall, changeRecall } from '/usr/local/bin/fhold-codex-recall.mjs';
 import { includedRemotes } from '/fhold-plugins/fhold/scripts/activity.mjs';
 const remotes = includedRemotes();
@@ -133,10 +134,10 @@ async function waitFor(probe, label, diagnostics = []) {
 	throw new Error(`Timed out: ${label}; fixtures retained at ${root}\n${detail}`);
 }
 
-function launch(f, argv, timeout) {
+function launch(f, argv) {
 	const log = join(f.dir, 'harness.log');
 	const output = openSync(log, 'w', 0o600);
-	const proc = Bun.spawn(argv, { cwd: f.cwd, env: f.env, stdout: output, stderr: output, timeout });
+	const proc = Bun.spawn(argv, { cwd: f.cwd, env: f.env, stdout: output, stderr: output });
 	return { proc, log, close: () => closeSync(output) };
 }
 
@@ -261,17 +262,35 @@ function recalled(file, harness) {
 		},
 		permissions: [{ action: '*', resource: '*', effect: 'allow' }]
 	});
-	const { proc, log, close } = launch(
-		f,
-		['opencode', 'run', '--standalone', '--model', 'fixture/model', '--agent', 'build', '--format', 'json', prompt],
-		60_000
-	);
+	// Exercise the same native server turn that the Assistant uses. The
+	// standalone runner can interrupt tools while it is still collecting results.
+	const password = 'synthetic-native-akm-tools';
+	f.env.OPENCODE_SERVER_PASSWORD = password;
+	const { proc, log, close } = launch(f, ['opencode', 'serve', '--hostname', '127.0.0.1', '--port', '0']);
 	try {
-		const exitCode = await proc.exited;
-		const transcript = readFileSync(log, 'utf8');
-		assert.equal(exitCode, 0, transcript.slice(-8_192));
-		const first = firstAgentRequest;
-		assert.ok(first, 'OpenCode never sent a tool-enabled request to the fixture');
+		const baseUrl = await waitFor(
+			() => readFileSync(log, 'utf8').match(/http:\/\/127\.0\.0\.1:\d+/)?.[0],
+			'OpenCode server listener',
+			[log]
+		);
+		const client = OpenCode.make({
+			baseUrl,
+			headers: { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` },
+			fetch: (input, init) => {
+				const request = new Request(input, init);
+				return fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]) });
+			}
+		});
+		const location = { directory: f.cwd };
+		await waitFor(
+			async () => (await client.agent.list({ location })).data.some((agent) => agent.id === 'build'),
+			'OpenCode build agent activation',
+			[log]
+		);
+		const { id } = await client.session.create({ location, agent: 'build', title: 'Native AKM tools' });
+		await client.session.prompt({ sessionID: id, text: prompt });
+		const first = await waitFor(() => firstAgentRequest, 'OpenCode model request with native tools', [log]);
+		await waitFor(async () => !(await client.session.active())[id], 'OpenCode tool turn completion', [log]);
 		assert.ok(
 			first.messages.some(
 				(message) =>
@@ -283,10 +302,10 @@ function recalled(file, harness) {
 		for (const [name] of plan) assert.ok(advertised.includes(name), 'Missing native tool: ' + name);
 		const results = toolCalls.map(({ id, function: { name } }) => {
 			const output = resultsByCall.get(id);
-			assert.equal(typeof output, 'string', `Missing model result for ${name}: ${transcript.slice(-8_192)}`);
+			assert.equal(typeof output, 'string', `Missing model result for ${name}: ${readFileSync(log, 'utf8').slice(-8_192)}`);
 			assert.doesNotMatch(
 				output,
-				/"ok"\s*:\s*false|Tool execution failed|not found/i,
+				/"ok"\s*:\s*false|Tool execution (?:failed|interrupted)|not found/i,
 				`Native ${name} failed`
 			);
 			return output;
