@@ -189,28 +189,37 @@ function recalled(file, harness) {
 		],
 		['akm_feedback', { ref: expectedRef, sentiment: 'positive' }]
 	];
-	const requests = [];
+	const toolCalls = plan.map(([name, args], index) => ({
+		index,
+		id: `fixture-${index}`,
+		type: 'function',
+		function: { name, arguments: JSON.stringify(args) }
+	}));
+	let firstAgentRequest;
+	const resultsByCall = new Map();
 	const model = Bun.serve({
 		hostname: '127.0.0.1',
 		port: 0,
 		async fetch(request) {
 			const body = await request.json();
 			const agent = Array.isArray(body.tools) && body.tools.length > 0;
-			if (agent) requests.push(body);
-			const toolResults = (body.messages ?? []).filter((message) => message.role === 'tool');
-			const call = agent ? plan[toolResults.length] : undefined;
-			const delta = call
-				? {
-						role: 'assistant',
-						tool_calls: [
-							{
-								index: 0,
-								id: 'fixture-' + toolResults.length,
-								type: 'function',
-								function: { name: call[0], arguments: JSON.stringify(call[1]) }
-							}
-						]
-					}
+			if (agent) firstAgentRequest ??= body;
+			const messages = body.messages ?? [];
+			for (const message of messages) {
+				if (message.role === 'tool' && !resultsByCall.has(message.tool_call_id)) {
+					resultsByCall.set(message.tool_call_id, message.content);
+				}
+			}
+			// Return the whole batch in one turn. The CLI can replay or reorder
+			// history while reconciling the turn, so message count cannot drive it.
+			const alreadyRequested = messages.some((message) =>
+				toolCalls.some(({ id }) =>
+					message.tool_call_id === id || message.tool_calls?.some((call) => call.id === id)
+				)
+			);
+			const start = agent && !alreadyRequested;
+			const delta = start
+				? { role: 'assistant', tool_calls: toolCalls }
 				: { role: 'assistant', content: 'FH_HARNESS_COMPLETE' };
 			const chunk = (delta, finish) => ({
 				id: 'fixture-completion',
@@ -224,7 +233,7 @@ function recalled(file, harness) {
 					'data: ' +
 						JSON.stringify(chunk(delta, null)) +
 						'\n\ndata: ' +
-						JSON.stringify(chunk({}, call ? 'tool_calls' : 'stop')) +
+						JSON.stringify(chunk({}, start ? 'tool_calls' : 'stop')) +
 						'\n\ndata: [DONE]\n\n',
 					{ headers: { 'content-type': 'text/event-stream' } }
 				);
@@ -264,7 +273,7 @@ function recalled(file, harness) {
 		const exitCode = await proc.exited;
 		const transcript = readFileSync(log, 'utf8');
 		assert.equal(exitCode, 0, transcript.slice(-8_192));
-		const first = requests[0];
+		const first = firstAgentRequest;
 		assert.ok(first, 'OpenCode never sent a tool-enabled request to the fixture');
 		assert.ok(
 			first.messages.some(
@@ -275,19 +284,9 @@ function recalled(file, harness) {
 		);
 		const advertised = first.tools.map((tool) => tool.function.name);
 		for (const [name] of plan) assert.ok(advertised.includes(name), 'Missing native tool: ' + name);
-		// Use the native results after the conversation exits. Provider history can
-		// replay or reorder tool messages, independently of which tools actually ran.
-		const completedCalls = transcript
-			.split('\n')
-			.filter((line) => line.startsWith('{'))
-			.map((line) => JSON.parse(line))
-			.filter((event) => event.type === 'tool_use' && event.part.state.status === 'completed');
-		const results = plan.map(([name], index) => {
-			const call = completedCalls.find(
-				({ part }) => part.tool === name && part.id === `fixture-${index}`
-			);
-			assert.ok(call, `Native ${name} did not finish: ${transcript.slice(-8_192)}`);
-			const output = call.part.state.output;
+		const results = toolCalls.map(({ id, function: { name } }) => {
+			const output = resultsByCall.get(id);
+			assert.equal(typeof output, 'string', `Missing model result for ${name}: ${transcript.slice(-8_192)}`);
 			assert.doesNotMatch(
 				output,
 				/"ok"\s*:\s*false|Tool execution failed|not found/i,
