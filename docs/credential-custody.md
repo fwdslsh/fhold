@@ -101,22 +101,16 @@ With the overlay enabled and Assistant running, open **Tasks & credentials**
 from Overview or System. The feature works with local Docker and SSH-managed
 Docker. Azure Container Apps shows an unavailable state.
 
-1. Choose **Add credential**, then enter a new name and its value.
-   **Save credential** sends it over the
-   existing host transport and Docker stdin to native `akm secret set`. It
-   initializes the private AKM home if needed. The password field clears on
-   submission, including failure, and values are never returned in snapshots,
-   logs or a reveal action. To rotate a value, choose **Replace** next to that
-   credential. Every task using the credential picks up the new value on its
-   next run.
-   Admin selects the local private bundle explicitly, even if the private
-   account has a different default write target.
-2. Choose **New task**. Pick a saved credential or enter a new credential
-   name and secret value in the same form as the POSIX shell script. Check what
-   the script runs and where it sends data, then choose **Save and allow**.
-   **Save draft** saves the task with access off. Admin supplies the shell
-   header if omitted and AKM supplies the secret through `CREDENTIAL`.
-   Keep the value in the secret field.
+1. Choose **New assistant task**. Select a saved credential or enter the name
+   and value of a new one. Write the script the assistant will run. Admin
+   supplies the shell header if omitted and AKM provides the secret through
+   `CREDENTIAL`. Keep the secret value in its own field.
+2. To allow the assistant to run the exact script and credential binding,
+   select **Let the assistant run this script** and choose **Save task**.
+   Saving without that permission keeps the task inaccessible to the assistant.
+   The secret field clears on submission. To save or replace a credential
+   separately, use **Manage credentials**. Replacing a credential changes the
+   value for every task that uses it on its next run.
 3. For a saved draft, **Copy AKM definition** copies the generated task for
    inspection. **Allow assistant to run** is available after review. In either
    flow, Admin grants access to the exact saved script and credential binding.
@@ -130,7 +124,7 @@ Docker. Azure Container Apps shows an unavailable state.
    its credential; the operator still reviews its behavior. Native CLI usage
    bookkeeping follows that account's settings. Unlike `akm doctor` health
    inspection, `doctor explain` does not accept a `--read-only` flag.
-   **Use in chat** from the task list copies a ready-to-paste request and opens
+   **Copy run request** from the task list copies a ready-to-paste request and opens
    OpenCode. If chat is unavailable from Admin, **Copy chat request** copies
    the same request from the task. **Copy task command** copies the exact invocation.
    Access permits repeated use.

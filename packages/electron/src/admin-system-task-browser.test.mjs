@@ -320,7 +320,8 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		expect(await page.locator('#custody-task-list .collection-identity strong').textContent()).toBe(
 			'probe'
 		);
-		expect(await page.getByRole('button', { name: 'Use probe in chat' }).isVisible()).toBe(true);
+		expect(await page.getByRole('button', { name: 'Copy run request for probe' }).isVisible()).toBe(true);
+		await page.locator('#custody-manage-credentials').click();
 		await page.locator('#custody-add-credential').click();
 		await page.locator('#custody-secret-name').fill('service');
 		await page.locator('#custody-secret-value').fill('synthetic-canary');
@@ -330,7 +331,7 @@ bindUiEvents();bindConfigurationEvents();bindRecoveryEvents();bindCustodyEvents(
 		await page.getByRole('button', { name: 'Use credential service in a task' }).click();
 		expect(await page.locator('#custody-task-credential').inputValue()).toBe('service');
 		await page.locator('#custody-task-discard').click();
-		await page.locator('#custody-task-inventory').waitFor({ state: 'visible' });
+		await page.locator('#custody-credentials-panel').waitFor({ state: 'visible' });
 		await open('custody-panel');
 		await page.locator('#custody-task-list button[aria-label="Open probe"]').click();
 		await page.locator('#custody-revise').click();

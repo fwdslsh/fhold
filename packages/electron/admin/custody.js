@@ -30,7 +30,7 @@ function renderCredentialPicker(preferred = byId('custody-task-credential').valu
 			...credentials,
 			{ value: addCredentialOption, label: 'Add a credential' }
 		],
-		credentials.length ? (preferred || (credentials.length === 1 ? credentials[0] : '')) : addCredentialOption
+		credentials.length ? preferred : addCredentialOption
 	);
 	updateCredentialFields();
 }
@@ -87,6 +87,7 @@ function renderCredentialList(names) {
 function clearTask() {
 	for (const suffix of ['name', 'credential-name', 'credential-value', 'script'])
 		byId(`custody-task-${suffix}`).value = '';
+	byId('custody-task-allow').checked = false;
 	byId('custody-task-script').setCustomValidity('');
 	renderCredentialPicker('');
 	setFormClean('custody-task-form');
@@ -100,15 +101,13 @@ function renderPage(page) {
 		: '';
 	byId('custody-task-heading').textContent = revisionFrom
 		? `New revision of ${revisionFrom}`
-		: 'New task';
+		: 'New assistant task';
 	byId('custody-task-form').dataset.title = byId('custody-task-heading').textContent;
 	if (page !== 'secret') byId('custody-secret-value').value = '';
 	if (page !== 'task') byId('custody-task-credential-value').value = '';
 	for (const node of byId('custody-forms').querySelectorAll('[data-custody-page]'))
 		node.hidden = node.dataset.custodyPage !== page;
-	byId('custody-review-heading').textContent = review?.approved
-		? review.name
-		: review?.name ? `Review ${review.name}` : 'Task access';
+	byId('custody-review-heading').textContent = review?.name || 'Task access';
 	// The breadcrumb names the page by its title; keep it equal to the heading.
 	byId('custody-review-panel').dataset.title = byId('custody-review-heading').textContent;
 	byId('custody-load-actions').hidden = page !== 'list';
@@ -116,15 +115,16 @@ function renderPage(page) {
 	if (page !== 'list') byId('custody-retry-row').hidden = true;
 	renderLocation();
 }
+const taskPages = {
+	list: 'custody-panel',
+	credentials: 'custody-credentials-panel',
+	secret: 'custody-secret-form',
+	task: 'custody-task-form',
+	review: 'custody-review-panel'
+};
+
 function showPage(page, options) {
-	openDetail(
-		page === 'list'
-			? 'custody-panel'
-			: page === 'review'
-				? 'custody-review-panel'
-				: `custody-${page}-form`,
-		options
-	);
+	openDetail(taskPages[page], options);
 }
 function openTask(control, origin = navigationOrigin()) {
 	taskEntry = { origin, control };
@@ -154,7 +154,7 @@ function openCredential(control, name) {
 function returnFromCredential() {
 	const entry = credentialEntry;
 	byId('custody-secret-value').value = '';
-	if (!returnToNavigation(entry?.origin, entry?.control)) showPage('list');
+	if (!returnToNavigation(entry?.origin, entry?.control)) showPage('credentials');
 }
 function taskCredential(value) {
 	try {
@@ -219,7 +219,7 @@ function renderReview(value, options) {
 	byId('custody-review-credential').textContent = credential ? `Uses credential ${credential}` : '';
 	byId('custody-review-credential').hidden = !credential;
 	const status = byId('custody-grant-status');
-	status.textContent = value.approved ? 'Ready to use' : 'Needs approval';
+	status.textContent = value.approved ? 'Assistant can run' : 'Assistant access off';
 	status.className = `status-badge ${value.approved ? 'success' : 'neutral'}`;
 	byId('custody-use-task').hidden = !value.approved;
 	byId('custody-copy-command').hidden = !value.approved;
@@ -357,22 +357,20 @@ async function load({ quiet = false } = {}) {
 		const title = document.createElement('strong');
 		title.textContent = name;
 		const status = document.createElement('small');
-		status.textContent = accessGranted ? '' : 'Needs approval';
-		status.hidden = accessGranted;
+		status.textContent = accessGranted ? 'Assistant can run' : 'Assistant access off';
 		identity.append(title, status);
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.className = 'custody-task-link';
 		button.append(identity);
-		button.insertAdjacentHTML('beforeend', '<svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"/></svg>');
-		button.setAttribute('aria-label', `${accessGranted ? 'Open' : 'Review'} ${name}`);
+		button.setAttribute('aria-label', `Open ${name}`);
 		row.append(button);
 		if (accessGranted) {
 			const use = document.createElement('button');
 			use.type = 'button';
 			use.className = 'secondary';
-			use.textContent = 'Use in chat';
-			use.setAttribute('aria-label', `Use ${name} in chat`);
+			use.textContent = 'Copy run request';
+			use.setAttribute('aria-label', `Copy run request for ${name}`);
 			use.addEventListener('click', () => useTask(name, use));
 			const revoke = document.createElement('button');
 			revoke.type = 'button';
@@ -419,35 +417,37 @@ function useTask(name, statusTarget) {
 	);
 }
 
-async function approveTask(value, statusTarget, { failurePrefix = '' } = {}) {
-	const origin = navigationOrigin();
+async function grantTask(value) {
 	const matchesGrant = (candidate) =>
 		candidate?.approved && candidate.name === value.name && candidate.digest === value.digest;
+	try {
+		const { review: current } = await state.api.operation(
+			'agent.custody',
+			{ action: 'approve', name: value.name, digest: value.digest },
+			{ confirmed: true }
+		);
+		if (matchesGrant(current)) return current;
+		throw Error('Could not confirm access.');
+	} catch (error) {
+		// A lost response can follow a successful write. Read back without repeating it.
+		let current;
+		try {
+			({ review: current } = await state.api.operation(
+				'agent.custody', { action: 'review', name: value.name }, { confirmed: false }
+			));
+		} catch {
+			throw Error('Access could not be verified. Reopen the task before trying again.');
+		}
+		if (matchesGrant(current)) return current;
+		throw error;
+	}
+}
+
+async function approveTask(value, statusTarget) {
+	const origin = navigationOrigin();
 	const granted = await operation(
 		'Allowing assistant access',
-		async () => {
-			try {
-				const { review: current } = await state.api.operation(
-					'agent.custody',
-					{ action: 'approve', name: value.name, digest: value.digest },
-					{ confirmed: true }
-				);
-				if (matchesGrant(current)) return current;
-				throw Error('Could not confirm access.');
-			} catch (error) {
-				// A lost response can follow a successful write. Read back without repeating it.
-				let current;
-				try {
-					({ review: current } = await state.api.operation(
-						'agent.custody', { action: 'review', name: value.name }, { confirmed: false }
-					));
-				} catch {
-					throw Error(`${failurePrefix}Access could not be verified. Reopen the task before trying again.`);
-				}
-				if (matchesGrant(current)) return current;
-				throw Error(failurePrefix + message(error));
-			}
-		},
+		() => grantTask(value),
 		'',
 		{ statusTarget }
 	);
@@ -513,6 +513,7 @@ export function bindCustodyEvents() {
 		}
 		openTask(event.currentTarget);
 	});
+	byId('custody-manage-credentials').addEventListener('click', () => showPage('credentials'));
 	byId('custody-add-credential').addEventListener('click', (event) => openCredential(event.currentTarget));
 	byId('custody-task-credential').addEventListener('change', () => {
 		updateCredentialFields();
@@ -561,7 +562,8 @@ export function bindCustodyEvents() {
 		if (state.operationInFlight) return;
 		const form = event.currentTarget;
 		const origin = navigationOrigin();
-		const allow = event.submitter === byId('custody-save-allow');
+		const access = byId('custody-task-allow');
+		const allow = access.checked;
 		const fields = form.querySelectorAll('input, textarea');
 		const select = byId('custody-task-credential');
 		const adding = select.value === addCredentialOption;
@@ -584,6 +586,7 @@ export function bindCustodyEvents() {
 		value.value = '';
 		for (const field of fields) field.readOnly = true;
 		select.disabled = true;
+		access.disabled = true;
 		try {
 			const result = await operation(
 				'Saving task',
@@ -597,13 +600,27 @@ export function bindCustodyEvents() {
 						secret = '';
 						rememberCredential(credential, credential);
 					}
+					let stored;
 					try {
 						const saved = await state.api.operation('agent.custody', task, { confirmed: true });
 						if (!saved?.review) throw Error('Could not confirm that the task was saved.');
-						return saved.review;
+						stored = saved.review;
 					} catch (error) {
 						if (!adding) throw error;
 						throw Error('Credential saved. ' + message(error));
+					}
+					if (!allow) return { review: stored };
+					if (stored.name !== task.name || stored.script !== task.script || taskCredential(stored) !== task.credential)
+						return {
+							review: stored,
+							grantError: 'Task saved. The stored script or credential differs from this form. Review it before allowing access.'
+						};
+					// Keep the exact task and the explicit access decision in the same
+					// tracked operation, even if the operator opens a different tab.
+					try {
+						return { review: await grantTask(stored) };
+					} catch (error) {
+						return { review: stored, grantError: 'Task saved. ' + message(error) };
 					}
 				},
 				'',
@@ -612,27 +629,16 @@ export function bindCustodyEvents() {
 			if (!result) return;
 			clearTask();
 			if (form.checkVisibility() && JSON.stringify(origin) === JSON.stringify(navigationOrigin())) {
-				renderReview(result, { replaceHistory: true });
-				if (allow) {
-					if (
-						result.name !== task.name ||
-						result.script !== task.script ||
-						taskCredential(result) !== task.credential
-					) {
-						notice('Task saved. The stored script or credential differs from this form. Review it before allowing access.', 'error', {
-							statusTarget: byId('custody-invocation')
-						});
-					} else {
-						await approveTask(result, byId('custody-invocation'), {
-							failurePrefix: 'Task saved. '
-						});
-					}
-				}
+				renderReview(result.review, { replaceHistory: true });
+				const statusTarget = byId('custody-invocation');
+				if (result.grantError) notice(result.grantError, 'error', { statusTarget });
+				else if (allow) notice('Assistant access enabled.', 'success', { statusTarget });
 			}
 		} finally {
 			secret = '';
 			for (const field of fields) field.readOnly = false;
 			select.disabled = false;
+			access.disabled = false;
 		}
 	});
 	byId('custody-approve').addEventListener('click', async () => {

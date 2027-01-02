@@ -115,7 +115,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		expect(await page.locator('#custody-forms').isVisible()).toBe(true);
 		expect(await page.locator('#custody-empty').isVisible()).toBe(true);
 		expect(await page.locator('#custody-task-list').isHidden()).toBe(true);
-		await page.getByRole('button', { name: 'New task' }).click();
+		await page.getByRole('button', { name: 'New assistant task' }).click();
 		expect(await page.locator('#custody-credential-picker').isHidden()).toBe(true);
 		expect(await page.locator('#custody-task-form').getByLabel('Credential name').isVisible()).toBe(true);
 		expect(await page.locator('#custody-task-form').getByLabel('Secret value').isVisible()).toBe(true);
@@ -136,6 +136,8 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		expect(await page.evaluate(() => history.state.fholdIndex)).toBe(listHistory);
 		expect(await page.locator('#page-location').innerText()).not.toContain('New task draft');
 		expect(await page.locator('#custody-task-script').inputValue()).toBe('');
+		expect(await page.locator('#custody-add-credential').isHidden()).toBe(true);
+		await page.locator('#custody-manage-credentials').click();
 		await page.locator('#custody-add-credential').click();
 		await page.locator('#custody-secret-name').fill('service');
 		await page.locator('#custody-secret-value').fill('synthetic-renderer-canary');
@@ -167,11 +169,11 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		);
 		const script = '#!/bin/sh\nprintf "synthetic task\\n"\n';
 		expect(await page.locator('#custody-back').count()).toBe(0);
-		expect(await page.locator('#custody-task-inventory').isVisible()).toBe(true);
+		expect(await page.locator('#custody-credentials-panel').isVisible()).toBe(true);
 		await page.getByRole('button', { name: 'Use credential service in a task' }).click();
 		expect(await page.locator('#custody-task-credential').inputValue()).toBe('service');
 		await page.locator('#custody-task-discard').click();
-		await page.locator('#custody-task-inventory').waitFor();
+		await page.locator('#custody-credentials-panel').waitFor();
 		await page.locator('#custody-add-credential').click();
 		await capture('credential-desktop.png');
 		await page.locator('#custody-secret-value').fill('unsaved-secret-canary');
@@ -179,7 +181,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 			'unsaved-secret-canary'
 		);
 		await page.goBack();
-		await page.waitForFunction(() => document.querySelector<HTMLElement>('#custody-task-inventory')?.hidden === false);
+		await page.waitForFunction(() => document.querySelector<HTMLElement>('#custody-credentials-panel')?.hidden === false);
 		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
 		await page.goForward();
 		await page.waitForFunction(() => document.querySelector<HTMLElement>('#custody-secret-form')?.hidden === false);
@@ -187,6 +189,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
 		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
 		await page.locator('#custody-add-task').click();
+		expect(await page.locator('#custody-task-credential').inputValue()).toBe('');
 		await page.locator('#custody-task-name').fill('check-service');
 		await page.locator('#custody-task-credential').selectOption('service');
 		await page.locator('#custody-task-script').fill(script);
@@ -226,7 +229,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 			'another-synthetic-credential'
 		);
 		await page.evaluate('window.qa.failedTasks=true');
-		await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+		await page.getByRole('button', { name: 'Save task', exact: true }).click();
 		await page.waitForFunction(
 			'document.querySelector("#custody-task-form [data-action-status]")?.textContent.includes("permission error")'
 		);
@@ -249,7 +252,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.evaluate(
 			'window.qa.failedTasks=false;window.qa.saveGate=new Promise(resolve=>window.qa.finishSave=resolve);undefined'
 		);
-		await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+		await page.getByRole('button', { name: 'Save task', exact: true }).click();
 		expect(await page.locator('#custody-task-script').isEditable()).toBe(false);
 		await page.evaluate('window.qa.finishSave()');
 		await page.waitForFunction('!window.qa.state.dirtyForms.has("custody-task-form")');
@@ -264,13 +267,13 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.goBack();
 		await page.locator('#custody-task-inventory').waitFor();
 		expect(await page.locator('#custody-task-script').inputValue()).toBe('');
-		await page.getByRole('button', { name: 'Review probe' }).click();
+		await page.getByRole('button', { name: 'Open probe' }).click();
 		expect(await page.locator('#custody-task-inventory').isHidden()).toBe(true);
 		expect(await page.locator('#custody-task-form').isHidden()).toBe(true);
-		expect(await page.locator('#custody-review-heading').innerText()).toBe('Review probe');
+		expect(await page.locator('#custody-review-heading').innerText()).toBe('probe');
 		// The breadcrumb names the page as its heading does.
 		expect(await page.locator('#page-breadcrumb [aria-current=page]').innerText()).toBe(
-			'Review probe'
+			'probe'
 		);
 		expect(await page.locator('#custody-approve').isEnabled()).toBe(true);
 		expect(await page.locator('#custody-access-decision').isVisible()).toBe(true);
@@ -279,7 +282,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await capture('review-desktop.png');
 		await page.setViewportSize({ width: 375, height: 800 });
 		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
-		await page.getByRole('button', { name: 'Review probe', exact: true }).click();
+		await page.getByRole('button', { name: 'Open probe', exact: true }).click();
 		await page.locator('#page-breadcrumb [aria-current=page]').waitFor();
 		expect(
 			await page.evaluate(() => {
@@ -294,9 +297,9 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.setViewportSize({ width: 1100, height: 900 });
 		// A history entry names the public task, never whichever review was displayed last.
 		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
-		await page.getByRole('button', { name: 'Review second', exact: true }).click();
+		await page.getByRole('button', { name: 'Open second', exact: true }).click();
 		await page.waitForFunction(
-			() => document.querySelector('#custody-review-heading')?.textContent === 'Review second'
+			() => document.querySelector('#custody-review-heading')?.textContent === 'second'
 		);
 		await page.goBack();
 		await page.waitForFunction(
@@ -308,7 +311,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.waitForFunction(
 			() =>
 				document.querySelector('#custody-review-panel')?.checkVisibility() &&
-				document.querySelector('#custody-review-heading')?.textContent === 'Review second'
+				document.querySelector('#custody-review-heading')?.textContent === 'second'
 		);
 		expect(
 			await page.evaluate(
@@ -333,7 +336,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 				document.querySelector('#custody-task-inventory')?.checkVisibility() &&
 				!(window as any).qa.state.operationInFlight
 		);
-		await page.getByRole('button', { name: 'Review probe', exact: true }).click();
+		await page.getByRole('button', { name: 'Open probe', exact: true }).click();
 		await page.waitForFunction(() =>
 			document
 				.querySelector('#custody-task-inventory [data-action-status]')
@@ -347,16 +350,16 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.evaluate(() => {
 			(window as any).qa.failedReview = undefined;
 		});
-		await page.getByRole('button', { name: 'Review probe', exact: true }).click();
+		await page.getByRole('button', { name: 'Open probe', exact: true }).click();
 		await page.waitForFunction(() =>
 			document.querySelector('#custody-review-panel')?.checkVisibility()
 		);
 		// Visit another task via the hub, then restore the earlier review through history.
 		await page.locator('[data-view="system"]').click();
 		await page.locator('[data-detail-target="custody-panel"]').click();
-		await page.getByRole('button', { name: 'Review second', exact: true }).click();
+		await page.getByRole('button', { name: 'Open second', exact: true }).click();
 		await page.waitForFunction(
-			() => document.querySelector('#custody-review-heading')?.textContent === 'Review second'
+			() => document.querySelector('#custody-review-heading')?.textContent === 'second'
 		);
 		// A late read cannot reopen its task after the user leaves the screen.
 		await page.evaluate(() => {
@@ -385,7 +388,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		expect(await page.locator('#custody-approve').isHidden()).toBe(true);
 		await page.locator('[data-view="system"]').click();
 		await page.locator('[data-detail-target="custody-panel"]').click();
-		await page.getByRole('button', { name: 'Review probe', exact: true }).click();
+		await page.getByRole('button', { name: 'Open probe', exact: true }).click();
 		await page.waitForFunction(() =>
 			document.querySelector('#custody-review-panel')?.checkVisibility()
 		);
@@ -444,6 +447,7 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		await page.evaluate(() => {
 			(window as any).qa.failed = true;
 		});
+		await page.locator('#custody-manage-credentials').click();
 		await page.locator('#custody-add-credential').click();
 		await page.locator('#custody-secret-value').fill('synthetic-failure-canary');
 		await page.locator('#custody-secret-name').fill('service');
@@ -469,16 +473,18 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		expect(await page.locator('#custody-secret-value').inputValue()).toBe('');
 		// The same editor accepts a new secret, script and deliberate approval.
 		await page.setViewportSize({ width: 390, height: 844 });
-		await page.getByRole('button', { name: 'New task', exact: true }).click();
+		await page.getByRole('button', { name: 'New assistant task', exact: true }).click();
 		await page.getByLabel('Task name').fill('direct-task');
-		await page.getByLabel('Shell script').fill(script);
+		await page.getByLabel('Script the assistant can run').fill(script);
 		await page.locator('#custody-task-credential').selectOption({ label: 'Add a credential' });
 		await page.getByLabel('Credential name', { exact: true }).fill('direct-credential');
 		await page.locator('#custody-task-credential-value').fill('synthetic-direct-secret');
 		await page.evaluate('window.qa.loseApprovalResponse = true');
-		await page.getByRole('button', { name: 'Save and allow', exact: true }).click();
+		expect(await page.locator('#custody-task-allow').isChecked()).toBe(false);
+		await page.getByLabel('Let the assistant run this script').check();
+		await page.getByRole('button', { name: 'Save task', exact: true }).click();
 		await page.locator('#custody-invocation').getByText('Assistant access enabled.', { exact: true }).waitFor();
-		expect(await page.locator('#custody-grant-status').textContent()).toBe('Ready to use');
+		expect(await page.locator('#custody-grant-status').textContent()).toBe('Assistant can run');
 		expect(await page.locator('#custody-task-credential-value').inputValue()).toBe('');
 		const directCalls = await page.evaluate('window.qa.calls.filter(call => ["direct-task", "direct-credential"].includes(call.name))');
 		expect(directCalls).toEqual([
@@ -489,14 +495,16 @@ bindUiEvents();bindInstanceEvents();bindCustodyEvents();openDetail('custody-pane
 		]);
 		expect(await page.locator('body').innerText()).not.toContain('synthetic-direct-secret');
 		await page.locator('#page-breadcrumb li:nth-last-child(2) a').click();
-		await page.getByRole('button', { name: 'New task', exact: true }).click();
+		await page.getByRole('button', { name: 'New assistant task', exact: true }).click();
 		await page.getByLabel('Task name').fill('changed-task');
-		await page.getByLabel('Shell script').fill(script);
+		await page.getByLabel('Script the assistant can run').fill(script);
 		await page.locator('#custody-task-credential').selectOption('service');
 		await page.evaluate('window.qa.changeStoredScript = true');
-		await page.getByRole('button', { name: 'Save and allow', exact: true }).click();
+		expect(await page.locator('#custody-task-allow').isChecked()).toBe(false);
+		await page.getByLabel('Let the assistant run this script').check();
+		await page.getByRole('button', { name: 'Save task', exact: true }).click();
 		await page.getByRole('alert').filter({ hasText: 'The stored script or credential differs' }).waitFor();
-		expect(await page.locator('#custody-grant-status').textContent()).toBe('Needs approval');
+		expect(await page.locator('#custody-grant-status').textContent()).toBe('Assistant access off');
 		expect(await page.evaluate('window.qa.calls.some(call => call.action === "approve" && call.name === "changed-task")')).toBe(false);
 		expect(errors).toEqual([]);
 	} finally {

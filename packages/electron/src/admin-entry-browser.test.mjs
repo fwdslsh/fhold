@@ -91,7 +91,9 @@ bindUiEvents(); bindInstanceEvents(); await initializeAdmin(); qa.ready = true;
 		const alignedActions = () => page.locator('.instance-row-actions').evaluateAll((groups) =>
 			groups.every((group) => group.getBoundingClientRect().left === group.closest('li').getBoundingClientRect().left)
 		);
-		expect(await alignedActions()).toBe(true);
+		expect(await page.locator('.instance-row-actions').evaluateAll((groups) =>
+			groups.every((group) => group.getBoundingClientRect().right === group.closest('li').getBoundingClientRect().right)
+		)).toBe(true);
 		const output = process.env.FH_ADMIN_LIBRARY_ARTIFACTS;
 		if (output) {
 			mkdirSync(output, { recursive: true });

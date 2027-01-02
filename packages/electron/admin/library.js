@@ -194,10 +194,8 @@ export function renderInstanceLibrary() {
 	);
 	for (const [key, target] of sorted) {
 		const id = target.kind === 'local' ? 'local' : target.ref.connectionId;
-		const host =
-			id === 'local'
-				? 'This computer'
-				: hostLabel(connections.find((connection) => connection.id === id));
+		const connection = connections.find((item) => item.id === id);
+		const host = id === 'local' ? 'This computer' : hostLabel(connection);
 		const hostFailed = errors.has(id) || errors.has('connections');
 		const status = hostFailed ? undefined : target.inventoryStatus;
 		const label = !target.available ? 'Unavailable' : hostFailed ? 'Host unavailable'
@@ -229,7 +227,7 @@ export function renderInstanceLibrary() {
 		);
 		for (const [className, text] of [
 			['instance-name', target.name],
-			['instance-host', host],
+			['instance-host', connection?.label || host],
 			['instance-path', duplicateName ? targetLocation(target) : '']
 		]) {
 			if (!text) continue;
@@ -365,6 +363,7 @@ export function renderInstanceLibrary() {
 export async function loadInstanceLibrary(welcome) {
 	lastWelcome = welcome;
 	const current = ++epoch;
+	const pinned = new Set((welcome.pinnedInstances ?? []).map(targetKey));
 	entries = new Map();
 	connections = [];
 	errors = new Map();
@@ -374,6 +373,9 @@ export async function loadInstanceLibrary(welcome) {
 		...(welcome.pinnedInstances || []),
 		...welcome.recentInstances
 	]) {
+		// A removed local folder is no longer an assistant. Keep explicit pins and
+		// remote recents, whose absence may just mean their host is offline.
+		if (target.kind === 'local' && !target.available && !pinned.has(targetKey(target))) continue;
 		const parts = targetLocation(target).split(/[\\/]/).filter(Boolean);
 		const name =
 			target.name || (parts.at(-1) === 'home' ? parts.at(-2) : parts.at(-1)) || 'Saved assistant';

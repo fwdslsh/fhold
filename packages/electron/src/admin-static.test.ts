@@ -1422,15 +1422,17 @@ describe('Admin static security boundary', () => {
 
 	it('shows the compatible default once and never opens an unavailable recent row', async () => {
 		const target = { kind: 'local', homeDir: '/default', name: 'april', available: true };
+		const pinned = { kind: 'local', homeDir: '/pinned', available: false };
 		renderWelcome({
 			defaultInstance: target,
+			pinnedInstances: [pinned],
 			recentInstances: [target, { kind: 'local', homeDir: '/gone', available: false }]
 		});
 		const rows = control('recent-instances').children.map((row) => row.children[0].children[0]);
 		expect(rows.length).toBe(2);
-		expect(rows[0].getAttribute('aria-label')).toBe('Open april on This computer, /default');
-		expect(rows[1].disabled).toBe(true);
-		expect(control('recent-instances').children[1].children[0].children[1].children[0].textContent).toBe(
+		expect(rows[1].getAttribute('aria-label')).toBe('Open april on This computer, /default');
+		expect(rows[0].disabled).toBe(true);
+		expect(control('recent-instances').children[0].children[0].children[1].children[0].textContent).toBe(
 			'Unavailable'
 		);
 		state.api = {
@@ -1438,7 +1440,7 @@ describe('Admin static security boundary', () => {
 				throw new Error('Unavailable folder must not open.');
 			}
 		};
-		await rows[1].listeners.get('click')?.({});
+		await rows[0].listeners.get('click')?.({});
 		expect(state.operationInFlight).toBe(false);
 		// New and browse actions stay in the rail across repeated renders.
 		renderWelcome({ defaultInstance: { ...target, available: false }, recentInstances: [] });

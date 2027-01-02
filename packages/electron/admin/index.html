@@ -1351,17 +1351,21 @@
               <a id="custody-setup-guide" class="secondary-link" href="https://github.com/fwdslsh/fhold/blob/main/docs/credential-custody.md#enable-on-a-disposable-instance-first" target="_blank" rel="noreferrer" hidden>Private task setup guide</a>
               <div id="custody-forms" class="form-stack" data-navigation="Tasks &amp; credentials" hidden>
                 <section id="custody-task-inventory" class="custody-workspace" data-custody-page="list" data-task-summary data-action-feedback>
-                  <div class="custody-task-directory form-stack">
-                    <div class="section-heading"><h3>Tasks</h3><button id="custody-add-task" class="primary" type="button">New task</button></div>
-                    <p id="custody-empty" class="help-text" hidden>Create a script the assistant can run with a saved credential. You choose which scripts get access.</p>
-                    <ul id="custody-task-list" class="collection-list" aria-label="Private tasks created in Admin" hidden></ul>
+                  <div class="custody-toolbar">
+                    <button id="custody-add-task" class="primary" type="button">New assistant task</button>
+                    <button id="custody-manage-credentials" class="section-link" type="button">Manage credentials</button>
                   </div>
-                  <section class="custody-credential-section form-stack" aria-labelledby="custody-credentials-heading">
-                    <div class="section-heading"><h3 id="custody-credentials-heading">Credentials</h3><button id="custody-add-credential" type="button" class="secondary">Add credential</button></div>
-                    <p id="custody-credential-status" class="help-text" hidden></p>
-                    <ul id="custody-credential-list" class="collection-list" aria-label="Saved credential names" hidden></ul>
-                    <p id="custody-secret-saved" class="help-text" role="status" hidden></p>
-                  </section>
+                  <p id="custody-empty" class="help-text" hidden>No tasks yet.</p>
+                  <ul id="custody-task-list" class="collection-list" aria-label="Assistant tasks" hidden></ul>
+                </section>
+                <section id="custody-credentials-panel" class="editor-page" data-custody-page="credentials" data-detail-page data-navigation-hidden data-title="Credentials" hidden>
+                  <div class="section-heading custody-credentials-bar">
+                    <h2 id="custody-credentials-heading" tabindex="-1" class="task-title">Credentials</h2>
+                    <button id="custody-add-credential" type="button" class="primary">Add credential</button>
+                  </div>
+                  <p id="custody-credential-status" class="help-text" hidden></p>
+                  <ul id="custody-credential-list" class="collection-list" aria-label="Saved credential names" hidden></ul>
+                  <p id="custody-secret-saved" class="help-text" role="status" hidden></p>
                 </section>
                 <form id="custody-secret-form" class="editor-page" autocomplete="off" data-custody-page="secret" data-detail-page data-navigation-hidden data-title="Add credential" hidden>
                   <h2 id="custody-secret-heading" tabindex="-1" class="task-title">Add credential</h2>
@@ -1373,27 +1377,24 @@
                   </div>
                   <div class="form-actions"><button id="custody-secret-cancel" class="secondary" type="button">Cancel</button><button id="custody-secret-submit" class="primary" type="submit">Save credential</button></div>
                 </form>
-                <form id="custody-task-form" class="editor-page" autocomplete="off" data-custody-page="task" data-detail-page data-navigation-hidden data-title="New task" hidden>
-                  <h2 id="custody-task-heading" tabindex="-1" class="task-title">New task</h2>
+                <form id="custody-task-form" class="editor-page" autocomplete="off" data-custody-page="task" data-detail-page data-navigation-hidden data-title="New assistant task" hidden>
+                  <h2 id="custody-task-heading" tabindex="-1" class="task-title">New assistant task</h2>
                   <p id="custody-task-revision" class="help-text" hidden></p>
-                  <div class="custody-task-inputs">
-                    <div class="form-stack">
-                      <label class="field" for="custody-task-name"><span>Task name</span><input id="custody-task-name" required pattern="[a-z][a-z0-9-]{0,47}" maxlength="48" placeholder="check-service" title="Start with a lowercase letter. Use lowercase letters, numbers and hyphens."></label>
-                      <label class="field" for="custody-task-script"><span>Shell script</span><textarea id="custody-task-script" class="custody-script" required rows="8" maxlength="32768" spellcheck="false" aria-describedby="custody-script-help"></textarea><small id="custody-script-help">Use <code>$CREDENTIAL</code> for the secret. Keep its value out of arguments and output.</small></label>
+                  <div class="form-stack custody-task-inputs">
+                    <label class="field" for="custody-task-name"><span>Task name</span><input id="custody-task-name" required pattern="[a-z][a-z0-9-]{0,47}" maxlength="48" placeholder="check-service" title="Start with a lowercase letter. Use lowercase letters, numbers and hyphens."></label>
+                    <label id="custody-credential-picker" class="field" for="custody-task-credential"><span>Credential for this script</span><select id="custody-task-credential" required></select></label>
+                    <div id="custody-new-credential" class="form-stack" hidden>
+                      <label class="field" for="custody-task-credential-name"><span>Credential name</span><input id="custody-task-credential-name" required pattern="[a-z][a-z0-9-]{0,47}" maxlength="48" placeholder="service-token" title="Start with a lowercase letter. Use lowercase letters, numbers and hyphens."></label>
+                      <label class="field" for="custody-task-credential-value"><span>Secret value</span><input id="custody-task-credential-value" type="password" required maxlength="16384" autocomplete="new-password" spellcheck="false" data-transient><small>Stored unencrypted in the private task account.</small></label>
                     </div>
-                    <fieldset class="custody-task-credential form-stack">
-                      <legend>Credential</legend>
-                      <label id="custody-credential-picker" class="field" for="custody-task-credential"><span>Use a saved credential or add one</span><select id="custody-task-credential" required></select></label>
-                      <div id="custody-new-credential" class="form-stack" hidden>
-                        <label class="field" for="custody-task-credential-name"><span>Credential name</span><input id="custody-task-credential-name" required pattern="[a-z][a-z0-9-]{0,47}" maxlength="48" placeholder="service-token" title="Start with a lowercase letter. Use lowercase letters, numbers and hyphens."></label>
-                        <label class="field" for="custody-task-credential-value"><span>Secret value</span><input id="custody-task-credential-value" type="password" required maxlength="16384" autocomplete="new-password" spellcheck="false" data-transient><small>Stored unencrypted in the private task account.</small></label>
-                      </div>
-                    </fieldset>
+                    <label class="field" for="custody-task-script"><span>Script the assistant can run</span><textarea id="custody-task-script" class="custody-script" required rows="8" maxlength="32768" spellcheck="false" aria-describedby="custody-script-help"></textarea><small id="custody-script-help">Read the secret from <code>$CREDENTIAL</code>. Keep it out of arguments and output.</small></label>
                   </div>
-                  <p id="custody-save-allow-help" class="help-text">Allowing this task lets the assistant run this exact script with the credential above.</p>
+                  <label for="custody-task-allow" class="check-row custody-permission">
+                    <input id="custody-task-allow" type="checkbox">
+                    <span>Let the assistant run this script</span>
+                  </label>
                   <div class="form-actions">
-                    <button id="custody-save-draft" class="secondary" type="submit" data-draft-action>Save draft</button>
-                    <button id="custody-save-allow" class="primary" type="submit" data-draft-action aria-describedby="custody-save-allow-help">Save and allow</button>
+                    <button id="custody-task-save" class="primary" type="submit" data-draft-action>Save task</button>
                   </div>
                 </form>
                 <div id="custody-review-panel" class="editor-page" data-custody-page="review" data-detail-page data-navigation-hidden data-title="Task access" hidden>
@@ -1406,7 +1407,7 @@
                       <p id="custody-review-credential" class="help-text" hidden></p>
                       <pre id="custody-review" class="technical-output custody-code"></pre>
                   </div>
-                  <p id="custody-access-decision" class="help-text">Allow this only after checking what the script runs and where it sends data. The assistant can then run this exact script repeatedly.</p>
+                  <p id="custody-access-decision" class="help-text">Allowing access lets the assistant run this exact script with its credential.</p>
                   <div class="form-actions" id="custody-invocation" data-action-feedback>
                     <button id="custody-approve" class="primary" type="button" aria-describedby="custody-access-decision">Allow assistant to run</button>
                     <button id="custody-use-task" type="button" class="primary">Copy chat request</button>

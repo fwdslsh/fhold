@@ -30,10 +30,6 @@
 .custody-task-link:hover:not(:disabled) {
 	background: var(--surface);
 }
-.custody-task-link > .icon {
-	flex: none;
-	color: var(--ink-soft);
-}
 .backup-workspace {
 	display: grid;
 	grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -43,32 +39,29 @@
 }
 .custody-workspace {
 	display: grid;
-	gap: var(--section-gap);
+	gap: var(--space-md);
 	max-inline-size: var(--editor-width);
 }
+.custody-toolbar,
+.custody-credentials-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-sm) var(--space-control);
+}
+.custody-toolbar .section-link {
+	color: var(--ink-soft);
+}
 #custody-task-form,
-#custody-review-panel {
-	max-inline-size: 64rem;
+#custody-credentials-panel {
+	max-inline-size: var(--editor-width);
 }
-.custody-task-inputs {
-	display: grid;
-	gap: var(--space-xl);
-}
-.custody-task-credential {
-	min-inline-size: 0;
-	margin: 0;
-	padding: var(--space-md) 0 0;
-	border: 0;
-}
-.custody-task-credential legend {
-	padding: 0;
-	font-weight: var(--weight-emphasis);
-}
-@media (min-width: 1050px) {
-	.custody-task-inputs {
-		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-		align-items: start;
-	}
+.custody-permission {
+	display: flex;
+	align-items: center;
+	gap: var(--space-sm);
+	min-block-size: var(--control-height);
+	margin-block-start: var(--space-md);
 }
 .backup-workspace h3,
 .custody-workspace h3 {
@@ -1843,6 +1836,31 @@ body[data-busy="true"] #main-content {
 	#recent-instances {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		column-gap: var(--space-xl);
+	}
+	.instance-row {
+		align-items: center;
+	}
+	.instance-details {
+		display: contents;
+	}
+	.instance-choice {
+		grid-column: 1 / -1;
+		grid-row: 1;
+		justify-self: start;
+		max-inline-size: calc(100% - 44px);
+	}
+	.instance-observation {
+		grid-column: 1;
+		grid-row: 2;
+	}
+	.instance-row-actions {
+		grid-column: 2;
+		grid-row: 2;
+		justify-content: flex-end;
+		margin-block-start: 0;
+	}
+	.instance-issue {
+		grid-column: 1 / -1;
 	}
 }
 #instance-action-feedback:not(:has([data-action-status]:not([hidden]))) {
