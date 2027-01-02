@@ -63,6 +63,7 @@ function fixture(harness) {
 		XDG_CACHE_HOME: join(dir, 'cache'),
 		XDG_DATA_HOME: join(dir, 'data'),
 		AKM_CONFIG_DIR: join(dir, 'config/akm'),
+		AKM_CONFIG_FILE: join(dir, 'config/akm/config.json'),
 		AKM_STATE_DIR: join(dir, 'state/akm'),
 		AKM_DATA_DIR: join(dir, 'data/akm'),
 		AKM_CACHE_DIR: join(dir, 'cache/akm'),
@@ -267,12 +268,12 @@ function recalled(file, harness) {
 		prompt
 	]);
 	try {
-		await waitFor(
-			() =>
-				requests.some(
-					(body) =>
-						body.messages.filter((message) => message.role === 'tool').length === plan.length
-				),
+		const completed = await waitFor(
+			() => requests.find((body) => {
+				const calls = body.messages.filter((message) => message.role === 'tool');
+				return calls.length === plan.length &&
+					calls.every((call, index) => call.tool_call_id === `fixture-${index}`);
+			}),
 			'OpenCode native recall and five tools',
 			[log]
 		);
@@ -286,8 +287,7 @@ function recalled(file, harness) {
 		);
 		const advertised = first.tools.map((tool) => tool.function.name);
 		for (const [name] of plan) assert.ok(advertised.includes(name), 'Missing native tool: ' + name);
-		const last = requests.at(-1);
-		const results = last.messages.filter((message) => message.role === 'tool');
+		const results = completed.messages.filter((message) => message.role === 'tool');
 		assert.equal(results.length, 5);
 		for (const [index, result] of results.entries()) {
 			assert.doesNotMatch(
@@ -298,10 +298,16 @@ function recalled(file, harness) {
 		}
 		assert.ok(JSON.stringify(results[0].content).includes(expectedRef));
 		assert.match(JSON.stringify(results[1].content), /Verify the personal agent rollout/);
-		assert.match(
-			f.run(['akm', 'show', 'memories/harness-verification']),
-			/Synthetic harness verification/
-		);
+		// Read the receipt from the actual write, using the same fixture config
+		// and the explicit writable bundle rather than an unqualified lookup.
+		const receipt = JSON.parse(results[3].content);
+		assert.equal(receipt.ok, true, JSON.stringify(receipt));
+		const memory = 'memories/harness-verification';
+		assert.equal(receipt.ref, memory);
+		const savedPath = join(f.dir, 'bundle', `${memory}.md`);
+		assert.equal(receipt.path, savedPath);
+		assert.match(readFileSync(savedPath, 'utf8'), /Synthetic harness verification/);
+		assert.match(f.run(['akm', 'show', `stash//${receipt.ref}`]), /Synthetic harness verification/);
 		console.log('opencode: automatic recall reached the model; all five real AKM tools completed.');
 	} finally {
 		proc.kill();
@@ -415,7 +421,12 @@ if (remotes.includes('codex')) {
 	);
 	const review = await withCodexRecall(reviewRecall, options);
 	assert.equal(review.status, 'ready');
-	assert.deepEqual(review.hooks.map((h) => h.event).sort(), ['sessionStart', 'userPromptSubmit']);
+	// The published plugin now sends project rules to sessions and subagents.
+	assert.deepEqual(review.hooks.map((h) => h.event).sort(), [
+		'sessionStart', 'sessionStart', 'subagentStart', 'userPromptSubmit'
+	]);
+	assert.ok(review.hooks.some((hook) => hook.event === 'sessionStart' && hook.command.includes(' session-rules ')));
+	assert.ok(review.hooks.some((hook) => hook.event === 'subagentStart' && hook.command.includes(' subagent-start ')));
 	assert.ok(
 		review.hooks.every((h) => h.trust === 'trusted'),
 		'Explicit native consent must persist'

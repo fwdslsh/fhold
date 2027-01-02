@@ -14,7 +14,8 @@
 - Simplify remote pairing, app setup, deployment controls and backup recovery.
   Codex pairing shows the pairing code and a locally rendered QR.
 - Assistant includes AKM CLI and Web 0.10.270102 and OpenCode plugin 0.10.270104.
-  AIO includes the matching Claude Code and Codex plugins. Updated Claude Code,
+  AIO includes the matching Claude Code and Codex plugins. Codex may ask you
+  to review the new project-rule hooks before recall resumes. Updated Claude Code,
   Codex, Discord.js, Electron and tar. OpenCode remains at 2.2.6.
   [AKM release](https://github.com/itlackey/akm/releases/tag/v0.10.270102) ·
   [Plugin release](https://github.com/itlackey/akm-plugins/releases/tag/v0.10.270104)
